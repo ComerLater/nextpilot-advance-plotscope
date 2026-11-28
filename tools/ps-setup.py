@@ -2152,8 +2152,10 @@ class EnvFileWriter:
                 parts = [d for d in env[path_key].split(os.pathsep) if d]
                 # vcvars 是在现有 PATH 前面插入自己的一组目录；尾部若是原始 PATH，
                 # 就去掉，避免 env 文件里再抄一遍整条系统 PATH。
-                if orig and len(parts) > len(orig) and parts[-len(orig) :] == orig:
-                    parts = parts[: -len(orig)]
+                if orig and len(parts) > len(orig):
+                    tail = [d.lower() for d in parts[-len(orig) :]]
+                    if tail == [d.lower() for d in orig]:
+                        parts = parts[: -len(orig)]
                 env[path_key] = os.pathsep.join(parts)
             if path_key:
                 return env
@@ -2249,7 +2251,7 @@ class EnvFileWriter:
             '  $env:PS_DEPS_ENV_LOADED = "1"',
             "}",
         ]
-        f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        f.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
         return f
 
     def write_bat(self) -> Path:
@@ -2480,7 +2482,11 @@ class EntryPointMounter:
             if n != 1:
                 log(f"{f} 未找到可替换的 defaultProfile，跳过")
                 continue
-            f.write_text(new, encoding="utf-8")
+            try:
+                f.write_text(new, encoding="utf-8")
+            except OSError as e:
+                log(f"写 {f} 失败（{e}），跳过 WT 默认终端，可在设置里手动选 PlotScope Dev")
+                continue
             log(f"WT 新窗口默认进入 PlotScope Dev：{f}")
 
     @staticmethod
@@ -2502,7 +2508,7 @@ class EntryPointMounter:
         profile = {
             "guid": guid,
             "name": "PlotScope Dev",
-            "commandline": f"powershell.exe -NoLogo -NoExit -Command \". '{env_ps1}'\"",
+            "commandline": f'powershell.exe -NoLogo -NoExit -Command ". {EnvFileWriter._ps_quote(str(env_ps1))}"',
             "startingDirectory": str(REPO.root),
         }
         logo = REPO.logo
@@ -2558,7 +2564,8 @@ class EntryPointMounter:
             profiles = {}
         profiles["PlotScope Dev"] = profile
         cur[profile_key] = profiles
-        cur[default_key] = "PlotScope Dev"
+        if not cur.get(default_key):
+            cur[default_key] = "PlotScope Dev"
         f.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(cur, ensure_ascii=False, indent=2) + "\n"
         if not f.is_file() or f.read_text(encoding="utf-8") != text:
