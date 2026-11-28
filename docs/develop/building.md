@@ -63,12 +63,25 @@ cmake --preset debug                            # Debug + 断言，落 build-deb
 
 三个 preset 都用 Ninja。若旧目录是别的生成器建的（Makefiles 等），删掉 `build/` 重建——CMake 不允许在生成器不同的目录上 configure。
 
+Windows 上 Ninja 还要求 PATH 中有 `cl.exe`。普通 PowerShell 没有，直接 `cmake --preset default` 会在 `project()` 报 `No CMAKE_CXX_COMPILER`；用 `tools\dev.bat build` 自动加载 vcvars，或先开 x64 Native Tools Command Prompt。
+
 configure 会跑一次 `tools/ps-setup.py prepare` 做门禁：缺什么自动补装，装完复查，仍不过才终止并给出手动命令；只想体检不改机器就 `prepare --no-install`。
 
 ## Windows
 
 ```powershell
-tools\ps-setup.bat bootstrap       # 或：powershell -ExecutionPolicy Bypass -File tools\ps-setup.ps1 bootstrap
+tools\dev.bat setup       # 装齐并写环境（等价 ps-setup.bat bootstrap）
+tools\dev.bat build       # 载入 MSVC、configure（缺件补装）、编译
+tools\dev.bat test        # build 后跑 ctest
+tools\dev.bat run         # build 后启动 GUI
+```
+
+`dev` 的子命令还有 `doctor`（等价 `ps-setup.bat check`）和 `clean`（删当前 preset 的构建目录，需确认或 `-Force`）。`-Preset fast|debug` 换预设。
+
+只想手动控制时仍可用原来的两步：
+
+```powershell
+tools\ps-setup.bat bootstrap
 tools\ps-setup.bat check
 ```
 
