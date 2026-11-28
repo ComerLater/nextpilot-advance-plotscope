@@ -2554,7 +2554,9 @@ class ShellGenerator:
         written = []
         for name, body in targets:
             f = d / name
-            f.write_text(body, encoding="utf-8")
+            # Windows PowerShell 5.1 只有带 BOM 才按 UTF-8 读 .ps1。
+            enc = "utf-8-sig" if name.endswith(".ps1") else "utf-8"
+            f.write_text(body, encoding=enc)
             if name.endswith(".sh"):
                 f.chmod(0o755)
             log(f"已生成 {f}")
