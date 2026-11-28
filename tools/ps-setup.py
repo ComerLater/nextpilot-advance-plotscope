@@ -2506,7 +2506,7 @@ class EntryPointMounter:
         logo = REPO.logo
         if logo.is_file():  # 无图标资源就不写该键，别留 icon:null
             profile["icon"] = str(logo)
-        frag.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
+        frag.write_text(json.dumps({"profiles": [profile]}, ensure_ascii=False, indent=2), encoding="utf-8")
         log(f"Windows Terminal fragment：{frag}")
         EntryPointMounter.mount_wt_default(guid)
         return str(frag)
