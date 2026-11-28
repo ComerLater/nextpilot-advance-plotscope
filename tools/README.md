@@ -54,7 +54,7 @@ Windows 开发入口。子命令 `setup`、`build`、`test`、`run`、`doctor`�
 - `check-workflow-outputs.py`：校验 workflow 里 `steps.<id>.outputs.<key>` 的输出契约
 - `clang-tidy-diff-gate.py`：只断 diff 新增行的 clang-tidy 告警
 
-### 代码生成
+### 代码生成（`tools/codegen/`）
 
 - `mavlink-gen.sh`：从 MAVLink 定义生成代码；产物已提交，构建不调用
 - `mavlink-metadata.py` / `nmea-metadata.py` / `ubx-metadata.py`：从协议库或头文件生成 `*_database.json`
