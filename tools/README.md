@@ -6,17 +6,15 @@
 
 | 场景               | 命令                                                                   | 文件                         |
 | ------------------ | ---------------------------------------------------------------------- | ---------------------------- |
-| Windows 构建与运行 | `tools\dev.bat build` / `test` / `run`                                 | `dev.bat` → `dev.ps1`        |
+| Windows 构建与运行 | 只记 `cmake --preset default` / `cmake --build --preset default -j`    | 无包装命令                   |
 | 环境安装与体检     | `tools\ps-setup.bat bootstrap` / `check`；Linux 用 `tools/ps-setup.sh` | `ps-setup.*` → `ps-setup.py` |
 | 推前门禁           | `tools/ci/local_preflight.sh`，C++ 或推分支用 `--full`                 | `ci/local_preflight.sh`      |
+
+Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `ps-setup.py` 准备，并生成 `%USERPROFILE%\.ps-deps\env.ps1`，注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；不提供 `dev.bat build/test/run` 这类第二套命令。手动兜底只有 `%USERPROFILE%\.ps-deps\env.bat` 一个入口。
 
 其余是内部工具，命令与参数不承诺稳定；改调用方前先查本表。
 
 ## 入口
-
-### dev.bat / dev.ps1
-
-Windows 开发入口。子命令 `setup`、`build`、`test`、`run`、`doctor`、`clean`。`build` 与 `run` 先用 `vswhere` 找 VS，执行 `vcvars64` 并把环境写入当前进程，再调 cmake。`bat` 只绕过 PowerShell ExecutionPolicy。
 
 ### ps-setup.py 及其薄壳
 
@@ -27,7 +25,7 @@ Windows 开发入口。子命令 `setup`、`build`、`test`、`run`、`doctor`�
 - `check` / `doctor`：体检，含落点与修法
 - `resolve <组件>`：单组件解析
 - `prepare`：configure 门禁，输出一份 JSON 给 CMake
-- `mount`：挂 Git hooks
+- `mount`：生成 env 文件，并注册 Git hooks、PowerShell profile、Windows Terminal、VSCode 默认终端
 - `uninstall`：撤受管目录
 
 版本与下载源写在各 `Tool` 类里，没有外部清单文件。`ps-setup.bat` / `.ps1` / `.sh` 是薄壳，负责准备受管 Python 后转给内核。

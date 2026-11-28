@@ -66,23 +66,18 @@ cmake --build --preset default -j          # 不用 source 任何东西
 ctest --test-dir build --output-on-failure
 ```
 
-Windows：
+Windows（PowerShell）：
 
 ```powershell
-tools\dev.bat setup                        # 全新机器装齐 git、Python、CMake、Ninja、ccache、MSVC、Qt、Rust
-tools\dev.bat run                          # 构建并启动 GUI
+tools\ps-setup.bat bootstrap               # 一次性装齐 git、Python、CMake、Ninja、ccache、MSVC、Qt、Rust
+cmake --preset default                     # 装完重开终端即可，环境已自动注册
+cmake --build --preset default -j
+ctest --test-dir build --output-on-failure
 ```
 
-`dev` 会在当前进程加载 VS 的 vcvars 环境，Ninja 因此能找到 `cl.exe`；不需要开 VS 开发者命令行，也不需要手动 source。
+`bootstrap` 结束时会生成 `%USERPROFILE%\.ps-deps\env.ps1`，并注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；新开终端（或 VSCode 里新开终端）会自动加载，不需要 source，也不需要开 VS 开发者命令行。要手动兜底时用 `%USERPROFILE%\.ps-deps\env.bat`。
 
-日常改码：
-
-```powershell
-tools\dev.bat build
-tools\dev.bat test
-```
-
-只体检是 `tools\dev.bat doctor`；`-Preset fast|debug` 可换预设。手动构建与环境变量的完整优先级见[编译与构建](docs/develop/building.md)。
+日常只记原生 CMake 命令，没有第二套构建入口。只体检用 `tools\ps-setup.bat doctor`；手动构建与环境变量的完整优先级见[编译与构建](docs/develop/building.md)。
 
 ### 代码地图
 
