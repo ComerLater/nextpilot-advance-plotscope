@@ -2097,7 +2097,9 @@ class EnvFileWriter:
             try:
                 # 直接给 cmd /c 传带引号的长命令会被 /s 的引号规则吃掉；落一个临时 .bat
                 # 再执行，路径里有空格或括号也稳。
-                with tempfile.NamedTemporaryFile("w", suffix=".bat", delete=False, encoding="ascii") as fh:
+                with tempfile.NamedTemporaryFile(
+                    "w", suffix=".bat", delete=False, encoding="mbcs", errors="replace"
+                ) as fh:
                     fh.write("@echo off\n")
                     fh.write(f'call "{vcvars}" >nul 2>&1\n')
                     fh.write("if errorlevel 1 exit /b 1\n")
@@ -2112,7 +2114,7 @@ class EnvFileWriter:
                     )
                 finally:
                     Path(bat).unlink(missing_ok=True)
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, UnicodeError, subprocess.TimeoutExpired):
                 continue
             if r.returncode != 0:
                 continue
