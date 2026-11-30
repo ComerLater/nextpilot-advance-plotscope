@@ -43,8 +43,8 @@
 推之前必须过门禁，权威口径见 [`docs/develop/push-gate.md`](docs/develop/push-gate.md)。一条命令：
 
 ```bash
-tools/ci/preflightcheck.sh --stage push   # 推前：格式 / 脚本 / workflow / mypy / 重排告警
-tools/ci/preflightcheck.sh --stage ci    # 全量：加 构建 + ctest + tidy + arch-guard
+python3 tools/ci/preflightcheck.py --stage push   # 推前：格式 / 脚本 / workflow / mypy / 重排告警
+python3 tools/ci/preflightcheck.py --stage ci    # 全量：加 构建 + ctest + tidy + arch-guard
 ```
 
 - **阶段即模式**：`--stage develop` 本地手动，`commit` 对应 pre-commit，`push` 对应 pre-push，`ci` 对应 CI；不再有独立档位。
