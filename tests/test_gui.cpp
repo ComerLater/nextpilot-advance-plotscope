@@ -327,7 +327,7 @@ int main(int argc, char *argv[])
         for (const auto &t : moduleTokens)
         {
             CHECK(QColor(t.fallback).isValid());
-            CHECK(ThemeManager::themeColor(t.id).isValid());
+            CHECK(window.themeManager()->color(t.id).isValid());
         }
         OK("模块语义 token：plot/data/script 各贡献 1 个，兜底色合法且进主题");
     }
@@ -1210,8 +1210,8 @@ int main(int argc, char *argv[])
         CHECK(binder->captureState().value(QStringLiteral("layoutVersion")).toInt() == 4);
 
         // badge 与 Activity 顺序配置可改、可读。
-        binder->setActivityBadge(QStringLiteral("diagnostics"), 7);
-        CHECK(binder->activityBadge(QStringLiteral("diagnostics")) == 7);
+        window.activitybarPart()->setBadge(QStringLiteral("diagnostics"), 7);
+        CHECK(window.activitybarPart()->badge(QStringLiteral("diagnostics")) == 7);
         binder->setActivityOrder({QStringLiteral("script"), QStringLiteral("data"), QStringLiteral("analysis"),
                                   QStringLiteral("diagnostics")});
         CHECK(binder->activityIds().first() == QStringLiteral("script"));
@@ -4208,7 +4208,7 @@ int main(int argc, char *argv[])
               QColor(QStringLiteral("#123456")));
 
         // (2) 网格色跟随主题 token，但必须保留平台调色板兜底（不写死单值串另一个主题）。
-        const QColor gridToken = ThemeManager::resolvedColor(QStringLiteral("plot.grid"));
+        const QColor gridToken = window.themeManager()->color(QStringLiteral("plot.grid"));
         CHECK(gridToken.isValid() && gridToken != QColor(QStringLiteral("#FF00FF")));
         CHECK(ax->axis(fp::AxisSide::Left).gridInk() == gridToken);
 
