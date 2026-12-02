@@ -154,7 +154,6 @@ void SettingsContribution::dispose()
         m_registry->undeclare(QString::fromLatin1(kOwner));
         m_registry = nullptr;
     }
-    m_configuration.reset();
 }
 
 } // namespace nextpilot::plotscope::workbench::settings

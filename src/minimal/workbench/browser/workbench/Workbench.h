@@ -177,6 +177,8 @@ public:
     // 组合根登记的服务容器；build() 之前为空。
     nextpilot::plotscope::instantiation::InstantiationService *services() const { return m_services; }
     nextpilot::plotscope::workbench::IExtensionService *extensionService() const { return m_extensionService; }
+    // 内部扩展登记面：`registerExtension` 归实现类，接口只暴露生命周期。
+    nextpilot::plotscope::workbench::ExtensionService *extensionImpl() const;
     // 对位基准 `Registry.as<IWorkbenchContributionsRegistry>(...)`：模块级单例，不随容器。
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *contributions() const
     {
@@ -342,7 +344,7 @@ private:
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *m_contributionRegistry = nullptr;
     nextpilot::plotscope::workbench::ViewRegistry *m_viewRegistry = nullptr;
     // 服务面借用指针：命令执行归 CommandService、扩展生命周期归 IExtensionService。
-    nextpilot::plotscope::commands::ICommandService *m_commandService = nullptr;
+    nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;
     nextpilot::plotscope::workbench::IExtensionService *m_extensionService = nullptr;
     // 工作台：布局（ADS 唯一持有者）+ 六个 Part + 视图面板（VSCode Workbench 结构）。
     struct Parts

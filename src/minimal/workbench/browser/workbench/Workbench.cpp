@@ -168,8 +168,12 @@ Workbench::~Workbench()
     setCommandHooks(nullptr, nullptr);
     // 4/4：扩展/贡献的 dispose 可能访问 Workbench 服务，必须在宿主成员析构前完成。
     // 成员析构顺序与声明相反（platform 服务最后析构），这里显式先收扩展与贡献。
-    if (m_contributionRegistry)
-        m_contributionRegistry->disposeAll();
+    workbenchContributionsRegistry().disposeAll();
+}
+
+nextpilot::plotscope::workbench::ExtensionService *Workbench::extensionImpl() const
+{
+    return dynamic_cast<nextpilot::plotscope::workbench::ExtensionService *>(m_extensionService);
 }
 
 void Workbench::startup()
@@ -220,7 +224,7 @@ void Workbench::startup()
     m_dialogService = accessor.get(kDialogServiceId);
     m_telemetryService = accessor.get(kTelemetryServiceId);
     m_extensionService = accessor.get(kExtensionServiceId);
-    m_commandService = accessor.get(kCommandServiceId);
+    m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(kCommandServiceId));
     m_menuRegistry = accessor.get(kMenuRegistryServiceId);
     m_viewRegistry = accessor.get(kViewRegistryServiceId);
     m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
@@ -236,7 +240,7 @@ void Workbench::startup()
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Starting);
     // 3) core 占位完成后，才把 startup 前缓冲的外部扩展登记进表（防抢注关键）。
     for (const PendingExtension &pending : m_pendingExtensions)
-        if (!m_extensionService->registerExtension(pending.description, pending.factory))
+        if (!extensionImpl()->registerExtension(pending.description, pending.factory))
             qWarning() << "[Workbench] 扩展登记失败:" << pending.description.identifier;
     m_pendingExtensions.clear();
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
@@ -244,7 +248,7 @@ void Workbench::startup()
     registerWorkbenchActions(*m_menuRegistry, commands::commandsRegistry());
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
-    build(m_rootServices.get(), *m_commandService, m_extensionService.get(), *m_menuRegistry);
+    build(m_rootServices.get(), *m_commandService, m_extensionService, *m_menuRegistry);
 
     // 6) 其余生命周期阶段。
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Ready);
@@ -287,7 +291,7 @@ bool Workbench::queueOrRegister(ExtensionDescription description, std::function<
     // 内置清单在 startup 内、容器服务已齐，直接入表；外部扩展在 startup 前缓冲，
     // 待 core Starting 占位完成后由 startup 统一登记（防抢注）。
     if (builtin || m_started)
-        return m_extensionService->registerExtension(description, std::move(factory));
+        return extensionImpl()->registerExtension(description, std::move(factory));
 
     for (const PendingExtension &pending : m_pendingExtensions)
         if (pending.description.identifier == description.identifier)
@@ -468,7 +472,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // startup() 已按 IStatusbarService 注册过时不再重复注册；同 id 重复会被容器拒绝。
             if (!services->accessor().get(nextpilot::plotscope::workbench::kStatusbarServiceId))
                 services->registerSingleton(
-                    QStringLiteral("vscode.statusbar"), static_cast<IStatusbarService *>(&m_statusbar),
+                    QStringLiteral("vscode.statusbar"), static_cast<IStatusbarService *>(m_statusbar),
                     QStringLiteral("core.workbench.shell"), 1, ServiceTypeTag<IStatusbarService>::value());
             // 声明读回面在激活前就位：rebuild / declareViewToggleCommands 依赖它。
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);
