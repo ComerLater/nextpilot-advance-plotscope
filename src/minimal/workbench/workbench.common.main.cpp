@@ -65,11 +65,9 @@ void registerWorkbenchServices()
                           return new commands::CommandService(commands::commandsRegistry());
                       }));
 
-    registerSingleton(kMenuRegistryServiceId,
-                      SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return &menuRegistry(); }));
-
-    registerSingleton(kViewRegistryServiceId,
-                      SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return &viewRegistry(); }));
+    // 对位基准 `registerSingleton(id, instance)`：registry 是模块级单例，容器不拥有。
+    registerSingleton(kMenuRegistryServiceId, &menuRegistry());
+    registerSingleton(kViewRegistryServiceId, &viewRegistry());
 
     registerSingleton(kStatusbarSpecServiceId,
                       SyncDescriptor<nextpilot::plotscope::statusbar::StatusbarService>([](const ServicesAccessor &) {
@@ -78,9 +76,6 @@ void registerWorkbenchServices()
 
     registerSingleton(kThemeManagerServiceId, SyncDescriptor<WorkbenchThemeService>([](const ServicesAccessor &a) {
                           return new WorkbenchThemeService(*a.get(kConfigurationServiceId), nullptr);
-                      }));
-    registerSingleton(kThemeServiceId, SyncDescriptor<IThemeService>([](const ServicesAccessor &a) {
-                          return static_cast<IThemeService *>(a.get(kThemeManagerServiceId));
                       }));
 
     registerSingleton(kConfigSpecServiceId,
@@ -94,8 +89,7 @@ void registerWorkbenchServices()
                       }));
 
     registerSingleton(kWorkbenchContributionsRegistryId,
-                      SyncDescriptor<IWorkbenchContributionsRegistry>(
-                          [](const ServicesAccessor &) { return &workbenchContributionsRegistry(); }));
+                      static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
 
     registerSingleton(kWorkspaceServiceId,
                       SyncDescriptor<workspace::IWorkspaceContextService>(

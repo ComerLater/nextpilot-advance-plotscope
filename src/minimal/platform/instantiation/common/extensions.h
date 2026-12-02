@@ -25,6 +25,13 @@ void appendSingletonDescriptor(const SingletonServiceDescriptor &descriptor);
 
 const QVector<SingletonServiceDescriptor> &getSingletonServiceDescriptors();
 
+// 对位基准 `registerSingleton(id, instance)` 重载：只登记实例，容器不认所有权、不析构。
+template <class T> void registerSingleton(const ServiceIdentifier<T> &id, T *instance)
+{
+    appendSingletonDescriptor(
+        SingletonServiceDescriptor{[id, instance](ServiceCollection &collection) { collection.set(id, instance); }});
+}
+
 template <class T> void registerSingleton(const ServiceIdentifier<T> &id, const SyncDescriptor<T> &descriptor)
 {
     std::shared_ptr<const IDescriptor> d = std::make_shared<SyncDescriptor<T>>(descriptor);

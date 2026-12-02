@@ -218,6 +218,8 @@ void Workbench::startup()
     m_statusbar = accessor.get(kStatusbarSpecServiceId);
     m_log = accessor.get(kLogServiceId);
     m_theme = accessor.get(kThemeManagerServiceId);
+    // 接口读回面（VSCode `vscode.theme`）：同一实例再登记一份，容器不拥有、不析构。
+    m_serviceCollection->set(kThemeServiceId, static_cast<IThemeService *>(m_theme));
     m_environmentService = accessor.get(kEnvironmentServiceId);
     m_storageService = accessor.get(kStorageServiceId);
     m_workspaceService = accessor.get(kWorkspaceServiceId);
