@@ -33,7 +33,7 @@ add_library(ps_workbench_theme OBJECT
 )
 target_include_directories(ps_workbench_theme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser)
 target_link_libraries(ps_workbench_theme PUBLIC ps_base_browser)
-# ps_theme：纯 token 色表 / 取色函数在 libs/uischema（ThemeTokens），本库只留
+# ps_theme：纯 token 色表 / 取色函数在 platform/theme/common（ThemeTokens），本库只留
 # 状态、QSS/palette 生成与图标/缩略图渲染。
 target_link_libraries(ps_workbench_theme PUBLIC ps_configuration ps_log ps_statusbar ps_theme Qt6::Gui Qt6::Widgets Qt6::Core)
 set_target_properties(ps_workbench_theme PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
