@@ -99,7 +99,7 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
 
         auto descriptor = m_entries[i].descriptor;
         m_entries[i].instantiated = true;
-        void *raw = descriptor ? descriptor->createRaw() : nullptr;
+        void *raw = descriptor ? descriptor->createRaw(services.accessor()) : nullptr;
         auto *contribution = static_cast<IWorkbenchContribution *>(raw);
         if (!contribution)
         {
