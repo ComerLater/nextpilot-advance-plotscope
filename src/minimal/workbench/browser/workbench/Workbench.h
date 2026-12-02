@@ -1,5 +1,12 @@
 #pragma once
 
+#include "platform/environment/include/environment/IEnvironmentService.h"
+#include "platform/storage/include/storage/IStorageService.h"
+#include "platform/workspace/include/workspace/IWorkspaceContextService.h"
+#include "platform/notification/include/notification/INotificationService.h"
+#include "platform/dialogs/include/dialogs/IDialogService.h"
+#include "platform/telemetry/include/telemetry/ITelemetryService.h"
+
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 
 #include "CommandPalette.h"
@@ -159,13 +166,6 @@ public:
     bool registerExtension(const ExtensionDescription &description, std::function<IWorkbenchContribution *()> factory);
     bool registerBuiltinExtension(const ExtensionDescription &description,
                                   std::function<IWorkbenchContribution *()> factory);
-
-    // settings 声明面：与扩展生命周期同批回收，SettingsContribution 借用同一实例。
-    // 容器只存裸指针，取不到 shared_ptr，故保留本访问器。
-    const std::shared_ptr<settings::ConfigurationService> &minimalConfiguration() const
-    {
-        return m_minimalConfiguration;
-    }
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
     nextpilot::plotscope::configuration::ConfigurationService &configuration() { return *m_configuration; }
@@ -342,7 +342,7 @@ private:
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *m_contributionRegistry = nullptr;
     nextpilot::plotscope::workbench::ViewRegistry *m_viewRegistry = nullptr;
     // 服务面借用指针：命令执行归 CommandService、扩展生命周期归 IExtensionService。
-    nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;
+    nextpilot::plotscope::commands::ICommandService *m_commandService = nullptr;
     nextpilot::plotscope::workbench::IExtensionService *m_extensionService = nullptr;
     // 工作台：布局（ADS 唯一持有者）+ 六个 Part + 视图面板（VSCode Workbench 结构）。
     struct Parts
@@ -416,8 +416,6 @@ private:
     // 根容器（对位 `new InstantiationService(serviceCollection, true)`）：实例由它创建并 dispose，
     // 下面各指针只是取用缓存，不得 delete。
     std::unique_ptr<instantiation::InstantiationService> m_rootServices;
-    commands::ICommandService *m_commandService = nullptr;
-    IExtensionService *m_extensionService = nullptr;
     environment::IEnvironmentService *m_environmentService = nullptr;
     storage::IStorageService *m_storageService = nullptr;
     workspace::IWorkspaceContextService *m_workspaceService = nullptr;
