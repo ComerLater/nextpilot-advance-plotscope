@@ -179,10 +179,10 @@ public:
     nextpilot::plotscope::workbench::IExtensionService *extensionService() const { return m_extensionService; }
     // 内部扩展登记面：`registerExtension` 归实现类，接口只暴露生命周期。
     nextpilot::plotscope::workbench::ExtensionService *extensionImpl() const;
-    // 对位基准 `Registry.as<IWorkbenchContributionsRegistry>(...)`：模块级单例，不随容器。
+    // 对位基准 `workbench.ts` 的 `_contributions`：容器里的实例，随工作台生命周期。
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *contributions() const
     {
-        return &nextpilot::plotscope::workbench::workbenchContributionsRegistry();
+        return m_contributionRegistry;
     }
     void appendMessage(const QString &level, const QString &source, const QString &text,
                        const QString &locator = QString());

@@ -65,9 +65,11 @@ void registerWorkbenchServices()
                           return new commands::CommandService(commands::commandsRegistry());
                       }));
 
-    // 对位基准 `registerSingleton(id, instance)`：registry 是模块级单例，容器不拥有。
-    registerSingleton(kMenuRegistryServiceId, &menuRegistry());
-    registerSingleton(kViewRegistryServiceId, &viewRegistry());
+    // 对位基准 `workbench.ts` 的 per-workbench 注册表：由容器创建并 dispose，不做进程级单例。
+    registerSingleton(kMenuRegistryServiceId,
+                      SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
+    registerSingleton(kViewRegistryServiceId,
+                      SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return new ViewRegistry(); }));
 
     registerSingleton(kStatusbarSpecServiceId,
                       SyncDescriptor<nextpilot::plotscope::statusbar::StatusbarService>([](const ServicesAccessor &) {
@@ -89,7 +91,8 @@ void registerWorkbenchServices()
                       }));
 
     registerSingleton(kWorkbenchContributionsRegistryId,
-                      static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
+                      SyncDescriptor<IWorkbenchContributionsRegistry>(
+                          [](const ServicesAccessor &) { return new WorkbenchContributionsRegistry(); }));
 
     registerSingleton(kWorkspaceServiceId,
                       SyncDescriptor<workspace::IWorkspaceContextService>(

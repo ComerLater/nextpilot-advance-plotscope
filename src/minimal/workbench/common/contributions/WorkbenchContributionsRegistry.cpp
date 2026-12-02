@@ -126,10 +126,4 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
     }
 }
 
-WorkbenchContributionsRegistry &workbenchContributionsRegistry()
-{
-    static WorkbenchContributionsRegistry instance;
-    return instance;
-}
-
 } // namespace nextpilot::plotscope::workbench
