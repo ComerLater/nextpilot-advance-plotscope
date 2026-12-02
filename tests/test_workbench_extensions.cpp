@@ -120,7 +120,7 @@ int main(int argc, char *argv[])
     spec.displayName = QStringLiteral("Extensions Test");
 
     Workbench workbench(spec, QString());
-    auto *contributions = workbench.ownedContributions();
+    auto *contributions = workbench.contributions();
     CHECK(contributions != nullptr);
 
     auto *starting = new PhaseProbe();
@@ -199,7 +199,7 @@ int main(int argc, char *argv[])
     CHECK(window->extensionService()->isActivated(QStringLiteral("core.workbench.shell")));
 
     // ExtensionService 是最后一道边界：即使绕过 Workbench 直接登记，也不能用 core/app。
-    ExtensionService directService(*workbench.rootServices());
+    ExtensionService directService(*workbench.services());
     ExtensionDescription directReserved;
     directReserved.identifier = QStringLiteral("core.direct");
     directReserved.isBuiltin = false;

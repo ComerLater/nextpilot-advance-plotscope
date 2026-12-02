@@ -35,11 +35,11 @@ void registerStandardBuiltinExtensions(Workbench &workbench)
         qWarning() << "[BuiltinExtensions] 内置视图扩展登记失败";
 
     // Settings 不再是声明型扩展：声明、provider、命令由 contribution initialize 自包含。
-    if (!settings::registerSettingsContribution(*workbench.ownedContributions(), workbench.minimalConfiguration()))
+    if (!settings::registerSettingsContribution(*workbench.contributions(), workbench.minimalConfiguration()))
         qWarning() << "[BuiltinExtensions] Settings contribution 登记失败";
 
     // files 是标准内置 workbench contribution：声明、provider 由 initialize 自包含。
-    if (!files::registerFileExplorerContribution(*workbench.ownedContributions(), workbench.workspaceFolder()))
+    if (!files::registerFileExplorerContribution(*workbench.contributions(), workbench.workspaceFolder()))
         qWarning() << "[BuiltinExtensions] File Explorer contribution 登记失败";
 }
 

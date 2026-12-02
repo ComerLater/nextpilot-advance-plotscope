@@ -158,23 +158,12 @@ public:
     bool registerBuiltinExtension(const ExtensionDescription &description,
                                   std::function<IWorkbenchContribution *()> factory);
 
-    // 4/4 组合根服务访问器（供 workbench.common.main.cpp 集中注册，与测试读回）。
-    instantiation::InstantiationService *rootServices() const { return m_rootServices.get(); }
-    commands::CommandService *ownedCommandService() const { return m_ownedCommandService.get(); }
-    MenuRegistry *ownedMenuRegistry() const { return m_ownedMenuRegistry.get(); }
-    ViewRegistry *ownedViewRegistry() const { return m_ownedViewRegistry.get(); }
-    WorkbenchContributionsRegistry *ownedContributions() const { return m_ownedContributions.get(); }
-    ExtensionService *ownedExtensionService() const { return m_ownedExtensionService.get(); }
+    // settings 声明面：与扩展生命周期同批回收，SettingsContribution 借用同一实例。
+    // 容器只存裸指针，取不到 shared_ptr，故保留本访问器。
     const std::shared_ptr<settings::ConfigurationService> &minimalConfiguration() const
     {
         return m_minimalConfiguration;
     }
-    workspace::WorkspaceService *workspaceService() const { return m_workspaceService.get(); }
-    environment::EnvironmentService *environmentService() const { return m_environmentService.get(); }
-    storage::StorageService *storageService() const { return m_storageService.get(); }
-    notification::NotificationService *notificationService() const { return m_notificationService.get(); }
-    dialogs::DialogService *dialogService() const { return m_dialogService.get(); }
-    telemetry::NullTelemetryService *telemetryService() const { return m_telemetryService.get(); }
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
     nextpilot::plotscope::configuration::ConfigurationService &configuration() { return m_configuration; }

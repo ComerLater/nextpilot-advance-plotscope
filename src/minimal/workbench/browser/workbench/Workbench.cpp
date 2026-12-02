@@ -53,7 +53,7 @@
 #include "WorkbenchActions.h"
 #include "BuiltinExtensions.h"
 #include "parts/views/WorkbenchViewContributions.h"
-#include "workbench/common/workbench.common.main.h"
+#include "workbench/workbench.common.main.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
 #include "platform/environment/include/environment/EnvironmentService.h"
@@ -158,41 +158,11 @@ Workbench::Workbench(const product::ProductConfiguration &spec, const QString &s
     // —— 调 setMenuBar(nullptr) 会把 ribbon 一起清掉，所以这里不再另建 QMenuBar；
     // 真正的动作由模块/工具箱声明到 ribbon 分组里。
 
-    // 4/4 组合根：构造期建根容器与全部壳服务实例（对位 VSCode initServices 的
-    // service collection），并集中登记——这样 startup() 前测试经 extensionService()
-    // 登记扩展时，容器里的 command/view/menu/theme/config/statusbar 面已经齐备。
-    m_rootServices = std::make_unique<instantiation::InstantiationService>();
-    m_ownedCommandService = std::make_unique<commands::CommandService>(m_ownedCommandsRegistry);
-    m_ownedMenuRegistry = std::make_unique<MenuRegistry>();
-    m_ownedViewRegistry = std::make_unique<ViewRegistry>();
+    // 4/4 组合根：容器与壳服务在 startup() 建立（对位 VSCode `Workbench.startup()` →
+    // `initServices()`），构造期只存产品身份、settings 路径与扩展根。
+    // 贡献注册表不依赖容器（instantiate 时才用），构造期建好，外部扩展可在 startup 前登记。
     m_ownedContributions = std::make_unique<WorkbenchContributionsRegistry>();
-
-    // environment 无上层依赖，构造即装配：扩展扫描根由 environment 服务持有（唯一权威）。
-    m_environmentService = std::make_unique<environment::EnvironmentService>(environment::EnvironmentService::Options{
-        QCoreApplication::applicationDirPath(),
-        m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath(),
-        m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
-    // 运行态键值存储：目录由 environment 注入，服务自身不反查 platform 服务。
-    m_storageService = std::make_unique<storage::StorageService>(m_environmentService->userDataDir());
-    m_workspaceService = std::make_unique<workspace::WorkspaceService>(
-        m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
-    m_notificationService = std::make_unique<notification::NotificationService>();
-    m_dialogService = std::make_unique<dialogs::DialogService>();
-    m_telemetryService = std::make_unique<telemetry::NullTelemetryService>();
-
-    // settings 声明面（借用 workbench->configuration）与扩展运行时。
-    m_minimalConfiguration = std::make_shared<settings::ConfigurationService>(m_configuration);
-    m_ownedExtensionService = std::make_unique<ExtensionService>(*m_rootServices);
-
-    // 借用指针指向宿主实例：现有 build()/getter 全部沿用，不改它们的消费代码。
-    m_services = m_rootServices.get();
     m_contributionRegistry = m_ownedContributions.get();
-    m_viewRegistry = m_ownedViewRegistry.get();
-    m_commandService = m_ownedCommandService.get();
-    m_extensionService = m_ownedExtensionService.get();
-
-    // 集中登记全部壳服务（对位 VSCode workbench.common.main.ts 的 registerSingleton 清单）。
-    registerWorkbenchServices(*m_rootServices, *this);
 }
 
 Workbench::~Workbench()
@@ -215,8 +185,39 @@ void Workbench::startup()
         return;
     m_started = true;
 
-    // 服务容器与全部壳服务在构造期已建好并登记（registerWorkbenchServices）。
-    // startup 只做生命周期编排——对位 vs/workbench/browser/workbench.ts 的 startup()。
+    // 0) 建根容器与全部壳服务实例，集中登记——对位 vs/workbench/browser/workbench.ts
+    //    的 startup() → initServices()（基准在这一步 new InstantiationService）。
+    m_rootServices = std::make_unique<instantiation::InstantiationService>();
+    m_ownedCommandService = std::make_unique<commands::CommandService>(m_ownedCommandsRegistry);
+    m_ownedMenuRegistry = std::make_unique<MenuRegistry>();
+    m_ownedViewRegistry = std::make_unique<ViewRegistry>();
+
+    // environment 无上层依赖：扩展扫描根由 environment 服务持有（唯一权威）。
+    m_environmentService = std::make_unique<environment::EnvironmentService>(environment::EnvironmentService::Options{
+        QCoreApplication::applicationDirPath(),
+        m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath(),
+        m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
+    // 运行态键值存储：目录由 environment 注入，服务自身不反查 platform 服务。
+    m_storageService = std::make_unique<storage::StorageService>(m_environmentService->userDataDir());
+    m_workspaceService = std::make_unique<workspace::WorkspaceService>(
+        m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
+    m_notificationService = std::make_unique<notification::NotificationService>();
+    m_dialogService = std::make_unique<dialogs::DialogService>();
+    m_telemetryService = std::make_unique<telemetry::NullTelemetryService>();
+    m_minimalConfiguration = std::make_shared<settings::ConfigurationService>(m_configuration);
+    m_ownedExtensionService = std::make_unique<ExtensionService>(*m_rootServices);
+
+    // 借用指针指向宿主实例，后续 build()/运行期沿用。
+    m_services = m_rootServices.get();
+    m_viewRegistry = m_ownedViewRegistry.get();
+    m_commandService = m_ownedCommandService.get();
+    m_extensionService = m_ownedExtensionService.get();
+
+    registerWorkbenchServices(*m_rootServices, *m_environmentService, *m_storageService, *m_workspaceService,
+                              *m_notificationService, *m_dialogService, *m_telemetryService, m_configuration,
+                              *m_ownedCommandService, *m_ownedMenuRegistry, *m_ownedViewRegistry, m_statusbar,
+                              m_statusbar, m_log, *m_theme, *m_minimalConfiguration, *m_ownedExtensionService,
+                              *m_ownedContributions);
 
     // 1) 标准内置清单（shell/builtinViews/Settings/files）+ 骨架视图声明。
     //    内置入口直接登记，声明 core.* owner 占位。

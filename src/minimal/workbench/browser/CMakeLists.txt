@@ -67,8 +67,8 @@ add_library(ps_workbench_browser OBJECT
     parts/views/ViewContainerModel.h
     workbench/Workbench.cpp
     workbench/Workbench.h
-    ../common/workbench.common.main.cpp
-    ../common/workbench.common.main.h
+    ../workbench.common.main.cpp
+    ../workbench.common.main.h
     parts/activitybar/ActivityBar.cpp
     parts/activitybar/ActivityBar.h
     parts/views/ViewsService.cpp
