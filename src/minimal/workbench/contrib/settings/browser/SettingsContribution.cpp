@@ -6,6 +6,7 @@
 #include "base/common/Result.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
+#include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/common/contributions/LifecyclePhase.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/commands/common/ICommandService.h"
@@ -43,16 +44,25 @@ ContributesDoc settingsContributes()
     return doc;
 }
 
-bool registerSettingsContribution(IWorkbenchContributionsRegistry &contributions, ConfigurationService &configuration)
-{
-    using nextpilot::plotscope::instantiation::SyncDescriptor;
+namespace {
 
-    return contributions.registerWorkbenchContribution(
-        QString::fromLatin1(kOwner), SyncDescriptor<IWorkbenchContribution>([configuration = &configuration]() {
-            return new SettingsContribution(*configuration);
-        }),
-        LifecyclePhase::Starting);
-}
+// 对位基准模块顶层的 `registerWorkbenchContribution2(kOwner, SettingsContribution, WorkbenchPhase.BlockStartup)`：
+// 进程级注册一次，factory 由容器给 accessor，不在这里塞外部实例。
+struct SettingsContributionRegistration
+{
+    SettingsContributionRegistration()
+    {
+        registerWorkbenchContribution2(QString::fromLatin1(kOwner),
+                                       nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
+                                           [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
+                                               return new SettingsContribution(*a.get(kConfigSpecServiceId));
+                                           }),
+                                       LifecyclePhase::Starting);
+    }
+};
+const SettingsContributionRegistration g_settingsContributionRegistration;
+
+} // namespace
 
 SettingsContribution::SettingsContribution(ConfigurationService &configuration) : m_configuration(&configuration) {}
 

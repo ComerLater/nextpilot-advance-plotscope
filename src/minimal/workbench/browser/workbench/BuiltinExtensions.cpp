@@ -36,14 +36,8 @@ void registerStandardBuiltinExtensions(Workbench &workbench)
     if (!workbench.registerBuiltinExtension(builtinViewsDescription, {}))
         qWarning() << "[BuiltinExtensions] 内置视图扩展登记失败";
 
-    // Settings 不再是声明型扩展：声明、provider、命令由 contribution initialize 自包含。
-    auto *configSpecs = workbench.services()->accessor().get(kConfigSpecServiceId);
-    if (!configSpecs || !settings::registerSettingsContribution(*workbench.contributions(), *configSpecs))
-        qWarning() << "[BuiltinExtensions] Settings contribution 登记失败";
-
-    // files 是标准内置 workbench contribution：声明、provider 由 initialize 自包含。
-    if (!files::registerFileExplorerContribution(*workbench.contributions(), workbench.workspaceFolder()))
-        qWarning() << "[BuiltinExtensions] File Explorer contribution 登记失败";
+    // Settings / files 的贡献在各自文件的模块顶层 `registerWorkbenchContribution2` 已登记
+    // （对位基准），组合根不重复登记。
 }
 
 } // namespace nextpilot::plotscope::workbench

@@ -27,7 +27,6 @@ namespace nextpilot::plotscope::workbench::settings {
 ContributesDoc settingsContributes();
 
 // 把 Settings 作为 workbench contribution 登记到 Starting 阶段；重复 id 返回 false。
-bool registerSettingsContribution(IWorkbenchContributionsRegistry &contributions, ConfigurationService &configuration);
 
 // 工作台内置 Settings 贡献：声明、provider 与 openSettings 命令都由 initialize 自包含。
 // 对应 VSCode `workbench/contrib/settings/browser/settings.contribution.ts`。

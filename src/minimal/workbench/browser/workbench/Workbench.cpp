@@ -168,8 +168,7 @@ Workbench::~Workbench()
     setCommandHooks(nullptr, nullptr);
     // 4/4：扩展/贡献的 dispose 可能访问 Workbench 服务，必须在宿主成员析构前完成。
     // 成员析构顺序与声明相反（platform 服务最后析构），这里显式先收扩展与贡献。
-    if (m_contributionRegistry)
-        m_contributionRegistry->disposeAll();
+    workbenchContributionsRegistry().disposeAll();
 }
 
 nextpilot::plotscope::workbench::ExtensionService *Workbench::extensionImpl() const

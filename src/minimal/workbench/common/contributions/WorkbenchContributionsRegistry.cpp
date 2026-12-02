@@ -55,6 +55,9 @@ void WorkbenchContributionsRegistry::disposeAll()
             }
         }
     m_instances.clear();
+    // 对位基准 dispose 后 `instancesById` 清空：下一个工作台可重新 start 同一批贡献。
+    for (Entry &entry : m_entries)
+        entry.instantiated = false;
 }
 
 bool WorkbenchContributionsRegistry::registerWorkbenchContribution(
@@ -124,6 +127,12 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
         }
         m_instances.emplace_back(std::move(instance));
     }
+}
+
+WorkbenchContributionsRegistry &workbenchContributionsRegistry()
+{
+    static WorkbenchContributionsRegistry instance;
+    return instance;
 }
 
 } // namespace nextpilot::plotscope::workbench

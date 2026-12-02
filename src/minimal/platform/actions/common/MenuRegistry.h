@@ -112,4 +112,7 @@ private:
 };
 
 // 对位 VSCode `export const MenuRegistry`：模块级单例，不是服务。
+// 对位基准 `MenuItem`/`MenuRegistry` 的进程级登记面。
+MenuRegistry &menuRegistry();
+
 } // namespace nextpilot::plotscope::workbench

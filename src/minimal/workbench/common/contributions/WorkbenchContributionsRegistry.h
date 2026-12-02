@@ -50,4 +50,7 @@ private:
 };
 
 // 对位 VSCode `export const WorkbenchContributionsRegistry`：模块级单例，不是服务。
+// 对位基准 `WorkbenchContributionsRegistry.INSTANCE`（进程级单例）。
+WorkbenchContributionsRegistry &workbenchContributionsRegistry();
+
 } // namespace nextpilot::plotscope::workbench
