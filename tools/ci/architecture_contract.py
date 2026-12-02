@@ -55,7 +55,7 @@ LAYER_EXACT = {
     "ps_arrow": 1,
     "ps_recording": 1,
     "ps_views": 3,
-    "ps_workbench": 3,
+    "ps_workbench_common": 3,
     "ps_actions": 3,
     "ps_contributions": 3,
     "ps_workbench_actions": 3,
@@ -69,8 +69,8 @@ LAYER_EXACT = {
     "ps_notification_service": 3,
     "ps_dialogs_service": 3,
     "ps_telemetry_service": 3,
-    "ps_gui": 5,
-    "ps_gui_theme": 3,
+    "ps_workbench_browser": 5,
+    "ps_theme_widgets": 3,
     "ps_minimal": 5,
     "ps_data_tablemodel": 4,
 }
@@ -89,7 +89,7 @@ LAYER_PATTERNS = (
 UNMAPPED_OK = ("ads", "lua")
 LAYER_MIN_EDGES = 1
 
-SHELL_TARGETS = ("ps_gui", "plotscope-minimal")
+SHELL_TARGETS = ("ps_workbench_browser", "plotscope-minimal")
 BUSINESS_TARGET_PREFIXES = ("ps_contrib_", "ps_module_", "ps_toolbox_", "ps_parser_", "ps_plugin_")
 L4_ALLOWED_INTERNAL_LINKS = ("ps_minimal",)
 L4_TARGET_PREFIXES = {

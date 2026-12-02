@@ -16,7 +16,7 @@ namespace nextpilot::plotscope::statusbar {
 //
 // 为什么放在 Workbench 而不是工作台里（D21 教训）：
 //   模块/视图要把"数据源条数、游标读数、回放状态"推到状态栏，但模块不能反向依赖
-//   ps_gui。于是推送走这里的纯数据接缝——生产方只调 updateStatus/flash，
+//   ps_workbench_browser。于是推送走这里的纯数据接缝——生产方只调 updateStatus/flash，
 //   外壳订阅 statusChanged/statusFlashed 渲染；模块既不认识 QWidget，也不认识工作台。
 //
 // 职责边界（重要）：
