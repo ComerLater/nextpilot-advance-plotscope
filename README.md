@@ -72,8 +72,10 @@ ctest --test-dir build --output-on-failure
 
 ## 使用
 
+PlotScope 只有一个入口 `plotscope`：直接启动是图形界面，带参数则以 headless 模式运行。
+
 ```bash
-plotscope-gui                 # 界面：导入日志，拖通道到画布
+plotscope                     # 界面：导入日志，拖通道到画布
 plotscope --info demo.csv     # 文件解析摘要
 plotscope --script run.lua    # headless 脚本
 plotscope --mcp-bridge        # MCP server，供 AI 代理驱动
