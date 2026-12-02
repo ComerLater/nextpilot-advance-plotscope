@@ -573,7 +573,7 @@ int main(int argc, char *argv[])
         return out;
     };
     const auto allGroups = [&]() {
-        QList<RibbonGroupDescriptor> out;
+        QList<RibbonGroupDescriptor> out{};
         for (const auto &page : ribbonSvc->ribbonPages())
             out.append(ribbonSvc->ribbonGroupsOf(page.id));
         return out;
@@ -3154,7 +3154,7 @@ int main(int argc, char *argv[])
             return out;
         };
         const auto allGroups = [&]() {
-            QList<RibbonGroupDescriptor> out;
+            QList<RibbonGroupDescriptor> out{};
             for (const auto &page : ribbonSvc->ribbonPages())
                 out.append(ribbonSvc->ribbonGroupsOf(page.id));
             return out;
@@ -3197,7 +3197,7 @@ int main(int argc, char *argv[])
             return out;
         };
         const auto allGroups = [&]() {
-            QList<RibbonGroupDescriptor> out;
+            QList<RibbonGroupDescriptor> out{};
             for (const auto &page : ribbonSvc->ribbonPages())
                 out.append(ribbonSvc->ribbonGroupsOf(page.id));
             return out;
@@ -3798,7 +3798,7 @@ int main(int argc, char *argv[])
         CHECK(toolbox.mount(std::move(pack)));
         // 用窗口持有的实例：ThemeService 的静态 activeTheme 指向在册实例，
         // 测试里另造一个再析构会留下悬空指针，后续绘制才崩（踩过）。
-        ThemeService *theme = window.themeManager();
+        auto *theme = window.themeManager();
         CHECK(theme != nullptr);
         theme->setExtensionTokens(toolbox.themeTokensAll());
         // 包声明的兜底色能被解析出来；内置 token 不被包覆盖
@@ -4087,7 +4087,7 @@ int main(int argc, char *argv[])
                                              registry.contextValues(), &ok));
         CHECK(ok);
 
-        KeybindingsRegistry bindings;
+        KeybindingsRegistry bindings{};
         bindings.setDefault(QStringLiteral("one"), QStringLiteral("Ctrl+B"));
         bindings.setDefault(QStringLiteral("two"), QStringLiteral("Ctrl+B"));
         CHECK(bindings.sequenceFor(QStringLiteral("one")) == QStringLiteral("Ctrl+B"));

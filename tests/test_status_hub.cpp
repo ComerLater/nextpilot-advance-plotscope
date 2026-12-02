@@ -28,7 +28,7 @@ using namespace nextpilot::plotscope::registry;
 
 static StatusbarEntry makeSpec(const QString &id, StatusSide side, int priority)
 {
-    StatusbarEntry s;
+    StatusbarEntry s{};
     s.id = id;
     s.side = side;
     s.priority = priority;
@@ -43,12 +43,12 @@ int main(int argc, char **argv)
     // 1) 登记：先声明者优先；缺省 provider 补 "module"；未声明 id 不被 updateStatus 接受。
     {
         QSignalSpy declared(&hub, &StatusHub::statusSpecDeclared);
-        StatusbarEntry a = makeSpec(QStringLiteral("data.source.count"), StatusSide::Left, 10);
+        auto a = makeSpec(QStringLiteral("data.source.count"), StatusSide::Left, 10);
         a.text = QStringLiteral("源: 0");
         hub.registerSpec(a);
         CHECK(declared.count() == 1);
 
-        StatusbarEntry dup = makeSpec(QStringLiteral("data.source.count"), StatusSide::Right, 99);
+        auto dup = makeSpec(QStringLiteral("data.source.count"), StatusSide::Right, 99);
         hub.registerSpec(dup); // 同 id 第二次声明：忽略
         CHECK(declared.count() == 1);
         CHECK(hub.spec(QStringLiteral("data.source.count"))->side == StatusSide::Left);
