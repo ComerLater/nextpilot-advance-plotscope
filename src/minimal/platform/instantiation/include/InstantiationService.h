@@ -57,7 +57,7 @@ private:
     bool m_strict = false;
     InstantiationService *m_parent = nullptr;
     // 本容器造出的实例：id → (实例, 用来造它的 descriptor)，dispose 时按真实类型释放。
-    QHash<QString, std::pair<void *, std::shared_ptr<const IDescriptor>>> m_created;
+    mutable QHash<QString, std::pair<void *, std::shared_ptr<const IDescriptor>>> m_created;
     mutable QStringList m_diagnostics;
     // 对位基准 `_activeInstantiations`：同一 id 递归取用时直接拒绝，防依赖成环。
     mutable QSet<QString> m_activeInstantiations;
