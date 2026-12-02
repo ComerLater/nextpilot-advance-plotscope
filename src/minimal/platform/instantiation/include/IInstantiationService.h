@@ -93,13 +93,14 @@ public:
         m_entries.insert(id.name(), e);
     }
 
-    // 供全局 descriptor 表（`registerSingleton`）灌入：容器不解释来源，只按 descriptor 建实例。
-    void set(const QString &id, const QString &typeTag, std::shared_ptr<const IDescriptor> descriptor)
+    // 对位基准 `ServiceCollection.set(id, instanceOrDescriptor)` 的 descriptor 分支：
+    // 外部表（`registerSingleton`）逐条灌入时用，键取 `id.name()`。
+    template <class T> void set(const ServiceIdentifier<T> &id, std::shared_ptr<const IDescriptor> descriptor)
     {
         Entry e;
         e.descriptor = std::move(descriptor);
-        e.typeTag = typeTag;
-        m_entries.insert(id, e);
+        e.typeTag = id.typeTag();
+        m_entries.insert(id.name(), e);
     }
 
     template <class T> bool has(const ServiceIdentifier<T> &id) const { return m_entries.contains(id.name()); }

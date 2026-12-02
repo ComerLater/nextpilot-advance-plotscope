@@ -188,7 +188,7 @@ void Workbench::startup()
 
     instantiation::ServiceCollection collection;
     for (const auto &d : instantiation::getSingletonServiceDescriptors())
-        collection.set(d.id, d.typeTag, d.descriptor);
+        d.insert(collection);
 
     // 入口级覆盖：环境/工作区带产品与路径参数（基准由 desktop 侧 set 进 collection）。
     const QString settingsDir = m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath();
@@ -199,14 +199,14 @@ void Workbench::startup()
                     QCoreApplication::applicationDirPath(), settingsDir,
                     m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
             });
-    collection.set(kEnvironmentServiceId.name(), kEnvironmentServiceId.typeTag(), environmentDescriptor);
+    collection.set(kEnvironmentServiceId, environmentDescriptor);
     std::shared_ptr<const instantiation::IDescriptor> workspaceDescriptor =
         std::make_shared<instantiation::SyncDescriptor<workspace::IWorkspaceContextService>>(
             [this](const instantiation::ServicesAccessor &) {
                 return new workspace::WorkspaceService(
                     m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
             });
-    collection.set(kWorkspaceServiceId.name(), kWorkspaceServiceId.typeTag(), workspaceDescriptor);
+    collection.set(kWorkspaceServiceId, workspaceDescriptor);
 
     m_rootServices = std::make_unique<instantiation::InstantiationService>(collection);
 

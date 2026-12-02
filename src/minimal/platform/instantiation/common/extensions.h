@@ -9,15 +9,15 @@
 #include <QString>
 #include <QVector>
 
+#include <functional>
 #include <memory>
 
 namespace nextpilot::plotscope::instantiation {
 
 struct SingletonServiceDescriptor
 {
-    QString id;
-    QString typeTag;
-    std::shared_ptr<const IDescriptor> descriptor;
+    // 对位基准 `[ServiceIdentifier, SyncDescriptor]`：表里存"怎么 set"，不存擦除后的字符串键。
+    std::function<void(ServiceCollection &)> insert;
 };
 
 void registerSingletonService(const QString &id, const QString &typeTag, std::shared_ptr<const IDescriptor> descriptor);
