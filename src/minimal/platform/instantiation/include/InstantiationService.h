@@ -44,6 +44,9 @@ public:
     };
 
     InstantiationService() = default;
+    // 对位基准 `new InstantiationService(serviceCollection, true)`：构造期按 descriptor 建实例，
+    // 实例归本容器、析构时经 `destroyRaw` 释放；同时把自己登记为 `IInstantiationService`。
+    explicit InstantiationService(const ServiceCollection &services);
     explicit InstantiationService(InstantiationService *parent);
     // 释放 child 由 descriptor 造出的实例；registerSingleton 的外部实例不析构。
     ~InstantiationService() override;
@@ -62,6 +65,8 @@ public:
 
     ServicesAccessor accessor() const override;
     void *createInstanceRaw(const IDescriptor &descriptor) override;
+    // 基准 `createInstance(descriptor)`：工厂拿宿主 accessor 取依赖。
+    void *createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &accessor);
     std::unique_ptr<IInstantiationService> createChild(const ServiceCollection &services) override;
 
     // 当前作用域与父作用域可见的全部 id（去重升序）。

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
+
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
 #include "platform/configuration/common/ConfigurationService.h"
@@ -166,18 +168,19 @@ public:
     }
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
-    nextpilot::plotscope::configuration::ConfigurationService &configuration() { return m_configuration; }
-    const nextpilot::plotscope::configuration::ConfigurationService &configuration() const { return m_configuration; }
-    nextpilot::plotscope::statusbar::StatusbarService &statusbarService() { return m_statusbar; }
-    const nextpilot::plotscope::statusbar::StatusbarService &statusbarService() const { return m_statusbar; }
-    nextpilot::plotscope::log::LogService &log() { return m_log; }
-    const nextpilot::plotscope::log::LogService &log() const { return m_log; }
+    nextpilot::plotscope::configuration::ConfigurationService &configuration() { return *m_configuration; }
+    const nextpilot::plotscope::configuration::ConfigurationService &configuration() const { return *m_configuration; }
+    nextpilot::plotscope::statusbar::StatusbarService &statusbarService() { return *m_statusbar; }
+    const nextpilot::plotscope::statusbar::StatusbarService &statusbarService() const { return *m_statusbar; }
+    nextpilot::plotscope::log::LogService &log() { return *m_log; }
+    const nextpilot::plotscope::log::LogService &log() const { return *m_log; }
     // 组合根登记的服务容器；build() 之前为空。
     nextpilot::plotscope::instantiation::InstantiationService *services() const { return m_services; }
     nextpilot::plotscope::workbench::IExtensionService *extensionService() const { return m_extensionService; }
+    // 对位基准 `Registry.as<IWorkbenchContributionsRegistry>(...)`：模块级单例，不随容器。
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *contributions() const
     {
-        return m_contributionRegistry;
+        return &nextpilot::plotscope::workbench::workbenchContributionsRegistry();
     }
     void appendMessage(const QString &level, const QString &source, const QString &text,
                        const QString &locator = QString());
@@ -386,10 +389,10 @@ private:
     mutable bool m_storageWarned = false;
     WorkbenchThemeService *m_theme = nullptr;
 
-    // 壳内服务（原来由旧宿主上下文/独立 Workbench 服务袋持有，现归工作台组合根）。
-    nextpilot::plotscope::configuration::ConfigurationService m_configuration;
-    nextpilot::plotscope::statusbar::StatusbarService m_statusbar;
-    nextpilot::plotscope::log::LogService m_log;
+    // 壳内服务由根容器按 descriptor 创建并 dispose（对位 VSCode serviceCollection），这里只存取用指针。
+    nextpilot::plotscope::configuration::ConfigurationService *m_configuration = nullptr;
+    nextpilot::plotscope::statusbar::StatusbarService *m_statusbar = nullptr;
+    nextpilot::plotscope::log::LogService *m_log = nullptr;
     std::function<bool(const QString &, QString *)> m_invokeCommand;
     std::function<bool(const QString &, const QHash<QString, QVariant> &)> m_evalWhen; // 系统级主题管理，生命周期归宿主
     // 工作台读回服务（A8b-M2 裁定 52441633 §三）：格式提示/扩展主题 token/Ribbon 页组
@@ -410,20 +413,18 @@ private:
     // 声明顺序决定析构顺序：服务先于 Workbench 基类部件销毁（定稿风险项：扩展/贡献先于窗口清理）。
     const QString m_settingsPath;
     const QString m_extensionsDir;
+    // 根容器（对位 `new InstantiationService(serviceCollection, true)`）：实例由它创建并 dispose，
+    // 下面各指针只是取用缓存，不得 delete。
     std::unique_ptr<instantiation::InstantiationService> m_rootServices;
-    commands::CommandsRegistry m_ownedCommandsRegistry;
-    std::unique_ptr<commands::CommandService> m_ownedCommandService;
-    std::unique_ptr<MenuRegistry> m_ownedMenuRegistry;
-    std::unique_ptr<ViewRegistry> m_ownedViewRegistry;
-    std::unique_ptr<WorkbenchContributionsRegistry> m_ownedContributions;
-    std::unique_ptr<ExtensionService> m_ownedExtensionService;
-    std::shared_ptr<settings::ConfigurationService> m_minimalConfiguration;
-    std::unique_ptr<workspace::WorkspaceService> m_workspaceService;
-    std::unique_ptr<environment::EnvironmentService> m_environmentService;
-    std::unique_ptr<storage::StorageService> m_storageService;
-    std::unique_ptr<notification::NotificationService> m_notificationService;
-    std::unique_ptr<dialogs::DialogService> m_dialogService;
-    std::unique_ptr<telemetry::NullTelemetryService> m_telemetryService;
+    commands::ICommandService *m_commandService = nullptr;
+    IExtensionService *m_extensionService = nullptr;
+    environment::IEnvironmentService *m_environmentService = nullptr;
+    storage::IStorageService *m_storageService = nullptr;
+    workspace::IWorkspaceContextService *m_workspaceService = nullptr;
+    notification::INotificationService *m_notificationService = nullptr;
+    dialogs::IDialogService *m_dialogService = nullptr;
+    telemetry::ITelemetryService *m_telemetryService = nullptr;
+    settings::ConfigurationService *m_configurationSpecs = nullptr;
     bool m_started = false;
 
     // 扩展登记 pending 队列（组合根门面）：startup 前缓冲的外部扩展，Starting 占位后 flush。

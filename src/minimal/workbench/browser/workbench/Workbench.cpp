@@ -54,6 +54,7 @@
 #include "BuiltinExtensions.h"
 #include "parts/views/WorkbenchViewContributions.h"
 #include "workbench/workbench.common.main.h"
+#include "platform/instantiation/common/extensions.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
 #include "platform/environment/include/environment/EnvironmentService.h"
@@ -141,13 +142,9 @@ Workbench::Workbench(const product::ProductConfiguration &spec, const QString &s
                          //                     并由 SARibbon 自绘窗口按钮）
                          // UseRibbonMenuBar = 用 ribbon 条取代系统菜单栏
                          SARibbonMainWindowStyleFlag::UseRibbonFrame | SARibbonMainWindowStyleFlag::UseRibbonMenuBar),
-      m_spec(spec), m_settingsPath(settingsPath), m_extensionsDir(extensionsDir), m_configuration(settingsPath)
+      m_spec(spec), m_settingsPath(settingsPath), m_extensionsDir(extensionsDir)
 {
     initSaribbonResources();
-
-    // 主题是系统级 GUI 能力，构造期就建出来：组合根要在扩展登记前拿到它，
-    // 否则扩展的 themeTokens 贡献会因服务未就绪被跳过。QSS/ribbon 套用在 build()。
-    m_theme = new WorkbenchThemeService(m_configuration, this);
 
     // 窗口标题来自产品 spec；工作台内不写死任何产品名（契约 §19/§20）。
     setWindowTitle(m_spec.displayName);
@@ -158,11 +155,8 @@ Workbench::Workbench(const product::ProductConfiguration &spec, const QString &s
     // —— 调 setMenuBar(nullptr) 会把 ribbon 一起清掉，所以这里不再另建 QMenuBar；
     // 真正的动作由模块/工具箱声明到 ribbon 分组里。
 
-    // 4/4 组合根：容器与壳服务在 startup() 建立（对位 VSCode `Workbench.startup()` →
-    // `initServices()`），构造期只存产品身份、settings 路径与扩展根。
-    // 贡献注册表不依赖容器（instantiate 时才用），构造期建好，外部扩展可在 startup 前登记。
-    m_ownedContributions = std::make_unique<WorkbenchContributionsRegistry>();
-    m_contributionRegistry = m_ownedContributions.get();
+    // 容器与壳服务在 startup() 建立（对位 `Workbench.startup()` → `initServices()`），
+    // 构造期只存产品身份与路径。贡献注册表是模块级单例，不在这里建。
 }
 
 Workbench::~Workbench()
@@ -174,9 +168,8 @@ Workbench::~Workbench()
     setCommandHooks(nullptr, nullptr);
     // 4/4：扩展/贡献的 dispose 可能访问 Workbench 服务，必须在宿主成员析构前完成。
     // 成员析构顺序与声明相反（platform 服务最后析构），这里显式先收扩展与贡献。
-    m_ownedExtensionService.reset();
-    if (m_ownedContributions)
-        m_ownedContributions->disposeAll();
+    if (m_contributionRegistry)
+        m_contributionRegistry->disposeAll();
 }
 
 void Workbench::startup()
@@ -185,39 +178,52 @@ void Workbench::startup()
         return;
     m_started = true;
 
-    // 0) 建根容器与全部壳服务实例，集中登记——对位 vs/workbench/browser/workbench.ts
-    //    的 startup() → initServices()（基准在这一步 new InstantiationService）。
-    m_rootServices = std::make_unique<instantiation::InstantiationService>();
-    m_ownedCommandService = std::make_unique<commands::CommandService>(m_ownedCommandsRegistry);
-    m_ownedMenuRegistry = std::make_unique<MenuRegistry>();
-    m_ownedViewRegistry = std::make_unique<ViewRegistry>();
+    // 0) 对位基准 startup() → initServices()：服务由全局 descriptor 表登记，
+    //    容器按 descriptor 建实例并负责 dispose（`new InstantiationService(serviceCollection, true)`）。
+    registerWorkbenchServices();
 
-    // environment 无上层依赖：扩展扫描根由 environment 服务持有（唯一权威）。
-    m_environmentService = std::make_unique<environment::EnvironmentService>(environment::EnvironmentService::Options{
-        QCoreApplication::applicationDirPath(),
-        m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath(),
-        m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
-    // 运行态键值存储：目录由 environment 注入，服务自身不反查 platform 服务。
-    m_storageService = std::make_unique<storage::StorageService>(m_environmentService->userDataDir());
-    m_workspaceService = std::make_unique<workspace::WorkspaceService>(
-        m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
-    m_notificationService = std::make_unique<notification::NotificationService>();
-    m_dialogService = std::make_unique<dialogs::DialogService>();
-    m_telemetryService = std::make_unique<telemetry::NullTelemetryService>();
-    m_minimalConfiguration = std::make_shared<settings::ConfigurationService>(m_configuration);
-    m_ownedExtensionService = std::make_unique<ExtensionService>(*m_rootServices);
+    instantiation::ServiceCollection collection;
+    for (const auto &d : instantiation::getSingletonServiceDescriptors())
+        collection.set(d.id, d.typeTag, d.descriptor);
 
-    // 借用指针指向宿主实例，后续 build()/运行期沿用。
+    // 入口级覆盖：环境/工作区带产品与路径参数（基准由 desktop 侧 set 进 collection）。
+    const QString settingsDir = m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath();
+    collection.set(kEnvironmentServiceId, kEnvironmentServiceId.typeTag(),
+                   std::make_shared<instantiation::SyncDescriptor<environment::IEnvironmentService>>(
+                       [this, settingsDir](const instantiation::ServicesAccessor &) {
+                           return new environment::EnvironmentService(environment::EnvironmentService::Options{
+                               QCoreApplication::applicationDirPath(), settingsDir,
+                               m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir,
+                               false});
+                       }));
+    collection.set(kWorkspaceServiceId, kWorkspaceServiceId.typeTag(),
+                   std::make_shared<instantiation::SyncDescriptor<workspace::IWorkspaceContextService>>(
+                       [this](const instantiation::ServicesAccessor &) {
+                           return new workspace::WorkspaceService(
+                               m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
+                       }));
+
+    m_rootServices = std::make_unique<instantiation::InstantiationService>(collection);
+
+    // 取用指针：实例归容器，Workbench 只借。
+    const auto accessor = m_rootServices->accessor();
     m_services = m_rootServices.get();
-    m_viewRegistry = m_ownedViewRegistry.get();
-    m_commandService = m_ownedCommandService.get();
-    m_extensionService = m_ownedExtensionService.get();
-
-    registerWorkbenchServices(*m_rootServices, *m_environmentService, *m_storageService, *m_workspaceService,
-                              *m_notificationService, *m_dialogService, *m_telemetryService, m_configuration,
-                              *m_ownedCommandService, *m_ownedMenuRegistry, *m_ownedViewRegistry, m_statusbar,
-                              m_statusbar, m_log, *m_theme, *m_minimalConfiguration, *m_ownedExtensionService,
-                              *m_ownedContributions);
+    m_configuration = accessor.get(kConfigurationServiceId);
+    m_statusbar = accessor.get(kStatusbarSpecServiceId);
+    m_log = accessor.get(kLogServiceId);
+    m_theme = accessor.get(kThemeManagerServiceId);
+    m_environmentService = accessor.get(kEnvironmentServiceId);
+    m_storageService = accessor.get(kStorageServiceId);
+    m_workspaceService = accessor.get(kWorkspaceServiceId);
+    m_notificationService = accessor.get(kNotificationServiceId);
+    m_dialogService = accessor.get(kDialogServiceId);
+    m_telemetryService = accessor.get(kTelemetryServiceId);
+    m_extensionService = accessor.get(kExtensionServiceId);
+    m_commandService = accessor.get(kCommandServiceId);
+    m_menuRegistry = accessor.get(kMenuRegistryServiceId);
+    m_viewRegistry = accessor.get(kViewRegistryServiceId);
+    m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
+    m_configurationSpecs = accessor.get(kConfigSpecServiceId);
 
     // 1) 标准内置清单（shell/builtinViews/Settings/files）+ 骨架视图声明。
     //    内置入口直接登记，声明 core.* owner 占位。
@@ -226,23 +232,23 @@ void Workbench::startup()
         qWarning() << "[Workbench] 工作台内置视图注册失败";
 
     // 2) 贡献阶段顺序：core 的 Starting contribution 先 declare 占位（防抢注）。
-    m_ownedContributions->instantiate(*m_rootServices, LifecyclePhase::Starting);
+    m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Starting);
     // 3) core 占位完成后，才把 startup 前缓冲的外部扩展登记进表（防抢注关键）。
     for (const PendingExtension &pending : m_pendingExtensions)
-        if (!m_ownedExtensionService->registerExtension(pending.description, pending.factory))
+        if (!m_extensionService->registerExtension(pending.description, pending.factory))
             qWarning() << "[Workbench] 扩展登记失败:" << pending.description.identifier;
     m_pendingExtensions.clear();
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
-    m_ownedExtensionService->initialize();
-    registerWorkbenchActions(*m_ownedMenuRegistry, m_ownedCommandsRegistry);
+    m_extensionService->initialize();
+    registerWorkbenchActions(*m_menuRegistry, commandsRegistry());
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
-    build(m_rootServices.get(), *m_ownedCommandService, m_ownedExtensionService.get(), *m_ownedMenuRegistry);
+    build(m_rootServices.get(), *m_commandService, m_extensionService.get(), *m_menuRegistry);
 
     // 6) 其余生命周期阶段。
-    m_ownedContributions->instantiate(*m_rootServices, LifecyclePhase::Ready);
-    m_ownedContributions->instantiate(*m_rootServices, LifecyclePhase::Restored);
-    m_ownedContributions->instantiate(*m_rootServices, LifecyclePhase::Eventually);
+    m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Ready);
+    m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Restored);
+    m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Eventually);
 }
 
 bool Workbench::registerExtension(const ExtensionDescription &description,
@@ -280,7 +286,7 @@ bool Workbench::queueOrRegister(ExtensionDescription description, std::function<
     // 内置清单在 startup 内、容器服务已齐，直接入表；外部扩展在 startup 前缓冲，
     // 待 core Starting 占位完成后由 startup 统一登记（防抢注）。
     if (builtin || m_started)
-        return m_ownedExtensionService->registerExtension(description, std::move(factory));
+        return m_extensionService->registerExtension(description, std::move(factory));
 
     for (const PendingExtension &pending : m_pendingExtensions)
         if (pending.description.identifier == description.identifier)
@@ -1956,7 +1962,7 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
 
 void Workbench::appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator)
 {
-    m_log.append(level, source, text, locator);
+    m_log->append(level, source, text, locator);
     Q_EMIT messageAppended(level, source, text, locator);
 }
 

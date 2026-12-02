@@ -111,4 +111,7 @@ private:
     QList<MenuGroupSpec> m_menuGroups; // 按登记序
 };
 
+// 对位 VSCode `export const MenuRegistry`：模块级单例，不是服务。
+MenuRegistry &menuRegistry();
+
 } // namespace nextpilot::plotscope::workbench

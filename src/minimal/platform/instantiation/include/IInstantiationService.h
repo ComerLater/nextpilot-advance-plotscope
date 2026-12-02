@@ -21,11 +21,13 @@
 
 namespace nextpilot::plotscope::instantiation {
 
+class ServicesAccessor;
+
 class IDescriptor
 {
 public:
     virtual ~IDescriptor() = default;
-    virtual void *createRaw() const = 0;
+    virtual void *createRaw(const ServicesAccessor &accessor) const = 0;
     // 与 createRaw 对称：容器释放 descriptor 造出的实例时按真实类型 delete。
     virtual void destroyRaw(void *instance) const = 0;
     virtual bool supportsDelayedInstantiation() const = 0;
@@ -35,15 +37,24 @@ public:
 template <class T> class SyncDescriptor final : public IDescriptor
 {
 public:
-    using Factory = std::function<T *()>;
+    // 对位基准 `new SyncDescriptor(Ctor, args)`：构造期只存工厂，实例化时由容器把
+    // `ServicesAccessor` 交给工厂（服务依赖经 accessor 取，不在构造参数里逐个传）。
+    using Factory = std::function<T *(const ServicesAccessor &)>;
 
     explicit SyncDescriptor(Factory factory, bool supportsDelayedInstantiation = false)
         : m_factory(std::move(factory)), m_supportsDelayedInstantiation(supportsDelayedInstantiation)
     {
     }
 
-    T *create() const { return m_factory ? m_factory() : nullptr; }
-    void *createRaw() const override { return create(); }
+    // 无依赖工厂（注册表/贡献这类不取服务的类型）。
+    explicit SyncDescriptor(std::function<T *()> factory, bool supportsDelayedInstantiation = false)
+        : m_factory([f = std::move(factory)](const ServicesAccessor &) { return f ? f() : nullptr; }),
+          m_supportsDelayedInstantiation(supportsDelayedInstantiation)
+    {
+    }
+
+    T *create(const ServicesAccessor &accessor) const { return m_factory ? m_factory(accessor) : nullptr; }
+    void *createRaw(const ServicesAccessor &accessor) const override { return create(accessor); }
     void destroyRaw(void *instance) const override { delete static_cast<T *>(instance); }
     QString typeTag() const override { return ServiceTypeTag<T>::value(); }
     bool supportsDelayedInstantiation() const override { return m_supportsDelayedInstantiation; }
@@ -79,6 +90,15 @@ public:
         e.descriptor = std::make_shared<SyncDescriptor<T>>(descriptor);
         e.typeTag = id.typeTag();
         m_entries.insert(id.name(), e);
+    }
+
+    // 供全局 descriptor 表（`registerSingleton`）灌入：容器不解释来源，只按 descriptor 建实例。
+    void set(const QString &id, const QString &typeTag, std::shared_ptr<const IDescriptor> descriptor)
+    {
+        Entry e;
+        e.descriptor = std::move(descriptor);
+        e.typeTag = typeTag;
+        m_entries.insert(id, e);
     }
 
     template <class T> bool has(const ServiceIdentifier<T> &id) const { return m_entries.contains(id.name()); }
@@ -134,5 +154,8 @@ public:
         return fn(a);
     }
 };
+
+// 容器自身也是服务（基准 `serviceCollection.set(IInstantiationService, this)`）。
+inline constexpr ServiceIdentifier<IInstantiationService> kInstantiationServiceId{"instantiation.service"};
 
 } // namespace nextpilot::plotscope::instantiation

@@ -7,6 +7,33 @@ namespace nextpilot::plotscope::instantiation {
 
 InstantiationService::InstantiationService(InstantiationService *parent) : m_parent(parent) {}
 
+InstantiationService::InstantiationService(const ServiceCollection &services)
+{
+    Entry self;
+    self.instance = this;
+    self.owner = QStringLiteral("instantiation");
+    self.typeTag = ServiceTypeTag<IInstantiationService>::value();
+    self.seq = ++m_seq;
+    m_entries.insert(kInstantiationServiceId.name(), self);
+
+    for (auto it = services.entries().cbegin(); it != services.entries().cend(); ++it)
+    {
+        Entry e;
+        e.owner = QStringLiteral("singleton");
+        e.typeTag = it.value().typeTag;
+        e.seq = ++m_seq;
+        e.descriptor = it.value().descriptor;
+        if (e.descriptor && !e.descriptor->supportsDelayedInstantiation())
+            e.instance = e.descriptor->createRaw(accessor());
+        else if (!e.descriptor)
+            e.instance = it.value().instance;
+        e.ownsInstance = e.instance != nullptr && e.descriptor != nullptr;
+        if (e.instance == nullptr)
+            appendDiagnostic(QStringLiteral("InstantiationService: descriptor produced null (id=%1)").arg(it.key()));
+        m_entries.insert(it.key(), e);
+    }
+}
+
 InstantiationService::~InstantiationService()
 {
     for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
@@ -93,7 +120,15 @@ ServicesAccessor InstantiationService::accessor() const
     });
 }
 
-void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor) { return descriptor.createRaw(); }
+void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor)
+{
+    return descriptor.createRaw(accessor());
+}
+
+void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &accessor)
+{
+    return descriptor.createRaw(accessor);
+}
 
 std::unique_ptr<IInstantiationService> InstantiationService::createChild(const ServiceCollection &services)
 {
@@ -108,7 +143,7 @@ std::unique_ptr<IInstantiationService> InstantiationService::createChild(const S
         e.descriptor = it.value().descriptor;
         if (e.descriptor && !e.descriptor->supportsDelayedInstantiation())
         {
-            e.instance = e.descriptor->createRaw();
+            e.instance = e.descriptor->createRaw(child->accessor());
             e.ownsInstance = e.instance != nullptr;
         }
         else if (!e.descriptor)
@@ -131,7 +166,7 @@ InstantiationService::Entry *InstantiationService::findEntryForRead(const QStrin
     Entry *e = &it.value();
     if (!e->instance && e->descriptor)
     {
-        e->instance = e->descriptor->createRaw();
+        e->instance = e->descriptor->createRaw(accessor());
         e->ownsInstance = e->instance != nullptr;
         if (!e->instance)
             appendDiagnostic(QStringLiteral("accessor: delayed descriptor produced null (id=%1)").arg(id));

@@ -49,4 +49,7 @@ private:
     QStringList m_diagnostics;
 };
 
+// 对位 VSCode `export const WorkbenchContributionsRegistry`：模块级单例，不是服务。
+WorkbenchContributionsRegistry &workbenchContributionsRegistry();
+
 } // namespace nextpilot::plotscope::workbench

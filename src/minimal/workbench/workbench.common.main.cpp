@@ -1,64 +1,105 @@
 #include "workbench.common.main.h"
 
+#include "platform/instantiation/common/extensions.h"
+#include "platform/instantiation/include/InstantiationService.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
-#include "workbench/common/include/IStatusbarService.h"
+
+#include "platform/configuration/common/ConfigurationService.h"
+#include "platform/commands/common/CommandService.h"
+#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/dialogs/include/dialogs/DialogService.h"
+#include "platform/environment/include/environment/IEnvironmentService.h"
+#include "platform/log/common/LogService.h"
+#include "platform/notification/include/notification/NotificationService.h"
+#include "platform/storage/include/storage/StorageService.h"
+#include "platform/telemetry/include/telemetry/NullTelemetryService.h"
+#include "platform/workspace/include/workspace/WorkspaceService.h"
+#include "platform/actions/common/MenuRegistry.h"
+#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
+#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "workbench/services/extensions/browser/ExtensionService.h"
+#include "workbench/services/statusbar/browser/StatusbarService.h"
+#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+
+#include <QString>
 
 namespace nextpilot::plotscope::workbench {
 
-using nextpilot::plotscope::instantiation::ServiceTypeTag;
-
-// 集中登记全部壳服务（对位 VSCode workbench.common.main.ts 的 registerSingleton 清单）。
-// 实例由组合根持有，这里只把借用裸指针登记进根容器。
-void registerWorkbenchServices(
-    instantiation::InstantiationService &services, environment::IEnvironmentService &environment,
-    storage::IStorageService &storage, workspace::IWorkspaceContextService &workspace,
-    notification::INotificationService &notification, dialogs::IDialogService &dialogs,
-    telemetry::ITelemetryService &telemetry, nextpilot::plotscope::configuration::ConfigurationService &configuration,
-    commands::ICommandService &commands, MenuRegistry &menus, ViewRegistry &views, IStatusbarService &statusbarRead,
-    nextpilot::plotscope::statusbar::StatusbarService &statusbarSpecs, nextpilot::plotscope::log::LogService &log,
-    WorkbenchThemeService &theme, settings::ConfigurationService &configSpecs, IExtensionService &extensions,
-    IWorkbenchContributionsRegistry &contributions)
+// 依赖注入照基准：工厂拿容器 accessor 取依赖，不再由组合根 new 好再传引用。
+void registerWorkbenchServices()
 {
-    // 依赖逆序注册（platform 面先登记，workbench 侧服务后登记），保证 accessor 取用与诊断输出不变。
-    services.registerSingleton(kEnvironmentServiceId.name(), &environment, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<environment::IEnvironmentService>::value());
-    services.registerSingleton(kStorageServiceId.name(), &storage, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<storage::IStorageService>::value());
+    using instantiation::registerSingleton;
+    using instantiation::ServicesAccessor;
+    using instantiation::SyncDescriptor;
 
-    services.registerSingleton(QStringLiteral("vscode.configuration"), &configuration, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<nextpilot::plotscope::configuration::ConfigurationService>::value());
-    services.registerSingleton(QStringLiteral("vscode.statusbar"), &statusbarRead, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<nextpilot::plotscope::workbench::IStatusbarService>::value());
-    services.registerSingleton(QStringLiteral("vscode.log"), &log, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<nextpilot::plotscope::log::LogService>::value());
-    services.registerSingleton(QStringLiteral("views.registry"), &views, QStringLiteral("core.workbench.shell"), 1,
-                               ServiceTypeTag<ViewRegistry>::value());
-    services.registerSingleton(kMenuRegistryServiceId.name(), &menus, QStringLiteral("core.workbench.shell"), 1,
-                               ServiceTypeTag<MenuRegistry>::value());
-    services.registerSingleton(kStatusbarSpecServiceId.name(), &statusbarSpecs, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<nextpilot::plotscope::statusbar::StatusbarService>::value());
-    services.registerSingleton(kThemeManagerServiceId.name(), &theme, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<WorkbenchThemeService>::value());
-    services.registerSingleton(kConfigSpecServiceId.name(), &configSpecs, QStringLiteral("core.settings"), 1,
-                               ServiceTypeTag<settings::ConfigurationService>::value());
-    services.registerSingleton(QStringLiteral("vscode.commands"), &commands, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<nextpilot::plotscope::commands::ICommandService>::value());
+    registerSingleton(kStorageServiceId, SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
+                          const auto *env = a.get(kEnvironmentServiceId);
+                          return new storage::StorageService(env ? env->userDataDir() : QString());
+                      }));
 
-    // platform 服务面（组合根持有实例，容器只存借用裸指针）。
-    services.registerSingleton(kWorkspaceServiceId.name(), &workspace, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<workspace::IWorkspaceContextService>::value());
-    services.registerSingleton(kNotificationServiceId.name(), &notification, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<notification::INotificationService>::value());
-    services.registerSingleton(kDialogServiceId.name(), &dialogs, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<dialogs::IDialogService>::value());
-    services.registerSingleton(kTelemetryServiceId.name(), &telemetry, QStringLiteral("platform"), 1,
-                               ServiceTypeTag<telemetry::ITelemetryService>::value());
+    registerSingleton(
+        kConfigurationServiceId,
+        SyncDescriptor<nextpilot::plotscope::configuration::ConfigurationService>([](const ServicesAccessor &a) {
+            const auto *env = a.get(kEnvironmentServiceId);
+            const QString dir = env ? env->userDataDir() : QString();
+            return new nextpilot::plotscope::configuration::ConfigurationService(
+                dir.isEmpty() ? QString() : dir + QStringLiteral("/settings.json"));
+        }));
 
-    services.registerSingleton(QStringLiteral("vscode.extensions"), &extensions, QStringLiteral("workbench"), 1,
-                               ServiceTypeTag<IExtensionService>::value());
-    services.registerSingleton(kWorkbenchContributionsRegistryId.name(), &contributions,
-                               QStringLiteral("core.workbench.shell"), 1,
-                               ServiceTypeTag<IWorkbenchContributionsRegistry>::value());
+    registerSingleton(kNotificationServiceId,
+                      SyncDescriptor<notification::INotificationService>(
+                          [](const ServicesAccessor &) { return new notification::NotificationService(); }));
+
+    registerSingleton(kDialogServiceId, SyncDescriptor<dialogs::IDialogService>(
+                                            [](const ServicesAccessor &) { return new dialogs::DialogService(); }));
+
+    registerSingleton(kTelemetryServiceId, SyncDescriptor<telemetry::ITelemetryService>([](const ServicesAccessor &) {
+                          return new telemetry::NullTelemetryService();
+                      }));
+
+    registerSingleton(log::kLogServiceId,
+                      SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
+
+    registerSingleton(kCommandServiceId, SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &) {
+                          return new commands::CommandService(commandsRegistry());
+                      }));
+
+    registerSingleton(kMenuRegistryServiceId,
+                      SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return &menuRegistry(); }));
+
+    registerSingleton(kViewRegistryServiceId,
+                      SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return &viewRegistry(); }));
+
+    registerSingleton(kStatusbarSpecServiceId,
+                      SyncDescriptor<nextpilot::plotscope::statusbar::StatusbarService>([](const ServicesAccessor &) {
+                          return new nextpilot::plotscope::statusbar::StatusbarService();
+                      }));
+
+    registerSingleton(kThemeManagerServiceId, SyncDescriptor<WorkbenchThemeService>([](const ServicesAccessor &a) {
+                          return new WorkbenchThemeService(*a.get(kConfigurationServiceId), nullptr);
+                      }));
+    registerSingleton(kThemeServiceId, SyncDescriptor<IThemeService>([](const ServicesAccessor &a) {
+                          return static_cast<IThemeService *>(a.get(kThemeManagerServiceId));
+                      }));
+
+    registerSingleton(kConfigSpecServiceId,
+                      SyncDescriptor<settings::ConfigurationService>([](const ServicesAccessor &a) {
+                          return new settings::ConfigurationService(*a.get(kConfigurationServiceId));
+                      }));
+
+    registerSingleton(kExtensionServiceId, SyncDescriptor<IExtensionService>([](const ServicesAccessor &a) {
+                          return new ExtensionService(static_cast<instantiation::InstantiationService &>(
+                              *a.get(instantiation::kInstantiationServiceId)));
+                      }));
+
+    registerSingleton(kWorkbenchContributionsRegistryId,
+                      SyncDescriptor<IWorkbenchContributionsRegistry>(
+                          [](const ServicesAccessor &) { return &workbenchContributionsRegistry(); }));
+
+    registerSingleton(kWorkspaceServiceId,
+                      SyncDescriptor<workspace::IWorkspaceContextService>(
+                          [](const ServicesAccessor &) { return new workspace::WorkspaceService(); }));
 }
 
 } // namespace nextpilot::plotscope::workbench
