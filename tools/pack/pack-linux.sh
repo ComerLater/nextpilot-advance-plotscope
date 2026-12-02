@@ -71,15 +71,12 @@ log "二进制：plotscope $(du -h "$BIN_STAGE" | cut -f1)"
 # ---- 2. 收集动态依赖 ----
 # 单一产品二进制，只对它跑 ldd 收集依赖。
 QT_LIB=""
-for b in "$GUI_BIN"; do
-  while IFS= read -r line; do
-    case "$line" in
-      *libQt6Core.so*) p="${line#*=> }"; p="${p%% (*}"; p="$(echo "$p" | xargs)";
-        [ -f "$p" ] && QT_LIB="$(dirname "$p")" && break ;;
-    esac
-  done < <(LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" ldd "$b" 2>/dev/null)
-  [ -n "$QT_LIB" ] && break
-done
+while IFS= read -r line; do
+  case "$line" in
+    *libQt6Core.so*) p="${line#*=> }"; p="${p%% (*}"; p="$(echo "$p" | xargs)";
+      [ -f "$p" ] && QT_LIB="$(dirname "$p")" && break ;;
+  esac
+done < <(LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" ldd "$GUI_BIN" 2>/dev/null)
 # ldd 经 LD_LIBRARY_PATH 命中时会打印相对路径（deps/Qt/...），后面按 / 前缀判定
 # 「是否系统库」就全部落空。先钉成绝对路径，收集才可靠。
 [ -n "$QT_LIB" ] && QT_LIB="$(cd "$QT_LIB" && pwd)"
