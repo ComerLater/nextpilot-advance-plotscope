@@ -1,7 +1,7 @@
 #pragma once
 
 #include "platform/configuration/common/ConfigurationService.h"
-#include "IThemeService.h"
+#include "workbench/services/themes/common/IWorkbenchThemeService.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
 #include "workbench/common/contributions/ContributionParser.h"
@@ -26,13 +26,13 @@ namespace nextpilot::plotscope::workbench {
 // 设计：
 //   · **token 化**：颜色以语义 token 表达（text / textDim / accent ...），
 //     十六进制色值只在 uischema 色表里出现一次；
-//     视图代码一律 ThemeService::color(token) / styleSheet()，符合根 AGENTS §12.1。
-//   · **不认识第三方**：ThemeService 只产出 token/色/QSS 并发 themeChanged；
+//     视图代码一律 WorkbenchThemeService::color(token) / styleSheet()，符合根 AGENTS §12.1。
+//   · **不认识第三方**：WorkbenchThemeService 只产出 token/色/QSS 并发 themeChanged；
 //     SARibbon / ADS 的换肤由绑定器订阅 themeChanged 自己套用（ARCHITECTURE §7：
 //     只有绑定器知道 SARibbon/ADS）。于是 core/host 与 GUI 第三方都不污染。
 //   · **走命令**：theme.set / theme.toggle / theme.get 由 Workbench 注册命令，
 //     与 CLI/脚本同一条命令路径；本类只提供纯操作。
-class ThemeService final : public QObject, public IThemeService
+class WorkbenchThemeService final : public QObject, public IWorkbenchThemeService
 {
     Q_OBJECT
 public:
@@ -43,11 +43,11 @@ public:
     };
     Q_ENUM(Theme)
 
-    explicit ThemeService(nextpilot::plotscope::configuration::ConfigurationService &settings,
-                          QObject *parent = nullptr);
-    ~ThemeService() override;
+    explicit WorkbenchThemeService(nextpilot::plotscope::configuration::ConfigurationService &settings,
+                                   QObject *parent = nullptr);
+    ~WorkbenchThemeService() override;
 
-    // --- IThemeService ---
+    // --- IWorkbenchThemeService（继承 IThemeService 读回面）---
     QString currentTheme() const override;
     void setTheme(const QString &id) override;
     QColor color(const QString &token) const override;
@@ -78,7 +78,7 @@ public:
     void applyCurrent();
 
     // --- token 取色（§12.1：UI 颜色的唯一来源）---
-    // 当前主题（含扩展包兜底色）见上方 IThemeService::color。
+    // 当前主题（含扩展包兜底色）见上方 IWorkbenchThemeService::color。
     // 以下三个静态入口委托 uischema::ThemeTokens（纯函数，可测试）。
     static QColor color(Theme theme, const QString &token); // 指定主题
     static QColor seriesColor(int index, Theme theme);      // 数据语义色集中定义
@@ -108,7 +108,7 @@ public:
     static constexpr const char *kThemeKey = "app/theme";
 
 Q_SIGNALS:
-    void themeChanged(nextpilot::plotscope::workbench::ThemeService::Theme theme);
+    void themeChanged(nextpilot::plotscope::workbench::WorkbenchThemeService::Theme theme);
 
 private:
     void apply();         // 应用全局 QSS 到 QApplication
