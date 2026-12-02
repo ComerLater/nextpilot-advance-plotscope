@@ -186,7 +186,8 @@ void Workbench::startup()
     //    容器按 descriptor 建实例并负责 dispose（`new InstantiationService(serviceCollection, true)`）。
     registerWorkbenchServices();
 
-    instantiation::ServiceCollection collection;
+    m_serviceCollection = std::make_shared<instantiation::ServiceCollection>();
+    instantiation::ServiceCollection &collection = *m_serviceCollection;
     for (const auto &d : instantiation::getSingletonServiceDescriptors())
         d.insert(collection);
 
@@ -208,7 +209,7 @@ void Workbench::startup()
             });
     collection.set(kWorkspaceServiceId, workspaceDescriptor);
 
-    m_rootServices = std::make_unique<instantiation::InstantiationService>(collection);
+    m_rootServices = std::make_unique<instantiation::InstantiationService>(m_serviceCollection);
 
     // 取用指针：实例归容器，Workbench 只借。
     const auto accessor = m_rootServices->accessor();
@@ -463,17 +464,12 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             m_editorService = m_editor;
             // Activity 声明读回面要在 rebuild 之前就位（containersIn("activitybar")）。
             m_parts.activitybar->setViewsService(m_views);
-            services->registerSingleton(QStringLiteral("views.readback"), static_cast<IViewsService *>(m_views),
-                                        QStringLiteral("core.workbench.shell"), 1,
-                                        ServiceTypeTag<IViewsService>::value());
-            services->registerSingleton(QStringLiteral("editor.readback"), static_cast<IEditorService *>(m_editor),
-                                        QStringLiteral("core.workbench.shell"), 1,
-                                        ServiceTypeTag<IEditorService>::value());
+            // 读回面登记：对位基准 `serviceCollection.set(id, instance)`。
+            m_serviceCollection->set(kViewsReadbackId, static_cast<IViewsService *>(m_views));
+            m_serviceCollection->set(kEditorServiceId, static_cast<IEditorService *>(m_editor));
             // startup() 已按 IStatusbarService 注册过时不再重复注册；同 id 重复会被容器拒绝。
             if (!services->accessor().get(nextpilot::plotscope::workbench::kStatusbarServiceId))
-                services->registerSingleton(
-                    QStringLiteral("vscode.statusbar"), static_cast<IStatusbarService *>(m_statusbar),
-                    QStringLiteral("core.workbench.shell"), 1, ServiceTypeTag<IStatusbarService>::value());
+                m_serviceCollection->set(kStatusbarServiceId, static_cast<IStatusbarService *>(m_statusbar));
             // 声明读回面在激活前就位：rebuild / declareViewToggleCommands 依赖它。
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);
         }
@@ -513,8 +509,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     //    SARibbon/ADS 选择器归 TitlebarPart/Layout，它们订阅后各自套用——守
     //    ARCHITECTURE §7"绑定器是唯一知道 SARibbon/ADS 的地方"。
     if (services)
-        services->registerSingleton(QStringLiteral("vscode.theme"), static_cast<IThemeService *>(m_theme),
-                                    QStringLiteral("core.workbench.shell"), 1, ServiceTypeTag<IThemeService>::value());
+        m_serviceCollection->set(kThemeServiceId, static_cast<IThemeService *>(m_theme));
     refreshThemeTokens();
     QObject::connect(m_theme, &WorkbenchThemeService::themeChanged, this, [this](WorkbenchThemeService::Theme) {
         m_parts.ribbon->applyTheme(*m_theme);

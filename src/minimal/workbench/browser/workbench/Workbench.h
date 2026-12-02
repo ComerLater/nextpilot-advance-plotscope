@@ -415,6 +415,8 @@ private:
     // 声明顺序决定析构顺序：服务先于 Workbench 基类部件销毁（定稿风险项：扩展/贡献先于窗口清理）。
     const QString m_settingsPath;
     const QString m_extensionsDir;
+    // 基准 startup() 的 `serviceCollection`：由入口建、交给根容器，按 descriptor 建实例。
+    std::shared_ptr<instantiation::ServiceCollection> m_serviceCollection;
     // 根容器（对位 `new InstantiationService(serviceCollection, true)`）：实例由它创建并 dispose，
     // 下面各指针只是取用缓存，不得 delete。
     std::unique_ptr<instantiation::InstantiationService> m_rootServices;

@@ -16,17 +16,20 @@ namespace nextpilot::plotscope::instantiation {
 
 struct SingletonServiceDescriptor
 {
-    // 对位基准 `[ServiceIdentifier, SyncDescriptor]`：表里存"怎么 set"，不存擦除后的字符串键。
+    // 对位基准 `[ServiceIdentifier, SyncDescriptor]` 的对：表里存"怎么 set 进集合"，
+    // 不存擦除后的字符串键，避免拼名字丢失类型。
     std::function<void(ServiceCollection &)> insert;
 };
 
-void registerSingletonService(const QString &id, const QString &typeTag, std::shared_ptr<const IDescriptor> descriptor);
+void appendSingletonDescriptor(const SingletonServiceDescriptor &descriptor);
 
 const QVector<SingletonServiceDescriptor> &getSingletonServiceDescriptors();
 
 template <class T> void registerSingleton(const ServiceIdentifier<T> &id, const SyncDescriptor<T> &descriptor)
 {
-    registerSingletonService(id.name(), id.typeTag(), std::make_shared<SyncDescriptor<T>>(descriptor));
+    std::shared_ptr<const IDescriptor> d = std::make_shared<SyncDescriptor<T>>(descriptor);
+    appendSingletonDescriptor(
+        SingletonServiceDescriptor{[id, d](ServiceCollection &collection) { collection.set(id, d); }});
 }
 
 } // namespace nextpilot::plotscope::instantiation

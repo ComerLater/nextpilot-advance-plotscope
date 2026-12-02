@@ -10,14 +10,7 @@ QVector<SingletonServiceDescriptor> &registry()
 }
 } // namespace
 
-void registerSingletonService(const QString &id, const QString &typeTag, std::shared_ptr<const IDescriptor> descriptor)
-{
-    SingletonServiceDescriptor d;
-    d.id = id;
-    d.typeTag = typeTag;
-    d.descriptor = std::move(descriptor);
-    registry().append(d);
-}
+void appendSingletonDescriptor(const SingletonServiceDescriptor &descriptor) { registry().append(descriptor); }
 
 const QVector<SingletonServiceDescriptor> &getSingletonServiceDescriptors() { return registry(); }
 

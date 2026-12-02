@@ -1,87 +1,95 @@
 #include "InstantiationService.h"
 
-#include <QVector>
-#include <algorithm>
-
 namespace nextpilot::plotscope::instantiation {
 
-InstantiationService::InstantiationService(InstantiationService *parent) : m_parent(parent) {}
-
-InstantiationService::InstantiationService(const ServiceCollection &services)
+InstantiationService::InstantiationService(std::shared_ptr<ServiceCollection> services, bool strict,
+                                           InstantiationService *parent)
+    : m_services(services ? std::move(services) : std::make_shared<ServiceCollection>()), m_strict(strict),
+      m_parent(parent)
 {
-    // 对位基准 constructor：只把 collection 存进自身并登记 `IInstantiationService`，
-    // 不建任何实例；实例由 `_getOrCreateServiceInstance` 在首次取用时创建并缓存。
-    Entry self;
-    self.instance = this;
-    self.owner = QStringLiteral("instantiation");
-    self.typeTag = ServiceTypeTag<IInstantiationService>::value();
-    self.seq = ++m_seq;
-    m_entries.insert(kInstantiationServiceId.name(), self);
+    // 基准构造的全部动作：把自己登记进集合。
+    m_services->set(kInstantiationServiceId, static_cast<IInstantiationService *>(this));
+}
 
-    for (auto it = services.entries().cbegin(); it != services.entries().cend(); ++it)
+InstantiationService::~InstantiationService() { dispose(); }
+
+void InstantiationService::dispose()
+{
+    for (auto it = m_created.begin(); it != m_created.end(); ++it)
+        if (it.value().second && it.value().first)
+            it.value().second->destroyRaw(it.value().first);
+    m_created.clear();
+}
+
+void *InstantiationService::getOrCreateServiceInstance(const QString &id, const QString &typeTag) const
+{
+    // 基准 `_getServiceInstanceOrDescriptor`：先查本集合，未命中回父容器。
+    auto it = m_services->m_entries.find(id);
+    if (it == m_services->m_entries.end())
     {
-        Entry e;
-        e.owner = QStringLiteral("singleton");
-        e.typeTag = it.value().typeTag;
-        e.seq = ++m_seq;
-        e.descriptor = it.value().descriptor;
-        e.instance = it.value().instance;
-        m_entries.insert(it.key(), e);
+        if (m_parent)
+            return m_parent->getOrCreateServiceInstance(id, typeTag);
+        appendDiagnostic(m_strict ? QStringLiteral("accessor: service not registered '%1' (strict)").arg(id)
+                                  : QStringLiteral("accessor: service not registered '%1'").arg(id));
+        return nullptr;
     }
+
+    ServiceCollection::Entry &e = it.value();
+    if (!typeTag.isEmpty() && !e.typeTag.isEmpty() && e.typeTag != typeTag)
+    {
+        appendDiagnostic(QStringLiteral("accessor: type tag mismatch '%1'").arg(id));
+        return nullptr;
+    }
+    if (e.instance)
+        return e.instance;
+    if (!e.descriptor)
+    {
+        appendDiagnostic(QStringLiteral("accessor: entry has neither instance nor descriptor '%1'").arg(id));
+        return nullptr;
+    }
+    if (m_activeInstantiations.contains(id))
+    {
+        appendDiagnostic(QStringLiteral("accessor: recursive instantiation of '%1'").arg(id));
+        return nullptr;
+    }
+
+    m_activeInstantiations.insert(id);
+    void *created = e.descriptor->createRaw(accessor());
+    m_activeInstantiations.remove(id);
+    if (!created)
+    {
+        appendDiagnostic(QStringLiteral("accessor: descriptor produced null (id=%1)").arg(id));
+        return nullptr;
+    }
+    e.instance = created;
+    m_created.insert(id, {created, e.descriptor});
+    return created;
+}
+
+ServicesAccessor InstantiationService::accessor() const
+{
+    return ServicesAccessor(
+        [this](const QString &id, const QString &typeTag) { return getOrCreateServiceInstance(id, typeTag); });
+}
+
+void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor)
+{
+    return createInstanceRaw(descriptor, accessor());
+}
+
+void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &acc)
+{
+    return descriptor.createRaw(acc);
 }
 
 std::unique_ptr<IInstantiationService> InstantiationService::createChild(const ServiceCollection &services)
 {
-    // 对位基准 createChild：只建子容器并挂父，不提前建实例。
-    auto child = std::make_unique<InstantiationService>(this);
-    for (auto it = services.entries().cbegin(); it != services.entries().cend(); ++it)
-    {
-        Entry e;
-        e.owner = QStringLiteral("child");
-        e.version = 1;
-        e.typeTag = it.value().typeTag;
-        e.seq = ++child->m_seq;
-        e.descriptor = it.value().descriptor;
-        e.instance = it.value().instance;
-        child->m_entries.insert(it.key(), e);
-    }
-    return child;
-}
-
-InstantiationService::Entry *InstantiationService::findEntryForRead(const QString &id) const
-{
-    auto it = m_entries.find(id);
-    if (it == m_entries.end())
-        return m_parent ? m_parent->findEntryForRead(id) : nullptr;
-
-    Entry *e = &it.value();
-    if (!e->instance && e->descriptor)
-    {
-        // 对位 `_safeCreateAndCacheServiceInstance`：同 id 递归取用直接拒绝，防依赖成环。
-        if (m_activeInstantiations.contains(id))
-        {
-            appendDiagnostic(QStringLiteral("accessor: recursive instantiation of '%1'").arg(id));
-            return nullptr;
-        }
-        m_activeInstantiations.insert(id);
-        e->instance = e->descriptor->createRaw(accessor());
-        m_activeInstantiations.remove(id);
-        e->ownsInstance = e->instance != nullptr;
-        if (!e->instance)
-            appendDiagnostic(QStringLiteral("accessor: descriptor produced null (id=%1)").arg(id));
-    }
-    return e;
+    // 基准 `createChild(services, store?)`：子容器拿调用方给的集合，父容器只做回退。
+    auto owned = std::make_shared<ServiceCollection>(services);
+    return std::make_unique<InstantiationService>(owned, m_strict, this);
 }
 
 QStringList InstantiationService::diagnostics() const { return m_diagnostics; }
-
-void InstantiationService::releaseOwned(Entry &entry) const
-{
-    if (entry.ownsInstance && entry.descriptor && entry.instance)
-        entry.descriptor->destroyRaw(entry.instance);
-    entry.ownsInstance = false;
-    entry.instance = nullptr;
-}
 
 void InstantiationService::appendDiagnostic(const QString &msg) const { m_diagnostics.append(msg); }
 
