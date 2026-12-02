@@ -28,7 +28,7 @@ InstantiationService::InstantiationService(const ServiceCollection &services)
         else if (!e.descriptor)
             e.instance = it.value().instance;
         e.ownsInstance = e.instance != nullptr && e.descriptor != nullptr;
-        if (e.instance == nullptr)
+        if (e.instance == nullptr && e.descriptor && !e.descriptor->supportsDelayedInstantiation())
             appendDiagnostic(QStringLiteral("InstantiationService: descriptor produced null (id=%1)").arg(it.key()));
         m_entries.insert(it.key(), e);
     }
