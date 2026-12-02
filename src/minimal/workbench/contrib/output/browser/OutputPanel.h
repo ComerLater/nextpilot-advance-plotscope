@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QWidget>
-#include "workbench/common/include/ICommands.h"
+#include "workbench/common/workbench/ICommands.h"
 
 class QPlainTextEdit;
 

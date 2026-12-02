@@ -4,7 +4,7 @@
 #include "commands/ICommandService.h"
 #include "workbench/common/contributions/ContributionParser.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
+#include "workbench/common/workbench/WorkbenchServiceIds.h"
 #include "workbench/common/views/ViewRegistry.h"
 
 #include <QDebug>

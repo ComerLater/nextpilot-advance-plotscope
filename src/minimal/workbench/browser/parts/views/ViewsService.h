@@ -6,7 +6,7 @@
 // 模块只见接口，不见 workbench:: 类型。
 
 #include "IViewsService.h"
-#include "workbench/common/include/ICommands.h"
+#include "workbench/common/workbench/ICommands.h"
 
 #include <QHash>
 #include <QPointer>

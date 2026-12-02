@@ -3,7 +3,7 @@
 
 #include "Workbench.h"
 #include "WorkbenchStarter.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
+#include "workbench/common/workbench/WorkbenchServiceIds.h"
 #include "ProductConfiguration.h"
 #include "InstantiationService.h"
 #include "IStatusbarService.h"

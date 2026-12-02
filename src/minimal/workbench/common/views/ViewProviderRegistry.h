@@ -8,8 +8,8 @@
 // - `ITreeViewService.registerTreeDataProvider(viewId, provider)`（workbench/contrib/treeView）
 // VSCode 没有单独的 "view provider registry" 类，本类名是本仓适配，不属 VSCode 原名。
 
-#include "workbench/common/include/ICommands.h"
-#include "workbench/common/include/IViewsService.h"
+#include "workbench/common/workbench/ICommands.h"
+#include "workbench/common/workbench/IViewsService.h"
 
 #include <QHash>
 #include <QString>

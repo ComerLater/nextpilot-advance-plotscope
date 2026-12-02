@@ -5,7 +5,7 @@
 // VSCode 对位 `vscode.window.registerCustomEditorProvider` 的消费面 + customEditors 查询。
 
 #include "workbench/common/contributions/ContributionParser.h" // ContributedCustomEditor（纯数据）
-#include "workbench/common/include/ICommands.h"
+#include "workbench/common/workbench/ICommands.h"
 #include "workbench/common/editor/IEditorProvider.h"
 #include "workbench/common/editor/ResourceRef.h"
 

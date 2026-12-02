@@ -3,7 +3,7 @@
 #include "workbench/common/editor/ResourceRef.h"
 #include "workbench/contrib/files/browser/FindController.h"
 #include "workbench/contrib/files/browser/SyntaxHighlighter.h"
-#include "workbench/common/include/IThemeService.h"
+#include "workbench/common/workbench/IThemeService.h"
 #include "workbench/contrib/files/browser/TextFileEditor.h"
 
 #include <QApplication>

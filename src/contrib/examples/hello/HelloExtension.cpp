@@ -3,7 +3,7 @@
 #include "base/common/Result.h"
 #include "commands/ICommandService.h"
 #include "IStatusbarService.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
+#include "workbench/common/workbench/WorkbenchServiceIds.h"
 
 #include <QDebug>
 #include <QVariant>
