@@ -188,20 +188,21 @@ void Workbench::startup()
 
     // 入口级覆盖：环境/工作区带产品与路径参数（基准由 desktop 侧 set 进 collection）。
     const QString settingsDir = m_settingsPath.isEmpty() ? QString() : QFileInfo(m_settingsPath).absolutePath();
-    collection.set(kEnvironmentServiceId, kEnvironmentServiceId.typeTag(),
-                   std::make_shared<instantiation::SyncDescriptor<environment::IEnvironmentService>>(
-                       [this, settingsDir](const instantiation::ServicesAccessor &) {
-                           return new environment::EnvironmentService(environment::EnvironmentService::Options{
-                               QCoreApplication::applicationDirPath(), settingsDir,
-                               m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir,
-                               false});
-                       }));
-    collection.set(kWorkspaceServiceId, kWorkspaceServiceId.typeTag(),
-                   std::make_shared<instantiation::SyncDescriptor<workspace::IWorkspaceContextService>>(
-                       [this](const instantiation::ServicesAccessor &) {
-                           return new workspace::WorkspaceService(
-                               m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
-                       }));
+    std::shared_ptr<const instantiation::IDescriptor> environmentDescriptor =
+        std::make_shared<instantiation::SyncDescriptor<environment::IEnvironmentService>>(
+            [this, settingsDir](const instantiation::ServicesAccessor &) {
+                return new environment::EnvironmentService(environment::EnvironmentService::Options{
+                    QCoreApplication::applicationDirPath(), settingsDir,
+                    m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
+            });
+    collection.set(kEnvironmentServiceId.name(), kEnvironmentServiceId.typeTag(), environmentDescriptor);
+    std::shared_ptr<const instantiation::IDescriptor> workspaceDescriptor =
+        std::make_shared<instantiation::SyncDescriptor<workspace::IWorkspaceContextService>>(
+            [this](const instantiation::ServicesAccessor &) {
+                return new workspace::WorkspaceService(
+                    m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
+            });
+    collection.set(kWorkspaceServiceId.name(), kWorkspaceServiceId.typeTag(), workspaceDescriptor);
 
     m_rootServices = std::make_unique<instantiation::InstantiationService>(collection);
 
@@ -240,7 +241,7 @@ void Workbench::startup()
     m_pendingExtensions.clear();
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
     m_extensionService->initialize();
-    registerWorkbenchActions(*m_menuRegistry, commandsRegistry());
+    registerWorkbenchActions(*m_menuRegistry, commands::commandsRegistry());
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
     build(m_rootServices.get(), *m_commandService, m_extensionService.get(), *m_menuRegistry);

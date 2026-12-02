@@ -1,4 +1,4 @@
-#include "platform/instantiation/common/extensions.h"
+#include "extensions.h"
 
 namespace nextpilot::plotscope::instantiation {
 

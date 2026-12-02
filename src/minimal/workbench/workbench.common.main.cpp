@@ -58,11 +58,11 @@ void registerWorkbenchServices()
                           return new telemetry::NullTelemetryService();
                       }));
 
-    registerSingleton(log::kLogServiceId,
+    registerSingleton(kLogServiceId,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
 
     registerSingleton(kCommandServiceId, SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &) {
-                          return new commands::CommandService(commandsRegistry());
+                          return new commands::CommandService(commands::commandsRegistry());
                       }));
 
     registerSingleton(kMenuRegistryServiceId,

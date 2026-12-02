@@ -4,7 +4,7 @@
 // `registerSingleton(id, ctor)` 只把 descriptor 放进全局表；真正实例化发生在
 // `Workbench.startup()` → `initServices()` 遍历 `getSingletonServiceDescriptors()` 之后。
 
-#include "platform/instantiation/include/IInstantiationService.h"
+#include "../include/IInstantiationService.h"
 
 #include <QString>
 #include <QVector>
