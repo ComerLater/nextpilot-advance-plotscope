@@ -83,29 +83,35 @@ public:
     // 对位基准 `constructor(...entries)`：先把条目灌进新集合。
     explicit ServiceCollection(const ServiceCollection &other) : m_entries(other.m_entries) {}
 
-    template <class T> void set(const ServiceIdentifier<T> &id, T *instance)
+    template <class T> Entry set(const ServiceIdentifier<T> &id, T *instance)
     {
+        Entry previous = peek(id.name());
         Entry e;
         e.instance = instance;
         e.typeTag = id.typeTag();
         m_entries.insert(id.name(), e);
+        return previous;
     }
 
-    template <class T> void set(const ServiceIdentifier<T> &id, const SyncDescriptor<T> &descriptor)
+    template <class T> Entry set(const ServiceIdentifier<T> &id, const SyncDescriptor<T> &descriptor)
     {
+        Entry previous = peek(id.name());
         Entry e;
         e.descriptor = std::make_shared<SyncDescriptor<T>>(descriptor);
         e.typeTag = id.typeTag();
         m_entries.insert(id.name(), e);
+        return previous;
     }
 
     // descriptor 已擦除类型的入口：外部表（`registerSingleton`）逐条灌入时用。
-    template <class T> void set(const ServiceIdentifier<T> &id, std::shared_ptr<const IDescriptor> descriptor)
+    template <class T> Entry set(const ServiceIdentifier<T> &id, std::shared_ptr<const IDescriptor> descriptor)
     {
+        Entry previous = peek(id.name());
         Entry e;
         e.descriptor = std::move(descriptor);
         e.typeTag = id.typeTag();
         m_entries.insert(id.name(), e);
+        return previous;
     }
 
     template <class T> bool has(const ServiceIdentifier<T> &id) const { return m_entries.contains(id.name()); }
@@ -124,6 +130,13 @@ public:
     ServiceCollection clone() const { return ServiceCollection(*this); }
 
 private:
+    // 对位基准 `set` 返回旧值：`const result = this._entries.get(id); this._entries.set(id, ...); return result`。
+    Entry peek(const QString &name) const
+    {
+        auto it = m_entries.constFind(name);
+        return it == m_entries.cend() ? Entry{} : it.value();
+    }
+
     // 对位基准同文件内 `this._services._entries` 的直接访问：格读写只在本模块内。
     friend class InstantiationService;
 
@@ -151,6 +164,9 @@ class IInstantiationService
 public:
     virtual ~IInstantiationService() = default;
 
+    // 对位基准 `IInstantiationService.dispose()`：释放本容器造出的实例，级联子容器。
+    virtual void dispose() = 0;
+
     virtual ServicesAccessor accessor() const = 0;
     virtual void *createInstanceRaw(const IDescriptor &descriptor) = 0;
     virtual std::unique_ptr<IInstantiationService> createChild(const ServiceCollection &services) = 0;
@@ -160,10 +176,12 @@ public:
         return static_cast<T *>(createInstanceRaw(descriptor));
     }
 
-    template <class Fn> auto invokeFunction(Fn &&fn) -> decltype(fn(std::declval<ServicesAccessor &>()))
+    template <class Fn, class... Args>
+    auto invokeFunction(Fn &&fn, Args &&...args)
+        -> decltype(fn(std::declval<ServicesAccessor &>(), std::declval<Args>()...))
     {
         ServicesAccessor a = accessor();
-        return fn(a);
+        return fn(a, std::forward<Args>(args)...);
     }
 };
 

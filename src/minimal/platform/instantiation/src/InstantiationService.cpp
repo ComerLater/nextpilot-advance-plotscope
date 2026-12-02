@@ -11,10 +11,22 @@ InstantiationService::InstantiationService(std::shared_ptr<ServiceCollection> se
     m_services->set(kInstantiationServiceId, static_cast<IInstantiationService *>(this));
 }
 
-InstantiationService::~InstantiationService() { dispose(); }
+InstantiationService::~InstantiationService()
+{
+    if (m_parent)
+        m_parent->m_children.removeOne(this);
+    dispose();
+}
 
 void InstantiationService::dispose()
 {
+    if (m_disposed)
+        return;
+    m_disposed = true;
+    // 基准先 dispose children，再释放本容器造的实例。
+    for (InstantiationService *child : m_children)
+        child->dispose();
+    m_children.clear();
     for (auto it = m_created.begin(); it != m_created.end(); ++it)
         if (it.value().second && it.value().first)
             it.value().second->destroyRaw(it.value().first);
@@ -86,7 +98,9 @@ std::unique_ptr<IInstantiationService> InstantiationService::createChild(const S
 {
     // 基准 `createChild(services, store?)`：子容器拿调用方给的集合，父容器只做回退。
     auto owned = std::make_shared<ServiceCollection>(services);
-    return std::make_unique<InstantiationService>(owned, m_strict, this);
+    auto child = std::make_unique<InstantiationService>(owned, m_strict, this);
+    m_children.append(child.get());
+    return child;
 }
 
 QStringList InstantiationService::diagnostics() const { return m_diagnostics; }

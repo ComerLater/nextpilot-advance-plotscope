@@ -19,6 +19,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include <memory>
 #include <utility>
@@ -42,7 +43,7 @@ public:
     void *createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &accessor);
     std::unique_ptr<IInstantiationService> createChild(const ServiceCollection &services) override;
 
-    void dispose();
+    void dispose() override;
 
     // 注册失败 / 取用失败的诊断记录（含 typeTag 不符、递归建实例）。
     QStringList diagnostics() const;
@@ -61,6 +62,9 @@ private:
     mutable QStringList m_diagnostics;
     // 对位基准 `_activeInstantiations`：同一 id 递归取用时直接拒绝，防依赖成环。
     mutable QSet<QString> m_activeInstantiations;
+    bool m_disposed = false;
+    // 对位基准 `_children`：dispose 级联子容器；child 析构时自己摘除。
+    QVector<InstantiationService *> m_children;
 };
 
 } // namespace nextpilot::plotscope::instantiation
