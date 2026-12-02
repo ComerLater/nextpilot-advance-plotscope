@@ -5,7 +5,7 @@
 # 源码偷编"的破口（如 LuaEditor 曾靠 ps_context 传递偷编 #include "Dataset.h"）。
 #
 # 违规一律 FATAL_ERROR——编译还没开始就红，不靠人工纪律。
-# 宁可漏报不可误报：先剥离注释再扫描；工作台接口层（minimal/workbench/common/workbench）
+# 宁可漏报不可误报：先剥离注释再扫描；工作台接口层（minimal/workbench/common/include）
 # 只开抽象接口，只有具体业务头与容器实现头才拦。
 
 get_filename_component(_PS_ARCH_GUARD_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)

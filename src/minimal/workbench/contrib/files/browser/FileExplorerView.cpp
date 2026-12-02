@@ -5,7 +5,7 @@
 #include "Workbench.h"
 #include "IEditorService.h"
 #include "workbench/common/editor/ResourceRef.h"
-#include "workbench/common/workbench/WorkbenchServiceIds.h"
+#include "workbench/common/include/WorkbenchServiceIds.h"
 
 #include <QDir>
 #include <QFileInfo>

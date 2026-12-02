@@ -1274,7 +1274,7 @@ ai.status / ai.tools.list / ai.tool.call   （MCP 桥消费）
 
 `IntentResult` 必须可序列化 → GUI 操作能录成 Job、脚本能回放同一序列。
 
-### data.\* 系统级意图：归口宿主，只搬有底层支撑的能力
+### data.* 系统级意图：归口宿主，只搬有底层支撑的能力
 
 数据加载与派生操作（`data.load` / `data.reload` / `data.export` / `data.recent` /
 `data.clearCache`）都是**宿主级 handler**，不归属可卸载模块——因为它们要访问
@@ -1327,7 +1327,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/minimal/platform/product/common/`                                                       | L1  | `ps_product`                                                                                                                                                                       | 产品 spec（`ProductConfiguration`），窗口标题/关于页等身份来源                                                                                   |
 | `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace` · `ps_environment` · `ps_notification` · `ps_dialogs` · `ps_telemetry`                                                                                              | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                           |
 | `src/minimal/workbench/common/`                                                              | L3  | `ps_workbench_common` · `ps_views` · `ps_actions` · `ps_contributions`                                                                                                             | 工作台契约：access 接口 + `vscode.*` 服务接口 + `IWorkbenchContribution`                                                                         |
-| `src/minimal/workbench/common/workbench/`                                                    | L3  | 同上                                                                                                                                                                               | **唯一公开接口面**（只开抽象接口，见"强制机制"第 3 条）                                                                                          |
+| `src/minimal/workbench/common/include/`                                                      | L3  | 同上                                                                                                                                                                               | **唯一公开接口面**（只开抽象接口，见"强制机制"第 3 条）                                                                                          |
 | `src/minimal/workbench/common/contributions/`                                                | L3  | `ps_contributions`                                                                                                                                                                 | `Contribution` / `IWorkbenchContribution` / `LifecyclePhase` / `WorkbenchContributionsRegistry` / `ContributionParser`（`ContributesDoc`）       |
 | `src/minimal/workbench/browser/actions/`                                                     | L3  | `ps_workbench_actions`                                                                                                                                                             | 工作台动作注册面                                                                                                                                 |
 | `src/minimal/workbench/services/statusbar/browser/`                                          | L3  | `ps_statusbar`                                                                                                                                                                     | 状态栏服务                                                                                                                                       |
@@ -1346,7 +1346,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/contrib/tools/bench/`                                                                   | L6  | `plotscope-gui-bench`                                                                                                                                                              | 装配层基准（OFF 模式）                                                                                                                           |
 | `src/3rdparty/`                                                                              |  —  | —                                                                                                                                                                                  | vendored 第三方（lua / saribbon / ads / nanoarrow），不改其内部实现                                                                              |
 
-跨层 include 一律写相对 `src/` 的完整路径（`ps_minimal` 已把 `src/` 导出为 include 根），如 `#include "minimal/workbench/common/workbench/IViewsService.h"`。
+跨层 include 一律写相对 `src/` 的完整路径（`ps_minimal` 已把 `src/` 导出为 include 根），如 `#include "minimal/workbench/common/include/IViewsService.h"`。
 
 ### 术语定标（一律沿用 VSCode 原名，禁止自造同义词）
 
@@ -1585,7 +1585,7 @@ L1 同层依赖按库定位单向（`uischema_widgets` → `uischema`、`ps_reco
 2. **四层守卫** `cmake/ArchitectureContractGuard.cmake`：minimal 不链业务包、不链 Node/Electron、不 include 业务头；contrib/toolbox/plugin 的 L4 target 只许直接链 `ps_minimal`；contrib 生产 target 不出现 Extension 清单/注册；toolbox 非 legacy 时必须 `registerBuiltinExtension`；plugin 必须 `registerExtension`；`ps_minimal` 必须显式导出 ADS + SARibbon。
 3. **链接面守卫** `cmake/WorkbenchLinkGuard.cmake`：`ps_workbench_browser` 与 `plotscope-minimal` 的直接链接面 + 传递闭包不许出现契约前缀定义的业务包。每次 configure 打印链接面项数与闭包结论，不再有"空表通过"。
 4. **层契约守卫** `cmake/LayerContractGuard.cmake`：按契约的 `LAYER_EXACT` / `LAYER_PATTERNS`（精确名 → L4 前缀 → L3 通配）判 target 层号，跨层倒挂与 L4 同层横向一律 `FATAL_ERROR`；判定边数低于下限直接 FATAL；未认领层号的 target 一律 FATAL，必须回契约真源认领。
-5. **架构守卫** `cmake/ArchitectureGuard.cmake`：消费契约里的 `INCLUDE_RULES`，查 `minimal/**` 零业务 include、`base/browser/ui` 零业务 include、`workbench/common/workbench` 只开接口、`contrib/**` 不许 include 外壳实现；另查业务对话框残留与退役概念。扫描文件数为 0 直接 FATAL。
+5. **架构守卫** `cmake/ArchitectureGuard.cmake`：消费契约里的 `INCLUDE_RULES`，查 `minimal/**` 零业务 include、`base/browser/ui` 零业务 include、`workbench/common/include` 只开接口、`contrib/**` 不许 include 外壳实现；另查业务对话框残留与退役概念。扫描文件数为 0 直接 FATAL。
 6. **Python 判定** `tools/ci/check-architecture-contract.py`：直接 import 唯一真源，做同一套静态判定，`develop` / `push` / `ci` 都跑；`check-minimal-boundary.py`、`check-workbench-guard.py` 保留为兼容入口，不再自带第二份规则。
 7. **构建反证** `tools/ci/check-arch-guard.py`：真跑 configure + `plotscope-minimal` 独立构建，证明 CMake 守卫没有静默失效；规则表不在它里面。
 8. **配套**：`cmake/LibBoundaryGuard.cmake` 查 libs 逃逸 include / 单例 / 上层依赖；正则不可靠的项（服务定位器取用、namespace 语义、业务逻辑渗透）靠 code review 与架构测试。

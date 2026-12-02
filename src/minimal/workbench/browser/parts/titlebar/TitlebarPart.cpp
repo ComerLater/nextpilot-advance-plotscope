@@ -4,8 +4,8 @@
 #include "platform/actions/common/MenuRegistry.h"
 #include "commands/CommandsRegistry.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
-#include "workbench/common/workbench/IExtensionService.h"
-#include "workbench/common/workbench/IThemeService.h"
+#include "workbench/common/include/IExtensionService.h"
+#include "workbench/common/include/IThemeService.h"
 
 #include "ActionBar.h"
 #include "IconRegistry.h"

@@ -166,12 +166,12 @@ INCLUDE_RULES = (
     ("minimal/base/browser/ui/*", "SourceRegistry[.]h", "通用控件库禁止 include SourceRegistry.h"),
     ("minimal/base/browser/ui/*", "Transform[.]h", "通用控件库禁止 include Transform.h"),
     ("minimal/base/browser/ui/*", "ExtensionRegistry[.]h", "通用控件库禁止 include 扩展注册表"),
-    ("minimal/workbench/common/workbench/*", "DatasetRegistry[.]h", "工作台接口层禁止 include 数据集仓库头"),
-    ("minimal/workbench/common/workbench/*", "SourceRegistry[.]h", "工作台接口层禁止 include 数据源仓库头"),
-    ("minimal/workbench/common/workbench/*", "ExtensionRegistry[.]h", "工作台接口层禁止 include 扩展注册表头"),
-    ("minimal/workbench/common/workbench/*", "TransformHub[.]h", "工作台接口层禁止 include 变换 hub 头"),
-    ("minimal/workbench/common/workbench/*", "IngestPipeline[.]h", "工作台接口层禁止 include 摄取管道头"),
-    ("minimal/workbench/common/workbench/*", "Toolbox[.]h", "工作台接口层禁止 include toolbox 头"),
+    ("minimal/workbench/common/include/*", "DatasetRegistry[.]h", "工作台接口层禁止 include 数据集仓库头"),
+    ("minimal/workbench/common/include/*", "SourceRegistry[.]h", "工作台接口层禁止 include 数据源仓库头"),
+    ("minimal/workbench/common/include/*", "ExtensionRegistry[.]h", "工作台接口层禁止 include 扩展注册表头"),
+    ("minimal/workbench/common/include/*", "TransformHub[.]h", "工作台接口层禁止 include 变换 hub 头"),
+    ("minimal/workbench/common/include/*", "IngestPipeline[.]h", "工作台接口层禁止 include 摄取管道头"),
+    ("minimal/workbench/common/include/*", "Toolbox[.]h", "工作台接口层禁止 include toolbox 头"),
     ("contrib/*", "SARibbonMainWindow[.]h", "业务包禁止 include 工作台外壳实现（只许 ps_minimal 公开面）"),
 )
 

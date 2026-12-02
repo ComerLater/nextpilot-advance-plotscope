@@ -45,7 +45,7 @@
 #include "InstantiationService.h"
 #include "platform/actions/common/MenuRegistry.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
-#include "workbench/common/workbench/WorkbenchServiceIds.h"
+#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/services/extensions/browser/ExtensionService.h"
 #include "IThemeService.h"
