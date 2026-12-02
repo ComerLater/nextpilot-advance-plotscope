@@ -13,7 +13,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 #     views/                 ViewPane / ViewContainerModel
 #     TitlebarPart             顶部 chrome（SARibbon 选型；VSCode TitlebarPart 对位）
 #   actions/                 WorkbenchActions
-#   ../services/themes/      ThemeManager（VSCode workbench/services/themes）
+#   ../services/themes/      ThemeService（VSCode workbench/services/themes）
 #
 # 约束：不设 DockManager / RibbonManager 这类零价值转发层；ADS 与 SARibbon 的能力
 # 由 Layout / 各 Part 直接使用。外壳不 include 任何业务视图头文件。
@@ -28,8 +28,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 # 那些视图就得链接整个外壳库（且 OBJECT 库重复链接会撞符号）。
 # 拆出来后：谁需要谁链 ps_theme_widgets，依赖关系是显式的。
 add_library(ps_theme_widgets OBJECT
-    ../services/themes/browser/ThemeManager.cpp
-    ../services/themes/browser/ThemeManager.h
+    ../services/themes/browser/ThemeService.cpp
+    ../services/themes/browser/ThemeService.h
 )
 target_include_directories(ps_theme_widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser)
 target_link_libraries(ps_theme_widgets PUBLIC ps_base_browser)
@@ -72,8 +72,8 @@ add_library(ps_workbench_browser OBJECT
     parts/views/ViewsService.cpp
     parts/views/ViewsService.h
     # --- 内置 Settings 贡献（VSCode workbench/contrib/settings 对位）---
-    ../contrib/settings/browser/MinimalConfigurationService.cpp
-    ../contrib/settings/browser/MinimalConfigurationService.h
+    ../contrib/settings/browser/ConfigurationService.cpp
+    ../contrib/settings/browser/ConfigurationService.h
     ../contrib/settings/browser/SettingsEditorWidget.cpp
     ../contrib/settings/browser/SettingsEditorWidget.h
     ../contrib/settings/browser/SettingsEditorProvider.cpp
@@ -169,7 +169,7 @@ target_include_directories(ps_workbench_browser PUBLIC
 # 装配权上移到组合根（exe / 装配层），工作台只接收 workbench 读回服务接口（经装配层注册）。
 # 下方护栏在 configure 期硬拦。
 target_link_libraries(ps_workbench_browser PUBLIC ps_workbench_actions ps_configuration ps_log ps_statusbar ps_product ps_commands ps_keybinding ps_theme_widgets ps_base_browser
-                                    ps_workspace_service ps_environment_service ps_storage_service ps_notification_service ps_dialogs_service ps_telemetry_service
+                                    ps_workspace ps_environment ps_storage ps_notification ps_dialogs ps_telemetry
                                     ads::ads SARibbonBar::SARibbonBar
                                     Qt6::Widgets Qt6::Gui Qt6::Core)
 set_target_properties(ps_workbench_browser PROPERTIES AUTOMOC ON AUTORCC ON)

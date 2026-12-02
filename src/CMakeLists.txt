@@ -268,7 +268,7 @@ target_link_libraries(ps_minimal INTERFACE
     ps_workbench_browser ps_theme_widgets ps_base_browser ps_workbench_actions
     ps_configuration ps_log ps_statusbar ps_commands ps_contextkey ps_keybinding ps_product ps_actions ps_contributions ps_views ps_workbench_common
     ps_instantiation ps_foundation
-    ps_workspace_service ps_environment_service ps_storage_service ps_notification_service ps_dialogs_service ps_telemetry_service
+    ps_workspace ps_environment ps_storage ps_notification ps_dialogs ps_telemetry
     ads::ads SARibbonBar::SARibbonBar
     Qt6::Widgets Qt6::Gui Qt6::Core)
 target_compile_features(ps_minimal INTERFACE cxx_std_17)

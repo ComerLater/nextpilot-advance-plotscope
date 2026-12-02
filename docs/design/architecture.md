@@ -622,14 +622,14 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
 - **viewType 核源码定死** `workbench.editor.settings2`（VSCode `SettingsEditor2.ID`；
   以 VSCode 源码为准）。owner `core.settings`
   经 M3-a 的 `registerEditorProvider` 注册——无第二注册面，工作台内无 id 特判。
-- **`contributes.configuration`**：`ConfigurationSpec` + 扁平点号键 `ConfigurationProperty`
+- **`contributes.configuration`**：`ConfigurationNode` + 扁平点号键 `ConfigurationPropertySchema`
   （字段白名单 §4.1 + `category`）；禁 `tab/section/horizontal` 布局节点（排版归工作台）；
   属性键进共用 `seenIds`、**整条校验通过后再占坑**（被拒不占、后到递补）。
 - **`IConfigurationService`**（`workbench/common`，对位
   vs/platform/configuration 的同名服务）：minimal 只带 `core.settings` 的「通用」组，
-  实现 `src/minimal/workbench/contrib/settings/browser/MinimalConfigurationService`，
+  实现 `src/minimal/workbench/contrib/settings/browser/ConfigurationService`，
   持久化直接走壳的 `ConfigurationService`；完整产品若接业务声明，由 contributions
-  提供 `ConfigurationSpec`，不再走 assembly 中间层。
+  提供 `ConfigurationNode`，不再走 assembly 中间层。
 - **Settings editor 归 minimal 壳**（`src/minimal/workbench/contrib/settings`）；
   **中央区只认 editor**（§3.0.12）：新入口一律 `IEditorService::openEditor`；
   内置命令 `workbench.action.openSettings` 的执行体即打开 settings 编辑器页签
@@ -666,17 +666,17 @@ Workbench Contribution 没有 `contributes` manifest，不走这条 binder：声
 | `commands` / `commandPalette`                             | `CommandService::addCommandMetadata()`                                    | 命令面板、菜单按 metadata 读 title/category/icon/when                                                                                                              | `removeCommandMetadata(owner)`                                                  |
 | `viewsContainers` / `views`                               | `ViewRegistry::declare(doc, owner)`；跨 owner 的容器/view id 冲突整份拒绝 | 扩展 `initialize` 注册 `registerViewProvider()`；`ViewsService::openView`/读回按 `views.when` 求值；已开 ViewPane 由 `closeViewsOfOwner(owner)` 撤 dock 与侧栏登记 | `ViewRegistry::undeclare(owner)`（声明 + provider）+ 已开视图关闭               |
 | `customEditors`                                           | 同上；`viewType` 跨 owner 唯一                                            | `registerEditorProvider()`，owner 必须等于声明者；`editorViewTypeFor()` 按 selector/priority 选                                                                    | 同上                                                                            |
-| `configuration`                                           | `MinimalConfigurationService::declare(owner, specs)`                      | Settings editor 读 `configurations()`；扁平点号键                                                                                                                  | `undeclare(owner)`                                                              |
+| `configuration`                                           | `ConfigurationService::declare(owner, specs)`                             | Settings editor 读 `configurations()`；扁平点号键                                                                                                                  | `undeclare(owner)`                                                              |
 | `menuItems`                                               | `MenuRegistry::appendMenuItem(place, item)`                               | Titlebar/ViewPane 按 place 读；`label/icon` 非空时覆盖 command title/icon，`when` 由命令层求值                                                                     | `removeMenuItemsByOwner(owner)` + `removeMenuMetadata(owner)`，发 `menuChanged` |
 | `statuses`                                                | `StatusbarService::registerSpec(spec)`                                    | `StatusbarPart` 建条目并读 `text()`；`when` 在条目创建/上下文刷新时求值                                                                                            | `unregisterSpecsByProvider(owner)`，发 `statusSpecRemoved`                      |
-| `themeTokens`                                             | `ThemeManager::registerExtensionTokens(owner, tokens)`                    | `IThemeService::color()` 的 fallback 表                                                                                                                            | `unregisterExtensionTokens(owner)`                                              |
-| `colors`                                                  | `ThemeManager::registerExtensionColors(owner, colors)`                    | `IThemeService::color()` 的 dark/light 表                                                                                                                          | `unregisterExtensionColors(owner)`                                              |
+| `themeTokens`                                             | `ThemeService::registerExtensionTokens(owner, tokens)`                    | `IThemeService::color()` 的 fallback 表                                                                                                                            | `unregisterExtensionTokens(owner)`                                              |
+| `colors`                                                  | `ThemeService::registerExtensionColors(owner, colors)`                    | `IThemeService::color()` 的 dark/light 表                                                                                                                          | `unregisterExtensionColors(owner)`                                              |
 | `ribbonPages` / `ribbonGroups` / `actions` / `activities` | 壳扩展 `core.workbench.shell` 的 `contributes`                            | `Workbench::rebuildRibbon()` / ActivityBar 装配                                                                                                                    | 随工作台壳生命周期，不按第三方扩展卸载                                          |
 
 口径补充：
 
 - `contributes.configuration` 是 VSCode 的单数键；`ContributesDoc.configurations` 是仓内聚合后的复数成员。
-- `themeTokens` 是单值兜底 token；`colors` 是 dark/light 双值。`ThemeManager::color()` 的顺序是
+- `themeTokens` 是单值兜底 token；`colors` 是 dark/light 双值。`ThemeService::color()` 的顺序是
   内置主题表 → `themeTokens` → `colors`，内置色永远优先。
 - `menuItems.label/icon` 非空时由 Titlebar/ViewPane 直接使用，空则回退 command 的 title/icon；
   `views.when` 在 `ViewsService::openView`/`viewsInContainer` 消费点求值，`statuses.when` 在
@@ -994,12 +994,12 @@ QWidget *p = ui.openView("automotive.canBrowser");
 ### 6.4 主题子系统：token 化配色，深浅双主题
 
 主题是**横向 GUI 基础设施**（深浅两套主题必须同时成立）。
-`ThemeManager` 设计为一条单向链：
+`ThemeService` 设计为一条单向链：
 
 ```text
 语义 token  →  双主题色表（唯一色值来源）  →  QSS + palette  →  各控件
      ↑                    ↑
-  视图只认 token      ThemeManager 认领 theme.* 意图
+  视图只认 token      ThemeService 认领 theme.* 意图
 ```
 
 **组成部分**（c6 起纯 token 色表在 `libs/uischema`，状态/QSS/图标渲染在 `gui/theme/`）：
@@ -1007,8 +1007,8 @@ QWidget *p = ui.openView("automotive.canBrowser");
 | 部件                                        | 职责                                                                                                              | 关键约束                                                                                                                |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `uischema::ThemeTokens`                     | 双主题色表、纯取色函数、系列分类色与可读性适配（无状态、无 Widgets，只依赖 QtGui 值类型）                         | 十六进制色值**只在色表出现一次**                                                                                        |
-| `ThemeManager`（gui）                       | 当前主题状态与持久化、扩展包兜底色、QSS/palette 生成、认领 `theme.set/toggle/get`；静态取色入口委托 `ThemeTokens` | 视图一律 `color(token)` / `styleSheet()`                                                                                |
-| `Layout::applyDockTheme` / `RibbonPart` QSS | 把 token QSS 套到 SARibbon / ADS                                                                                  | 绑定器是唯一知道 SARibbon 的地方；不碰 ThemeManager 具体类型                                                            |
+| `ThemeService`（gui）                       | 当前主题状态与持久化、扩展包兜底色、QSS/palette 生成、认领 `theme.set/toggle/get`；静态取色入口委托 `ThemeTokens` | 视图一律 `color(token)` / `styleSheet()`                                                                                |
+| `Layout::applyDockTheme` / `RibbonPart` QSS | 把 token QSS 套到 SARibbon / ADS                                                                                  | 绑定器是唯一知道 SARibbon 的地方；不碰 ThemeService 具体类型                                                            |
 | `AxesView`（fastplot 画布宿主）             | `changeEvent(PaletteChange)` 里调 `applyPalette()`，从 `palette()` 取色重设 fastplot 的画布/轴/标题               | fastplot 库内不认识主题、颜色在构造时定死；宿主侧用 palette 覆盖，库保持纯净；曲线色在 `pushToPlot` 时按当时 palette 取 |
 
 **三条设计判据**（都是踩过坑或守住红线的结果）：
@@ -1016,11 +1016,11 @@ QWidget *p = ui.openView("automotive.canBrowser");
 1. **三通道一起换肤，缺一不可**。只设 QSS 会漏掉自绘画布与 SARibbon 内部控件；
    必须 `Fusion style + 全局 palette + 全局 QSS` 三管齐下，再给 SARibbon 单独设
    token QSS（它自绘、全局 QSS 压不住）。实测反例：只设 QSS 时画布与 ribbon 保持浅色。
-2. **主题走意图，且是系统级**。`theme.set/toggle/get` 由 GUI 装配期创建的 ThemeManager
+2. **主题走意图，且是系统级**。`theme.set/toggle/get` 由 GUI 装配期创建的 ThemeService
    以 `@system/theme` 注册（不经模块初始化期）；按钮只声明 `commandId`，点击/脚本/回放
    同一条路径。headless 无此 handler，收到 `theme.*` 诚实报"无处理器"——主题是纯展示态，
    不该在无界面的 CLI 里造假实现。
-3. **生命周期归工作台**。ThemeManager 的 QObject parent 是 `MainWindow`（工作台内装配），与系统级
+3. **生命周期归工作台**。ThemeService 的 QObject parent 是 `MainWindow`（工作台内装配），与系统级
    handler 同生共死；`themeChanged` 信号驱动 ribbon 换肤，主题状态写入 `app/theme`（SettingsStore，
    跨工作区）。
 
@@ -1087,7 +1087,7 @@ QWidget *p = ui.openView("automotive.canBrowser");
 
 源卡片与三 chip 的样式用 Qt QSS 的 `palette(button)` / `palette(highlight)` /
 `palette(alternate-base)` 等关键字取色，深浅两套主题自动跟随、不写死十六进制色值。状态语义由卡片文字如实呈现（运行中/已加载/错误…）。
-`ThemeManager::activeTheme()` / `themeColor()` 静态入口仍供其它需要按 token 动态取色的
+`ThemeService::activeTheme()` / `themeColor()` 静态入口仍供其它需要按 token 动态取色的
 视图使用。
 
 #### 判据四：拖拽画图——画布只解码，取数仍走意图层
@@ -1152,7 +1152,7 @@ QWidget *p = ui.openView("automotive.canBrowser");
   `SARibbonGallery`（单行模式 + IconOnly + 分组）。某个包卸载，图库项随动作一起消失。
 - **plot 类型 gallery**（`ribbon.group.home.plottype`）：12 种图型缩略图
   与"常用/曲线/地图3D/仪表"分组。缩略图绘制在 `application/gui/theme/PlotThumbnails`，
-  颜色走 `ThemeManager`（token 名 `panel`；未知 token 返回洋红 `#FF00FF`，误用即缩略图发紫）。
+  颜色走 `ThemeService`（token 名 `panel`；未知 token 返回洋红 `#FF00FF`，误用即缩略图发紫）。
   点击走 `plot.setType`：曲线/散点在 AxesView 内切（`Curve::setScatter`）；
   仪表/地图/3D 切到 `plot.instrument` 视图（`plot.instrument.setKind`）。
   数据绑定（把当前通道喂进仪表）属后续增量，gallery 切换本身已可用。
@@ -1325,7 +1325,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/minimal/platform/configuration/`                                                        | L1  | `ps_configuration`                                                                                                                                                                 | 配置服务（扁平 `scope/key`，无 default 层）                                                                                                      |
 | `src/minimal/platform/log/`                                                                  | L1  | `ps_log`                                                                                                                                                                           | 日志通道                                                                                                                                         |
 | `src/minimal/platform/product/common/`                                                       | L1  | `ps_product`                                                                                                                                                                       | 产品 spec（`ProductConfiguration`），窗口标题/关于页等身份来源                                                                                   |
-| `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace_service` · `ps_environment_service` · `ps_notification_service` · `ps_dialogs_service` · `ps_telemetry_service`                                                      | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                           |
+| `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace` · `ps_environment` · `ps_notification` · `ps_dialogs` · `ps_telemetry`                                                                                              | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                           |
 | `src/minimal/workbench/common/`                                                              | L3  | `ps_workbench_common` · `ps_views` · `ps_actions` · `ps_contributions`                                                                                                             | 工作台契约：access 接口 + `vscode.*` 服务接口 + `IWorkbenchContribution`                                                                         |
 | `src/minimal/workbench/common/include/`                                                      | L3  | 同上                                                                                                                                                                               | **唯一公开接口面**（只开抽象接口，见"强制机制"第 3 条）                                                                                          |
 | `src/minimal/workbench/common/contributions/`                                                | L3  | `ps_contributions`                                                                                                                                                                 | `Contribution` / `IWorkbenchContribution` / `LifecyclePhase` / `WorkbenchContributionsRegistry` / `ContributionParser`（`ContributesDoc`）       |
