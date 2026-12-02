@@ -13,7 +13,7 @@
 #### 结构
 
 1. **分层**：目录层级与依赖方向按 `base` → `platform` → `workbench/common` → `workbench/browser` → `contrib`；依赖只向下，不新增层。
-2. **落位**：目录与文件名都落在基准同一路径（如 `workbench/browser/parts/activitybar/activitybarPart`），一个不多一个不少。基准一个文件装多个类型时，本仓同一个头文件也装多个类（`actions.h` 装 `MenuId`、`MenuRegistry`、`IMenuService`）。文件名取基准的领域名（`actions`、`lifecycle`、`commands`），不取自任一成员类名。确因编译依赖必须拆分的，登记到例外表并写明基准为何不能一个文件。不用 `include/` 之类的容器目录。每个头文件与源文件首行注释写基准路径（`vs/...`）。
+2. **落位**：目录与文件名照基准同一路径（如 `workbench/browser/parts/activitybar/activitybarPart`）；基准一个文件装多个类型时，本仓同一个头文件也装多个类，文件名取基准的领域名（`actions`、`lifecycle`、`commands`）。确因编译依赖必须拆分的，登记例外表并写明基准为何不能一个文件。
 
 #### 机制
 
