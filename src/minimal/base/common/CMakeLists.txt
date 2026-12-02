@@ -6,7 +6,11 @@
 # Result 是 base 的公共类型，单独成目标，避免 base 与服务层形成 CMake 循环；
 # 若随某个机制库走又会污染所有不碰该机制的消费者。故归位到最底层。
 add_library(ps_foundation INTERFACE)
-target_include_directories(ps_foundation INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# 两层根：`include/` 供 `Result.h`/`Subscription.h`；`src/minimal` 供 `base/common/…`（如
+# `base/common/lifecycle/IDisposable.h`、`base/common/Namespace.h`），与 ps_actions/ps_views 同口径。
+target_include_directories(ps_foundation INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 # Result.h 以 QString 承载 code/message，故最底层也须显式携带 Qt6::Core，
 # 让任意消费者只链 ps_foundation 即可编译，无需自己知道要补 Qt。
 target_link_libraries(ps_foundation INTERFACE Qt6::Core)

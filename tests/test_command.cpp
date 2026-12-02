@@ -11,10 +11,19 @@
 #include "commands/KeybindingRegistry.h"
 #include "commands/ContextKeyExpr.h"
 
+#include "base/common/Namespace.h"
+#include "base/common/lifecycle/IDisposable.h"
+
 #include <QString>
 #include <QVariant>
 
 #include <cstdio>
+#include <type_traits>
+
+// 命名空间别名层（审计 P2-14）：`plotscope::` 必须与既有 `nextpilot::plotscope::` 同构。
+// 编译期断言，不新增运行期用例；别名一旦指错，本 TU 直接编译失败。
+static_assert(std::is_same_v<plotscope::base::IDisposable, nextpilot::plotscope::base::IDisposable>,
+              "Namespace.h 的别名必须与既有命名空间同构");
 
 using namespace nextpilot::plotscope::commands;
 
