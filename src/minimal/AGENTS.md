@@ -52,6 +52,13 @@
 - `workbench/common`：工作台契约与服务接口；`workbench/browser`：Parts、Layout、Workbench；`workbench/contrib`：壳内置功能。
 - `code/`：唯一入口 `gui_main.cpp`（`plotscope-minimal` / `plotscope`）与 `cli_main.cpp`。
 
+## 对位取证（施工纪律）
+
+- 动任何类之前先读基准原文（`661626d0` 对应 `vs/...` 文件），把构造函数、成员、注册时序、所有权一句一句抄清楚，再落 C++；不凭印象。
+- 每处对位在注释里写基准 `vs/<path>:<line>`；提交信息写同一路径。指不出基准文件行号的改动，视为未取证，不得提交。
+- 基准行为与本仓现状冲突时（例如基准是进程级单例、仓里是 per-instance），以基准为准；冲突原因写进提交信息，不静默选边。
+- 同一类改多次仍红，停手回读基准整体机制（不是单点补丁），再动手。
+
 ## 硬线
 
 - 壳不知道 PlotScope：不出现业务 id 字面量、不 include 任何业务头文件（含 `src/contrib`）、不链任何 `ps_contrib_*`、不写业务 op 分派表。
