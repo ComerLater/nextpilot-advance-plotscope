@@ -13,7 +13,7 @@
 #### 结构
 
 1. **分层**：目录层级与依赖方向按 `base` → `platform` → `workbench/common` → `workbench/browser` → `contrib`；依赖只向下，不新增层。
-2. **落位**：文件与目录落在基准同一路径、同一名字（如 `workbench/browser/parts/activitybar/`）；目录不合并、不改写，target 与产物名跟目录名一致（`ps_<module>`）。
+2. **落位**：目录落在基准同一路径（如 `workbench/browser/parts/activitybar/`），不合并、不改写；target 与产物名跟目录名一致（`ps_<module>`）。文件按有无主类分两支：有主类时文件名 = 类名（`ActivitybarPart.h` 对位 `activitybarPart.ts`）；无主类的 TU（入口、注册清单、纯数据）用基准原文件名（`workbench.common.main.cpp` 对位 `workbench.common.main.ts`）。每个头/源的首行注释写基准路径（`vs/...`），供逐文件比对。
 
 #### 机制
 
