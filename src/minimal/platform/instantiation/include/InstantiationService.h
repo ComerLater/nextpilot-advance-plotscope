@@ -20,6 +20,7 @@
 #include "IInstantiationService.h"
 
 #include <QMap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -44,8 +45,8 @@ public:
     };
 
     InstantiationService() = default;
-    // 对位基准 `new InstantiationService(serviceCollection, true)`：构造期按 descriptor 建实例，
-    // 实例归本容器、析构时经 `destroyRaw` 释放；同时把自己登记为 `IInstantiationService`。
+    // 对位基准 `constructor(serviceCollection, strict)`：只存 collection 并登记 `IInstantiationService`，
+    // 实例在首次取用时创建（`_getOrCreateServiceInstance`），归本容器、析构经 `destroyRaw` 释放。
     explicit InstantiationService(const ServiceCollection &services);
     explicit InstantiationService(InstantiationService *parent);
     // 释放 child 由 descriptor 造出的实例；registerSingleton 的外部实例不析构。
@@ -92,6 +93,8 @@ private:
     int m_seq = 0;
     InstantiationService *m_parent = nullptr;
     mutable QStringList m_diagnostics;
+    // 对位基准 `_activeInstantiations`：同一 id 递归取用时直接拒绝，防依赖成环。
+    mutable QSet<QString> m_activeInstantiations;
     QStringList m_removedLog;
 };
 

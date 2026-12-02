@@ -9,6 +9,8 @@ InstantiationService::InstantiationService(InstantiationService *parent) : m_par
 
 InstantiationService::InstantiationService(const ServiceCollection &services)
 {
+    // 对位基准 constructor：只把 collection 存进自身并登记 `IInstantiationService`，
+    // 不建任何实例；实例由 `_getOrCreateServiceInstance` 在首次取用时创建并缓存。
     Entry self;
     self.instance = this;
     self.owner = QStringLiteral("instantiation");
@@ -23,115 +25,14 @@ InstantiationService::InstantiationService(const ServiceCollection &services)
         e.typeTag = it.value().typeTag;
         e.seq = ++m_seq;
         e.descriptor = it.value().descriptor;
-        if (e.descriptor && !e.descriptor->supportsDelayedInstantiation())
-            e.instance = e.descriptor->createRaw(accessor());
-        else if (!e.descriptor)
-            e.instance = it.value().instance;
-        e.ownsInstance = e.instance != nullptr && e.descriptor != nullptr;
-        if (e.instance == nullptr && e.descriptor && !e.descriptor->supportsDelayedInstantiation())
-            appendDiagnostic(QStringLiteral("InstantiationService: descriptor produced null (id=%1)").arg(it.key()));
+        e.instance = it.value().instance;
         m_entries.insert(it.key(), e);
     }
 }
 
-InstantiationService::~InstantiationService()
-{
-    for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
-        releaseOwned(it.value());
-}
-
-void InstantiationService::registerSingleton(const QString &id, void *instance, const QString &owner, int version,
-                                             const QString &typeTag)
-{
-    if (id.isEmpty())
-    {
-        appendDiagnostic(QStringLiteral("registerSingleton: empty id (owner=%1)").arg(owner));
-        return;
-    }
-    if (instance == nullptr)
-    {
-        appendDiagnostic(QStringLiteral("registerSingleton: null instance (id=%1 owner=%2)").arg(id, owner));
-        return;
-    }
-    if (m_entries.contains(id))
-    {
-        const Entry &old = m_entries.value(id);
-        appendDiagnostic(QStringLiteral("registerSingleton: duplicate id '%1' (old owner=%2, "
-                                        "new owner=%3) -> rejected, kept old")
-                             .arg(id, old.owner, owner));
-        return;
-    }
-    Entry e;
-    e.instance = instance;
-    e.owner = owner;
-    e.version = version;
-    e.typeTag = typeTag;
-    e.seq = ++m_seq;
-    m_entries.insert(id, e);
-}
-
-void InstantiationService::unregisterOwner(const QString &owner)
-{
-    QVector<QPair<int, QString>> ordered;
-    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it)
-        if (it.value().owner == owner)
-            ordered.append(qMakePair(it.value().seq, it.key()));
-
-    std::sort(ordered.begin(), ordered.end(),
-              [](const QPair<int, QString> &a, const QPair<int, QString> &b) { return a.first > b.first; });
-
-    for (const auto &kv : ordered)
-    {
-        auto it = m_entries.find(kv.second);
-        if (it == m_entries.end())
-            continue;
-        releaseOwned(it.value());
-        m_entries.erase(it);
-        m_removedLog.append(kv.second);
-    }
-}
-
-bool InstantiationService::unregister(const QString &id)
-{
-    auto it = m_entries.find(id);
-    if (it == m_entries.end())
-        return false;
-    releaseOwned(it.value());
-    m_entries.erase(it);
-    return true;
-}
-
-ServicesAccessor InstantiationService::accessor() const
-{
-    return ServicesAccessor([this](const QString &id, const QString &typeTag) -> void * {
-        const Entry *e = findEntryForRead(id);
-        if (!e)
-        {
-            appendDiagnostic(QStringLiteral("accessor: missing id '%1'").arg(id));
-            return nullptr;
-        }
-        if (e->typeTag != typeTag)
-        {
-            appendDiagnostic(QStringLiteral("accessor: typeTag mismatch for '%1' (got '%2', expected '%3')")
-                                 .arg(id, e->typeTag, typeTag));
-            return nullptr;
-        }
-        return e->instance;
-    });
-}
-
-void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor)
-{
-    return descriptor.createRaw(accessor());
-}
-
-void *InstantiationService::createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &accessor)
-{
-    return descriptor.createRaw(accessor);
-}
-
 std::unique_ptr<IInstantiationService> InstantiationService::createChild(const ServiceCollection &services)
 {
+    // 对位基准 createChild：只建子容器并挂父，不提前建实例。
     auto child = std::make_unique<InstantiationService>(this);
     for (auto it = services.entries().cbegin(); it != services.entries().cend(); ++it)
     {
@@ -141,17 +42,7 @@ std::unique_ptr<IInstantiationService> InstantiationService::createChild(const S
         e.typeTag = it.value().typeTag;
         e.seq = ++child->m_seq;
         e.descriptor = it.value().descriptor;
-        if (e.descriptor && !e.descriptor->supportsDelayedInstantiation())
-        {
-            e.instance = e.descriptor->createRaw(child->accessor());
-            e.ownsInstance = e.instance != nullptr;
-        }
-        else if (!e.descriptor)
-        {
-            e.instance = it.value().instance;
-        }
-        if (e.instance == nullptr)
-            child->appendDiagnostic(QStringLiteral("createChild: descriptor produced null (id=%1)").arg(it.key()));
+        e.instance = it.value().instance;
         child->m_entries.insert(it.key(), e);
     }
     return child;
@@ -166,10 +57,18 @@ InstantiationService::Entry *InstantiationService::findEntryForRead(const QStrin
     Entry *e = &it.value();
     if (!e->instance && e->descriptor)
     {
+        // 对位 `_safeCreateAndCacheServiceInstance`：同 id 递归取用直接拒绝，防依赖成环。
+        if (m_activeInstantiations.contains(id))
+        {
+            appendDiagnostic(QStringLiteral("accessor: recursive instantiation of '%1'").arg(id));
+            return nullptr;
+        }
+        m_activeInstantiations.insert(id);
         e->instance = e->descriptor->createRaw(accessor());
+        m_activeInstantiations.remove(id);
         e->ownsInstance = e->instance != nullptr;
         if (!e->instance)
-            appendDiagnostic(QStringLiteral("accessor: delayed descriptor produced null (id=%1)").arg(id));
+            appendDiagnostic(QStringLiteral("accessor: descriptor produced null (id=%1)").arg(id));
     }
     return e;
 }

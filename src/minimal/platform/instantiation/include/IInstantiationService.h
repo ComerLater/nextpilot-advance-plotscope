@@ -41,15 +41,14 @@ public:
     // `ServicesAccessor` 交给工厂（服务依赖经 accessor 取，不在构造参数里逐个传）。
     using Factory = std::function<T *(const ServicesAccessor &)>;
 
-    // 默认延迟实例化（对位 `InstantiationType.Delayed`）：容器首次取用时才建，
-    // 避免同批 descriptor 互相依赖时按 QHash 顺序建而出空指针。
-    explicit SyncDescriptor(Factory factory, bool supportsDelayedInstantiation = true)
+    // 对位基准 `new SyncDescriptor(ctor, args, supportsDelayedInstantiation)`：默认 Eager。
+    explicit SyncDescriptor(Factory factory, bool supportsDelayedInstantiation = false)
         : m_factory(std::move(factory)), m_supportsDelayedInstantiation(supportsDelayedInstantiation)
     {
     }
 
     // 无依赖工厂（注册表/贡献这类不取服务的类型）。
-    explicit SyncDescriptor(std::function<T *()> factory, bool supportsDelayedInstantiation = true)
+    explicit SyncDescriptor(std::function<T *()> factory, bool supportsDelayedInstantiation = false)
         : m_factory([f = std::move(factory)](const ServicesAccessor &) { return f ? f() : nullptr; }),
           m_supportsDelayedInstantiation(supportsDelayedInstantiation)
     {
