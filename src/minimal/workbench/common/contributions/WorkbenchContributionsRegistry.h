@@ -10,7 +10,7 @@
 namespace nextpilot::plotscope::workbench {
 
 // 对位 VSCode `registerWorkbenchContribution2(id, ctor, phase)`：进程级登记面，
-// 各 WorkbenchStarter 的注册表在构造时复制这份清单。贡献实现随宿主编译/链接，
+// 各 Workbench 组合根 的注册表在构造时复制这份清单。贡献实现随宿主编译/链接，
 // 不需要产品入口逐个 include 或传回调。
 void registerWorkbenchContribution2(
     const QString &id, const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,

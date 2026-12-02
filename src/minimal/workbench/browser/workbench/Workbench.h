@@ -11,13 +11,16 @@
 #include "keybinding/KeybindingsRegistry.h"
 #include "storage/IStorageService.h"
 #include "workbench/common/contributions/IWorkbenchContribution.h"
+#include "workbench/services/extensions/common/ExtensionDescription.h"
 #include <QJsonObject>
 #include <QHash>
 #include <QStringList>
 
 class QLabel;
 
+#include <functional>
 #include <memory>
+#include <vector>
 
 // SARibbon（vendored，MIT）：提供**无边框窗体** + ribbon 条。
 //
@@ -41,9 +44,28 @@ class QLabel;
 
 namespace nextpilot::plotscope::commands {
 class CommandService;
-}
+class CommandsRegistry;
+} // namespace nextpilot::plotscope::commands
 namespace nextpilot::plotscope::instantiation {
 class InstantiationService;
+} // namespace nextpilot::plotscope::instantiation
+namespace nextpilot::plotscope::workspace {
+class WorkspaceService;
+}
+namespace nextpilot::plotscope::environment {
+class EnvironmentService;
+}
+namespace nextpilot::plotscope::storage {
+class StorageService;
+}
+namespace nextpilot::plotscope::notification {
+class NotificationService;
+}
+namespace nextpilot::plotscope::dialogs {
+class DialogService;
+}
+namespace nextpilot::plotscope::telemetry {
+class NullTelemetryService;
 }
 namespace nextpilot::plotscope::workbench {
 class MenuRegistry;
@@ -51,7 +73,12 @@ class IWorkbenchContributionsRegistry;
 class WorkbenchContributionsRegistry;
 class ExtensionService;
 class ViewRegistry;
-}
+class IExtensionService;
+struct ExtensionDescription;
+} // namespace nextpilot::plotscope::workbench
+namespace nextpilot::plotscope::workbench::settings {
+class ConfigurationService;
+} // namespace nextpilot::plotscope::workbench::settings
 
 class QEvent;
 class QMenu;
@@ -114,10 +141,40 @@ public:
     // 无边框窗体：UseRibbonFrame = SARibbon 自绘边框（ framelesshelper 接管
     // 拖拽/缩放/贴边），UseRibbonMenuBar = 用 ribbon 条而不是系统菜单栏。
     // spec：产品身份（标题/默认布局/模块清单）；工作台不按产品名分支，全部从 spec 取。
+    // 4/4：Workbench 成为组合根宿主——构造只收产品身份 + settings 路径 + 扩展根，
+    // 不再从外部收 registry 引用；服务容器与各注册表由 startup() 内部建立。
     explicit Workbench(const nextpilot::plotscope::product::ProductConfiguration &spec, const QString &settingsPath,
-                       nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry &contributions,
-                       nextpilot::plotscope::workbench::ViewRegistry &viewRegistry, QWidget *parent = nullptr);
+                       const QString &extensionsDir = QString(), QWidget *parent = nullptr);
     ~Workbench() override;
+
+    // 组合根启动：建根容器 → registerWorkbenchServices → 贡献阶段 → 外部扩展登记 →
+    // 扩展服务 initialize → build → 生命周期阶段 → restore。只启动一次，重复调用为空操作。
+    // 对位 vs/workbench/browser/workbench.ts 的 Workbench.startup()。
+    void startup();
+
+    // 扩展登记门面（从旧组合根迁入）：外部扩展在 startup 的 Starting 阶段前缓冲，
+    // 之后统一 flush（防抢注：core 先 declare 占位）；内置专用入口允许 core.*/app.*。
+    bool registerExtension(const ExtensionDescription &description, std::function<IWorkbenchContribution *()> factory);
+    bool registerBuiltinExtension(const ExtensionDescription &description,
+                                  std::function<IWorkbenchContribution *()> factory);
+
+    // 4/4 组合根服务访问器（供 workbench.common.main.cpp 集中注册，与测试读回）。
+    instantiation::InstantiationService *rootServices() const { return m_rootServices.get(); }
+    commands::CommandService *ownedCommandService() const { return m_ownedCommandService.get(); }
+    MenuRegistry *ownedMenuRegistry() const { return m_ownedMenuRegistry.get(); }
+    ViewRegistry *ownedViewRegistry() const { return m_ownedViewRegistry.get(); }
+    WorkbenchContributionsRegistry *ownedContributions() const { return m_ownedContributions.get(); }
+    ExtensionService *ownedExtensionService() const { return m_ownedExtensionService.get(); }
+    const std::shared_ptr<settings::ConfigurationService> &minimalConfiguration() const
+    {
+        return m_minimalConfiguration;
+    }
+    workspace::WorkspaceService *workspaceService() const { return m_workspaceService.get(); }
+    environment::EnvironmentService *environmentService() const { return m_environmentService.get(); }
+    storage::StorageService *storageService() const { return m_storageService.get(); }
+    notification::NotificationService *notificationService() const { return m_notificationService.get(); }
+    dialogs::DialogService *dialogService() const { return m_dialogService.get(); }
+    telemetry::NullTelemetryService *telemetryService() const { return m_telemetryService.get(); }
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
     nextpilot::plotscope::configuration::ConfigurationService &configuration() { return m_configuration; }
@@ -183,6 +240,15 @@ public:
     nextpilot::plotscope::workbench::IEditorService *editorService() const { return m_editorService; }
     // 产品声明的默认工作区文件夹；空 = 未指定。
     QString workspaceFolder() const { return m_spec.workspaceFolder; }
+    // 扩展声明清单的文本快照（对位 CLI `--contributions`）：core.*/app.skeleton 为壳保留 owner。
+    // 入口只调本方法，不 include workbench/common/* 的 ViewRegistry 头（4/4 验收）。
+    // businessOwners 非 0 表示有外部 owner 混入（CLI 以此判失败）。
+    struct ContributionDump
+    {
+        QStringList lines;
+        int businessOwners = 0;
+    };
+    ContributionDump contributionDump() const;
     // 状态栏写入面（`IStatusbarService` 工作台内实现）：工作台外不再直接摸 QStatusBar。
     StatusbarPart *statusbar() const { return m_parts.statusbar.get(); }
     WorkbenchThemeService *themeManager() const { return m_theme; }
@@ -348,6 +414,38 @@ private:
     // 系统级 preferences.open handler（打开全局偏好对话框）；随窗口存亡。
     bool m_sessionRestored = false; // 会话恢复只跑一次（首次显示后）
     bool m_ribbonLaidOut = false;   // 是否已按真实宽度重建过 ribbon
+
+    // ---- 4/4 组合根宿主：Workbench 拥有根容器与全部壳服务实例 ----
+    // 对位 VSCode `Workbench.initServices()` 建立的 service collection；本仓
+    // InstantiationService 只存借用裸指针，故实例所有权归这里、容器只登记指针。
+    // 声明顺序决定析构顺序：服务先于 Workbench 基类部件销毁（定稿风险项：扩展/贡献先于窗口清理）。
+    const QString m_settingsPath;
+    const QString m_extensionsDir;
+    std::unique_ptr<instantiation::InstantiationService> m_rootServices;
+    commands::CommandsRegistry m_ownedCommandsRegistry;
+    std::unique_ptr<commands::CommandService> m_ownedCommandService;
+    std::unique_ptr<MenuRegistry> m_ownedMenuRegistry;
+    std::unique_ptr<ViewRegistry> m_ownedViewRegistry;
+    std::unique_ptr<WorkbenchContributionsRegistry> m_ownedContributions;
+    std::unique_ptr<ExtensionService> m_ownedExtensionService;
+    std::shared_ptr<settings::ConfigurationService> m_minimalConfiguration;
+    std::unique_ptr<workspace::WorkspaceService> m_workspaceService;
+    std::unique_ptr<environment::EnvironmentService> m_environmentService;
+    std::unique_ptr<storage::StorageService> m_storageService;
+    std::unique_ptr<notification::NotificationService> m_notificationService;
+    std::unique_ptr<dialogs::DialogService> m_dialogService;
+    std::unique_ptr<telemetry::NullTelemetryService> m_telemetryService;
+    bool m_started = false;
+
+    // 扩展登记 pending 队列（组合根门面）：startup 前缓冲的外部扩展，Starting 占位后 flush。
+    struct PendingExtension
+    {
+        ExtensionDescription description;
+        std::function<IWorkbenchContribution *()> factory;
+    };
+    std::vector<PendingExtension> m_pendingExtensions;
+    bool queueOrRegister(ExtensionDescription description, std::function<IWorkbenchContribution *()> factory,
+                         bool builtin);
 
 Q_SIGNALS:
     void messageAppended(const QString &level, const QString &source, const QString &text, const QString &locator);
