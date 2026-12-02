@@ -73,26 +73,6 @@ InstantiationService::Entry *InstantiationService::findEntryForRead(const QStrin
     return e;
 }
 
-QStringList InstantiationService::ids() const
-{
-    QStringList out = m_entries.keys();
-    if (m_parent)
-        out.append(m_parent->ids());
-    out.removeDuplicates();
-    out.sort();
-    return out;
-}
-
-QStringList InstantiationService::idsByOwner(const QString &owner) const
-{
-    QStringList out;
-    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it)
-        if (it.value().owner == owner)
-            out.append(it.key());
-    out.sort();
-    return out;
-}
-
 QStringList InstantiationService::diagnostics() const { return m_diagnostics; }
 
 void InstantiationService::releaseOwned(Entry &entry) const
@@ -104,15 +84,5 @@ void InstantiationService::releaseOwned(Entry &entry) const
 }
 
 void InstantiationService::appendDiagnostic(const QString &msg) const { m_diagnostics.append(msg); }
-
-void InstantiationService::clear()
-{
-    for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
-        releaseOwned(it.value());
-    m_entries.clear();
-    m_diagnostics.clear();
-    m_removedLog.clear();
-    m_seq = 0;
-}
 
 } // namespace nextpilot::plotscope::instantiation

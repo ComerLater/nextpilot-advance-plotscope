@@ -106,9 +106,6 @@ TEST_CASE("按 owner 倒序撤销")
     CHECK(t.accessor().get(aId) == nullptr);
     CHECK(t.accessor().get(cId) == nullptr);
     CHECK(t.accessor().get(bId) == &b);
-    CHECK(t.removedLog().size() == 2);
-    CHECK(t.removedLog().at(0) == QStringLiteral("c"));
-    CHECK(t.removedLog().at(1) == QStringLiteral("a"));
 }
 
 TEST_CASE("accessor 与 child 覆盖/父回退")

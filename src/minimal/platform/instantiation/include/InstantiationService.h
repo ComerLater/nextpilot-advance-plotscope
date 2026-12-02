@@ -58,11 +58,8 @@ public:
     void registerSingleton(const QString &id, void *instance, const QString &owner, int version,
                            const QString &typeTag);
 
-    // 按 owner 整批撤；依赖倒序（注册序号大的先撤）。每次撤的 id 记入 removedLog()。
+    // 按 owner 整批撤；依赖倒序（注册序号大的先撤）。
     void unregisterOwner(const QString &owner);
-
-    // 单条撤（装配层重配时用）。命中返回 true。
-    bool unregister(const QString &id);
 
     ServicesAccessor accessor() const override;
     void *createInstanceRaw(const IDescriptor &descriptor) override;
@@ -70,18 +67,8 @@ public:
     void *createInstanceRaw(const IDescriptor &descriptor, const ServicesAccessor &accessor);
     std::unique_ptr<IInstantiationService> createChild(const ServiceCollection &services) override;
 
-    // 当前作用域与父作用域可见的全部 id（去重升序）。
-    QStringList ids() const;
-    QStringList idsByOwner(const QString &owner) const;
-
     // 注册失败 / 取用失败的诊断记录（含重复 id 拒绝、typeTag 不符）。
     QStringList diagnostics() const;
-    // 按撤序记录的 id（供诊断/测试验证"依赖倒序"）。
-    QStringList removedLog() const { return m_removedLog; }
-
-    int size() const { return m_entries.size(); }
-    bool isEmpty() const { return m_entries.isEmpty(); }
-    void clear();
 
 private:
     // 查找可见条目；命中 delayed descriptor 且尚未实例化时按需 createRaw。
@@ -95,7 +82,6 @@ private:
     mutable QStringList m_diagnostics;
     // 对位基准 `_activeInstantiations`：同一 id 递归取用时直接拒绝，防依赖成环。
     mutable QSet<QString> m_activeInstantiations;
-    QStringList m_removedLog;
 };
 
 } // namespace nextpilot::plotscope::instantiation
