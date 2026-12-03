@@ -115,7 +115,7 @@ int main(int argc, char *argv[])
 
     // Ribbon 是 Command 背后 UI 的展示面：删掉旧 workbenchActions 的手工菜单项后，
     // 三条显隐动作仍须由各自 Action2 descriptor 经 MenuRegistry 挂进视图页面板组。
-    auto *menus = window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::MenuRegistry);
+    auto *menus = &nextpilot::plotscope::workbench::menuRegistry();
     CHECK(menus != nullptr);
     if (menus)
     {

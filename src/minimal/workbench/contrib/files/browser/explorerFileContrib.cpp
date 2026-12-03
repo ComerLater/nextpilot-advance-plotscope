@@ -122,7 +122,7 @@ void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::I
     // provider 由 contribution 自包含地挂进各注册表。这些表在组合根早期就绪，早于
     // build——因此 contribution 走 BlockStartup(Starting) 阶段即可，稳定早于默认面板 openView。
     m_theme = services.accessor().get(Extensions::ThemeService);
-    m_declarations = services.accessor().get(Extensions::ViewsRegistry);
+    m_declarations = &viewsRegistry();
     m_providers = services.accessor().get(Extensions::ViewProviderService);
     m_editorResolver = services.accessor().get(Extensions::EditorResolverService);
     if (!m_declarations || !m_providers || !m_editorResolver)

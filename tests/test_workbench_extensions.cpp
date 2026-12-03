@@ -313,7 +313,7 @@ int main(int argc, char *argv[])
     colorSpec.light = QStringLiteral("#abcdef");
     viewDesc.contributes.colors.append(colorSpec);
     CHECK(workbench.registerExtension(viewDesc, [] { return new PhaseProbe(); }));
-    auto menuRegistry = window->services()->accessor().get(Extensions::MenuRegistry);
+    auto menuRegistry = &nextpilot::plotscope::workbench::menuRegistry();
     CHECK(menuRegistry != nullptr);
     const auto menuItems = menuRegistry->getMenuItems(QStringLiteral("view/title"));
     CHECK(menuItems.size() == 1);

@@ -56,7 +56,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
 void registerContributedViews(nextpilot::plotscope::instantiation::InstantiationService &services,
                               const ExtensionDescription &description)
 {
-    auto *views = services.accessor().get(Extensions::ViewsRegistry);
+    auto *views = &viewsRegistry();
     auto *editors = services.accessor().get(Extensions::EditorResolverService);
     if (!views || !editors)
     {
@@ -80,7 +80,7 @@ void registerContributedViews(nextpilot::plotscope::instantiation::Instantiation
 void registerContributedMenus(nextpilot::plotscope::instantiation::InstantiationService &services,
                               const ExtensionDescription &description)
 {
-    auto *menus = services.accessor().get(Extensions::MenuRegistry);
+    auto *menus = &menuRegistry();
     if (!menus)
     {
         qWarning() << "[ExtensionService] MenuRegistry 不可用，跳过菜单贡献:" << description.identifier;
@@ -426,13 +426,13 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     // ViewsService 已无法按 owner 找到并关闭活实例。
     if (auto *viewsService = m_services.accessor().get(Extensions::ViewsService))
         (void)viewsService->closeViewsOfOwner(extensionId);
-    if (auto *views = m_services.accessor().get(Extensions::ViewsRegistry))
+    if (auto *views = &viewsRegistry())
         views->undeclare(extensionId);
     if (auto *editors = m_services.accessor().get(Extensions::EditorResolverService))
         editors->undeclare(extensionId);
     if (auto *providers = m_services.accessor().get(Extensions::ViewProviderService))
         providers->unregisterOwner(extensionId);
-    if (auto *menus = m_services.accessor().get(Extensions::MenuRegistry))
+    if (auto *menus = &menuRegistry())
     {
         menus->removeMenuItemsByOwner(extensionId);
         menus->removeMenuMetadata(extensionId);

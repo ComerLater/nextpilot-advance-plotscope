@@ -72,7 +72,7 @@ SettingsContribution::~SettingsContribution() { dispose(); }
 void SettingsContribution::initialize(InstantiationService &services)
 {
     auto *commands = services.accessor().get(Extensions::CommandService);
-    auto *declarations = services.accessor().get(Extensions::ViewsRegistry);
+    auto *declarations = &viewsRegistry();
     auto *editorResolver = services.accessor().get(Extensions::EditorResolverService);
     if (!commands || !declarations || !editorResolver)
     {

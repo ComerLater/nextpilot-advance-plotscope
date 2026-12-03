@@ -189,11 +189,3 @@ public:
 registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus);
 
 } // namespace nextpilot::plotscope::workbench
-
-// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
-namespace nextpilot::plotscope::workbench {
-namespace Extensions {
-constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::MenuRegistry>
-    MenuRegistry{"actions.menus"};
-} // namespace Extensions
-} // namespace nextpilot::plotscope::workbench

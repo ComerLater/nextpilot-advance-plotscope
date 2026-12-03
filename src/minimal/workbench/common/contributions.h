@@ -64,19 +64,6 @@ public:
 
 } // namespace nextpilot::plotscope::workbench
 
-namespace nextpilot::plotscope::instantiation {
-template <> struct ServiceTypeTag<nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry>
-{
-    static QString value() { return QStringLiteral("workbench.contributions"); }
-};
-} // namespace nextpilot::plotscope::instantiation
-
-namespace nextpilot::plotscope::workbench {
-// 服务 id：产品/组合根在 startup 前把贡献登记进父容器；工作台从子容器按名取用。
-constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<IWorkbenchContributionsRegistry>
-    kWorkbenchContributionsRegistryId{"workbench.contributions"};
-} // namespace nextpilot::plotscope::workbench
-
 namespace nextpilot::plotscope::workbench {
 
 // 对位 VSCode `registerWorkbenchContribution2(id, ctor, phase)`：进程级登记面，

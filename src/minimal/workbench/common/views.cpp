@@ -92,8 +92,11 @@ void ViewsRegistry::declare(const ContributesDoc &doc, const QString &owner)
 {
     if (owner.isEmpty())
         return;
-    if (!m_ownerOrder.contains(owner))
-        m_ownerOrder.append(owner);
+    // Registry 是进程级单例（对位 `Registry.as<IViewsRegistry>`），跨 Workbench 实例存活；
+    // 每个窗口 startup 都会整份 declare 自己 owner。先撤该 owner 的旧声明再写入，保证
+    // 同 owner 幂等（不留重复容器/视图），这是单例化必须配套的机制。
+    undeclare(owner);
+    m_ownerOrder.append(owner);
     for (auto c : doc.viewContainers)
     {
         c.owner = owner;
@@ -147,6 +150,14 @@ QList<ContributedView> ViewsRegistry::viewsIn(const QString &containerId) const
         return a.id < b.id;
     });
     return out;
+}
+
+ViewsRegistry &viewsRegistry()
+{
+    // 对位 VSCode `Registry.as<IViewsRegistry>(Extensions.ViewsRegistry)`：进程级单例，
+    // 全进程一张静态登记表，随模块加载，不随 Workbench 实例。
+    static ViewsRegistry instance;
+    return instance;
 }
 
 } // namespace nextpilot::plotscope::workbench

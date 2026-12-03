@@ -75,15 +75,13 @@ void registerWorkbenchServices()
                       SyncDescriptor<telemetry::ITelemetryService>(
                           [](const ServicesAccessor &) { return new telemetry::NullTelemetryService(); }));
 
-    // 对位基准 `workbench.ts`：菜单/视图注册表随工作台实例（provider 表不能跨工作台存活）。
-    registerSingleton(Extensions::MenuRegistry,
-                      SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
     // 视图注册三块各自独立登记（对位基准三个独立 registry/service，无聚合 facade）：
-    //   ViewsRegistry        → workbench.registry.view（进程级 Registry.as 面）
+    //   ViewsRegistry        → 进程级单例 viewsRegistry()（`Registry.as<IViewsRegistry>`，不进 DI）
     //   ViewProviderService → IWebviewViewService / ITreeViewService 的 provider 面
     //   EditorResolverService→ editorResolverService
-    registerSingleton(Extensions::ViewsRegistry,
-                      SyncDescriptor<ViewsRegistry>([](const ServicesAccessor &) { return new ViewsRegistry(); }));
+    // MenuRegistry / ViewsRegistry / WorkbenchContributionsRegistry 均为模块级/进程级单例，
+    // 直接经访问器取用，不进 DI 容器（对位 VSCode `export const MenuRegistry` / `Registry.as`
+    // / `WorkbenchContributionsRegistry.INSTANCE`）。
     registerSingleton(
         Extensions::ViewProviderService,
         SyncDescriptor<ViewProviderService>([](const ServicesAccessor &) { return new ViewProviderService(); }));

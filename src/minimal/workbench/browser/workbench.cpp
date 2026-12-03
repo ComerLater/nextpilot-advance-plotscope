@@ -206,10 +206,8 @@ void Workbench::startup()
                     m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
             });
     collection.set(Extensions::WorkspaceService, workspaceDescriptor);
-    // 现成实例在集合上 set（对位基准 `workbench.ts` 的 `serviceCollection.set(...)`）：
-    // 进程级单例（Registry.as / INSTANCE）只借指针，容器不拥有。
-    collection.set(kWorkbenchContributionsRegistryId,
-                   static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
+    // 三个 Registry 是模块级/进程级单例（对位 MenuRegistry / Registry.as / INSTANCE），
+    // 直接经访问器取用，不进 serviceCollection（见下方取用指针段）。
     // Workbench 自身实现 IWorkbenchLayoutService（对位 VSCode workbench.ts 把
     // WorkbenchLayout set 进 serviceCollection）；Action2 的 run(accessor) 经它访问各 Part 显隐。
     collection.set(Extensions::LayoutService, static_cast<IWorkbenchLayoutService *>(this));
@@ -235,11 +233,13 @@ void Workbench::startup()
     // （HelloExtension::dispose -> unregisterCommand），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
     m_extensionService = accessor.get(Extensions::ExtensionService);
-    m_menuRegistry = accessor.get(Extensions::MenuRegistry);
-    m_viewsRegistry = accessor.get(Extensions::ViewsRegistry);
+    // 三个 Registry 走模块级/进程级单例访问器（对位 VSCode export const / Registry.as / INSTANCE），
+    // 不经容器；成员持指针只为局部复用，指针所有权归函数内 static。
+    m_menuRegistry = &workbench::menuRegistry();
+    m_viewsRegistry = &workbench::viewsRegistry();
     m_viewProviderService = accessor.get(Extensions::ViewProviderService);
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
-    m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
+    m_contributionRegistry = &workbench::workbenchContributionsRegistry();
     m_configurationSpecs = accessor.get(Extensions::ConfigSpecs);
 
     // 1) 标准内置清单（shell/builtinViews/Settings/files）+ 骨架视图声明。
@@ -474,7 +474,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 工作台内三个工作台服务：读回/创建/摆放合成一份，注册进容器供模块按名取用。
     if (services)
     {
-        auto *declarations = services->accessor().get(Extensions::ViewsRegistry);
+        auto *declarations = &workbench::viewsRegistry();
         auto *providers = services->accessor().get(Extensions::ViewProviderService);
         auto *resolver = services->accessor().get(Extensions::EditorResolverService);
         if (declarations && providers && resolver)
