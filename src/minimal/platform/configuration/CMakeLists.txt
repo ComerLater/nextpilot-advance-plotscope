@@ -1,7 +1,6 @@
 # ps_configuration（VSCode platform/configuration 对位）：单一配置存储。
 # 对位 VSCode vs/platform/configuration/common：源与头同处 common/，无 include/<mod>/ 容器。
 add_library(ps_configuration STATIC
-    common/configuration.cpp
     common/configuration.h
     common/configurationService.cpp
     common/configurationService.h

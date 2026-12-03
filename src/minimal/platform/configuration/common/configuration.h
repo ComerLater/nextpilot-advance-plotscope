@@ -26,63 +26,21 @@ enum class ConfigurationScope
     Resource
 };
 
-// VSCode IConfigurationService 的实现（ConfigurationService）：**app 唯一的持久化出口**。
-//
-// 设计要点：
-//   - 分层键空间：完整键 = "<scope前缀>/<相对路径>"，如 "app/theme"、"ws/window/geometry"；
-//   - 类型化读写：QVariant 承载，但只有 JSON 可序列化的类型会落盘；
-//   - 变更信号：任何写入都发 changed(scope, key)，上层可订阅；
-//   - 原子落盘：先写临时文件再改名，避免半截文件；
-//   - **不存 QWidget**：序列化由各贡献方自己负责（core 只存 JSON 文本）——
-//     于是 core 保持无 Widgets 依赖，headless 依然可用；
-//   - **不知道"恢复"是什么**：它只存取；恢复是上层的编排（见 ARCHITECTURE.md §10）。
-//
-// 单层实现：QSettings 封装 + 显式作用域 + 变更通知，key 集中登记在本文件。
-class ConfigurationService : public QObject
-{
-    Q_OBJECT
-public:
-    // filePath 为空时使用内存存储（测试与 headless 用）。
-    explicit ConfigurationService(const QString &filePath = QString(), QObject *parent = nullptr);
-
-    // --- 原始读写 ---
-    QVariant value(const QString &key, const QVariant &defaultValue = {}) const;
-    void setValue(const QString &key, const QVariant &value);
-    void remove(const QString &key);
-    bool contains(const QString &key) const;
-    QStringList keys() const;
-    QStringList keysIn(ConfigurationScope scope) const;
-
-    // --- 作用域便捷读写（自动拼前缀）---
-    QString scopedKey(ConfigurationScope scope, const QString &relative) const;
-    QVariant scopedValue(ConfigurationScope scope, const QString &relative, const QVariant &defaultValue = {}) const;
-    void setScopedValue(ConfigurationScope scope, const QString &relative, const QVariant &value);
-    void removeScoped(ConfigurationScope scope, const QString &relative);
-
-    // --- JSON 块（复杂结构走这里：布局、曲线属性）---
-    bool setJson(ConfigurationScope scope, const QString &relative, const QJsonObject &object);
-    QJsonObject json(ConfigurationScope scope, const QString &relative) const;
-
-    // --- 落盘 ---
-    bool flush(QString *err = nullptr); // 原子写盘
-    void load();                        // 从磁盘读入
-    QString filePath() const { return m_filePath; }
-    bool isPersistent() const { return !m_filePath.isEmpty(); }
-
-Q_SIGNALS:
-    // 任一键变化（scope 为该键所属作用域；跨作用域时取首个匹配）。
-    void changed(int scope, const QString &key);
-    void flushed();
-
-private:
-    void loadFromDisk();
-    bool saveToDisk(QString *err) const;
-
-    QString m_filePath;
-    QHash<QString, QVariant> m_values;
-};
+// ConfigurationService 实现（底层持久化存储）见 configurationService.h/.cpp。
+// VSCode `configuration.ts` 只留接口，实现类在 `configurationService.ts`；本文件对齐前者。
+// 前置声明供下方 Extensions 服务标识引用（标识指向实现类，非接口）。
+class ConfigurationService;
 
 } // namespace nextpilot::plotscope::configuration
+
+// 显式 ServiceTypeTag 特化：标识只靠声明即可解析，避免 ServicesAccessor::get 实例化
+// typeid(T) 时要求完整类型（与 environment.h / notification.h 同款做法）。
+namespace nextpilot::plotscope::instantiation {
+template <> struct ServiceTypeTag<configuration::ConfigurationService>
+{
+    static QString value() { return QStringLiteral("vscode.configuration"); }
+};
+} // namespace nextpilot::plotscope::instantiation
 
 // === workbench 侧配置读回接口（对位 configuration.ts 的 IConfigurationService 消费面）===
 namespace nextpilot::plotscope::workbench {

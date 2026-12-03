@@ -4,6 +4,7 @@
 #include "WorkbenchThemeService.h"
 #include "platform/theme/common/IThemeService.h"
 #include "platform/configuration/common/configuration.h"
+#include "platform/configuration/common/configurationService.h"
 
 #include <QApplication>
 #include <QColor>
