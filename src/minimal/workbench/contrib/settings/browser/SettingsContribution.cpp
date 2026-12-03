@@ -1,3 +1,5 @@
+#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "SettingsContribution.h"
 
 #include "ConfigurationService.h"
@@ -55,7 +57,7 @@ struct SettingsContributionRegistration
         registerWorkbenchContribution2(QString::fromLatin1(kOwner),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new SettingsContribution(*a.get(kConfigSpecServiceId));
+                                               return new SettingsContribution(*a.get(Extensions::ConfigSpecs));
                                            }),
                                        LifecyclePhase::Starting);
     }
@@ -70,8 +72,8 @@ SettingsContribution::~SettingsContribution() { dispose(); }
 
 void SettingsContribution::initialize(InstantiationService &services)
 {
-    auto *commands = services.accessor().get(kCommandServiceId);
-    auto *views = services.accessor().get(kViewRegistryServiceId);
+    auto *commands = services.accessor().get(Extensions::CommandService);
+    auto *views = services.accessor().get(Extensions::ViewRegistry);
     if (!commands || !views)
     {
         qWarning() << "[SettingsContribution] 壳服务缺失，设置入口不可用";
@@ -119,7 +121,7 @@ void SettingsContribution::initialize(InstantiationService &services)
     // 才注册，所以 handler 延迟到执行时再按服务名取，不在 initialize 里提前依赖。
     m_commandRegistered = commands->registerCommand(
         QString::fromLatin1(kOpenSettingsCommand), [services = &services](const QVariantMap &args) {
-            auto *editors = services->accessor().get(kEditorServiceId);
+            auto *editors = services->accessor().get(Extensions::EditorService);
             if (!editors)
                 return Result<QVariant>(nextpilot::plotscope::foundation::Error{QStringLiteral("NoEditorService"),
                                                                                 QStringLiteral("编辑器服务未就绪")});

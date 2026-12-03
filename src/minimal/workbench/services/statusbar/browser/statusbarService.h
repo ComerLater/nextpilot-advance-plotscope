@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions/Contribution.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include "statusbar.h"
 
 #include <QHash>
@@ -116,3 +117,11 @@ private:
 };
 
 } // namespace nextpilot::plotscope::statusbar
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::statusbar::StatusbarService>
+    StatusbarSpecs{"statusbar.specs"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

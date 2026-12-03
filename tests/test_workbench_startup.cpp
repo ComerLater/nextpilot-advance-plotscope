@@ -1,6 +1,11 @@
 // Workbench::startup 最小验收：组合根在 minimal 内，入口不再手工装配。
 // 只链 minimal 目标，不碰任何 product/contrib 业务。
 
+#include "platform/dialogs/common/dialogs.h"
+#include "platform/environment/common/environment.h"
+#include "platform/notification/common/notification.h"
+#include "platform/telemetry/common/telemetry.h"
+#include "platform/workspace/common/workspace.h"
 #include "Workbench.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "ProductConfiguration.h"
@@ -62,16 +67,19 @@ int main(int argc, char *argv[])
     CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.home")).size() == 1);
     CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.file")).size() == 4);
     CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.view")).size() == 3);
-    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::kConfigurationServiceId) != nullptr);
-    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::kStatusbarServiceId) != nullptr);
+    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::ConfigurationService) !=
+          nullptr);
+    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService) != nullptr);
     // A0-M7h：组合根必须把五个 platform 服务注册到容器，且类型化取用成功。
-    auto *workspace = window->services()->accessor().get(nextpilot::plotscope::workbench::kWorkspaceServiceId);
-    auto *environment = window->services()->accessor().get(nextpilot::plotscope::workbench::kEnvironmentServiceId);
+    auto *workspace = window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::WorkspaceService);
+    auto *environment =
+        window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::EnvironmentService);
     CHECK(workspace != nullptr);
     CHECK(environment != nullptr);
-    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::kNotificationServiceId) != nullptr);
-    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::kDialogServiceId) != nullptr);
-    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::kTelemetryServiceId) != nullptr);
+    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::NotificationService) !=
+          nullptr);
+    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::DialogService) != nullptr);
+    CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::TelemetryService) != nullptr);
     // A0-M7h 消费端接线证据：入口注入的工作区/扩展目录真实流进服务，被消费方按同一份事实取用。
     CHECK(workspace->workspaceFolders() == QStringList{spec.workspaceFolder});
     CHECK(workspace->rootPath() == spec.workspaceFolder);

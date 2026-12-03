@@ -1,4 +1,7 @@
 // minimal 可扩展闭环验收：Workbench 组合根自建容器、贡献阶段顺序、内置扩展激活。
+#include "platform/actions/common/MenuRegistry.h"
+#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "Workbench.h"
 #include "parts/views/ViewPane.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
@@ -55,7 +58,7 @@ struct PhaseProbe final : workbench::IWorkbenchContribution
 
     void initialize(instantiation::InstantiationService &services) override
     {
-        sawViewsAtStart = services.accessor().get(nextpilot::plotscope::workbench::kViewsReadbackId) != nullptr;
+        sawViewsAtStart = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
         ++starts;
         if (startsOut)
             ++(*startsOut);
@@ -77,7 +80,7 @@ struct ReadyProbe final : workbench::IWorkbenchContribution
 
     void initialize(instantiation::InstantiationService &services) override
     {
-        sawViews = services.accessor().get(nextpilot::plotscope::workbench::kViewsReadbackId) != nullptr;
+        sawViews = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
         ++ready;
         if (readyOut)
             ++(*readyOut);
@@ -262,7 +265,7 @@ int main(int argc, char *argv[])
     CHECK(window->configuration().value(QStringLiteral("app/theme")).toString() == QStringLiteral("dark"));
 
     // 配置声明与其他贡献一样在登记时挂载，反激活时整批撤销。
-    auto configSpecs = window->services()->accessor().get(kConfigSpecServiceId);
+    auto configSpecs = window->services()->accessor().get(Extensions::ConfigSpecs);
     CHECK(configSpecs != nullptr);
     const auto configCount = configSpecs->configurations().size();
     CHECK(window->extensionService()->deactivateExtension(QStringLiteral("test.config")));
@@ -307,7 +310,7 @@ int main(int argc, char *argv[])
     colorSpec.light = QStringLiteral("#abcdef");
     viewDesc.contributes.colors.append(colorSpec);
     CHECK(workbench.registerExtension(viewDesc, [] { return new PhaseProbe(); }));
-    auto menuRegistry = window->services()->accessor().get(kMenuRegistryServiceId);
+    auto menuRegistry = window->services()->accessor().get(Extensions::MenuRegistry);
     CHECK(menuRegistry != nullptr);
     const auto menuItems = menuRegistry->getMenuItems(QStringLiteral("view/title"));
     CHECK(menuItems.size() == 1);

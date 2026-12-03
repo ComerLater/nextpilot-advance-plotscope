@@ -1,7 +1,9 @@
+#include "workbench/services/extensions/common/extensions.h"
 #include "workbench.common.main.h"
 
 #include "platform/instantiation/common/extensions.h"
 #include "platform/instantiation/common/instantiationService.h"
+#include "platform/commands/common/commands.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 
 #include "platform/configuration/common/configuration.h"
@@ -33,64 +35,67 @@ void registerWorkbenchServices()
     using instantiation::ServicesAccessor;
     using instantiation::SyncDescriptor;
 
-    registerSingleton(kStorageServiceId, SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
-                          const auto *env = a.get(kEnvironmentServiceId);
+    registerSingleton(Extensions::StorageService,
+                      SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
+                          const auto *env = a.get(Extensions::EnvironmentService);
                           return new storage::StorageService(env ? env->userDataDir() : QString());
                       }));
 
     registerSingleton(
-        kConfigurationServiceId,
+        Extensions::ConfigurationService,
         SyncDescriptor<nextpilot::plotscope::configuration::ConfigurationService>([](const ServicesAccessor &a) {
-            const auto *env = a.get(kEnvironmentServiceId);
+            const auto *env = a.get(Extensions::EnvironmentService);
             const QString dir = env ? env->userDataDir() : QString();
             return new nextpilot::plotscope::configuration::ConfigurationService(
                 dir.isEmpty() ? QString() : dir + QStringLiteral("/settings.json"));
         }));
 
-    registerSingleton(kNotificationServiceId,
+    registerSingleton(Extensions::NotificationService,
                       SyncDescriptor<notification::INotificationService>(
                           [](const ServicesAccessor &) { return new notification::NotificationService(); }));
 
-    registerSingleton(kDialogServiceId, SyncDescriptor<dialogs::IDialogService>(
-                                            [](const ServicesAccessor &) { return new dialogs::DialogService(); }));
-
-    registerSingleton(kTelemetryServiceId, SyncDescriptor<telemetry::ITelemetryService>([](const ServicesAccessor &) {
-                          return new telemetry::NullTelemetryService();
+    registerSingleton(Extensions::DialogService, SyncDescriptor<dialogs::IDialogService>([](const ServicesAccessor &) {
+                          return new dialogs::DialogService();
                       }));
 
+    registerSingleton(Extensions::TelemetryService,
+                      SyncDescriptor<telemetry::ITelemetryService>(
+                          [](const ServicesAccessor &) { return new telemetry::NullTelemetryService(); }));
+
     // 对位基准 `workbench.ts`：菜单/视图注册表随工作台实例（provider 表不能跨工作台存活）。
-    registerSingleton(kMenuRegistryServiceId,
+    registerSingleton(Extensions::MenuRegistry,
                       SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
-    registerSingleton(kViewRegistryServiceId,
+    registerSingleton(Extensions::ViewRegistry,
                       SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return new ViewRegistry(); }));
 
-    registerSingleton(kLogServiceId,
+    registerSingleton(Extensions::LogService,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
 
-    registerSingleton(kCommandServiceId, SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &) {
+    registerSingleton(Extensions::CommandService,
+                      SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &) {
                           return new commands::CommandService(commands::commandsRegistry());
                       }));
 
-    registerSingleton(kStatusbarSpecServiceId,
+    registerSingleton(Extensions::StatusbarSpecs,
                       SyncDescriptor<nextpilot::plotscope::statusbar::StatusbarService>([](const ServicesAccessor &) {
                           return new nextpilot::plotscope::statusbar::StatusbarService();
                       }));
 
-    registerSingleton(kThemeManagerServiceId, SyncDescriptor<WorkbenchThemeService>([](const ServicesAccessor &a) {
-                          return new WorkbenchThemeService(*a.get(kConfigurationServiceId), nullptr);
+    registerSingleton(Extensions::ThemeManager, SyncDescriptor<WorkbenchThemeService>([](const ServicesAccessor &a) {
+                          return new WorkbenchThemeService(*a.get(Extensions::ConfigurationService), nullptr);
                       }));
 
-    registerSingleton(kConfigSpecServiceId,
+    registerSingleton(Extensions::ConfigSpecs,
                       SyncDescriptor<settings::ConfigurationService>([](const ServicesAccessor &a) {
-                          return new settings::ConfigurationService(*a.get(kConfigurationServiceId));
+                          return new settings::ConfigurationService(*a.get(Extensions::ConfigurationService));
                       }));
 
-    registerSingleton(kExtensionServiceId, SyncDescriptor<IExtensionService>([](const ServicesAccessor &a) {
+    registerSingleton(Extensions::ExtensionService, SyncDescriptor<IExtensionService>([](const ServicesAccessor &a) {
                           return new ExtensionService(static_cast<instantiation::InstantiationService &>(
                               *a.get(instantiation::kInstantiationServiceId)));
                       }));
 
-    registerSingleton(kWorkspaceServiceId,
+    registerSingleton(Extensions::WorkspaceService,
                       SyncDescriptor<workspace::IWorkspaceContextService>(
                           [](const ServicesAccessor &) { return new workspace::WorkspaceService(); }));
 }

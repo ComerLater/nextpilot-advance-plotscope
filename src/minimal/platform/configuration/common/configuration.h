@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions/ContributionParser.h" // ConfigurationNode（纯数据）
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QJsonObject>
 #include <QObject>
@@ -140,4 +141,13 @@ public:
     virtual QList<Diagnostic> diagnostics() const = 0;
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::configuration::ConfigurationService>
+    ConfigurationService{"vscode.configuration"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

@@ -1,3 +1,9 @@
+#include "platform/actions/common/MenuRegistry.h"
+#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "workbench/services/statusbar/browser/statusbarService.h"
+#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "extensionService.h"
 
 #include "WorkbenchServiceIds.h"
@@ -19,7 +25,7 @@ namespace {
 void registerContributedCommands(nextpilot::plotscope::instantiation::InstantiationService &services,
                                  const ExtensionDescription &description)
 {
-    auto *commands = services.accessor().get(kCommandServiceId);
+    auto *commands = services.accessor().get(Extensions::CommandService);
     if (!commands)
     {
         qWarning() << "[ExtensionService] ICommandService 不可用，跳过命令贡献:" << description.identifier;
@@ -50,7 +56,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
 void registerContributedViews(nextpilot::plotscope::instantiation::InstantiationService &services,
                               const ExtensionDescription &description)
 {
-    auto *views = services.accessor().get(kViewRegistryServiceId);
+    auto *views = services.accessor().get(Extensions::ViewRegistry);
     if (!views)
     {
         qWarning() << "[ExtensionService] ViewRegistry 不可用，跳过视图贡献:" << description.identifier;
@@ -63,7 +69,7 @@ void registerContributedViews(nextpilot::plotscope::instantiation::Instantiation
 void registerContributedMenus(nextpilot::plotscope::instantiation::InstantiationService &services,
                               const ExtensionDescription &description)
 {
-    auto *menus = services.accessor().get(kMenuRegistryServiceId);
+    auto *menus = services.accessor().get(Extensions::MenuRegistry);
     if (!menus)
     {
         qWarning() << "[ExtensionService] MenuRegistry 不可用，跳过菜单贡献:" << description.identifier;
@@ -89,7 +95,7 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
 void registerContributedColors(nextpilot::plotscope::instantiation::InstantiationService &services,
                                const ExtensionDescription &description)
 {
-    auto *themes = services.accessor().get(kThemeManagerServiceId);
+    auto *themes = services.accessor().get(Extensions::ThemeManager);
     if (!themes)
     {
         qWarning() << "[ExtensionService] WorkbenchThemeService 不可用，跳过颜色贡献:" << description.identifier;
@@ -102,7 +108,7 @@ void registerContributedColors(nextpilot::plotscope::instantiation::Instantiatio
 void registerContributedConfigurations(nextpilot::plotscope::instantiation::InstantiationService &services,
                                        const ExtensionDescription &description)
 {
-    auto *configurations = services.accessor().get(kConfigSpecServiceId);
+    auto *configurations = services.accessor().get(Extensions::ConfigSpecs);
     if (!configurations)
     {
         qWarning() << "[ExtensionService] ConfigurationService 不可用，跳过配置贡献:" << description.identifier;
@@ -115,7 +121,7 @@ void registerContributedConfigurations(nextpilot::plotscope::instantiation::Inst
 void registerContributedThemeTokens(nextpilot::plotscope::instantiation::InstantiationService &services,
                                     const ExtensionDescription &description)
 {
-    auto *themes = services.accessor().get(kThemeManagerServiceId);
+    auto *themes = services.accessor().get(Extensions::ThemeManager);
     if (!themes)
     {
         qWarning() << "[ExtensionService] WorkbenchThemeService 不可用，跳过主题令牌贡献:" << description.identifier;
@@ -128,7 +134,7 @@ void registerContributedThemeTokens(nextpilot::plotscope::instantiation::Instant
 void registerContributedStatuses(nextpilot::plotscope::instantiation::InstantiationService &services,
                                  const ExtensionDescription &description)
 {
-    auto *statusbar = services.accessor().get(kStatusbarSpecServiceId);
+    auto *statusbar = services.accessor().get(Extensions::StatusbarSpecs);
     if (!statusbar)
     {
         qWarning() << "[ExtensionService] StatusbarService 不可用，跳过状态栏贡献:" << description.identifier;
@@ -202,7 +208,7 @@ void ExtensionService::initialize()
     // 对位 VSCode `ExtensionService.initialize()`：扫描扩展目录并登记候选扩展，供 activateByEvent 使用。
     // 扫描根只从容器取 environment 服务（--extensions-dir / PS_EXTENSIONS_DIR 已在组合根构造时注入），
     // 不另读环境变量，避免第二份权威。
-    auto *env = m_services.accessor().get(nextpilot::plotscope::workbench::kEnvironmentServiceId);
+    auto *env = m_services.accessor().get(nextpilot::plotscope::workbench::Extensions::EnvironmentService);
     // 服务缺失要留痕：它与"合法空根"是两回事（前者是装配顺序被改动的排查线索），不能混为一谈。
     if (!env)
         qWarning().noquote() << "[extensions] environment 服务不可用，扫描根按空目录处理（装配顺序需排查）";
@@ -403,27 +409,27 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     // 声明面在 registerExtension 时已挂载，不依赖是否激活；卸载必须无条件回收，
     // 否则未激活扩展会在全局注册表里留下无主条目。
     m_boundSurfaces.remove(extensionId);
-    if (auto *commands = m_services.accessor().get(kCommandServiceId))
+    if (auto *commands = m_services.accessor().get(Extensions::CommandService))
         (void)commands->removeCommandMetadata(extensionId);
     // 先销毁该 owner 已打开的 ViewPane/dock，再撤声明；否则声明没了，
     // ViewsService 已无法按 owner 找到并关闭活实例。
-    if (auto *viewsService = m_services.accessor().get(kViewsReadbackId))
+    if (auto *viewsService = m_services.accessor().get(Extensions::ViewsService))
         (void)viewsService->closeViewsOfOwner(extensionId);
-    if (auto *views = m_services.accessor().get(kViewRegistryServiceId))
+    if (auto *views = m_services.accessor().get(Extensions::ViewRegistry))
         views->undeclare(extensionId);
-    if (auto *menus = m_services.accessor().get(kMenuRegistryServiceId))
+    if (auto *menus = m_services.accessor().get(Extensions::MenuRegistry))
     {
         menus->removeMenuItemsByOwner(extensionId);
         menus->removeMenuMetadata(extensionId);
     }
-    if (auto *statusbar = m_services.accessor().get(kStatusbarSpecServiceId))
+    if (auto *statusbar = m_services.accessor().get(Extensions::StatusbarSpecs))
         statusbar->unregisterSpecsByProvider(extensionId);
-    if (auto *themes = m_services.accessor().get(kThemeManagerServiceId))
+    if (auto *themes = m_services.accessor().get(Extensions::ThemeManager))
     {
         themes->unregisterExtensionTokens(extensionId);
         themes->unregisterExtensionColors(extensionId);
     }
-    if (auto *configurations = m_services.accessor().get(kConfigSpecServiceId))
+    if (auto *configurations = m_services.accessor().get(Extensions::ConfigSpecs))
         configurations->undeclare(extensionId);
     return wasActive;
 }

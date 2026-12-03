@@ -1,3 +1,4 @@
+#include "platform/notification/common/notification.h"
 #include "FileExplorerView.h"
 #include "FileExplorerContribution.h"
 #include "TextEditorProvider.h"
@@ -31,7 +32,7 @@ FileExplorerView::FileExplorerView(Workbench &workbench, QString rootPath, QWidg
         m_workbench.appendMessage(QStringLiteral("warn"), QStringLiteral("file-explorer"), text, rootPath);
         // 同一诊断经 notification 服务推送，UI 状态栏可订阅显示；log 仍保留完整上下文。
         if (auto *services = m_workbench.services())
-            if (auto *notify = services->accessor().get(kNotificationServiceId))
+            if (auto *notify = services->accessor().get(Extensions::NotificationService))
                 notify->warn(text, QStringLiteral("file-explorer"));
     }
     m_rootPath = rootInfo.isDir() ? rootInfo.absoluteFilePath() : QDir::currentPath();

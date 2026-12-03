@@ -8,6 +8,7 @@
 // 只持抽象指针。激活/反激活/拓扑/实例归属全部归实现方。
 
 #include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QHash>
 #include <QList>
@@ -48,4 +49,12 @@ public:
     virtual QList<nextpilot::plotscope::workbench::ExtensionDescription> getExtensions() const = 0;
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IExtensionService>
+    ExtensionService{"vscode.extensions"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

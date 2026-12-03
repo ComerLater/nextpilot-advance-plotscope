@@ -5,6 +5,7 @@
 // 对位 VSCode workbench/contrib/settings 的轻量配置宿主，够 minimal 自用即可。
 
 #include "platform/configuration/common/configuration.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QHash>
 #include <QList>
@@ -36,3 +37,12 @@ private:
 };
 
 } // namespace nextpilot::plotscope::workbench::settings
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::workbench::settings::ConfigurationService>
+    ConfigSpecs{"settings.config.specs"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

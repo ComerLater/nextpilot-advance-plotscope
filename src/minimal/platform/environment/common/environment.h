@@ -56,3 +56,12 @@ template <> struct ServiceTypeTag<environment::IEnvironmentService>
     static QString value() { return QStringLiteral("vscode.environment"); }
 };
 } // namespace nextpilot::plotscope::instantiation
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::environment::IEnvironmentService>
+    EnvironmentService{"vscode.environment"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

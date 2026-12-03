@@ -17,6 +17,7 @@
 // 新能力不要加到这里，加到对应类。
 
 #include "base/common/lifecycle/IDisposable.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include "workbench/common/views/EditorResolverService.h"
 #include "workbench/common/views/ViewProviderRegistry.h"
 #include "workbench/common/views/ViewsRegistry.h"
@@ -79,4 +80,12 @@ private:
 // 对位基准 `ViewsRegistry` 的进程级登记面（`Registry.as`）。
 ViewRegistry &viewRegistry();
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::ViewRegistry>
+    ViewRegistry{"views.registry"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

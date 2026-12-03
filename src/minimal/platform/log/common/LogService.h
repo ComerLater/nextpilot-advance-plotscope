@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include <QStringList>
 #include <QVector>
 
@@ -47,3 +48,11 @@ private:
 };
 
 } // namespace nextpilot::plotscope::log
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::log::LogService> LogService{
+    "vscode.log"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

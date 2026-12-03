@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QVariant>
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QHash>
 #include <QList>
@@ -115,4 +116,12 @@ private:
 // 对位基准 `MenuItem`/`MenuRegistry` 的进程级登记面。
 MenuRegistry &menuRegistry();
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::MenuRegistry>
+    MenuRegistry{"actions.menus"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

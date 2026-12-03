@@ -8,6 +8,7 @@
 // `WorkbenchThemeService::Theme` 实现枚举泄漏到 common 接口。
 
 #include <QColor>
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include <QMetaObject>
 #include <QString>
 
@@ -28,4 +29,12 @@ public:
     virtual QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &themeId)> listener) = 0;
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IThemeService>
+    ThemeService{"vscode.theme"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

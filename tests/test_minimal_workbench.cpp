@@ -1,4 +1,5 @@
 // minimal 工作台基线：零业务扩展下壳服务、设置入口与真实 settings 落盘/恢复。
+#include "platform/storage/common/storage.h"
 #include "Workbench.h"
 #include "ProductConfiguration.h"
 #include "parts/activitybar/ActivitybarPart.h"
@@ -97,7 +98,8 @@ int main(int argc, char *argv[])
         auto *window = &workbench;
         // 预置的旧 settings 已被迁移进 storage：两段各落正确作用域，geometry 不丢。
         {
-            auto *state = window->services()->accessor().get(nextpilot::plotscope::workbench::kStorageServiceId);
+            auto *state =
+                window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::StorageService);
             CHECK(state != nullptr);
             const QJsonObject migratedWindow = state->getObject(
                 QStringLiteral("workbench.windowState"), nextpilot::plotscope::storage::StorageScope::Application);

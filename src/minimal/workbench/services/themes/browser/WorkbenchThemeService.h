@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/configuration/common/configuration.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include "workbench/services/themes/common/IWorkbenchThemeService.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
@@ -126,4 +127,13 @@ private:
     QHash<QString, QPair<QColor, QColor>> m_extColors; // id -> {light, dark}
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::workbench::WorkbenchThemeService>
+    ThemeManager{"themes.manager"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

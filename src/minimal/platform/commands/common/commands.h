@@ -7,6 +7,7 @@
 // 标题/分类/图标/when/shortcut，供菜单、命令面板、快捷键编辑器读取。
 
 #include "base/common/Result.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QList>
 #include <QString>
@@ -61,4 +62,10 @@ public:
 // 与 commands::ICommandService 是同一接口，不另立第二张命令表）。
 namespace nextpilot::plotscope::workbench {
 using ICommands = ::nextpilot::plotscope::commands::ICommandService;
+
+// 服务标识（对位 VSCode commands.ts 内 Extensions 常量；去 k 前缀）。
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::commands::ICommandService>
+    CommandService{"vscode.commands"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

@@ -67,3 +67,12 @@ template <> struct ServiceTypeTag<workspace::IWorkspaceContextService>
     static QString value() { return QStringLiteral("vscode.workspace"); }
 };
 } // namespace nextpilot::plotscope::instantiation
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::workspace::IWorkspaceContextService>
+    WorkspaceService{"vscode.workspace"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

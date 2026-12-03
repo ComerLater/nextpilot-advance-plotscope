@@ -65,3 +65,11 @@ template <> struct ServiceTypeTag<dialogs::IDialogService>
     static QString value() { return QStringLiteral("vscode.dialogs"); }
 };
 } // namespace nextpilot::plotscope::instantiation
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::dialogs::IDialogService>
+    DialogService{"vscode.dialogs"};
+} // namespace Extensions
+} // namespace nextpilot::plotscope::workbench

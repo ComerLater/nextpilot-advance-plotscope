@@ -43,8 +43,8 @@ nextpilot::plotscope::workbench::IWorkbenchContribution *HelloExtension::create(
 
 void HelloExtension::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
 {
-    m_commands = services.accessor().get(nextpilot::plotscope::workbench::kCommandServiceId);
-    m_statusbar = services.accessor().get(nextpilot::plotscope::workbench::kStatusbarServiceId);
+    m_commands = services.accessor().get(nextpilot::plotscope::workbench::Extensions::CommandService);
+    m_statusbar = services.accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService);
     if (!m_commands)
         return;
 

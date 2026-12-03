@@ -21,8 +21,8 @@ ScriptingContribution::~ScriptingContribution() { dispose(); }
 
 void ScriptingContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
 {
-    auto *commands = services.accessor().get(nextpilot::plotscope::workbench::kCommandServiceId);
-    m_registry = services.accessor().get(nextpilot::plotscope::workbench::kViewRegistryServiceId);
+    auto *commands = services.accessor().get(nextpilot::plotscope::workbench::Extensions::CommandService);
+    m_registry = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewRegistry);
     if (!commands || !m_registry)
         return;
 

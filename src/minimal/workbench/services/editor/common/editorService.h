@@ -5,6 +5,7 @@
 // VSCode 对位 `vscode.window.registerCustomEditorProvider` 的消费面 + customEditors 查询。
 
 #include "workbench/common/contributions/ContributionParser.h" // ContributedCustomEditor（纯数据）
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/editor/IEditorProvider.h"
 #include "workbench/common/editor/ResourceRef.h"
@@ -41,4 +42,12 @@ public:
 };
 
 // 纯接口（无 QObject 基类）：registerSingleton 存接口地址，getService static_cast 恒安全。
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IEditorService>
+    EditorService{"editor.readback"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

@@ -1,3 +1,4 @@
+#include "platform/theme/common/IThemeService.h"
 #include "FileExplorerContribution.h"
 
 #include "FileExplorerView.h"
@@ -98,7 +99,7 @@ struct FileExplorerContributionRegistration
         registerWorkbenchContribution2(fileExplorerOwner(),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               const auto *workspace = a.get(kWorkspaceServiceId);
+                                               const auto *workspace = a.get(Extensions::WorkspaceService);
                                                return new FileExplorerContribution(
                                                    workspace ? workspace->workspaceFolders().value(0) : QString());
                                            }),
@@ -121,8 +122,8 @@ void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::I
     // 对位 VSCode ExplorerViewletViewsContribution：声明面（views/customEditors）与运行层
     // provider 由 contribution 自包含地挂进 views.registry。该表在组合根早期就绪，早于
     // build——因此 contribution 走 BlockStartup(Starting) 阶段即可，稳定早于默认面板 openView。
-    m_theme = services.accessor().get(kThemeServiceId);
-    m_registry = services.accessor().get(kViewRegistryServiceId);
+    m_theme = services.accessor().get(Extensions::ThemeService);
+    m_registry = services.accessor().get(Extensions::ViewRegistry);
     if (!m_registry)
     {
         qWarning() << "files: views.registry 未就绪，File Explorer 不注册";
@@ -132,7 +133,7 @@ void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::I
     // 工作区根从 IWorkspaceContextService 取——与 workspace 服务共享同一份事实，
     // 避免入口构造参数与服务各持一份产生分歧；无服务时回退到构造参数。
     QString root = m_workspaceFolder;
-    if (auto *workspace = services.accessor().get(kWorkspaceServiceId))
+    if (auto *workspace = services.accessor().get(Extensions::WorkspaceService))
     {
         const QStringList folders = workspace->workspaceFolders();
         if (!folders.isEmpty())

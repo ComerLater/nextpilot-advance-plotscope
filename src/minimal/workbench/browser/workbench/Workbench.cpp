@@ -1,3 +1,9 @@
+#include "platform/configuration/common/configuration.h"
+#include "platform/log/common/LogService.h"
+#include "workbench/services/editor/common/editorService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
+#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "Workbench.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取 ViewRegistry 需要完整类型。
 #include "workbench/common/views/ViewRegistry.h"
@@ -43,6 +49,7 @@
 #include "workbench/services/extensions/common/extensions.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
+#include "platform/commands/common/commands.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/services/extensions/browser/extensionService.h"
@@ -198,14 +205,14 @@ void Workbench::startup()
                     QCoreApplication::applicationDirPath(), settingsDir,
                     m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
             });
-    collection.set(kEnvironmentServiceId, environmentDescriptor);
+    collection.set(Extensions::EnvironmentService, environmentDescriptor);
     std::shared_ptr<const instantiation::IDescriptor> workspaceDescriptor =
         std::make_shared<instantiation::SyncDescriptor<workspace::IWorkspaceContextService>>(
             [this](const instantiation::ServicesAccessor &) {
                 return new workspace::WorkspaceService(
                     m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
             });
-    collection.set(kWorkspaceServiceId, workspaceDescriptor);
+    collection.set(Extensions::WorkspaceService, workspaceDescriptor);
     // 现成实例在集合上 set（对位基准 `workbench.ts` 的 `serviceCollection.set(...)`）：
     // 进程级单例（Registry.as / INSTANCE）只借指针，容器不拥有。
     collection.set(kWorkbenchContributionsRegistryId,
@@ -216,26 +223,26 @@ void Workbench::startup()
     // 取用指针：实例归容器，Workbench 只借。
     const auto accessor = m_rootServices->accessor();
     m_services = m_rootServices.get();
-    m_configuration = accessor.get(kConfigurationServiceId);
-    m_statusbar = accessor.get(kStatusbarSpecServiceId);
-    m_log = accessor.get(kLogServiceId);
-    m_theme = accessor.get(kThemeManagerServiceId);
+    m_configuration = accessor.get(Extensions::ConfigurationService);
+    m_statusbar = accessor.get(Extensions::StatusbarSpecs);
+    m_log = accessor.get(Extensions::LogService);
+    m_theme = accessor.get(Extensions::ThemeManager);
     // 接口读回面（VSCode `vscode.theme`）：同一实例再登记一份，容器不拥有、不析构。
-    m_serviceCollection->set(kThemeServiceId, static_cast<IThemeService *>(m_theme));
-    m_environmentService = accessor.get(kEnvironmentServiceId);
-    m_storageService = accessor.get(kStorageServiceId);
-    m_workspaceService = accessor.get(kWorkspaceServiceId);
-    m_notificationService = accessor.get(kNotificationServiceId);
-    m_dialogService = accessor.get(kDialogServiceId);
-    m_telemetryService = accessor.get(kTelemetryServiceId);
+    m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
+    m_environmentService = accessor.get(Extensions::EnvironmentService);
+    m_storageService = accessor.get(Extensions::StorageService);
+    m_workspaceService = accessor.get(Extensions::WorkspaceService);
+    m_notificationService = accessor.get(Extensions::NotificationService);
+    m_dialogService = accessor.get(Extensions::DialogService);
+    m_telemetryService = accessor.get(Extensions::TelemetryService);
     // 命令服务先取：容器按创建逆序 dispose，扩展析构会反注册自己的命令
     // （HelloExtension::dispose -> unregisterCommand），必须早于命令服务销毁。
-    m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(kCommandServiceId));
-    m_extensionService = accessor.get(kExtensionServiceId);
-    m_menuRegistry = accessor.get(kMenuRegistryServiceId);
-    m_viewRegistry = accessor.get(kViewRegistryServiceId);
+    m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
+    m_extensionService = accessor.get(Extensions::ExtensionService);
+    m_menuRegistry = accessor.get(Extensions::MenuRegistry);
+    m_viewRegistry = accessor.get(Extensions::ViewRegistry);
     m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
-    m_configurationSpecs = accessor.get(kConfigSpecServiceId);
+    m_configurationSpecs = accessor.get(Extensions::ConfigSpecs);
 
     // 1) 标准内置清单（shell/builtinViews/Settings/files）+ 骨架视图声明。
     //    内置入口直接登记，声明 core.* owner 占位。
@@ -471,11 +478,11 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // Activity 声明读回面要在 rebuild 之前就位（containersIn("activitybar")）。
             m_parts.activitybar->setViewsService(m_views);
             // 读回面登记：对位基准 `serviceCollection.set(id, instance)`。
-            m_serviceCollection->set(kViewsReadbackId, static_cast<IViewsService *>(m_views));
-            m_serviceCollection->set(kEditorServiceId, static_cast<IEditorService *>(m_editor));
+            m_serviceCollection->set(Extensions::ViewsService, static_cast<IViewsService *>(m_views));
+            m_serviceCollection->set(Extensions::EditorService, static_cast<IEditorService *>(m_editor));
             // startup() 已按 IStatusbarService 注册过时不再重复注册；同 id 重复会被容器拒绝。
-            if (!services->accessor().get(nextpilot::plotscope::workbench::kStatusbarServiceId))
-                m_serviceCollection->set(kStatusbarServiceId, static_cast<IStatusbarService *>(m_statusbar));
+            if (!services->accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
+                m_serviceCollection->set(Extensions::StatusbarService, static_cast<IStatusbarService *>(m_statusbar));
             // 声明读回面在激活前就位：rebuild / declareViewToggleCommands 依赖它。
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);
         }
@@ -515,7 +522,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     //    SARibbon/ADS 选择器归 TitlebarPart/Layout，它们订阅后各自套用——守
     //    ARCHITECTURE §7"绑定器是唯一知道 SARibbon/ADS 的地方"。
     if (services)
-        m_serviceCollection->set(kThemeServiceId, static_cast<IThemeService *>(m_theme));
+        m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
     refreshThemeTokens();
     QObject::connect(m_theme, &WorkbenchThemeService::themeChanged, this, [this](WorkbenchThemeService::Theme) {
         m_parts.ribbon->applyTheme(*m_theme);
@@ -1697,7 +1704,7 @@ bool Workbench::eventFilter(QObject *watched, QEvent *event)
 
 storage::IStorageService *Workbench::storage() const
 {
-    return m_services ? m_services->accessor().get(kStorageServiceId) : nullptr;
+    return m_services ? m_services->accessor().get(Extensions::StorageService) : nullptr;
 }
 
 void Workbench::saveState()

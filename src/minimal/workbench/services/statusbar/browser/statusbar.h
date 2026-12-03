@@ -5,6 +5,7 @@
 // 声明（specs）走 contributes.statusbar，本接口只管"推"。
 
 #include <QString>
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 namespace nextpilot::plotscope::workbench {
 
@@ -19,4 +20,12 @@ public:
     virtual void flash(const QString &text) = 0;
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IStatusbarService>
+    StatusbarService{"vscode.statusbar"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench
