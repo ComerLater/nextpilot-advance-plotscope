@@ -2,6 +2,7 @@
 
 #include "platform/configuration/common/configuration.h"
 #include "platform/instantiation/common/instantiation.h"
+#include "platform/theme/common/theme.h"
 #include "workbench/services/themes/common/workbenchThemeService.h"
 #include "base/common/errors.h"
 #include "editor/browser/services/contribution.h"
@@ -37,12 +38,8 @@ class WorkbenchThemeService final : public QObject, public IWorkbenchThemeServic
 {
     Q_OBJECT
 public:
-    enum class Theme
-    {
-        Light,
-        Dark
-    };
-    Q_ENUM(Theme)
+    // 主题枚举统一到 platform/theme/common/theme.h 的 ColorScheme（对位基准 theme.ts:9）。
+    using Theme = nextpilot::plotscope::theme::ColorScheme;
 
     explicit WorkbenchThemeService(nextpilot::plotscope::configuration::ConfigurationService &settings,
                                    QObject *parent = nullptr);
@@ -119,7 +116,7 @@ private:
     void rebuildExtensionColors();
 
     nextpilot::plotscope::configuration::ConfigurationService &m_settings;
-    Theme m_current = Theme::Light;
+    Theme m_current = Theme::LIGHT;
     QHash<QString, QColor> m_extTokens;
     QList<nextpilot::plotscope::workbench::ThemeTokenSpec> m_baseExtTokens;
     QMap<QString, QList<nextpilot::plotscope::workbench::ThemeTokenSpec>> m_ownerExtTokens;

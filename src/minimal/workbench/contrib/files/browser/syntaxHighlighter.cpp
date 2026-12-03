@@ -114,7 +114,7 @@ QColor SyntaxHighlighter::colorOf(const QString &token) const
         return m_theme->color(token);
     // 没有主题服务时按 palette 推断当前主题；取色仍只走 ThemeTokens。
     using nextpilot::plotscope::theme::ThemeTokens;
-    const ThemeTokens::Theme theme = isDarkPalette() ? ThemeTokens::Theme::Dark : ThemeTokens::Theme::Light;
+    const theme::ColorScheme theme = isDarkPalette() ? theme::ColorScheme::DARK : theme::ColorScheme::LIGHT;
     return ThemeTokens::color(theme, token);
 }
 

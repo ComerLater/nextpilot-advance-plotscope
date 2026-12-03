@@ -2483,20 +2483,21 @@ int main(int argc, char *argv[])
         using Theme = nextpilot::plotscope::gui::WorkbenchThemeService;
         Theme *tm = window.themeManager();
         CHECK(tm != nullptr);
-        CHECK(tm->current() == Theme::Theme::Light); // 缺省浅色
+        CHECK(tm->current() == theme::ColorScheme::LIGHT); // 缺省浅色
 
         // 同一 token 两套主题必须给出不同颜色（色表真的分了深浅）。
-        CHECK(Theme::color(Theme::Theme::Light, QStringLiteral("text")) !=
-              Theme::color(Theme::Theme::Dark, QStringLiteral("text")));
-        CHECK(Theme::color(Theme::Theme::Light, QStringLiteral("window")) !=
-              Theme::color(Theme::Theme::Dark, QStringLiteral("window")));
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("text")) !=
+              Theme::color(theme::ColorScheme::DARK, QStringLiteral("text")));
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("window")) !=
+              Theme::color(theme::ColorScheme::DARK, QStringLiteral("window")));
         // §12.1 契约 token 齐全；未知 token 给洋红告警色。
-        CHECK(Theme::color(Theme::Theme::Light, QStringLiteral("textDim")).isValid());
-        CHECK(Theme::color(Theme::Theme::Light, QStringLiteral("textMuted")).isValid());
-        CHECK(Theme::color(Theme::Theme::Light, QStringLiteral("no_such_token")) == QColor(QStringLiteral("#FF00FF")));
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("textDim")).isValid());
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("textMuted")).isValid());
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("no_such_token")) ==
+              QColor(QStringLiteral("#FF00FF")));
         // 数据语义色：不同系列index、不同主题都可读且不越界。
-        CHECK(Theme::seriesColor(0, Theme::Theme::Dark) != Theme::seriesColor(1, Theme::Theme::Dark));
-        CHECK(Theme::seriesColor(0, Theme::Theme::Light).isValid());
+        CHECK(Theme::seriesColor(0, theme::ColorScheme::DARK) != Theme::seriesColor(1, theme::ColorScheme::DARK));
+        CHECK(Theme::seriesColor(0, theme::ColorScheme::LIGHT).isValid());
 
         // mapStyleSheet：内联片段的 $(token) 必须被替换成实色，不留占位符。
         const QString mapped = tm->mapStyleSheet(QStringLiteral("color: $(text);"));
@@ -2514,18 +2515,18 @@ int main(int argc, char *argv[])
         const auto r = application.commands().execute(dark);
         CHECK(r); // 系统级 handler 认领（headless 才会报无处理器）
         CHECK(r.value().payload.toString() == QStringLiteral("dark"));
-        CHECK(tm->current() == Theme::Theme::Dark);
+        CHECK(tm->current() == theme::ColorScheme::DARK);
         CHECK(*changedCount == 1);
         // 全局 QSS 真的应用到 QApplication。
         CHECK(!qApp->styleSheet().isEmpty());
-        CHECK(qApp->styleSheet().contains(Theme::color(Theme::Theme::Dark, QStringLiteral("text")).name()));
+        CHECK(qApp->styleSheet().contains(Theme::color(theme::ColorScheme::DARK, QStringLiteral("text")).name()));
 
         // theme.toggle 意图：切回浅色。
         Intent toggle;
         toggle.op = QStringLiteral("theme.toggle");
         const auto r2 = application.commands().execute(toggle);
         CHECK(r2);
-        CHECK(tm->current() == Theme::Theme::Light);
+        CHECK(tm->current() == theme::ColorScheme::LIGHT);
         CHECK(*changedCount == 2);
         OK("主题管理：双主题 token 分色 + theme.set/toggle 意图切换 + 全局 QSS + themeChanged 联动");
     }
@@ -2543,17 +2544,17 @@ int main(int argc, char *argv[])
         CHECK(cfgSvc != nullptr);
         if (tm && cfgSvc)
         {
-            CHECK(tm->current() == Theme::Theme::Light); // 接上一段 toggle 后为浅色
+            CHECK(tm->current() == theme::ColorScheme::LIGHT); // 接上一段 toggle 后为浅色
             auto cfgChanged = std::make_shared<int>(0);
             QObject::connect(tm, &Theme::themeChanged, &window, [cfgChanged](Theme::Theme) { ++(*cfgChanged); });
             // 设置页 enum 控件写值走的正是 configuration 服务：theme=dark（相对键，作用域由声明给）。
             cfgSvc->setUserValue(QStringLiteral("theme"), QJsonValue(QStringLiteral("dark")));
-            CHECK(tm->current() == Theme::Theme::Dark); // 必须经 themeChanged 路径生效
+            CHECK(tm->current() == theme::ColorScheme::DARK); // 必须经 themeChanged 路径生效
             CHECK(*cfgChanged == 1);
             OK("设置页改主题：configuration 写 theme 后 WorkbenchThemeService 跟随（走 themeChanged）");
             // 持久化必须独立成立：新建实例从存储读回，而不是只在内存里联动过。
             Theme fresh(application.context().settings());
-            CHECK(fresh.current() == Theme::Theme::Dark);
+            CHECK(fresh.current() == theme::ColorScheme::DARK);
             CHECK(application.context().settings().value(QStringLiteral("app/theme")).toString() ==
                   QStringLiteral("dark"));
             OK("主题持久化：新建 WorkbenchThemeService 从 app/theme 读回 dark（不是内存联动假绿）");
@@ -3777,7 +3778,7 @@ int main(int argc, char *argv[])
         // 包声明的兜底色能被解析出来；内置 token 不被包覆盖
         CHECK(theme->color(QStringLiteral("plot.testToken")) == QColor(QStringLiteral("#123456")));
         CHECK(theme->color(QStringLiteral("app.bg")) ==
-              WorkbenchThemeService::color(WorkbenchThemeService::Theme::Light, QStringLiteral("app.bg")));
+              WorkbenchThemeService::color(theme::ColorScheme::LIGHT, QStringLiteral("app.bg")));
         CHECK(toolbox.unmount(QStringLiteral("pack.c3b-page")));
         OK("主题令牌：包兜底色可解析且不覆盖内置色");
     }
@@ -4165,8 +4166,8 @@ int main(int argc, char *argv[])
         // 再切回来，状态才对得上真实装配。工作台已无 refreshThemeTokens 读回链。
         CHECK(window.themeManager() != nullptr);
         const auto beforeTheme = window.themeManager()->current();
-        const auto otherTheme = beforeTheme == WorkbenchThemeService::Theme::Dark ? WorkbenchThemeService::Theme::Light
-                                                                                  : WorkbenchThemeService::Theme::Dark;
+        const auto otherTheme =
+            beforeTheme == theme::ColorScheme::DARK ? theme::ColorScheme::LIGHT : theme::ColorScheme::DARK;
         window.themeManager()->setTheme(otherTheme);
         window.themeManager()->setTheme(beforeTheme);
 

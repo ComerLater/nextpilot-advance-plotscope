@@ -31,11 +31,10 @@ const QString kCloseBrackets = QStringLiteral(")]}\"");
 
 // 无 VSCode 对位：VSCode 由 IColorTheme 给出当前主题；本仓 contrib 层拿不到主题服务，
 // 先按应用 palette 亮度判断，取色仍走 ThemeTokens 的 ColorId。
-::nextpilot::plotscope::theme::ThemeTokens::Theme themeOfPalette()
+::nextpilot::plotscope::theme::ColorScheme themeOfPalette()
 {
-    using ::nextpilot::plotscope::theme::ThemeTokens;
-    return QApplication::palette().color(QPalette::Window).lightness() < 128 ? ThemeTokens::Theme::Dark
-                                                                             : ThemeTokens::Theme::Light;
+    using ::nextpilot::plotscope::theme::ColorScheme;
+    return QApplication::palette().color(QPalette::Window).lightness() < 128 ? ColorScheme::DARK : ColorScheme::LIGHT;
 }
 
 QChar closingFor(QChar open)
@@ -167,8 +166,9 @@ QColor AbstractTextEditor::colorOf(const QString &token) const
     if (m_themeService)
         return m_themeService->color(token);
     // 没有主题服务时按 palette 推断；错色也好过洋红哨兵，取色仍只走 ThemeTokens。
+    using nextpilot::plotscope::theme::ColorScheme;
     using nextpilot::plotscope::theme::ThemeTokens;
-    const ThemeTokens::Theme theme = themeOfPalette();
+    const ColorScheme theme = themeOfPalette();
     return ThemeTokens::color(theme, token);
 }
 

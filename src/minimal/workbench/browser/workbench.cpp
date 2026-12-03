@@ -551,8 +551,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_theme->applyCurrent(); // 把 settings 里的初始值落到全局 QSS 与 ribbon
     commands::commandsRegistry().registerCommand(QStringLiteral("theme.set"), [this](const QVariantMap &args) {
         const QString name = args.value(QStringLiteral("theme"), QStringLiteral("light")).toString();
-        m_theme->setTheme(name == QStringLiteral("dark") ? WorkbenchThemeService::Theme::Dark
-                                                         : WorkbenchThemeService::Theme::Light);
+        m_theme->setTheme(name == QStringLiteral("dark") ? theme::ColorScheme::DARK : theme::ColorScheme::LIGHT);
         return Result<QVariant>(m_theme->currentName());
     });
     commands::commandsRegistry().registerCommand(QStringLiteral("theme.toggle"), [this](const QVariantMap &) {

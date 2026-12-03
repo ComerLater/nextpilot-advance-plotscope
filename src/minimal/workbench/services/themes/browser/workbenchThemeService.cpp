@@ -110,13 +110,7 @@ QSplitter::handle { background: $(border); }
 
 QString themeName(WorkbenchThemeService::Theme theme)
 {
-    return theme == WorkbenchThemeService::Theme::Dark ? QStringLiteral("dark") : QStringLiteral("light");
-}
-
-theme::ThemeTokens::Theme toTokensTheme(WorkbenchThemeService::Theme theme)
-{
-    return theme == WorkbenchThemeService::Theme::Dark ? theme::ThemeTokens::Theme::Dark
-                                                       : theme::ThemeTokens::Theme::Light;
+    return theme == theme::ColorScheme::DARK ? QStringLiteral("dark") : QStringLiteral("light");
 }
 
 } // namespace
@@ -137,9 +131,9 @@ QString WorkbenchThemeService::currentTheme() const { return currentName(); }
 void WorkbenchThemeService::setTheme(const QString &id)
 {
     if (id == QStringLiteral("dark"))
-        setTheme(Theme::Dark);
+        setTheme(theme::ColorScheme::DARK);
     else if (id == QStringLiteral("light"))
-        setTheme(Theme::Light);
+        setTheme(theme::ColorScheme::LIGHT);
     else
         qWarning() << "[WorkbenchThemeService] unknown theme id" << id;
 }
@@ -155,7 +149,7 @@ QString WorkbenchThemeService::currentName() const { return themeName(m_current)
 WorkbenchThemeService::Theme WorkbenchThemeService::load() const
 {
     const QString name = m_settings.value(QString::fromLatin1(kThemeKey), QStringLiteral("light")).toString();
-    return name == QStringLiteral("dark") ? Theme::Dark : Theme::Light;
+    return name == QStringLiteral("dark") ? theme::ColorScheme::DARK : theme::ColorScheme::LIGHT;
 }
 
 void WorkbenchThemeService::persist() const
@@ -178,24 +172,27 @@ void WorkbenchThemeService::setTheme(Theme theme)
     applyCurrent();
 }
 
-void WorkbenchThemeService::toggle() { setTheme(m_current == Theme::Dark ? Theme::Light : Theme::Dark); }
+void WorkbenchThemeService::toggle()
+{
+    setTheme(m_current == theme::ColorScheme::DARK ? theme::ColorScheme::LIGHT : theme::ColorScheme::DARK);
+}
 
 WorkbenchThemeService::Theme WorkbenchThemeService::activeTheme()
 {
     WorkbenchThemeService *instance = currentInstance();
-    return instance ? instance->current() : Theme::Light;
+    return instance ? instance->current() : theme::ColorScheme::LIGHT;
 }
 
 QColor WorkbenchThemeService::themeColor(const QString &token)
 {
     WorkbenchThemeService *instance = currentInstance();
-    return instance ? instance->color(token) : color(Theme::Light, token);
+    return instance ? instance->color(token) : color(theme::ColorScheme::LIGHT, token);
 }
 
 QColor WorkbenchThemeService::resolvedColor(const QString &token)
 {
     WorkbenchThemeService *instance = currentInstance();
-    return instance ? instance->color(token) : color(Theme::Light, token);
+    return instance ? instance->color(token) : color(theme::ColorScheme::LIGHT, token);
 }
 
 void WorkbenchThemeService::setExtensionTokens(const QList<nextpilot::plotscope::workbench::ThemeTokenSpec> &tokens)
@@ -278,30 +275,30 @@ QColor WorkbenchThemeService::color(const QString &token) const
         return tokenIt.value();
     auto colorIt = m_extColors.constFind(token);
     if (colorIt != m_extColors.constEnd())
-        return m_current == Theme::Dark ? colorIt.value().second : colorIt.value().first;
+        return m_current == theme::ColorScheme::DARK ? colorIt.value().second : colorIt.value().first;
     return base;
 }
 
 QColor WorkbenchThemeService::color(Theme theme, const QString &token)
 {
-    return theme::ThemeTokens::color(toTokensTheme(theme), token);
+    return theme::ThemeTokens::color(theme, token);
 }
 
 QColor WorkbenchThemeService::seriesColor(int index, Theme theme)
 {
-    return theme::ThemeTokens::seriesColor(index, toTokensTheme(theme));
+    return theme::ThemeTokens::seriesColor(index, theme);
 }
 
 QColor WorkbenchThemeService::adaptColor(const QColor &c, Theme theme)
 {
-    return theme::ThemeTokens::adaptColor(c, toTokensTheme(theme));
+    return theme::ThemeTokens::adaptColor(c, theme);
 }
 
 QString WorkbenchThemeService::mapStyleSheet(const QString &fragment) const
 {
     QString out = fragment;
     // 遍历整套色表，把 $(token) 换成当前主题实色。
-    const auto &t = theme::ThemeTokens::table(toTokensTheme(m_current));
+    const auto &t = theme::ThemeTokens::table(m_current);
     for (auto it = t.constBegin(); it != t.constEnd(); ++it)
         out.replace(QStringLiteral("$(") + it.key() + QStringLiteral(")"), it.value().name());
     return out;

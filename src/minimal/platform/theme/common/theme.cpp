@@ -43,7 +43,7 @@ const QString kTokenSection = QStringLiteral("section");
 // 色表：全工程**唯一**允许出现色值的地方（本表即色源）。
 // 两套主题各一份，token 名一一对应。新增 token 必须同时填两套，
 // 否则 color() 会给出醒目的洋红告警色——测试里也断言了这点。
-const QHash<QString, QColor> &colorTable(ThemeTokens::Theme theme)
+const QHash<QString, QColor> &colorTable(ColorScheme theme)
 {
     static const QHash<QString, QColor> light = {
         {kWindow, QColor(QStringLiteral("#F5F6F8"))},
@@ -109,13 +109,13 @@ const QHash<QString, QColor> &colorTable(ThemeTokens::Theme theme)
         {kTokenEmphasis, QColor(QStringLiteral("#E6E8EB"))},
         {kTokenSection, QColor(QStringLiteral("#4EC9B0"))},
     };
-    return theme == ThemeTokens::Theme::Dark ? dark : light;
+    return theme == ColorScheme::DARK ? dark : light;
 }
 } // namespace
 
-const QHash<QString, QColor> &ThemeTokens::table(Theme theme) { return colorTable(theme); }
+const QHash<QString, QColor> &ThemeTokens::table(ColorScheme theme) { return colorTable(theme); }
 
-QColor ThemeTokens::color(Theme theme, const QString &token)
+QColor ThemeTokens::color(ColorScheme theme, const QString &token)
 {
     const auto &t = colorTable(theme);
     auto it = t.constFind(token);
@@ -125,7 +125,7 @@ QColor ThemeTokens::color(Theme theme, const QString &token)
     return QColor(QStringLiteral("#FF00FF"));
 }
 
-QColor ThemeTokens::seriesColor(int index, Theme theme)
+QColor ThemeTokens::seriesColor(int index, ColorScheme theme)
 {
     // 分类色板集中在此（§12.1：seriesColor 不得散落业务代码）。
     static const QList<QColor> palette = {
@@ -140,12 +140,13 @@ QColor ThemeTokens::seriesColor(int index, Theme theme)
     return adaptColor(base, theme);
 }
 
-QColor ThemeTokens::adaptColor(const QColor &c, Theme theme)
+QColor ThemeTokens::adaptColor(const QColor &c, ColorScheme theme)
 {
     // 让同一个语义色在两套背景上都可读：暗色主题的系列色向白提亮，
     // 亮色主题向黑压暗。用温和混合比例，保留原色相。
-    const QColor target = theme == Theme::Dark ? QColor(QStringLiteral("#FFFFFF")) : QColor(QStringLiteral("#101010"));
-    const int amount = theme == Theme::Dark ? 18 : 12;
+    const QColor target =
+        theme == ColorScheme::DARK ? QColor(QStringLiteral("#FFFFFF")) : QColor(QStringLiteral("#101010"));
+    const int amount = theme == ColorScheme::DARK ? 18 : 12;
     return QColor::fromRgb(int(c.red() + (target.red() - c.red()) * amount / 100),
                            int(c.green() + (target.green() - c.green()) * amount / 100),
                            int(c.blue() + (target.blue() - c.blue()) * amount / 100));

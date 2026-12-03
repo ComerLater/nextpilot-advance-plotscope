@@ -163,9 +163,9 @@ void FindWidget::setStatus(const QString &text, bool warn)
 {
     m_status->setText(text);
     using ::nextpilot::plotscope::theme::ThemeTokens;
-    const ThemeTokens::Theme theme = QApplication::palette().color(QPalette::Window).lightness() < 128
-                                         ? ThemeTokens::Theme::Dark
-                                         : ThemeTokens::Theme::Light;
+    const theme::ColorScheme theme = QApplication::palette().color(QPalette::Window).lightness() < 128
+                                         ? theme::ColorScheme::DARK
+                                         : theme::ColorScheme::LIGHT;
     QPalette palette = m_status->palette();
     palette.setColor(QPalette::WindowText,
                      warn ? ThemeTokens::color(theme, QStringLiteral("stateError")) : palette.text().color());
