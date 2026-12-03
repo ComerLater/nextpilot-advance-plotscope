@@ -558,7 +558,7 @@ int main(int argc, char *argv[])
     auto *menusReg = &application.menuRegistry();
     CHECK(menusReg != nullptr);
     const auto groupActions = [&](const QString &groupId) {
-        QList<IMenuItem> out;
+        QList<RibbonMenuItem> out;
         for (const auto &page : ribbonSvc->ribbonPages())
             for (const auto &item : menusReg->getMenuItems(MenuId::menubar(page.id)))
                 if (item.group == groupId)
@@ -3135,7 +3135,7 @@ int main(int argc, char *argv[])
         auto *menusReg = &application.menuRegistry();
         CHECK(menusReg != nullptr);
         const auto groupActions = [&](const QString &groupId) {
-            QList<IMenuItem> out;
+            QList<RibbonMenuItem> out;
             for (const auto &page : ribbonSvc->ribbonPages())
                 for (const auto &item : menusReg->getMenuItems(MenuId::menubar(page.id)))
                     if (item.group == groupId)
@@ -3178,7 +3178,7 @@ int main(int argc, char *argv[])
         auto *menusReg = &application.menuRegistry();
         CHECK(menusReg != nullptr);
         const auto groupActions = [&](const QString &groupId) {
-            QList<IMenuItem> out;
+            QList<RibbonMenuItem> out;
             for (const auto &page : ribbonSvc->ribbonPages())
                 for (const auto &item : menusReg->getMenuItems(MenuId::menubar(page.id)))
                     if (item.group == groupId)

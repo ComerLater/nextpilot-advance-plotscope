@@ -129,15 +129,15 @@ public:
         int order = 100;
         for (const QString &app : recents())
             m_menus->appendMenuItem(m_menuId,
-                                    nextpilot::plotscope::workbench::IMenuItem{
+                                    nextpilot::plotscope::workbench::RibbonMenuItem{
                                         makeEntry(app, QStringLiteral("最近使用"), order++),
                                         QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
         order = 200;
         for (const QString &app : favorites())
-            m_menus->appendMenuItem(
-                m_menuId, nextpilot::plotscope::workbench::IMenuItem{makeEntry(app, QStringLiteral("收藏"), order++),
-                                                                     QStringLiteral("ribbon.group.analysis.apps"),
-                                                                     QString(), m_menuOwner});
+            m_menus->appendMenuItem(m_menuId,
+                                    nextpilot::plotscope::workbench::RibbonMenuItem{
+                                        makeEntry(app, QStringLiteral("收藏"), order++),
+                                        QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
     }
 
 public:

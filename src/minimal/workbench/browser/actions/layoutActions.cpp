@@ -19,7 +19,7 @@ const IAction2Options &ToggleSidebarVisibilityAction::descriptor() const
 
         // VSCode 菜单挂 LayoutControlMenuSubmenu / MenubarAppearanceMenu（本仓无此 MenuId）。
         // 本仓对位落点：视图页（ribbon.page.view）——Ribbon 由 SARibbon 承载（AGENTS 豁免）。
-        Action2MenuItem mi;
+        RibbonActionMenuItem mi;
         mi.menuId = MenuId::menubar(QStringLiteral("ribbon.page.view"));
         mi.group = QStringLiteral("ribbon.group.view.panels");
         mi.label = QStringLiteral("显示/隐藏左栏");

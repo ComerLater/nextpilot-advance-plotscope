@@ -17,7 +17,7 @@ const IAction2Options &ToggleAuxiliaryBarAction::descriptor() const
         m_desc.when = QStringLiteral("!inLayoutMode");
         m_desc.f1 = true;
 
-        Action2MenuItem mi;
+        RibbonActionMenuItem mi;
         mi.menuId = MenuId::menubar(QStringLiteral("ribbon.page.view"));
         mi.group = QStringLiteral("ribbon.group.view.panels");
         mi.label = QStringLiteral("显示/隐藏辅助栏");

@@ -71,7 +71,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 注册，避免两处清单漂移。
     applyWorkbenchContributions(
         [&menus, &owner](const QString &id, const QString &label, int order) {
-            // MenuSpec 存裸页 id：BrowserTitlebarPart 读取时再拼 menubar/<pageId>。
+            // RibbonMenu 存裸页 id：BrowserTitlebarPart 读取时再拼 menubar/<pageId>。
             menus.registerMenu(id, label, order, owner);
         },
         [&menus, &owner](const QString &id, const QString &label, const QString &parent, int order) {
@@ -131,10 +131,10 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
             metadata.provider = provider;
             (void)commands.addCommandMetadata(metadata);
         }
-        workbench::IMenuItem item{op, group, QString(), QVariant(), order, owner};
-        item.actionId = id; // 呈现侧 id 与命令 id 分离，避免共享命令被菜单去重
-        item.icon = icon;   // 显式图标优先，已有命令不依赖二次元数据覆盖
-        item.large = large; // “设置”等文件页主入口也走大图标，不再缩成小按钮
+        // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/actionId/icon/large）。
+        // actionId 与命令 id 分离，避免共享命令被菜单去重；icon/large 为 Ribbon 呈现面。
+        workbench::RibbonMenuItem item(op, group, QString(), QVariant(), order, owner, QString(), icon, id, false,
+                                       large);
         menus.appendMenuItem(workbench::MenuId::menubar(pageId), item);
     };
 

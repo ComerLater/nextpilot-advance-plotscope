@@ -20,11 +20,11 @@ namespace nextpilot::plotscope::workbench {
 
 MenuRegistry::MenuRegistry(QObject *parent) : QObject(parent) {}
 
-void MenuRegistry::appendMenuItem(const QString &menuId, const IMenuItem &item)
+void MenuRegistry::appendMenuItem(const QString &menuId, const RibbonMenuItem &item)
 {
     if (menuId.isEmpty() || item.command.isEmpty())
         return;
-    for (const IMenuItem &e : m_items.value(menuId))
+    for (const RibbonMenuItem &e : m_items.value(menuId))
         if (menuItemActionId(e) == menuItemActionId(item))
             return; // 先到者为准（同 action 键不重复出项；command 可被多个入口引用）
     m_items[menuId].append(item);
@@ -34,7 +34,7 @@ void MenuRegistry::appendMenuItem(const QString &menuId, const IMenuItem &item)
 int MenuRegistry::removeMenuItems(const QString &menuId, const QString &owner)
 {
     int removed = 0;
-    QList<IMenuItem> &list = m_items[menuId];
+    QList<RibbonMenuItem> &list = m_items[menuId];
     for (int i = list.size() - 1; i >= 0; --i)
     {
         if (list.at(i).owner == owner)
@@ -48,7 +48,7 @@ int MenuRegistry::removeMenuItems(const QString &menuId, const QString &owner)
     return removed;
 }
 
-QList<IMenuItem> MenuRegistry::getMenuItems(const QString &menuId) const { return m_items.value(menuId); }
+QList<RibbonMenuItem> MenuRegistry::getMenuItems(const QString &menuId) const { return m_items.value(menuId); }
 
 void MenuRegistry::registerMenu(const QString &menuId, const QString &title, int order, const QString &owner)
 {
@@ -57,7 +57,7 @@ void MenuRegistry::registerMenu(const QString &menuId, const QString &title, int
     // 先到者为准（同 menuId 不重复登记）；标题为空表示只占顺序，渲染侧跳过。
     if (m_menus.contains(menuId))
         return;
-    m_menus.insert(menuId, MenuSpec{menuId, title, order, owner});
+    m_menus.insert(menuId, RibbonMenu{menuId, title, order, owner});
     emit menuChanged(menuId);
 }
 
@@ -66,10 +66,10 @@ void MenuRegistry::registerMenuGroup(const QString &menuId, const QString &group
 {
     if (menuId.isEmpty() || group.isEmpty())
         return;
-    for (const MenuGroupSpec &g : m_menuGroups)
+    for (const RibbonMenuGroup &g : m_menuGroups)
         if (g.menuId == menuId && g.group == group)
             return; // 先到者为准
-    m_menuGroups.append(MenuGroupSpec{menuId, group, title, order, owner});
+    m_menuGroups.append(RibbonMenuGroup{{group, title}, menuId, order, owner});
     emit menuChanged(menuId);
 }
 
@@ -79,10 +79,10 @@ int MenuRegistry::removeMenuItemsByOwner(const QString &owner)
     QStringList changed;
     for (auto it = m_items.begin(); it != m_items.end();)
     {
-        QList<IMenuItem> &items = it.value();
+        QList<RibbonMenuItem> &items = it.value();
         const int before = items.size();
         items.erase(
-            std::remove_if(items.begin(), items.end(), [&](const IMenuItem &item) { return item.owner == owner; }),
+            std::remove_if(items.begin(), items.end(), [&](const RibbonMenuItem &item) { return item.owner == owner; }),
             items.end());
         const int delta = before - items.size();
         if (delta > 0)
@@ -130,10 +130,10 @@ int MenuRegistry::removeMenuMetadata(const QString &owner)
     return removed;
 }
 
-QList<MenuSpec> MenuRegistry::menus() const
+QList<RibbonMenu> MenuRegistry::menus() const
 {
-    QList<MenuSpec> out = m_menus.values();
-    std::sort(out.begin(), out.end(), [](const MenuSpec &lhs, const MenuSpec &rhs) {
+    QList<RibbonMenu> out = m_menus.values();
+    std::sort(out.begin(), out.end(), [](const RibbonMenu &lhs, const RibbonMenu &rhs) {
         if (lhs.order != rhs.order)
             return lhs.order < rhs.order;
         return lhs.menuId < rhs.menuId;
@@ -141,13 +141,13 @@ QList<MenuSpec> MenuRegistry::menus() const
     return out;
 }
 
-QList<MenuGroupSpec> MenuRegistry::menuGroupsOf(const QString &menuId) const
+QList<RibbonMenuGroup> MenuRegistry::menuGroupsOf(const QString &menuId) const
 {
-    QList<MenuGroupSpec> out;
-    for (const MenuGroupSpec &g : m_menuGroups)
+    QList<RibbonMenuGroup> out;
+    for (const RibbonMenuGroup &g : m_menuGroups)
         if (g.menuId == menuId)
             out.append(g);
-    std::sort(out.begin(), out.end(), [](const MenuGroupSpec &lhs, const MenuGroupSpec &rhs) {
+    std::sort(out.begin(), out.end(), [](const RibbonMenuGroup &lhs, const RibbonMenuGroup &rhs) {
         if (lhs.order != rhs.order)
             return lhs.order < rhs.order;
         return lhs.group < rhs.group;
@@ -256,17 +256,14 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
         keybindings.setDefault(desc.id, desc.shortcut, desc.when);
 
     QStringList menuIds;
-    for (const Action2MenuItem &mi : desc.menu)
+    for (const RibbonActionMenuItem &mi : desc.menu)
     {
-        IMenuItem item;
-        item.command = desc.id;
-        item.group = mi.group;
-        item.when = mi.when.isEmpty() ? desc.when : mi.when;
-        item.label = mi.label.isEmpty() ? desc.title : mi.label;
-        item.icon = mi.icon.isEmpty() ? desc.icon : mi.icon;
-        item.order = mi.order;
-        item.large = mi.large;
-        item.owner = owner;
+        // 对位基准 registerAction2 的 `appendMenuItem(item.id, {...command, ...item})`：
+        // command 取命令 id，group/when/order 取基准字段（when 空则回落 precondition），
+        // label/icon/large 为 Ribbon 呈现扩展。
+        RibbonMenuItem item(desc.id, mi.group, mi.when.isEmpty() ? desc.when : mi.when, QVariant(), mi.order, owner,
+                            mi.label.isEmpty() ? desc.title : mi.label, mi.icon.isEmpty() ? desc.icon : mi.icon,
+                            QString(), false, mi.large);
         menus.appendMenuItem(mi.menuId, item);
         menuIds.append(mi.menuId);
     }

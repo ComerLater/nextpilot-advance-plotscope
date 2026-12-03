@@ -91,15 +91,9 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
     {
         if (declared.command.isEmpty() || declared.place.isEmpty())
             continue;
-        IMenuItem item;
-        item.command = declared.command;
-        item.actionId = declared.command;
-        item.group = declared.group;
-        item.when = declared.when;
-        item.order = declared.order;
-        item.owner = description.identifier;
-        item.label = declared.label;
-        item.icon = declared.icon;
+        // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/label/icon/actionId）。
+        RibbonMenuItem item(declared.command, declared.group, declared.when, QVariant(), declared.order,
+                            description.identifier, declared.label, declared.icon, declared.command);
         menus->appendMenuItem(declared.place, item);
     }
 }

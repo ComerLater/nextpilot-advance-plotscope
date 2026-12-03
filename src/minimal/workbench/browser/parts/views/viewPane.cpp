@@ -21,8 +21,8 @@ QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
         return {};
 
     QList<QAction *> actions;
-    const QList<workbench::IMenuItem> items = m_menus->getMenuItems(workbench::MenuId::viewTitle());
-    for (const workbench::IMenuItem &item : items)
+    const QList<workbench::RibbonMenuItem> items = m_menus->getMenuItems(workbench::MenuId::viewTitle());
+    for (const workbench::RibbonMenuItem &item : items)
     {
         const auto *meta = m_commands ? m_commands->getCommandMetadata(item.command) : nullptr;
         if (!meta)

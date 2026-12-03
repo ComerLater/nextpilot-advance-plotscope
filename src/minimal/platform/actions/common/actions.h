@@ -13,6 +13,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <functional>
+#include <utility>
 #include "base/common/errors.h"
 #include "base/common/lifecycle.h"
 #include "platform/commands/common/commands.h"
@@ -50,29 +51,50 @@ namespace nextpilot::plotscope::workbench {
 // 读取用 `getMenuItems(menuId)`，变更发 `onDidChangeMenu` 事件。
 // 菜单不是动态数据源：没有 per-menu provider、没有工作台侧注册。
 // 本类不创建 QAction、不渲染——那是 gui 层 ActionBar / Part 的事。
-// VSCode `IMenuItem`：动作本身 + 可选 group（同一菜单内的分组，VSCode 原字段）。
-// SARibbon 的「组」只是渲染容器，读回时按 group 聚合，不另造层级类型。
+// VSCode `IMenuItem`（actions.ts:18）——基类只用基准名、只放基准字段，形质照抄：
+//   command / alt / when / group / order / isHiddenByDefault。
+// 本仓 SARibbon 对接所需的呈现字段不混入基类，另立派生类 RibbonMenuItem（用户裁定：
+// 基准名留给基准契约，自造扩展单独成类、一眼可分）。
 struct IMenuItem
 {
-    QString command; // VSCode `IMenuItem.command`：命令 id，动作由命令层解析
-    QString group;   // VSCode `IMenuItem.group`
-    QString when;    // VSCode `IMenuItem.when`（可见性条件；空 = 恒真，求值归命令层）
-    QVariant value;  // VSCode `IMenuItem.command` 的参数值（可选）
-    int order = 0;   // 菜单内排序（本仓 Ribbon renderer 用）
-    QString owner;   // 本仓卸载归属（VSCode 用 IDisposable）
-    QString label;   // 本仓呈现扩展：菜单项显式标题；空 = 取 command metadata.title
-    QString icon;    // 本仓呈现扩展：菜单项显式图标；空 = 取 command metadata.icon
+    QString command;                // VSCode `IMenuItem.command`：命令 id
+    QString alt;                    // VSCode `IMenuItem.alt`：替代命令 id（可选）
+    QString when;                   // VSCode `IMenuItem.when`：可见性条件（空 = 恒真）
+    QString group;                  // VSCode `IMenuItem.group`
+    int order = 0;                  // VSCode `IMenuItem.order`
+    bool isHiddenByDefault = false; // VSCode `IMenuItem.isHiddenByDefault`
+};
 
-    // 呈现侧键：旧 `UiAction.id` 与 `commandId` 分离的等价面。`actionId` 空时退回
-    // `command`（VSCode 仅有 command，二者同值）；有值时按钮/图库/快捷键共用它，
-    // 同一 command 可由多个 action 入口引用而不被菜单去重吃掉。
+// SARibbon 扩展对接（用户豁免）：呈现字段自成派生类，与基准契约严格分离。
+// value = 基准 ICommandAction.arguments 的 C++ 形态；owner = 基准 IDisposable 返回值的
+// C++ 形态；其余为 Ribbon renderer 的呈现面（标题/图标/按钮形态/图库归属）。
+struct RibbonMenuItem : public IMenuItem
+{
+    QVariant value;
+    QString owner;
+    QString label; // 显式标题；空 = 取 command metadata.title
+    QString icon;  // 显式图标；空 = 取 command metadata.icon
+
+    // 呈现侧键：actionId 空时退回 command（VSCode 二者同值）；有值时按钮/图库/快捷键
+    // 共用它，同一 command 可由多个 action 入口引用而不被菜单去重吃掉。
     QString actionId;
     bool checkable = false; // 切换态按钮（网格/边框/图例/工具模式）
     bool large = false;     // 显式声明主入口（Ribbon 大按钮）
     QString galleryGroup;   // 非空则进图库，按组名聚合
+
+    // 构造函数：基准基类字段 + Ribbon 扩展字段（C++ 聚合初始化不支持跨继承平铺，改用显式构造）。
+    RibbonMenuItem(QString command_, QString group_, QString when_, QVariant value_, int order_, QString owner_,
+                   QString label_ = {}, QString icon_ = {}, QString actionId_ = {}, bool checkable_ = false,
+                   bool large_ = false, QString galleryGroup_ = {}, QString alt_ = {}, bool isHiddenByDefault_ = false)
+        : IMenuItem{std::move(command_), std::move(alt_), std::move(when_),
+                    std::move(group_),   order_,          isHiddenByDefault_},
+          value(std::move(value_)), owner(std::move(owner_)), label(std::move(label_)), icon(std::move(icon_)),
+          actionId(std::move(actionId_)), checkable(checkable_), large(large_), galleryGroup(std::move(galleryGroup_))
+    {
+    }
 };
 
-inline QString menuItemActionId(const IMenuItem &item)
+inline QString menuItemActionId(const RibbonMenuItem &item)
 {
     return item.actionId.isEmpty() ? item.command : item.actionId;
 }
@@ -86,7 +108,8 @@ inline QString menuItemActionId(const IMenuItem &item)
 // 判据（不许违反）：命令只经 `appendMenuItem` 登记一次；`registerMenu` / `registerMenuGroup`
 // 永远不带命令、不带回调、不维护条目列表。命令元数据归 `commands::CommandsRegistry`。
 
-struct MenuSpec
+// SARibbon 菜单展示元数据（用户豁免；基准 menubar 标题由控件持有、不进 MenuRegistry）。
+struct RibbonMenu
 {
     QString menuId;
     QString title;
@@ -94,11 +117,18 @@ struct MenuSpec
     QString owner;
 };
 
-struct MenuGroupSpec
+// VSCode `IMenuGroup`（actions.ts:87）——基类只用基准名、只放基准字段：
+//   group（组标识）/ title（非交互组标题）。
+struct IMenuGroup
 {
-    QString menuId;
     QString group;
     QString title;
+};
+
+// SARibbon 组展示与卸载对接（用户豁免）：menuId 归属 / order 排序 / owner 撤销，自成派生类。
+struct RibbonMenuGroup : public IMenuGroup
+{
+    QString menuId;
     int order = 0;
     QString owner;
 };
@@ -111,8 +141,8 @@ public:
     explicit MenuRegistry(QObject *parent = nullptr);
 
     // `MenuRegistry.appendMenuItem(menuId, item)`：VSCode 原签名；item.owner 用于卸载时整批撤销。
-    // 同 menuId 同 id 先到者为准。
-    void appendMenuItem(const QString &menuId, const IMenuItem &item);
+    // 同 menuId 同 id 先到者为准。存 RibbonMenuItem（含基准 IMenuItem 契约 + Ribbon 呈现扩展）。
+    void appendMenuItem(const QString &menuId, const RibbonMenuItem &item);
 
     // 撤销某 owner 在 menuId 下的登记（扩展卸载路径）。
     int removeMenuItems(const QString &menuId, const QString &owner);
@@ -120,15 +150,15 @@ public:
     int removeMenuItemsByOwner(const QString &owner);
 
     // `MenuRegistry.getMenuItems`：登记顺序，同 id 只出第一条。
-    QList<IMenuItem> getMenuItems(const QString &menuId) const;
+    QList<RibbonMenuItem> getMenuItems(const QString &menuId) const;
 
     // 菜单与组的展示元数据（无命令）：登记/撤销/读回。
     void registerMenu(const QString &menuId, const QString &title, int order, const QString &owner);
     void registerMenuGroup(const QString &menuId, const QString &group, const QString &title, int order,
                            const QString &owner);
     int removeMenuMetadata(const QString &owner);
-    QList<MenuSpec> menus() const;
-    QList<MenuGroupSpec> menuGroupsOf(const QString &menuId) const;
+    QList<RibbonMenu> menus() const;
+    QList<RibbonMenuGroup> menuGroupsOf(const QString &menuId) const;
 
     // `onDidChangeMenu`：只在该 menuId 变更时回调。
     QMetaObject::Connection onDidChangeMenu(const QString &menuId, std::function<void()> listener);
@@ -137,9 +167,9 @@ signals:
     void menuChanged(const QString &menuId);
 
 private:
-    QHash<QString, QList<IMenuItem>> m_items;
-    QHash<QString, MenuSpec> m_menus;  // menuId -> spec
-    QList<MenuGroupSpec> m_menuGroups; // 按登记序
+    QHash<QString, QList<RibbonMenuItem>> m_items;
+    QHash<QString, RibbonMenu> m_menus;  // menuId -> 展示元数据
+    QList<RibbonMenuGroup> m_menuGroups; // 按登记序
 };
 
 // 对位 VSCode `export const MenuRegistry`：模块级单例，不是服务。
@@ -150,14 +180,20 @@ MenuRegistry &menuRegistry();
 // VSCode 用一个 descriptor 同时声明命令、菜单、快捷键、命令面板入口，registerAction2
 // 把它拆成 CommandsRegistry.registerCommand + MenuRegistry.appendMenuItem + 元数据三处登记。
 
-struct Action2MenuItem
+// Action2 descriptor 的 menu 元素：基准是内联匿名类型
+//   `{ id: MenuId; precondition? } & Omit<IMenuItem,'command'>`（actions.ts:768），
+// C++ 必须有具名类。基准字段（id/group/when/order...）+ Ribbon 呈现扩展（label/icon/large），
+// 故名带 Ribbon 前缀，明确是本仓对接口令的扩展类，不与基准名混淆。
+struct RibbonActionMenuItem
 {
-    QString menuId; // VSCode MenuId（本仓 `menubar/<pageId>` 等字符串）
-    QString group;  // IMenuItem.group
-    QString when;   // precondition/when
+    QString menuId; // VSCode `id: MenuId`（本仓 `menubar/<pageId>` 等字符串）
+    QString group;  // VSCode `IMenuItem.group`
+    QString when;   // VSCode `IMenuItem.when` / precondition
+    int order = 0;  // VSCode `IMenuItem.order`
+
+    // ---- SARibbon 扩展对接保留（用户豁免；基准无）----
     QString label;
     QString icon;
-    int order = 0;
     bool large = false;
 };
 
@@ -171,7 +207,7 @@ struct IAction2Options
     QString shortcut; // keybinding（字符串，注册进 KeybindingsRegistry 由调用方处理）
     QString when;     // precondition
     bool f1 = false;  // 是否进命令面板
-    QList<Action2MenuItem> menu;
+    QList<RibbonActionMenuItem> menu;
 };
 
 // 对位 `abstract class Action2`（actions.ts:815-818）：desc + run(accessor, args)。

@@ -382,8 +382,8 @@ void Workbench::declareViewToggleCommands()
                 if (!pageId.isEmpty())
                     m_menuRegistry->appendMenuItem(
                         nextpilot::plotscope::workbench::MenuId::menubar(pageId),
-                        nextpilot::plotscope::workbench::IMenuItem{a.id, a.slotId, QString(), QVariant(), a.order,
-                                                                   QStringLiteral("core.workbench")});
+                        nextpilot::plotscope::workbench::RibbonMenuItem{a.id, a.slotId, QString(), QVariant(), a.order,
+                                                                        QStringLiteral("core.workbench")});
             }
         }
     }

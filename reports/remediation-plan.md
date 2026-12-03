@@ -264,3 +264,13 @@
 - ctest：双配置 32/32 全绿。
 - 三条机械判据：①大写文件名残留 0 ✓；②基准无同路径文件 5（=3 项登记项 workbenchActions/SyntaxHighlighter/ps_native_abi）✓；③审计第三节旧名残留仅 5 项（Action2MenuItem/MenuSpec/MenuGroupSpec 归声明层深水区、IDescriptor/SingletonServiceDescriptor 为 C++ 形式差异取证误报），其余全清。
 - 待办深水区（审计第五节声明层整体）：Action2MenuItem/MenuSpec/MenuGroupSpec→IMenuItem/IMenuGroup 需随 contribution 声明层强类型化整体处理，字段语义不同不能孤立改名。
+
+### 轮14 菜单照抄 + Ribbon 继承（用户裁定，2026-12-04）
+
+用户指令："菜单先照抄，然后为了扩展对接 Ribbon 的那部分保留" + "基类名字保留，继承一个新类 Ribbon 的新类——基准对齐、自造一眼可分"。
+
+- **基类用基准名、只放基准字段**：`IMenuItem`（actions.ts:18：command/alt/when/group/order/isHiddenByDefault）、`IMenuGroup`（actions.ts:87：group/title）。
+- **派生类带 Ribbon 前缀、放扩展字段**：`RibbonMenuItem : IMenuItem`（value/owner/label/icon/actionId/checkable/large/galleryGroup）、`RibbonMenuGroup : IMenuGroup`（menuId/order/owner）。
+- **纯 Ribbon 产物改名明确标识**：MenuSpec→RibbonMenu（基准 menubar 标题由控件持有、不进 MenuRegistry）、Action2MenuItem→RibbonActionMenuItem（基准是内联匿名类型 `{id:MenuId}&Omit<IMenuItem,'command'>`，C++ 需具名，含 label/icon/large 扩展）。
+- MenuRegistry 存储/接口改用派生类（appendMenuItem/getMenuItems → RibbonMenuItem；menus/menuGroupsOf → RibbonMenu/RibbonMenuGroup）。
+- 全仓聚合初始化点改构造函数（C++17 派生类不能平铺聚合初始化基类字段）：workbench.cpp、AnalysisModule.cpp、workbenchActions.cpp、extensionService.cpp、test_actions.cpp、test_gui.cpp、titlebarPart.cpp、viewPane.cpp。

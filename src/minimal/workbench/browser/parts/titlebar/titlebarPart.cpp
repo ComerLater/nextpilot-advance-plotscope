@@ -144,7 +144,7 @@ QList<nextpilot::plotscope::workbench::RibbonPageDescriptor> BrowserTitlebarPart
     if (!m_menus)
         return {};
     QList<RibbonPageDescriptor> pages;
-    for (const MenuSpec &spec : m_menus->menus())
+    for (const RibbonMenu &spec : m_menus->menus())
         pages.append(RibbonPageDescriptor{spec.menuId, spec.title, spec.order});
     std::sort(pages.begin(), pages.end(), [](const RibbonPageDescriptor &a, const RibbonPageDescriptor &b) {
         return a.order == b.order ? a.id < b.id : a.order < b.order;
@@ -158,7 +158,7 @@ BrowserTitlebarPart::ribbonGroupsOf(const QString &pageId) const
     if (!m_menus)
         return {};
     QList<RibbonGroupDescriptor> groups;
-    for (const MenuGroupSpec &spec : m_menus->menuGroupsOf(pageId))
+    for (const RibbonMenuGroup &spec : m_menus->menuGroupsOf(pageId))
         groups.append(RibbonGroupDescriptor{spec.group, spec.title, spec.menuId, spec.order});
     std::sort(groups.begin(), groups.end(), [](const RibbonGroupDescriptor &a, const RibbonGroupDescriptor &b) {
         return a.order == b.order ? a.id < b.id : a.order < b.order;
@@ -208,21 +208,21 @@ void BrowserTitlebarPart::rebuild()
 
         // VSCode 口径：动作从 MenuRegistry 读（MenuId = menubar/<pageId>）；组是
         // IMenuItem.group，SARibbon 只按它聚合渲染。
-        const QList<nextpilot::plotscope::workbench::IMenuItem> pageItems =
+        const QList<nextpilot::plotscope::workbench::RibbonMenuItem> pageItems =
             m_menus ? m_menus->getMenuItems(nextpilot::plotscope::workbench::MenuId::menubar(page.id))
-                    : QList<nextpilot::plotscope::workbench::IMenuItem>{};
+                    : QList<nextpilot::plotscope::workbench::RibbonMenuItem>{};
 
         const auto groups = ribbonGroupsOf(page.id);
         for (const auto &group : groups)
         {
-            QList<nextpilot::plotscope::workbench::IMenuItem> actions;
-            for (const nextpilot::plotscope::workbench::IMenuItem &item : pageItems)
+            QList<nextpilot::plotscope::workbench::RibbonMenuItem> actions;
+            for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : pageItems)
                 if (item.group == group.id)
                     actions.append(item);
             // 组内顺序仍按 UiAction.order（id 兜底），与槽位表口径一致。
             std::sort(actions.begin(), actions.end(),
-                      [](const nextpilot::plotscope::workbench::IMenuItem &lhs,
-                         const nextpilot::plotscope::workbench::IMenuItem &rhs) {
+                      [](const nextpilot::plotscope::workbench::RibbonMenuItem &lhs,
+                         const nextpilot::plotscope::workbench::RibbonMenuItem &rhs) {
                           if (lhs.order != rhs.order)
                               return lhs.order < rhs.order;
                           return lhs.command < rhs.command;
@@ -243,13 +243,13 @@ void BrowserTitlebarPart::rebuild()
             QStringList galleryOrder;                        // 组出现顺序
             int ordinaryIndex = 0;
             bool hasDeclaredLarge = false;
-            for (const nextpilot::plotscope::workbench::IMenuItem &item : actions)
+            for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
                 if (item.large && item.galleryGroup.isEmpty())
                     hasDeclaredLarge = true;
             // 两行排布：避免按钮被挤成一行细条。
             panel->setPanelLayoutMode(SARibbonPanel::TwoRowMode);
 
-            for (const nextpilot::plotscope::workbench::IMenuItem &item : actions)
+            for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
             {
                 const auto *meta = m_commands->getCommandMetadata(item.command);
                 if (!meta)
