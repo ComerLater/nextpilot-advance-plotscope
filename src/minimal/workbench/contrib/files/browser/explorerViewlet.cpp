@@ -19,7 +19,7 @@
 
 namespace nextpilot::plotscope::workbench::files {
 
-FileExplorerView::FileExplorerView(Workbench &workbench, QString rootPath, QWidget *parent)
+ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QString rootPath, QWidget *parent)
     : QWidget(parent), m_workbench(workbench)
 {
     setObjectName(QStringLiteral("workbench.explorer.fileView"));
@@ -75,7 +75,7 @@ FileExplorerView::FileExplorerView(Workbench &workbench, QString rootPath, QWidg
     });
 }
 
-bool FileExplorerView::openFile(const QString &path)
+bool ExplorerViewPaneContainer::openFile(const QString &path)
 {
     const QFileInfo info(path);
     if (!info.isFile())

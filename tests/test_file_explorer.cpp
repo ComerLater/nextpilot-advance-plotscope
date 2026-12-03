@@ -312,7 +312,7 @@ int main(int argc, char **argv)
         CHECK(model->rowCount(root) >= 1);
     }
 
-    auto *view = workbench->findChild<nextpilot::plotscope::workbench::files::FileExplorerView *>(
+    auto *view = workbench->findChild<nextpilot::plotscope::workbench::files::ExplorerViewPaneContainer *>(
         QStringLiteral("workbench.explorer.fileView"));
     CHECK(view != nullptr);
     if (view)

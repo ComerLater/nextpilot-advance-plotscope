@@ -89,7 +89,7 @@ ContributesDoc fileExplorerContributes()
 
 namespace {
 
-// 对位基准模块顶层的 `registerWorkbenchContribution2('workbench.contrib.fileExplorer', FileExplorerContribution, BlockStartup)`：
+// 对位基准 files.contribution.ts:108 的 `registerWorkbenchContribution2(ExplorerViewletViewsContribution.ID, ExplorerViewletViewsContribution, BlockStartup)`：
 // 进程级注册一次；workspaceFolder 从容器里的 workspace 服务取，不在这里塞外部参数。
 struct FileExplorerContributionRegistration
 {
@@ -98,7 +98,7 @@ struct FileExplorerContributionRegistration
         registerWorkbenchContribution2(fileExplorerOwner(),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new FileExplorerContribution(a);
+                                               return new ExplorerViewletViewsContribution(a);
                                            }),
                                        LifecyclePhase::Starting);
     }
@@ -107,7 +107,7 @@ const FileExplorerContributionRegistration g_fileExplorerContributionRegistratio
 
 } // namespace
 
-FileExplorerContribution::FileExplorerContribution(
+ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
     // 对位 VSCode ExplorerViewletViewsContribution：ctor 经 ServicesAccessor 取依赖并
@@ -150,7 +150,7 @@ FileExplorerContribution::FileExplorerContribution(
     const bool viewRegistered = m_providers->add(
         fileExplorerViewId(),
         [root](Workbench &workbench, ICommandService &, QWidget *parent) {
-            return new FileExplorerView(workbench, root, parent);
+            return new ExplorerViewPaneContainer(workbench, root, parent);
         },
         owner);
     if (!viewRegistered)
@@ -170,7 +170,7 @@ FileExplorerContribution::FileExplorerContribution(
     }
 }
 
-void FileExplorerContribution::rollback(const QString &owner)
+void ExplorerViewletViewsContribution::rollback(const QString &owner)
 {
     if (m_declarations)
         m_declarations->undeclare(owner);
@@ -183,7 +183,7 @@ void FileExplorerContribution::rollback(const QString &owner)
     m_editorResolver = nullptr;
 }
 
-void FileExplorerContribution::dispose()
+void ExplorerViewletViewsContribution::dispose()
 {
     m_textRegistration.reset();
     m_textProvider.reset();

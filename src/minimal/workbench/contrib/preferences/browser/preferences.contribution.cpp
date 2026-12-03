@@ -47,7 +47,7 @@ ContributesDoc settingsContributes()
 
 namespace {
 
-// 对位基准模块顶层的 `registerWorkbenchContribution2(kOwner, SettingsContribution, WorkbenchPhase.BlockStartup)`：
+// 对位基准 preferences.contribution.ts:1519 的 `registerWorkbenchContribution2(PreferencesActionsContribution.ID, PreferencesActionsContribution, BlockStartup)`：
 // 进程级注册一次，factory 由容器给 accessor，不在这里塞外部实例。
 struct SettingsContributionRegistration
 {
@@ -56,7 +56,7 @@ struct SettingsContributionRegistration
         registerWorkbenchContribution2(QString::fromLatin1(kOwner),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new SettingsContribution(a);
+                                               return new PreferencesActionsContribution(a);
                                            }),
                                        LifecyclePhase::Starting);
     }
@@ -65,7 +65,7 @@ const SettingsContributionRegistration g_settingsContributionRegistration;
 
 } // namespace
 
-SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor &accessor)
+PreferencesActionsContribution::PreferencesActionsContribution(const instantiation::ServicesAccessor &accessor)
     : m_configuration(accessor.get(Extensions::ConfigSpecs))
 {
     // 对位基准：ctor 经 ServicesAccessor 取依赖并完成装配（原 initialize 逻辑并入构造）。
@@ -73,13 +73,13 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
     auto *editorResolver = accessor.get(Extensions::EditorResolverService);
     if (!declarations || !editorResolver)
     {
-        qWarning() << "[SettingsContribution] 壳服务缺失，设置入口不可用";
+        qWarning() << "[PreferencesActionsContribution] 壳服务缺失，设置入口不可用";
         return;
     }
 
     if (!m_configuration)
     {
-        qWarning() << "[SettingsContribution] 配置声明服务缺失，设置页不可用";
+        qWarning() << "[PreferencesActionsContribution] 配置声明服务缺失，设置页不可用";
         return;
     }
 
@@ -88,7 +88,7 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
     const ContributesDoc doc = settingsContributes();
     if (!declarations->validate(doc, owner) || !editorResolver->validate(doc, owner))
     {
-        qWarning() << "[SettingsContribution] 设置声明未登记（全局 id 冲突）";
+        qWarning() << "[PreferencesActionsContribution] 设置声明未登记（全局 id 冲突）";
         return;
     }
     declarations->declare(doc, owner);
@@ -106,7 +106,7 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
         m_provider.reset();
         m_declarations = nullptr;
         m_editorResolver = nullptr;
-        qWarning() << "[SettingsContribution] 设置 provider 注册失败，已回滚声明";
+        qWarning() << "[PreferencesActionsContribution] 设置 provider 注册失败，已回滚声明";
         return;
     }
 
@@ -116,7 +116,7 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
     metadata.category = QStringLiteral("首选项");
     metadata.provider = owner;
     if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
-        qWarning() << "[SettingsContribution] 命令元数据登记失败:" << metadata.id;
+        qWarning() << "[PreferencesActionsContribution] 命令元数据登记失败:" << metadata.id;
 
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册。对位 VSCode `ICommandHandler`：handler 首参是 ServicesAccessor，执行时现取服务，
@@ -146,14 +146,14 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
             return Result<QVariant>(QVariant(true));
         });
     if (!m_commandRegistered)
-        qWarning() << "[SettingsContribution] 命令注册失败: workbench.action.openSettings";
+        qWarning() << "[PreferencesActionsContribution] 命令注册失败: workbench.action.openSettings";
 }
 
-void SettingsContribution::dispose()
+void PreferencesActionsContribution::dispose()
 {
     if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
                                    QString::fromLatin1(kOpenSettingsCommand)))
-        qWarning() << "[SettingsContribution] 命令注销失败，可能仍留有旧 handler";
+        qWarning() << "[PreferencesActionsContribution] 命令注销失败，可能仍留有旧 handler";
     m_commandRegistered = false;
     // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
     // 构造期 metadata.provider = core.settings，所以这里传 owner 是正确的。

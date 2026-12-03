@@ -49,14 +49,14 @@ QString renderLine(const WorkbenchThemeService &theme, const QString &level, con
 
 } // namespace
 
-// 视图工厂（导出，见 OutputPanel.h）：工作台装配经它注册进 ViewProviderService
+// 视图工厂（导出，见 OutputViewPane.h）：工作台装配经它注册进 ViewProviderService
 // （registerViewProvider，owner core.workbench，见 WorkbenchViewContributions.cpp）。
 QWidget *createOutputPanel(Workbench &workbench, nextpilot::plotscope::workbench::ICommands &, QWidget *parent)
 {
-    return new OutputPanel(workbench, parent);
+    return new OutputViewPane(workbench, parent);
 }
 
-OutputPanel::OutputPanel(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
+OutputViewPane::OutputViewPane(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(6, 4, 6, 4);
@@ -66,7 +66,7 @@ OutputPanel::OutputPanel(Workbench &workbench, QWidget *parent) : QWidget(parent
     bar->setSpacing(6);
     auto *clearBtn = new QPushButton(QStringLiteral("清空"), this);
     clearBtn->setToolTip(QStringLiteral("清空输出（消息流同步清空，问题面板一并清掉）"));
-    connect(clearBtn, &QPushButton::clicked, this, &OutputPanel::clearLog);
+    connect(clearBtn, &QPushButton::clicked, this, &OutputViewPane::clearLog);
     bar->addStretch(1);
     bar->addWidget(clearBtn);
     layout->addLayout(bar);
@@ -89,7 +89,7 @@ OutputPanel::OutputPanel(Workbench &workbench, QWidget *parent) : QWidget(parent
     reloadFromLog();
 }
 
-void OutputPanel::reloadFromLog()
+void OutputViewPane::reloadFromLog()
 {
     const WorkbenchThemeService *theme = m_workbench.themeManager();
     if (!theme)
@@ -99,8 +99,8 @@ void OutputPanel::reloadFromLog()
         m_view->appendHtml(renderLine(*theme, m.level, m.source, m.text, m.locator, m.ts));
 }
 
-void OutputPanel::appendMessage(const QString &level, const QString &source, const QString &text,
-                                const QString &locator)
+void OutputViewPane::appendMessage(const QString &level, const QString &source, const QString &text,
+                                   const QString &locator)
 {
     const WorkbenchThemeService *theme = m_workbench.themeManager();
     if (!theme)
@@ -108,7 +108,7 @@ void OutputPanel::appendMessage(const QString &level, const QString &source, con
     m_view->appendHtml(renderLine(*theme, level, source, text, locator, QDateTime::currentMSecsSinceEpoch()));
 }
 
-void OutputPanel::clearLog()
+void OutputViewPane::clearLog()
 {
     // 清的是**共享消息流**，不是本视图的副本：问题/调试控制台看到的是同一份数据，
     // 各自留一份副本就会出现"输出清空了、问题里还挂着旧错误"的错位。

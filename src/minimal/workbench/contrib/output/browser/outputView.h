@@ -18,11 +18,11 @@ namespace nextpilot::plotscope::workbench {
 // 输出保留全部级别——排查"为什么这条错误前面还有一堆 info"时用。
 //
 // 数据源是 Workbench::messages()：订阅 messageAppended 增量追加，不重读全表。
-class OutputPanel final : public QWidget
+class OutputViewPane final : public QWidget
 {
     Q_OBJECT
 public:
-    explicit OutputPanel(workbench::Workbench &workbench, QWidget *parent = nullptr);
+    explicit OutputViewPane(workbench::Workbench &workbench, QWidget *parent = nullptr);
 
     // 追加一条（内部在信号上调用；公开是为了单测直接喂数据）。
     void appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator);

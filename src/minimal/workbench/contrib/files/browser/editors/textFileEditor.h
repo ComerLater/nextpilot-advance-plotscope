@@ -12,7 +12,7 @@ namespace nextpilot::plotscope::workbench::files {
 // （`vs/workbench/contrib/files/browser/editors/textFileEditor.ts`）：
 // 可编辑、打开即载入、Ctrl+S 保存同一文件、修改即脏。
 // 继承 AbstractTextEditor，只在其上补文件语义；视图能力全在基类。
-// 推荐/回退/诊断由 FileExplorerView 走工作台编辑器链路。
+// 推荐/回退/诊断由 ExplorerViewPaneContainer 走工作台编辑器链路。
 class TextFileEditor final : public AbstractTextEditor
 {
 public:

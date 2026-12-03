@@ -33,13 +33,13 @@ ContributesDoc settingsContributes();
 
 // 工作台内置 Settings 贡献：声明、provider 与 openSettings 命令都在构造期装配。
 // 对应 VSCode `workbench/contrib/settings/browser/settings.contribution.ts`。
-class SettingsContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
-                                   public nextpilot::plotscope::base::IDisposable
+class PreferencesActionsContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                             public nextpilot::plotscope::base::IDisposable
 {
 public:
     // 对位基准：ctor 由 InstantiationService 用 ServicesAccessor 解析并装配（原 initialize 并入）。
-    explicit SettingsContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
-    ~SettingsContribution() override = default;
+    explicit PreferencesActionsContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
+    ~PreferencesActionsContribution() override = default;
 
     // IDisposable：反激活时撤销命令/provider/声明。
     void dispose() override;

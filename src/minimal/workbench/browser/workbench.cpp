@@ -562,7 +562,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         QStringLiteral("theme.get"), [this](const QVariantMap &) { return Result<QVariant>(m_theme->currentName()); });
 
     // 2.2) 「文件 → 设置」= 工作台内置 Settings editor 页签（非模态对话框）。
-    //   直接走基准命令 workbench.action.openSettings（由 SettingsContribution 注册真实 handler），
+    //   直接走基准命令 workbench.action.openSettings（由 PreferencesActionsContribution 注册真实 handler），
     //   不再保留本仓自造的 preferences.open 中转别名。
 
     // 3) 装模块（GUI 模式：会调用 onAttach，模块可自带界面入口）
@@ -1421,7 +1421,7 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
         item.title = info.fileName();
         item.category = QStringLiteral("文件");
         item.keywords = relative;
-        // 打开逻辑逐字复用 FileExplorerView::openFile：先 editorViewTypeFor，
+        // 打开逻辑逐字复用 ExplorerViewPaneContainer::openFile：先 editorViewTypeFor，
         // 文本 mime 回退 textEditorViewType，再经 editorService 打开。
         item.action = [this, path]() {
             const QFileInfo fileInfo(path);
