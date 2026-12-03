@@ -27,9 +27,20 @@ void InstantiationService::dispose()
     for (InstantiationService *child : m_children)
         child->dispose();
     m_children.clear();
-    for (auto it = m_created.begin(); it != m_created.end(); ++it)
-        if (it.value().second && it.value().first)
-            it.value().second->destroyRaw(it.value().first);
+    // 逆创建序释放：QHash 的迭代序不稳定，而服务析构会在 dispose 里反注册自己
+    // （如 ExtensionService 析构时摘掉扩展命令）。后建的服务可能依赖先建的服务，
+    // 必须先销毁才能保证析构期访问的依赖仍存活。
+    for (int i = m_createdOrder.size() - 1; i >= 0; --i)
+    {
+        auto it = m_created.find(m_createdOrder.at(i));
+        if (it != m_created.end())
+        {
+            if (it.value().second && it.value().first)
+                it.value().second->destroyRaw(it.value().first);
+            m_created.erase(it);
+        }
+    }
+    m_createdOrder.clear();
     m_created.clear();
 }
 
@@ -75,6 +86,7 @@ void *InstantiationService::getOrCreateServiceInstance(const QString &id, const 
     }
     e.instance = created;
     m_created.insert(id, {created, e.descriptor});
+    m_createdOrder.append(id);
     return created;
 }
 

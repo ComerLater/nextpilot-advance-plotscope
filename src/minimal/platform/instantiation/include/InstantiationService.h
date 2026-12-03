@@ -59,6 +59,9 @@ private:
     InstantiationService *m_parent = nullptr;
     // 本容器造出的实例：id → (实例, 用来造它的 descriptor)，dispose 时按真实类型释放。
     mutable QHash<QString, std::pair<void *, std::shared_ptr<const IDescriptor>>> m_created;
+    // 基准 `_servicesToMaybeDispose` 是 Set（迭代序）；C++ 服务析构带反注册副作用，
+    // 故另记创建序，dispose 时逆序释放：后建先销毁，避免析构期访问已释放的依赖服务。
+    mutable QStringList m_createdOrder;
     mutable QStringList m_diagnostics;
     // 对位基准 `_activeInstantiations`：同一 id 递归取用时直接拒绝，防依赖成环。
     mutable QSet<QString> m_activeInstantiations;
