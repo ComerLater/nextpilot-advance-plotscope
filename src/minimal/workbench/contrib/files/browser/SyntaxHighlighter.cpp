@@ -1,8 +1,8 @@
 #include "SyntaxHighlighter.h"
 
 #include "platform/theme/common/ThemeTokens.h"
-#include "platform/theme/common/TokenTheme.h"
-#include "platform/theme/common/IThemeService.h"
+#include "editor/common/languages/supports/tokenization.h"
+#include "platform/theme/common/themeService.h"
 
 #include <QApplication>
 #include <QFileInfo>

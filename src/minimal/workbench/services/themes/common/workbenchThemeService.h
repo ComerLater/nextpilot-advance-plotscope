@@ -5,7 +5,7 @@
 // `IThemeService` 读回面，补上主题切换方法。切换属于 workbench 职责（负责持久化与
 // palette 应用），所以不放在 platform 接口里。
 
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 
 namespace nextpilot::plotscope::workbench {
 

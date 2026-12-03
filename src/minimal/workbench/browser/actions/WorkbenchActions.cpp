@@ -1,9 +1,9 @@
 #include "WorkbenchActions.h"
 
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/commands/common/commands.h"
 
-#include "platform/actions/common/MenuId.h"
-#include "platform/actions/common/MenuRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 

@@ -16,7 +16,7 @@
 //     （VSCode 原名是 registerEditor / getEditors / resolveEditor，旧名保留以不动调用点）
 // 新能力不要加到这里，加到对应类。
 
-#include "base/common/lifecycle/IDisposable.h"
+#include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/common/views.h"

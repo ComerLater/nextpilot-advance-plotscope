@@ -1,4 +1,4 @@
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 #include "FileExplorerContribution.h"
 
 #include "FileExplorerView.h"

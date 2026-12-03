@@ -1,7 +1,7 @@
 #include "editor/contrib/find/browser/findWidget.h"
 
 #include "editor/contrib/find/browser/findController.h"
-#include "AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 #include "platform/theme/common/ThemeTokens.h"
 
 #include <QApplication>

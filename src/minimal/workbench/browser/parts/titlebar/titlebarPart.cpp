@@ -1,11 +1,11 @@
 #include "titlebar/titlebarPart.h"
 
-#include "platform/actions/common/MenuId.h"
-#include "platform/actions/common/MenuRegistry.h"
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include "workbench/services/extensions/common/extensions.h"
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 
 #include "base/browser/ui/actionbar/actionbar.h"
 #include "platform/theme/common/iconRegistry.h"

@@ -17,8 +17,8 @@
 #include "BuiltinViewProviders.h"
 #include "IRibbonService.h"
 #include "ProductSpec.h"
-#include "MenuRegistry.h"
-#include "MenuId.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 
 #include <QApplication>
 #include <QWidget>

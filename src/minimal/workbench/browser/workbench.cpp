@@ -15,11 +15,11 @@
 #include "workbench/services/views/browser/viewsService.h"
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
-#include "workbench/contrib/files/browser/AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 #include "workbench/contrib/files/browser/TextEditorProvider.h"
 #include "workbench/contrib/files/browser/FileExplorerContribution.h"
 #include "workbench/common/editor/ResourceRef.h"
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/commands/common/commands.h"
 #include "KeybindingDialog.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
@@ -40,8 +40,8 @@
 #include "PanelReferenceValidator.h"
 
 #include <QHBoxLayout>
-#include "platform/actions/common/MenuId.h"
-#include "platform/actions/common/MenuRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 #include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
 #include "workbenchThemeService.h"
 
@@ -51,7 +51,7 @@
 #include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/services/extensions/browser/extensionService.h"
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 #include "IThemeTokensService.h"
 #include "WorkbenchActions.h"
 #include "workbench/workbench.common.main.h"

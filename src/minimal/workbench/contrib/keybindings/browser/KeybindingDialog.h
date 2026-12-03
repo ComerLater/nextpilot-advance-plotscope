@@ -4,8 +4,8 @@
 #include <QString>
 #include <QStringList>
 
-#include "platform/actions/common/MenuRegistry.h"
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 
 #include <functional>

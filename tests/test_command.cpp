@@ -6,7 +6,7 @@
 //   · 三层作用域：View 层键覆盖 Shell 层同名键
 
 #include "workbench/services/commands/common/commandService.h"
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/commands/common/commands.h"
 #include "platform/contextkey/browser/contextKeyService.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"

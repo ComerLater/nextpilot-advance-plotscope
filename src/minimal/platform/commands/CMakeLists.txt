@@ -7,11 +7,10 @@
 # 权威清单只在这里；Ribbon 组、命令面板、上下文菜单、键位、视图标题栏都只是挂载点。
 # 对位 VSCode vs/platform/commands/common：源与头同处 common/，无 include/<mod>/ 容器。
 add_library(ps_commands STATIC
-    common/CommandsRegistry.cpp
+    common/commands.cpp
     ../../workbench/services/commands/common/commandService.cpp
-    common/CommandsRegistry.h
-    ../../workbench/services/commands/common/commandService.h
     common/commands.h
+    ../../workbench/services/commands/common/commandService.h
 )
 target_include_directories(ps_commands PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 # CommandService 实现 commands::ICommandService；平台层不认识 workbench。

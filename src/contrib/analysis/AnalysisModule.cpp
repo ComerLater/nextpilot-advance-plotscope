@@ -16,8 +16,8 @@
 #include "Intent.h"
 #include "base/common/Result.h"
 #include "ErrorCodes.h"
-#include "MenuId.h"
-#include "MenuRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

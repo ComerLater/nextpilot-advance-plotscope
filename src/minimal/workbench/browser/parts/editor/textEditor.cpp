@@ -1,11 +1,11 @@
-#include "AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 
 #include "editor/contrib/find/browser/findController.h"
 #include "editor/contrib/find/browser/findWidget.h"
 #include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
-#include "SyntaxHighlighter.h"
+#include "workbench/contrib/files/browser/SyntaxHighlighter.h"
 #include "platform/theme/common/ThemeTokens.h"
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 
 #include <QApplication>
 #include <QFontDatabase>

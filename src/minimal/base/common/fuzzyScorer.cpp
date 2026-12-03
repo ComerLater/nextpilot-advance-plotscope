@@ -1,4 +1,4 @@
-#include "FuzzyScore.h"
+#include "base/common/fuzzyScorer.h"
 
 namespace nextpilot::plotscope::workbench {
 

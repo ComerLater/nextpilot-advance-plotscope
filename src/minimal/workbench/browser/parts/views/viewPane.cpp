@@ -1,9 +1,9 @@
 #include "parts/views/viewPane.h"
 
-#include "platform/actions/common/MenuId.h"
-#include "platform/actions/common/MenuRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 #include "base/browser/ui/actionbar/actionbar.h"
-#include "platform/commands/common/CommandsRegistry.h"
+#include "platform/commands/common/commands.h"
 
 #include <QAction>
 #include <QHash>

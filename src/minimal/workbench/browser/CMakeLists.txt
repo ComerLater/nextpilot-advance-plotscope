@@ -88,8 +88,8 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/files/browser/FileExplorerView.h
     ../contrib/files/browser/TextEditorProvider.cpp
     ../contrib/files/browser/TextEditorProvider.h
-    ../contrib/files/browser/AbstractTextEditor.cpp
-    ../contrib/files/browser/AbstractTextEditor.h
+    parts/editor/textEditor.cpp
+    parts/editor/textEditor.h
     ../contrib/files/browser/editors/textFileEditor.cpp
     ../contrib/files/browser/editors/textFileEditor.h
     # A0-M7i：编辑器最小可用增强（行号 / 语法高亮 / 查找替换）。
@@ -120,8 +120,8 @@ add_library(ps_workbench_browser OBJECT
     parts/views/WorkbenchViewContributions.h
     ../contrib/quickaccess/browser/CommandPalette.cpp
     ../contrib/quickaccess/browser/CommandPalette.h
-    ../contrib/quickaccess/browser/FuzzyScore.cpp
-    ../contrib/quickaccess/browser/FuzzyScore.h
+    ../../base/common/fuzzyScorer.cpp
+    ../../base/common/fuzzyScorer.h
     ../contrib/quickaccess/browser/QuickAccessProvider.h
     ../contrib/keybindings/browser/KeybindingDialog.cpp
     ../contrib/keybindings/browser/KeybindingDialog.h

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 
 #include "workbench/common/editor/ResourceRef.h"
 

@@ -1,5 +1,5 @@
 #include "CommandPalette.h"
-#include "FuzzyScore.h"
+#include "base/common/fuzzyScorer.h"
 #include "QuickAccessProvider.h"
 
 #include <QApplication>

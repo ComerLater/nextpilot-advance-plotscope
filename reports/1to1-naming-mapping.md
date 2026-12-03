@@ -178,3 +178,23 @@
 | `workbench/services/views/common/viewsService.h`                    | 已对齐                   | `基准同目录 workbench/services/views/common/viewsService.ts`                                       | 基准已逐字符同名                           |
 | `workbench/workbench.common.main.cpp`                               | 已对齐                   | `基准同目录 workbench/workbench.common.main.ts`                                                    | 基准已逐字符同名                           |
 | `workbench/workbench.common.main.h`                                 | 已对齐                   | `基准同目录 workbench/workbench.common.main.ts`                                                    | 基准已逐字符同名                           |
+
+---
+
+## 执行回执：第 1 步九项并入（管理员 52586169 后续执行令）
+
+本批按执行令第 1 步把 9 个类型并入基准同名文件，**3 处路径按用户确认的"基准真实路径"口径**（执行令第 1 步字面路径与第 5 节表格/基准真实路径不一致，已请用户在 PR 拍板，取基准真实路径）。类名/方法签名保持 PascalCase 不变，target 归属不变（架构契约按 target 名映射 layer，与路径无关）。
+
+| 本仓原路径（已删）                                          | 落点（本仓 → 基准）                                        | 基准锚点                                              | 口径                                                          |
+| ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `base/common/lifecycle/IDisposable.h`                       | `base/common/lifecycle.h`                                  | `lifecycle.ts:312 IDisposable`                        | 并入                                                          |
+| `platform/actions/common/MenuId.h/.cpp`                     | `platform/actions/common/actions.h/.cpp`                   | `actions.ts:96 MenuId`                                | 并入                                                          |
+| `platform/actions/common/MenuRegistry.h/.cpp`               | `platform/actions/common/actions.h/.cpp`                   | `actions.ts:530 MenuRegistry`                         | 并入（同类合并）                                              |
+| `platform/commands/common/CommandsRegistry.h/.cpp`          | `platform/commands/common/commands.h/.cpp`                 | `commands.ts:67 CommandsRegistry`                     | 并入已有文件                                                  |
+| `platform/theme/common/IThemeService.h`                     | `platform/theme/common/themeService.h`                     | `themeService.ts:114 IThemeService`                   | 并入                                                          |
+| `workbench/services/themes/common/IWorkbenchThemeService.h` | `workbench/services/themes/common/workbenchThemeService.h` | `workbenchThemeService.ts:396 IWorkbenchThemeService` | 并入                                                          |
+| `platform/theme/common/TokenTheme.h/.cpp`                   | `editor/common/languages/supports/tokenization.h/.cpp`     | `tokenization.ts:194 TokenTheme`                      | **基准真实路径**（执行令字面写 platform/theme/common/）       |
+| `workbench/contrib/files/browser/AbstractTextEditor.h/.cpp` | `workbench/browser/parts/editor/textEditor.h/.cpp`         | `textEditor.ts:49 AbstractTextEditor`                 | **基准真实路径**（执行令字面写 contrib/files/browser/）       |
+| `workbench/contrib/quickaccess/browser/FuzzyScore.h/.cpp`   | `base/common/fuzzyScorer.h/.cpp`                           | `fuzzyScorer.ts:16 FuzzyScore`                        | **基准真实路径**（执行令字面写 services/quickaccess/common/） |
+
+**验收**：9 项旧 include 路径全仓残留 0；15 个源文件的类名/方法签名未改；残留计数 `find src/minimal -name '*.h' -o -name '*.cpp' | grep -c '/[A-Z]'` 由 **66 → 51**（降 15）；Release+Debug 双配置编译绿、ctest 32/32、架构守卫全过、commit 门面 FAIL=0。未合并、未关 issue、未推 main。

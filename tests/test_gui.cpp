@@ -48,7 +48,7 @@
 #include "DockAreaWidget.h"
 #include "DockWidget.h"
 #include "workbench/browser/layout.h"
-#include "command/CommandsRegistry.h"
+#include "platform/commands/common/commands.h"
 #include "command/keybindingsRegistry.h"
 #include "FilterEditorDialog.h"
 

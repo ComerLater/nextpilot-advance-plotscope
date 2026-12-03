@@ -1,6 +1,6 @@
 #include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
 
-#include "AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 
 #include <QSize>
 

@@ -1,4 +1,4 @@
-#include "platform/theme/common/TokenTheme.h"
+#include "editor/common/languages/supports/tokenization.h"
 
 namespace nextpilot::plotscope::theme {
 

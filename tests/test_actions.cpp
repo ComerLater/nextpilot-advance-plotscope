@@ -1,6 +1,6 @@
 #include "editor/browser/services/contribution.h"
-#include "platform/actions/common/MenuId.h"
-#include "platform/actions/common/MenuRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/actions/common/actions.h"
 #include "base/browser/ui/actionbar/actionbar.h"
 
 #include <QAction>

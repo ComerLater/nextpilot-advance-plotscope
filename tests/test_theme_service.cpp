@@ -2,7 +2,7 @@
 // 全局 QSS 不再生成 SARibbon/ADS 选择器。
 
 #include "workbenchThemeService.h"
-#include "platform/theme/common/IThemeService.h"
+#include "platform/theme/common/themeService.h"
 #include "platform/configuration/common/configuration.h"
 #include "platform/configuration/common/configurationService.h"
 

@@ -10,7 +10,7 @@
 #include "workbench/services/editor/common/editorService.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
-#include "workbench/contrib/quickaccess/browser/FuzzyScore.h"
+#include "base/common/fuzzyScorer.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/ResourceRef.h"
 

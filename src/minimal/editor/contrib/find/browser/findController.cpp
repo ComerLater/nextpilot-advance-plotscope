@@ -1,6 +1,6 @@
 #include "editor/contrib/find/browser/findController.h"
 
-#include "AbstractTextEditor.h"
+#include "workbench/browser/parts/editor/textEditor.h"
 
 #include <QTextCursor>
 #include <QTextDocument>
