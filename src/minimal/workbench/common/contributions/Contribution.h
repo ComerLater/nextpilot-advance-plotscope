@@ -20,8 +20,6 @@
 // 查询方读解析后的声明表（ViewRegistry / MenuRegistry / StatusbarService …）；
 // ribbon 页签目前仍经 IExtensionService 聚合。
 
-#include "workbench/common/views/ViewContainerLocation.h"
-
 #include <QList>
 #include <QString>
 

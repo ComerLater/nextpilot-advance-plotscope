@@ -20,7 +20,7 @@
 #include "platform/instantiation/common/ServiceIdentifier.h"
 #include "workbench/common/views/EditorResolverService.h"
 #include "workbench/common/views/ViewProviderRegistry.h"
-#include "workbench/common/views/ViewsRegistry.h"
+#include "workbench/common/views/views.h"
 
 #include <QString>
 #include <QStringList>

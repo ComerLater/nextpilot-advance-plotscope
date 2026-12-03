@@ -7,14 +7,13 @@
 #include "parts/panel/PanelPart.h"
 #include "parts/statusbar/StatusbarPart.h"
 
-#include "workbench/common/views/ViewContainerLocation.h"
+#include "workbench/common/views/views.h"
 #include "platform/theme/common/IThemeService.h"
 
 // ADS（vendored）：用相对路径引入，避开与本目录同名文件的歧义。
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"
 #include "../../../3rdparty/ads/src/DockManager.h"
 #include "../../../3rdparty/ads/src/DockSplitter.h"
-#include "../../../3rdparty/ads/src/DockManager.h"
 #include "../../../3rdparty/ads/src/DockWidget.h"
 #include "../../../3rdparty/ads/src/DockWidgetTab.h"
 

@@ -4,7 +4,7 @@
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
-#include "workbench/common/views/ViewContainerLocation.h"
+#include "workbench/common/views/views.h"
 
 #include <QWidget>
 
