@@ -216,9 +216,9 @@ public:
 
     // IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）：
     // 供 Action2 的 run(accessor) 经 accessor.get(Extensions::LayoutService) 调用。
-    bool isVisible(LayoutPart part) const override;
-    bool setPartHidden(bool hidden, LayoutPart part) override;
-    bool togglePart(LayoutPart part) override;
+    bool isVisible(Parts part) const override;
+    bool setPartHidden(bool hidden, Parts part) override;
+    bool togglePart(Parts part) override;
 
     // 诊断/测试用：工作台布局与各部件（VSCode Workbench 持 Part 的形状）。
     Layout *layout() const { return m_layout.get(); }
@@ -343,7 +343,9 @@ private:
     nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;
     nextpilot::plotscope::workbench::IExtensionService *m_extensionService = nullptr;
     // 工作台：布局（ADS 唯一持有者）+ 六个 Part + 视图面板（VSCode Workbench 结构）。
-    struct Parts
+    // 布局部件容器（本仓内部类，基准无对位）；避开基准 enum workbench::Parts 的通用词占用，
+    // 成员名 m_parts 不变（对位基准 Workbench 的 parts 集合）。
+    struct WorkbenchParts
     {
         std::unique_ptr<BrowserTitlebarPart> ribbon;
         std::unique_ptr<ActivitybarPart> activitybar;
@@ -354,7 +356,7 @@ private:
         std::unique_ptr<ViewPane> viewPane;
     };
     std::unique_ptr<Layout> m_layout;
-    Parts m_parts;
+    WorkbenchParts m_parts;
     struct IntentDispatch;
     std::function<void(const QString &, const QString &, const QString &)> m_dispatch;
     // 借用组合根的**唯一**命令表（CommandService 持有同一张）；工作台不再自建第二张。
@@ -375,7 +377,7 @@ private:
     // workbench 侧，装配层不再各持一半）。窗口拥有，注册进服务容器后模块按名取用。
     ViewsService *m_views = nullptr;
     EditorService *m_editor = nullptr;
-    // 状态栏项控件（验收 7）：id → QLabel，按 StatusbarEntry.side/priority 排布。
+    // 状态栏项控件（验收 7）：id → QLabel，按 IStatusbarEntry.side/priority 排布。
 
     // 对话框启动器（组合根注入；见 setDialogLauncher）。
     std::function<bool(const QString &)> m_dialogLauncher;

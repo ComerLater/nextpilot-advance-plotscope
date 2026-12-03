@@ -695,7 +695,7 @@ ContributesDoc PlotModule::contributes() const
         c.themeTokens.append(t);
     }
     {
-        StatusbarEntry s;
+        IStatusbarEntry s;
         s.id = QStringLiteral("plot.axes.cursor");
         s.side = StatusSide::Right;
         s.priority = 20;

@@ -296,14 +296,14 @@ struct ContributesDoc
 
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
-    // manifest 解析的 contributes.statusbar 条目也在解析后转成 StatusbarEntry 收进 statuses，
+    // manifest 解析的 contributes.statusbar 条目也在解析后转成 IStatusbarEntry 收进 statuses，
     // 运行时只认这一份状态栏 spec（StatusbarService 注册与卸载都走它）。
     QList<RibbonPageDescriptor> ribbonPages;
     QList<RibbonGroupDescriptor> ribbonGroups;
     QList<UiAction> actions;
     QList<ActivityItem> activities;
     QList<ThemeTokenSpec> themeTokens;
-    QList<StatusbarEntry> statuses;
+    QList<IStatusbarEntry> statuses;
 
     bool isEmpty() const
     {

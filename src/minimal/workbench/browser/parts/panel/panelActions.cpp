@@ -39,8 +39,8 @@ foundation::Result<QVariant> TogglePanelAction::run(const instantiation::Service
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
         return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
-    const bool visible = layout->isVisible(LayoutPart::Panel);
-    layout->setPartHidden(visible, LayoutPart::Panel);
+    const bool visible = layout->isVisible(Parts::Panel);
+    layout->setPartHidden(visible, Parts::Panel);
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 

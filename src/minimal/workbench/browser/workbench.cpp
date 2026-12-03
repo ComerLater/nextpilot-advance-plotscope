@@ -787,23 +787,23 @@ void Workbench::saveWorkspaceUiConfig()
 
 // ---- IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）----
 // 各 Part 的可见性真源在 Part 自身（ADS dock 由 Layout 管）；这里做 Part → 服务面的映射。
-bool Workbench::isVisible(LayoutPart part) const
+bool Workbench::isVisible(Parts part) const
 {
     switch (part)
     {
-        case LayoutPart::Sidebar: return m_parts.sidebar ? m_parts.sidebar->visible() : false;
-        case LayoutPart::Panel: return m_parts.panel ? m_parts.panel->bottomPanelVisible() : false;
-        case LayoutPart::AuxiliaryBar: return m_parts.panel ? m_parts.panel->auxZoneVisible() : false;
-        case LayoutPart::Activitybar:
-        case LayoutPart::Editor:
-        case LayoutPart::Statusbar:
+        case Parts::Sidebar: return m_parts.sidebar ? m_parts.sidebar->visible() : false;
+        case Parts::Panel: return m_parts.panel ? m_parts.panel->bottomPanelVisible() : false;
+        case Parts::AuxiliaryBar: return m_parts.panel ? m_parts.panel->auxZoneVisible() : false;
+        case Parts::Activitybar:
+        case Parts::Editor:
+        case Parts::Statusbar:
             // 本仓这些 Part 暂无独立显隐开关（VSCode 有，属未实现能力，不谎报）。
             return false;
     }
     return false;
 }
 
-bool Workbench::setPartHidden(bool hidden, LayoutPart part)
+bool Workbench::setPartHidden(bool hidden, Parts part)
 {
     const bool before = isVisible(part);
     const bool target = !hidden;
@@ -811,22 +811,22 @@ bool Workbench::setPartHidden(bool hidden, LayoutPart part)
         return false;
     switch (part)
     {
-        case LayoutPart::Sidebar:
+        case Parts::Sidebar:
             if (m_parts.sidebar)
                 m_parts.sidebar->setVisible(target);
             break;
-        case LayoutPart::Panel: {
+        case Parts::Panel: {
             // 本仓特例（VSCode 空壳默认有 Output；本仓 lazily 建）：首次显示前先把 Output 建出来，
             // 否则 toggleBottomPanel 找不到 dock，快捷键表现为"没反应"。下沉到服务实现，
             // 让 Action2 的 run 保持基准语义（accessor.get(layout).isVisible/setPartHidden）。
             if (target && m_layout && !m_layout->pageDock(QStringLiteral("workbench.panel.output")) && m_viewsService)
                 m_viewsService->openView(QStringLiteral("workbench.panel.output"));
             // addDock 可能已让底部容器可见；只有仍与目标不一致时才 toggle，避免首次 Ctrl+J 反向隐藏。
-            if (m_parts.panel && isVisible(LayoutPart::Panel) != target)
+            if (m_parts.panel && isVisible(Parts::Panel) != target)
                 m_parts.panel->toggleBottomPanel();
             break;
         }
-        case LayoutPart::AuxiliaryBar:
+        case Parts::AuxiliaryBar:
             if (m_parts.panel)
                 m_parts.panel->toggleAuxZone();
             break;
@@ -836,10 +836,10 @@ bool Workbench::setPartHidden(bool hidden, LayoutPart part)
     // 不进 IWorkbenchLayoutService 接口——Action2 层保持 1:1，不含本仓私有反馈。
     if (m_parts.statusbar)
     {
-        const char *label = part == LayoutPart::Sidebar        ? "侧栏"
-                            : part == LayoutPart::Panel        ? "底部面板"
-                            : part == LayoutPart::AuxiliaryBar ? "辅助栏"
-                                                               : nullptr;
+        const char *label = part == Parts::Sidebar        ? "侧栏"
+                            : part == Parts::Panel        ? "底部面板"
+                            : part == Parts::AuxiliaryBar ? "辅助栏"
+                                                          : nullptr;
         if (label)
             m_parts.statusbar->showMessage(QStringLiteral("%1已%2").arg(
                 QString::fromLatin1(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
@@ -847,7 +847,7 @@ bool Workbench::setPartHidden(bool hidden, LayoutPart part)
     return isVisible(part) != before;
 }
 
-bool Workbench::togglePart(LayoutPart part) { return setPartHidden(isVisible(part), part); }
+bool Workbench::togglePart(Parts part) { return setPartHidden(isVisible(part), part); }
 
 void Workbench::buildCommandLayer()
 {

@@ -26,9 +26,9 @@ using namespace nextpilot::plotscope::registry;
 
 #define OK(msg) std::fprintf(stdout, "[ok] %s\n", msg)
 
-static StatusbarEntry makeSpec(const QString &id, StatusSide side, int priority)
+static IStatusbarEntry makeSpec(const QString &id, StatusSide side, int priority)
 {
-    StatusbarEntry s{};
+    IStatusbarEntry s{};
     s.id = id;
     s.side = side;
     s.priority = priority;

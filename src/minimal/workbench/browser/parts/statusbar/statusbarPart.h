@@ -18,7 +18,7 @@ class QStatusBar;
 class QWidget;
 
 namespace nextpilot::plotscope::workbench {
-struct StatusbarEntry;
+struct IStatusbarEntry;
 }
 
 // === StatusbarService 实现（基准 statusbarPart.ts 同文件的 StatusbarService 类）===
@@ -27,7 +27,7 @@ namespace nextpilot::plotscope::statusbar {
 class StatusbarService;
 
 // A8b-M3-a 3a-3：运行层动态条目（vscode.StatusBarItem 对位）。
-// 模块/扩展不直接碰 StatusbarEntry 声明表，经 StatusbarService::createStatusBarItem 拿句柄：
+// 模块/扩展不直接碰 IStatusbarEntry 声明表，经 StatusbarService::createStatusBarItem 拿句柄：
 // show() = 以 id/name/alignment/priority 登记声明 + 推文案；hide() = 撤显示（可再 show）；
 // dispose() = 撤显示并作废（幂等，作废后 show 拒）。文案变更 setText → updateStatus。
 class StatusBarItem : public QObject
@@ -67,7 +67,7 @@ public:
     explicit StatusbarService(QObject *parent = nullptr);
 
     // 登记一个状态栏槽位。同 id 先声明者优先（与 contributes 数据面同口径）。
-    void registerSpec(const workbench::StatusbarEntry &spec);
+    void registerSpec(const workbench::IStatusbarEntry &spec);
 
     // A8b-M3-a 3a-3：vscode.window.createStatusBarItem(alignment, priority) 对位。
     // 句柄由本服务拥有（dispose 后失效），id 自动生成保证唯一；owner 语义归调用方记录。
@@ -79,11 +79,11 @@ public:
     int unregisterSpecsByProvider(const QString &provider);
 
     // 已登记槽位；side 为空返回全部。同侧按 priority 升序、再按 id 稳定排序。
-    QList<workbench::StatusbarEntry> specs() const;
-    QList<workbench::StatusbarEntry> specsOf(workbench::StatusSide side) const;
+    QList<workbench::IStatusbarEntry> specs() const;
+    QList<workbench::IStatusbarEntry> specsOf(workbench::StatusSide side) const;
     // 注意：返回内部存储指针，**同一次 registerSpec 之后即失效**（QHash 可能重排）。
     // 需要跨调用持有时用 specs()/specsOf() 拷值。
-    const workbench::StatusbarEntry *spec(const QString &id) const;
+    const workbench::IStatusbarEntry *spec(const QString &id) const;
 
     // 推送常驻文案：未声明的 id 忽略（避免模块推野键污染状态栏）；文本未变不发信号。
     void updateStatus(const QString &id, const QString &text);
@@ -102,12 +102,12 @@ public:
 
 Q_SIGNALS:
     void statusChanged(const QString &id, const QString &text);
-    void statusSpecDeclared(const nextpilot::plotscope::workbench::StatusbarEntry &spec);
+    void statusSpecDeclared(const nextpilot::plotscope::workbench::IStatusbarEntry &spec);
     void statusSpecRemoved(const QString &id);
     void statusFlashed(const QString &text);
 
 private:
-    QHash<QString, workbench::StatusbarEntry> m_specs;
+    QHash<QString, workbench::IStatusbarEntry> m_specs;
     QHash<QString, QString> m_text;
     QList<StatusBarItem *> m_dynamicItems; // 本服务拥有，clear/dispose 释放
     int m_dynamicCounter = 0;
@@ -151,10 +151,10 @@ protected:
     QWidget *createContent(QWidget *parent) override;
 
 private:
-    void declareItem(const nextpilot::plotscope::workbench::StatusbarEntry &spec);
+    void declareItem(const nextpilot::plotscope::workbench::IStatusbarEntry &spec);
     void removeItem(const QString &id);
     void relayout();
-    bool specVisible(const nextpilot::plotscope::workbench::StatusbarEntry &spec) const;
+    bool specVisible(const nextpilot::plotscope::workbench::IStatusbarEntry &spec) const;
 
     QStatusBar *m_bar = nullptr;                                            // 借用，QMainWindow 拥有
     nextpilot::plotscope::statusbar::StatusbarService *m_service = nullptr; // 借用，Workbench 拥有

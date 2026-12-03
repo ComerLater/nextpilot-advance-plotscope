@@ -35,8 +35,8 @@ foundation::Result<QVariant> ToggleAuxiliaryBarAction::run(const instantiation::
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
         return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
-    const bool visible = layout->isVisible(LayoutPart::AuxiliaryBar);
-    layout->setPartHidden(visible, LayoutPart::AuxiliaryBar);
+    const bool visible = layout->isVisible(Parts::AuxiliaryBar);
+    layout->setPartHidden(visible, Parts::AuxiliaryBar);
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 

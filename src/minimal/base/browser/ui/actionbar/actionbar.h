@@ -1,5 +1,7 @@
 #pragma once
 
+#include "base/common/actions.h" // IAction（对位 base/common/actions.ts）
+
 #include <QIcon>
 #include <QList>
 #include <QString>
@@ -10,18 +12,6 @@ class QAction;
 class QObject;
 
 namespace nextpilot::plotscope::base {
-
-// VSCode `IAction`：动作条目的纯数据描述（id/文本/图标/勾选/快捷键/触发）。
-struct IAction
-{
-    QString id;
-    QString text;
-    QString toolTip;
-    QIcon icon;
-    bool checkable = false;
-    QString shortcut;
-    std::function<void()> trigger;
-};
 
 // 动作栏（VSCode `src/vs/base/browser/ui/actionbar/actionbar.ts` 的创建/更新面）。
 //

@@ -21,7 +21,7 @@
 namespace nextpilot::plotscope::workbench {
 
 // 对位 VSCode `export enum Parts`（layoutService.ts:24-33）；只列本仓 action 需要的面。
-enum class LayoutPart
+enum class Parts
 {
     Activitybar,
     Sidebar,
@@ -38,12 +38,12 @@ public:
     virtual ~IWorkbenchLayoutService() = default;
 
     // 对位 `isVisible(part)`：区域当前是否可见。
-    virtual bool isVisible(LayoutPart part) const = 0;
+    virtual bool isVisible(Parts part) const = 0;
     // 对位 `setPartHidden(hidden, part)`：设置区域隐藏态，返回是否发生变化。
-    virtual bool setPartHidden(bool hidden, LayoutPart part) = 0;
+    virtual bool setPartHidden(bool hidden, Parts part) = 0;
     // 对位 `togglePart`（layoutActions 用 isVisible+setPartHidden 组合实现）：
     // 便捷切换，返回切换后是否可见。
-    virtual bool togglePart(LayoutPart part) = 0;
+    virtual bool togglePart(Parts part) = 0;
 };
 
 namespace Extensions {

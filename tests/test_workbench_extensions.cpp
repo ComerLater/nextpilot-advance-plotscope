@@ -304,7 +304,7 @@ int main(int argc, char *argv[])
     menuItem.when = QStringLiteral("true");
     menuItem.order = 10;
     viewDesc.contributes.menuItems.append(menuItem);
-    StatusbarEntry statusSpec;
+    IStatusbarEntry statusSpec;
     statusSpec.id = QStringLiteral("test.status");
     statusSpec.side = StatusSide::Right;
     statusSpec.text = QStringLiteral("就绪");
@@ -390,7 +390,7 @@ int main(int argc, char *argv[])
     unactivatedMenu.command = QStringLiteral("hello.say");
     unactivatedMenu.group = QStringLiteral("unactivated");
     unactivatedDesc.contributes.menuItems.append(unactivatedMenu);
-    StatusbarEntry unactivatedStatus;
+    IStatusbarEntry unactivatedStatus;
     unactivatedStatus.id = QStringLiteral("test.unactivated.status");
     unactivatedStatus.text = QStringLiteral("未激活");
     unactivatedDesc.contributes.statuses.append(unactivatedStatus);
@@ -431,7 +431,7 @@ int main(int argc, char *argv[])
     whenView.container = whenContainer.id;
     whenView.when = QStringLiteral("false");
     whenDesc.contributes.views.append(whenView);
-    StatusbarEntry whenStatus;
+    IStatusbarEntry whenStatus;
     whenStatus.id = QStringLiteral("test.when.status");
     whenStatus.text = QStringLiteral("不应显示");
     whenStatus.when = QStringLiteral("false");

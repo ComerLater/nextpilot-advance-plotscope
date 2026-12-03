@@ -196,7 +196,12 @@
   - `CommandPalette`（commandsQuickAccess.h）→ workbench/contrib/quickaccess/browser/commandPalette.ts：跨层迁移（platform→workbench）可能引起 CMake 循环；本仓命令面板是 platform/quickinput 的 LambdaQuickAccessProvider 机制。**给依据保留**（功能对位，目录差异属实现形式）。
   - `QuickAccessProvider`：审计报告自认"基准无同名类，若确无则不属此类"——**不属放错文件类**，无需处理。
 - **74 个无同名类型 / 通用词前缀**：属声明层（ContributesDoc 等，基准用 IExtensionContributions 强类型）、native 扩展体系（本仓无 Node，AGENTS 豁免）、Qt/SARibbon 对接（豁免）、owner 保留项——多数已在前 9 轮处理或给依据；剩余逐项在轮10 收口时核。
-- **状态**：轮10主体为"给依据/登记"，可执行项仅 `IAction` 归位与 `LayoutPart`/通用词避让，风险已大幅降低。
+- **状态（2026-12-04 执行更新）**：三项可执行项已完成——
+  - `IAction` 归位：新建 `base/common/actions.h`（对位 base/common/actions.ts:31，foundation 命名空间纯数据），actionbar.h 改为 include；3 处消费者经 actionbar.h 传递包含无需改 include。ps_foundation INTERFACE 已覆盖路径，无 CMake 变动。
+  - `LayoutPart`→`Parts`（layoutService.ts:21）：本仓 `Workbench::Parts`（布局部件容器 struct，通用词同名占用）改名为 `WorkbenchParts` 避让（内部容器，基准无对位），成员 m_parts 不变；enum Parts 在 workbench 命名空间、struct 在 Workbench 类内，避让后无歧义。
+  - `StatusbarEntry`→`IStatusbarEntry`（statusbar.ts:142，数据 spec 纯改名 45 处）：`StatusBarItem`（QWidget 控件）保留（审计把两者都映射 IStatusbarEntry 有误）。
+  - **IStatusbarEntry 形质差距（用户 2026-12-04 质疑后如实标注）**：名字有双重依据——基准 `statusbar.ts:142 export interface IStatusbarEntry` + 审计表 `audit-313-strict-1to1.md:57`。但只做到形对齐、质未完全相同：本仓是 `contributes.statusbar` 声明 spec（id/side/priority/when/icon/tooltip/commandId/provider/text），基准是运行时条目内容（name/text/ariaLabel/role/tooltip/color/backgroundColor/command）；且审计把 StatusBarItem(QWidget 控件) 与 StatusbarEntry(数据 spec) 两个不同类型都映射到 IStatusbarEntry，本轮拆开处理（只改数据 spec）——此拆分为 owner 判断，非审计原文。属"内容可裁剪"范畴，但按用户"形质一致"铁律仍需后续专项核对（是否把本仓声明 spec 改名为更贴切的本仓类型名、或补齐基准字段语义）。
+  - 其余保持"给依据/登记"：workbenchActions 合并体（SARibbon 对接豁免）、MarkerSeverity/CommandPalette 目录差异（形式）、QuickAccessProvider（不属此类）、ThemeTokens+TokenTheme 深合并（转后续专项）、74 无同名类型多数已处理。
 
 **轮次顺序调整**：轮 9/10 排在轮 8 之后（类型名改名依赖前面机制/id 稳定），但其中"类型放错文件"可与对应轮次合并做；不跨轮积压。
 

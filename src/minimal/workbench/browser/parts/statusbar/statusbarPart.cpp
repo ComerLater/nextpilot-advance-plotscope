@@ -26,7 +26,7 @@ void StatusbarPart::watch(statusbar::StatusbarService *service)
     m_service = service;
     // 连接以状态栏为上下文：窗口销毁时随它断开，不留悬空 lambda。
     QObject::connect(service, &statusbar::StatusbarService::statusSpecDeclared, m_bar,
-                     [this](const workbench::StatusbarEntry &spec) { declareItem(spec); });
+                     [this](const workbench::IStatusbarEntry &spec) { declareItem(spec); });
     QObject::connect(service, &statusbar::StatusbarService::statusSpecRemoved, m_bar,
                      [this](const QString &id) { removeItem(id); });
     QObject::connect(service, &statusbar::StatusbarService::statusChanged, m_bar,
@@ -37,12 +37,12 @@ void StatusbarPart::watch(statusbar::StatusbarService *service)
     QObject::connect(service, &statusbar::StatusbarService::statusFlashed, m_bar,
                      [this](const QString &text) { showMessage(text); });
     // 装配前模块可能已声明（取决于 activate 顺序），补建一次。
-    for (const workbench::StatusbarEntry &spec : service->specs())
+    for (const workbench::IStatusbarEntry &spec : service->specs())
         declareItem(spec);
     relayout();
 }
 
-void StatusbarPart::declareItem(const workbench::StatusbarEntry &spec)
+void StatusbarPart::declareItem(const workbench::IStatusbarEntry &spec)
 {
     if (m_labels.contains(spec.id) || !m_bar || !specVisible(spec))
         return;
@@ -55,7 +55,7 @@ void StatusbarPart::declareItem(const workbench::StatusbarEntry &spec)
     relayout();
 }
 
-bool StatusbarPart::specVisible(const workbench::StatusbarEntry &spec) const
+bool StatusbarPart::specVisible(const workbench::IStatusbarEntry &spec) const
 {
     return spec.when.isEmpty() || !m_whenEvaluator || m_whenEvaluator(spec.when);
 }
@@ -64,7 +64,7 @@ void StatusbarPart::refreshVisibility()
 {
     if (!m_service || !m_bar)
         return;
-    for (const workbench::StatusbarEntry &spec : m_service->specs())
+    for (const workbench::IStatusbarEntry &spec : m_service->specs())
     {
         if (specVisible(spec))
             declareItem(spec);
@@ -95,7 +95,7 @@ void StatusbarPart::relayout()
         m_bar->removeWidget(label);
     QList<QLabel *> left;
     QList<QLabel *> right;
-    for (const workbench::StatusbarEntry &spec : m_service->specs())
+    for (const workbench::IStatusbarEntry &spec : m_service->specs())
     {
         if (!specVisible(spec))
             continue;
@@ -105,7 +105,7 @@ void StatusbarPart::relayout()
         (spec.side == workbench::StatusSide::Left ? left : right).append(label);
     }
     auto priorityOf = [this](const QLabel *label) {
-        for (const workbench::StatusbarEntry &s : m_service->specs())
+        for (const workbench::IStatusbarEntry &s : m_service->specs())
             if (s.id == label->objectName().mid(QStringLiteral("status.item.").size()))
                 return s.priority;
         return 0;
@@ -175,14 +175,14 @@ StatusBarItem::StatusBarItem(const QString &itemId, StatusbarService *service)
 
 StatusbarService::StatusbarService(QObject *parent) : QObject(parent) {}
 
-void StatusbarService::registerSpec(const workbench::StatusbarEntry &spec)
+void StatusbarService::registerSpec(const workbench::IStatusbarEntry &spec)
 {
     if (spec.id.isEmpty())
         return;
     if (m_specs.contains(spec.id))
         return; // 先声明者优先
 
-    workbench::StatusbarEntry s = spec;
+    workbench::IStatusbarEntry s = spec;
     if (s.provider.isEmpty())
         s.provider = QStringLiteral("module");
     m_specs.insert(s.id, s);
@@ -191,14 +191,14 @@ void StatusbarService::registerSpec(const workbench::StatusbarEntry &spec)
     Q_EMIT statusSpecDeclared(s);
 }
 
-QList<workbench::StatusbarEntry> StatusbarService::specs() const
+QList<workbench::IStatusbarEntry> StatusbarService::specs() const
 {
-    QList<workbench::StatusbarEntry> all;
+    QList<workbench::IStatusbarEntry> all;
     all.reserve(m_specs.size());
     for (auto it = m_specs.constBegin(); it != m_specs.constEnd(); ++it)
         all.append(it.value());
     // 同侧小 priority 靠前；同权重按 id 字典序，保证装配顺序不影响视觉。
-    std::sort(all.begin(), all.end(), [](const workbench::StatusbarEntry &a, const workbench::StatusbarEntry &b) {
+    std::sort(all.begin(), all.end(), [](const workbench::IStatusbarEntry &a, const workbench::IStatusbarEntry &b) {
         if (a.side != b.side)
             return static_cast<int>(a.side) < static_cast<int>(b.side);
         if (a.priority != b.priority)
@@ -208,16 +208,16 @@ QList<workbench::StatusbarEntry> StatusbarService::specs() const
     return all;
 }
 
-QList<workbench::StatusbarEntry> StatusbarService::specsOf(workbench::StatusSide side) const
+QList<workbench::IStatusbarEntry> StatusbarService::specsOf(workbench::StatusSide side) const
 {
-    QList<workbench::StatusbarEntry> out;
-    for (const workbench::StatusbarEntry &s : specs())
+    QList<workbench::IStatusbarEntry> out;
+    for (const workbench::IStatusbarEntry &s : specs())
         if (s.side == side)
             out.append(s);
     return out;
 }
 
-const workbench::StatusbarEntry *StatusbarService::spec(const QString &id) const
+const workbench::IStatusbarEntry *StatusbarService::spec(const QString &id) const
 {
     const auto it = m_specs.constFind(id);
     return it == m_specs.constEnd() ? nullptr : &it.value();
@@ -301,7 +301,7 @@ void StatusBarItem::show()
 {
     if (m_disposed || m_visible || !m_service)
         return;
-    workbench::StatusbarEntry spec;
+    workbench::IStatusbarEntry spec;
     spec.id = id;
     spec.text = text;
     spec.tooltip = tooltip;

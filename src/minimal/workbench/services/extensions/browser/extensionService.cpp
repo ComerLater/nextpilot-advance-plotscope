@@ -152,11 +152,11 @@ void registerContributedStatuses(nextpilot::plotscope::instantiation::Instantiat
         qWarning() << "[ExtensionService] StatusbarService 不可用，跳过状态栏贡献:" << description.identifier;
         return;
     }
-    for (const StatusbarEntry &declared : description.contributes.statuses)
+    for (const IStatusbarEntry &declared : description.contributes.statuses)
     {
         if (declared.id.isEmpty())
             continue;
-        StatusbarEntry spec = declared;
+        IStatusbarEntry spec = declared;
         spec.provider = description.identifier;
         statusbar->registerSpec(spec);
     }

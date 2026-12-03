@@ -38,8 +38,8 @@ foundation::Result<QVariant> ToggleSidebarVisibilityAction::run(const instantiat
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
         return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
-    const bool visible = layout->isVisible(LayoutPart::Sidebar);
-    layout->setPartHidden(visible, LayoutPart::Sidebar);
+    const bool visible = layout->isVisible(Parts::Sidebar);
+    layout->setPartHidden(visible, Parts::Sidebar);
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 

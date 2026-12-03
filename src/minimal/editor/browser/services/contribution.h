@@ -26,7 +26,7 @@
 namespace nextpilot::plotscope::workbench {
 
 // === 六类贡献数据（UiAction / ActivityItem / ViewTitleActionSpec / ItemContextSpec /
-//     ThemeTokenSpec / StatusbarEntry）：纯数据，解析器见 ContributionParser ===
+//     ThemeTokenSpec / IStatusbarEntry）：纯数据，解析器见 ContributionParser ===
 
 // 一个 UI 入口：点一下发一个意图。真控件由外壳/模块按描述创建，本结构无指针。
 struct UiAction
@@ -120,7 +120,7 @@ enum class StatusSide
     Right
 };
 
-struct StatusbarEntry
+struct IStatusbarEntry
 {
     QString id; // 稳定标识，如 "data.source.count"
     StatusSide side = StatusSide::Left;

@@ -556,7 +556,7 @@ ParseResult parseContributes(const QJsonObject &contributes, const QString &owne
                 const QString id = obj.value(QStringLiteral("id")).toString();
                 if (!claimId(id, path + QStringLiteral(".id")))
                     continue;
-                StatusbarEntry s;
+                IStatusbarEntry s;
                 s.id = id;
                 s.side =
                     obj.value(QStringLiteral("side")).toString().compare(QLatin1String("right"), Qt::CaseInsensitive) ==

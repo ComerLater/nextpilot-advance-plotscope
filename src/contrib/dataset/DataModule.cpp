@@ -198,7 +198,7 @@ ContributesDoc DataModule::contributes() const
 
     // 状态栏项：数据源数量、加载进度、回放状态。文本由本模块经 updateStatus 推送。
     {
-        StatusbarEntry s;
+        IStatusbarEntry s;
         s.id = QStringLiteral("data.source.count");
         s.side = StatusSide::Left;
         s.priority = 10;
@@ -207,7 +207,7 @@ ContributesDoc DataModule::contributes() const
         s.text = QStringLiteral("数据源: 0");
         c.statuses.append(s);
 
-        StatusbarEntry p;
+        IStatusbarEntry p;
         p.id = QStringLiteral("data.loading.progress");
         p.side = StatusSide::Left;
         p.priority = 20;
@@ -216,7 +216,7 @@ ContributesDoc DataModule::contributes() const
         p.text = QStringLiteral("空闲");
         c.statuses.append(p);
 
-        StatusbarEntry play;
+        IStatusbarEntry play;
         play.id = QStringLiteral("playback.state");
         play.side = StatusSide::Right;
         play.priority = 10;
