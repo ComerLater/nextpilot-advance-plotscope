@@ -116,17 +116,20 @@
 
 ## 轮 7：形式空壳清理（接到 UI 或按基准撤销）
 
-| 项                               | 处置                                                                                           |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `DialogService`                  | 接真实弹窗（GUI 实现）或按基准边界撤销注册；`help.about` 走 `workbench.action.showAboutDialog` |
-| `TelemetryService`               | 保留 `NullTelemetryService`（基准对位），删 Workbench 中无用的 `m_telemetryService` 成员       |
-| `ribbonPages/ribbonGroups`       | 统一到 MenuRegistry 单一源，或删字段（二选一，消除双源漂移）                                   |
-| `actions`/`activities` 死字段    | 无写入无读取，删除                                                                             |
-| `themeTokens` 解析缺失           | 补 `parseContributes` 分支，让 `registerExtensionTokens` 真正触发                              |
-| `registerContributionCommands()` | 改为真注册或删（当前只打印计数）                                                               |
-| 纯声明扩展 command handler       | 补 handler 注册或明确"声明型不提供执行"的边界                                                  |
+**轮7执行取证结论（多数计划项已被后续轮次修复，计划描述过期）**：
 
-- **验收**：每个空壳要么有真实消费者 + UI 入口，要么按基准删除；ctest 加对应断言；双配置 + preflight 全绿。
+| 项                               | 取证                                                                                                                  | 处置                                                                      |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `registerContributionCommands()` | 遍历 ribbon 页只做去重计数 + `fprintf` 打印，不做任何注册；真注册在 `registerShellCommands()`（按 provider 挂 route） | **已删**（声明+实现+调用）                                                |
+| `m_telemetryService`             | 只赋值不读（死成员）；`NullTelemetryService` 服务注册本身对位基准                                                     | **已删死成员**（保留服务注册与 include 清理）                             |
+| `m_dialogService`                | 只赋值不读（死成员）；headless `DialogService` 服务注册对位基准                                                       | **已删死成员**（保留服务注册；`test_workbench_startup` 仍验证服务可获取） |
+| `DialogService` / `help.about`   | `help.about` 已用 `QMessageBox::about` 真弹窗，命令已是基准名 `workbench.action.showAboutDialog`                      | 已完成，无需动                                                            |
+| `themeTokens` 解析               | 已有 `contributes.themeTokens` → `registerExtensionTokens` 完整链 + 多 contrib 消费者                                 | 已完成，无需动                                                            |
+| `ribbonPages`/`ribbonGroups`     | 真实数据源（contributes → TitlebarPart），属 SARibbon 第三方对接（用户唯一豁免）                                      | 保留                                                                      |
+| `actions`/`activities`           | 被 9+ contrib 模块真实写入消费，非空壳                                                                                | 保留                                                                      |
+| 纯声明扩展 command handler       | `registerContributedCommands` 只登记 metadata，handler 由扩展 contribution 激活时注册——正是基准"声明/实现分离"机制    | 保留，非空壳                                                              |
+
+- **验收**：真空壳（registerContributionCommands + 两个死成员）已删；其余项取证证明已有真实消费者或符合基准机制；双配置 + ctest 32/32 + preflight 全绿。
 
 ## 轮 8：契约边界补齐（无豁免，全部按基准）
 

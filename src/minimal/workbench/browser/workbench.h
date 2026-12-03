@@ -4,8 +4,6 @@
 #include "platform/storage/common/storage.h"
 #include "platform/workspace/common/workspace.h"
 #include "platform/notification/common/notification.h"
-#include "platform/dialogs/common/dialogs.h"
-#include "platform/telemetry/common/telemetry.h"
 
 #include "workbench/common/contributions.h"
 
@@ -68,12 +66,6 @@ class StorageService;
 }
 namespace nextpilot::plotscope::notification {
 class NotificationService;
-}
-namespace nextpilot::plotscope::dialogs {
-class DialogService;
-}
-namespace nextpilot::plotscope::telemetry {
-class NullTelemetryService;
 }
 namespace nextpilot::plotscope::workbench {
 class MenuRegistry;
@@ -313,7 +305,6 @@ private:
 
     // 命令层：统一命令 + Palette + keybinding。
     void buildCommandLayer();
-    void registerContributionCommands();
     // 状态栏：把 QStatusBar 交给 StatusbarPart，并接上 StatusbarService 真源。
     void setupStatusBar();
 
@@ -424,8 +415,6 @@ private:
     storage::IStorageService *m_storageService = nullptr;
     workspace::IWorkspaceContextService *m_workspaceService = nullptr;
     notification::INotificationService *m_notificationService = nullptr;
-    dialogs::IDialogService *m_dialogService = nullptr;
-    telemetry::ITelemetryService *m_telemetryService = nullptr;
     settings::ConfigurationService *m_configurationSpecs = nullptr;
     bool m_started = false;
 

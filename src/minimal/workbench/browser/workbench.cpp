@@ -65,8 +65,6 @@
 #include "platform/storage/common/storage.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
-#include "platform/dialogs/common/dialogs.h"
-#include "platform/telemetry/common/telemetry.h"
 #include "platform/configuration/common/configurationService.h"
 
 #include "SARibbonMainWindow.h"
@@ -227,8 +225,6 @@ void Workbench::startup()
     m_storageService = accessor.get(Extensions::StorageService);
     m_workspaceService = accessor.get(Extensions::WorkspaceService);
     m_notificationService = accessor.get(Extensions::NotificationService);
-    m_dialogService = accessor.get(Extensions::DialogService);
-    m_telemetryService = accessor.get(Extensions::TelemetryService);
     // 命令服务先取：容器按创建逆序 dispose，扩展析构会反注册自己的命令
     // （HelloExtension::dispose -> unregisterCommand），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
@@ -911,7 +907,6 @@ void Workbench::buildCommandLayer()
     m_commandPalette->registerProvider(m_symbolsProvider.get());
     m_commandPalette->registerProvider(m_filesProvider.get());
 
-    registerContributionCommands();
     registerShellCommands();
 
     struct DefaultBinding
@@ -1085,37 +1080,6 @@ void Workbench::setupStatusBar()
         return commands::contextKeyService().whenExpr(when).evaluate(commands::contextKeyService());
     });
     m_parts.statusbar->watch(&statusbarService());
-}
-
-void Workbench::registerContributionCommands()
-{
-    QSet<QString> seen;
-    int added = 0;
-    if (!m_extensionService || !m_menuRegistry)
-        return;
-    const auto extensions = m_extensionService->getExtensions();
-    for (const auto &page : nextpilot::plotscope::workbench::ribbonPagesOf(extensions))
-    {
-        const auto groups = nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, page.id);
-        const QList<nextpilot::plotscope::workbench::IMenuItem> items =
-            m_menuRegistry->getMenuItems(nextpilot::plotscope::workbench::MenuId::menubar(page.id));
-        for (const auto &group : groups)
-        {
-            for (const nextpilot::plotscope::workbench::IMenuItem &item : items)
-            {
-                if (item.group != group.id)
-                    continue;
-                const QString id = item.command;
-                if (id.isEmpty() || seen.contains(id))
-                    continue;
-                seen.insert(id);
-                // 元数据由安装器在写菜单项时同步登记；这里只做去重计数。
-                if (m_commands->getCommandMetadata(id))
-                    ++added;
-            }
-        }
-    }
-    fprintf(stdout, "[cmd] 注册动作命令 %d 条\n", added);
 }
 
 void Workbench::registerShellCommands()
