@@ -168,12 +168,12 @@ INCLUDE_RULES = (
     ("minimal/base/browser/ui/*", "SourceRegistry[.]h", "通用控件库禁止 include SourceRegistry.h"),
     ("minimal/base/browser/ui/*", "Transform[.]h", "通用控件库禁止 include Transform.h"),
     ("minimal/base/browser/ui/*", "ExtensionRegistry[.]h", "通用控件库禁止 include 扩展注册表"),
-    ("minimal/workbench/common/include/*", "DatasetRegistry[.]h", "工作台接口层禁止 include 数据集仓库头"),
-    ("minimal/workbench/common/include/*", "SourceRegistry[.]h", "工作台接口层禁止 include 数据源仓库头"),
-    ("minimal/workbench/common/include/*", "ExtensionRegistry[.]h", "工作台接口层禁止 include 扩展注册表头"),
-    ("minimal/workbench/common/include/*", "TransformHub[.]h", "工作台接口层禁止 include 变换 hub 头"),
-    ("minimal/workbench/common/include/*", "IngestPipeline[.]h", "工作台接口层禁止 include 摄取管道头"),
-    ("minimal/workbench/common/include/*", "Toolbox[.]h", "工作台接口层禁止 include toolbox 头"),
+    # workbench/common/include/ 容器已在第2步"容器归零"删除（IThemeTokensService.h
+    # 并入 platform/theme/common/themeService.h）。原针对该目录的 6 条 include 规则
+    # 禁止的模式（DatasetRegistry/SourceRegistry/ExtensionRegistry/TransformHub/
+    # IngestPipeline/Toolbox）已全部被上方 minimal/* 通用规则覆盖（GLOB_RECURSE
+    # 覆盖整个 minimal 树），故随容器一并删除，防护不削弱；保留则 glob 覆盖为 0
+    # 触发守卫失效自检 FATAL。凡新增接口头一律受 minimal/* 规则约束。
     ("contrib/*", "SARibbonMainWindow[.]h", "业务包禁止 include 工作台外壳实现（只许 ps_minimal 公开面）"),
 )
 

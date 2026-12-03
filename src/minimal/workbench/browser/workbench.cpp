@@ -52,7 +52,6 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "platform/theme/common/themeService.h"
-#include "IThemeTokensService.h"
 #include "WorkbenchActions.h"
 #include "workbench/workbench.common.main.h"
 #include "parts/views/WorkbenchViewContributions.h"

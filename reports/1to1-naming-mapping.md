@@ -198,3 +198,17 @@
 | `workbench/contrib/quickaccess/browser/FuzzyScore.h/.cpp`   | `base/common/fuzzyScorer.h/.cpp`                           | `fuzzyScorer.ts:16 FuzzyScore`                        | **基准真实路径**（执行令字面写 services/quickaccess/common/） |
 
 **验收**：9 项旧 include 路径全仓残留 0；15 个源文件的类名/方法签名未改；残留计数 `find src/minimal -name '*.h' -o -name '*.cpp' | grep -c '/[A-Z]'` 由 **66 → 51**（降 15）；Release+Debug 双配置编译绿、ctest 32/32、架构守卫全过、commit 门面 FAIL=0。未合并、未关 issue、未推 main。
+
+---
+
+## 执行回执：第 2 步容器归零（管理员 52586169 后续执行令）
+
+按执行令第 2 步"容器归零"：把 `IThemeTokensService` 类定义并入 `platform/theme/common/themeService.h`（管理员落位表 §5 标"已定"、§5 第 208 行同），删整个 `workbench/common/include/` 容器。
+
+| 本仓原路径（已删）                               | 落点（本仓 → 基准）                    | 基准锚点                                    | 口径                                                     |
+| ------------------------------------------------ | -------------------------------------- | ------------------------------------------- | -------------------------------------------------------- |
+| `workbench/common/include/IThemeTokensService.h` | `platform/theme/common/themeService.h` | 基准 `themeService.ts` 无此类型（本仓自建） | 并入（管理员落位表 §5"已定"）；类名/签名 PascalCase 不变 |
+
+**一处超出落位表的技术连带（请管理员复核）**：`cmake/ArchitectureGuard.cmake` + 唯一真源 `tools/ci/architecture_contract.py` 里有 6 条专门针对 `workbench/common/include/*` 目录的 include 规则（禁 DatasetRegistry/SourceRegistry/ExtensionRegistry/TransformHub/IngestPipeline/Toolbox）。容器删除后这些规则 glob 覆盖为 0，触发守卫"规则失效"自检 FATAL。因这 6 条模式**已全部被 `minimal/*` 通用规则覆盖**（GLOB_RECURSE 覆盖整个 minimal 树），随容器一并删除，防护不削弱（守卫确认 include 规则 13 条全部有覆盖、扫描 488 文件）。未放宽任何正则、未改 target 层映射。
+
+**验收**：残留计数 **51 → 50**（降 1，对应删 `IThemeTokensService.h`）；`IThemeTokensService.h` include 路径全仓残留 0；`themeService.h`（L1）并入后层契约"无跨层倒挂、无同层横向依赖"，`ThemeTokenSpec` 为纯数据结构、include 根全局可解析；Release+Debug 双配置编译绿、ctest 32/32、架构守卫全过。未合并、未关 issue、未推 main。
