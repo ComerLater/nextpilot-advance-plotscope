@@ -503,3 +503,74 @@
 - **本仓**：`registerAction2` 把 `shortcut` 存进 `CommandMetadata.shortcut`（`actions.cpp:226`），实际的快捷键绑定在 `Workbench` 装配期走 `kDefaults` 表 + `m_keybindings->setDefault(id, sequence, when)`（`workbench.cpp:908-934`）+ `applyKeybindingConfig()`；每条绑定的 `when` 是 kDefaults 里自带的单一表达式（如 `editor.next`→`editor.multiTab`），**无 precondition/when 的 AND 合并**（本仓 ContextKeyExpr 无 `and` 组合能力）。`CommandMetadata.shortcut` 仅供快捷键编辑器/命令面板读取展示，不是注册源。
 - **影响评估**：结果上都能出快捷键（kDefaults 接真已验证 Ctrl+B/Ctrl+Alt+B/Ctrl+J 生效，ctest 全链路通过），功能不受影响。
 - **定性**：形式差异——基准用 `KeybindingsRegistry.registerKeybindingRule` + `ContextKeyExpr.and` 合并条件；本仓用 `kDefaults` 表 + `setDefault` 单一 when + metadata 展示。与第4轮"Action2 对位取证"中登记的 f1/keybinding 由 CommandMetadata 统一驱动属同一条差异，本条进一步精确到 `when` 合并方式的差异。
+
+---
+
+# 全量审计报告：src/minimal 对照 VSCode 1.148.0（用户 2026-12-03 指令）
+
+> 审计范围：src/minimal 全目录（96 个 .h + 71 个 .cpp），对照 refs/vscode/src/vs @ 661626d0。
+> 铁律：src/minimal/AGENTS.md；例外表：docs/design/vscode-alignment.md §3/§9。
+> 方法：两个独立审计通道（维度A：契约/机制对位；维度B：形式空壳/UI 接线）+ 主审计逐条复核关键断言。所有结论均带 path:line 取证。
+
+## 结论摘要
+
+**minimal 是「结构对位、契约不对位」的近似实现**：167 个文件绝大多数能在基准找到同名 .ts（文件名层对齐），但**契约与机制层系统性偏离**——两套服务 id 体系、两套命令 id 体系、三个 Registry 被改成 DI 服务、多个服务接口被大幅裁剪且未登记。同时存在 7 处"只有形式没接上"的空壳。
+
+**关键根因**：例外表 §9 声称"对齐基准各服务文件内 `Extensions::XxxService` 常量"是个**错误前提**。复核取证：基准 `createDecorator.*'vscode\.'` 全局 0 命中；DI 服务 id 用 `createDecorator<ICommandService>('commandService')` 这类裸名；基准 `namespace Extensions`（views.ts:34/contributions.ts:24/extensionFeatures.ts:19/preferencesEditorRegistry.ts:14 共4处）只存 **Registry 常量**（如 `workbench.registry.view`），不是 DI 服务 id。之前阶段据此把本仓服务 id 做成 `vscode.*` 体系，方向就错了。
+
+## 维度A：未 1:1 复刻（高严重度，违反铁律）
+
+### A-1 服务 id 体系整体自造（24 处，最高优先）
+
+本仓 15 个 DI 服务 id 用 `vscode.*` / 点分自定义（如 `vscode.commands`/`vscode.configuration`/`editor.readback`/`views.readback`），基准对应 `commandService`/`configurationService`/`editorService`/`viewsService` 等 createDecorator 裸名。另有 9 处 registry/spec 自造 id。完整对照表见审计子报告。**本仓仅 `editorResolverService`/`layoutService` 两处 id 正确**（恰是最近几轮新造的）。
+
+### A-2 命令 id 体系双轨（13 处自造）
+
+`workbenchActions.cpp` 的 `palette.show`/`quick.switch`/`editor.next`/`editor.close`/`editor.split`/`preferences.open`/`theme.toggle`/`help.about`/`file.screenshot`/`file.saveLayout`/`layout.save`/`layout.restore`/`file.exportSettings` —— 基准原名分别是 `workbench.action.showCommands`/`quickOpen`/`nextEditor`/`closeActiveEditor`/`openSettings` 等。而同仓 `layoutActions.cpp`/`panelActions.cpp`/`auxiliaryBarActions.cpp` 已用基准原名 —— **同一 workspace 两套 id 体系并存**，违反"同一域不出现第二个名字"。
+
+### A-3 契约/机制结构性自造（6 处）
+
+1. `IWorkbenchContribution`（contributions.h:32-42）给基准的 marker interface 加了 `initialize`/`dispose` 钩子（基准 contributions.ts:20 是空 marker）。
+2. 三个 Registry/模块单例被改成 DI 服务：`MenuRegistry`、`ViewsRegistry`、`WorkbenchContributionsRegistry`（基准是 `export const MenuRegistry = new class` / `Registry.as` / `Registry.add`，非 createDecorator）。
+3. `CommandsRegistry` 承载 when 求值+上下文值+编译缓存（commands.h:115-179），基准只做 id→handler，when 归 ContextKeyExpr+IContextKeyService。
+4. `ICommandService` 混入 register/metadata 方法（基准只有 executeCommand）。
+5. `IWorkspaceContextService` 方法名整体自造（源码自认"非官方字面 API"）。
+6. `LogService` 环形缓冲（append/filtered）非基准 ILogService（trace/debug/info/error）。
+
+### A-4 功能边界被裁剪且未登记（7 处）
+
+`IEditorService`（基准 20+ 方法削到 4 个，3 个还是自造）、`IEditorResolverService`、`IStatusbarService`、`IViewsService`、`IConfigurationService`、`ITelemetryService`、`IDialogService::confirm`（同步 bool 替代 Promise）、`IThemeService`、`ConfigurationScope`（3 值 vs 基准 6 值）。对位表把它们标 ✅ 只是类名/路径对齐，不代表契约对齐。
+
+### A-5 文件落位/命名自造（2 处）
+
+`SyntaxHighlighter.h/.cpp`（基准无同名 .ts，高亮在 tokenization.ts）；`fuzzyScorer.h` 的 `scoreFuzzy`（基准 `fuzzyScore`，词序颠倒）且命名空间是 workbench 却落在 base/common。
+
+### A-6 已登记例外/语言差异（低，其中用户新指令要求删除）
+
+§3 登记：`ResourceRef`、`Subscription`、`ConfigurationNode.id`、`ContributionParser`、`IconRegistry`；§9 登记：`IThemeTokensService`（实际已删）。
+**复核更正**：`IconRegistry` 基准真实存在（`vs/platform/theme/common/iconRegistry.ts:104 registerIcon`），是对位物不是自造；`ContributionParser`/`IThemeTokensService` 已在前几轮删除；`Subscription=QMetaObject::Connection` 是 C++ 语言差异别名（基准订阅返回 IDisposable）；真需按用户新指令处理的是 `ResourceRef`（→ URI/QString）与 `ConfigurationNode.id`。
+
+## 维度B：只有形式没接上 UI（7 处形式空壳 + 1 半接上）
+
+| #   | 功能                                        | 定义/注册                    | 消费者取证                                                              | 判定             |
+| --- | ------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------- | ---------------- |
+| B-1 | `TelemetryService`/`NullTelemetryService`   | telemetry.h:33 / main.cpp:74 | 仅 workbench.cpp:233 赋值不用；publicLog 空体                           | 形式空壳         |
+| B-2 | `DialogService`                             | dialogs.h:28 / main.cpp:70   | 仅 workbench.cpp:232 赋值不用；confirm 恒 false、show 空；GUI 入口未用  | 形式空壳         |
+| B-3 | `ContributesDoc.ribbonPages/ribbonGroups`   | contributions.h:315          | binder 不消费；Ribbon 真实源是 MenuRegistry（titlebarPart.cpp:142）     | 双源漂移         |
+| B-4 | `ContributesDoc.actions`                    | contributions.h:317          | 无写入方（注明由 toolbox 旧包用），parseContributes 不产生              | 死字段           |
+| B-5 | `ContributesDoc.activities`                 | contributions.h:318          | shellContributes 回调空实现；ActivityBar 真实源是 viewContainers[].area | 死字段           |
+| B-6 | `ContributesDoc.themeTokens` 解析路径       | contributions.h:319          | parseContributes 从不写入该字段，registerExtensionTokens 永不触发       | 解析缺失         |
+| B-7 | `Workbench::registerContributionCommands()` | workbench.cpp:1083           | 只做去重计数 + fprintf，不注册任何 handler                              | 名为注册实为打印 |
+| B-8 | 纯声明扩展的 contributes.commands handler   | extensionService.cpp:25      | 只登记 metadata 不注册 handler，命令面板显示但执行报"未知命令"          | 半接上           |
+
+**已确认端到端接上 UI 的**（对照证明非空壳）：core.settings/Settings editor、core.workbench.files/Explorer、命令面板、contributes 的 commands/commandPalette/views/viewContainers/customEditors/menuItems/colors/configurations/statuses（9 个字段）、Storage/Notification/Log/Workspace/Product 服务、QuickInput 5 provider、KeybindingDialog、3 条 Action2 布局命令、editor.next/close/split/layout.save/restore/screenshot/exportSettings/about。
+
+**接上率**：17 个服务 15 个有消费者（88%）；ContributesDoc 14 字段 9 个全链路（64%）；综合约 70-75% 功能真正端到端。
+
+## 处置建议（按优先级）
+
+1. **A-1 + A-2（id 体系回归基准）**：15 个 DI 服务 id → createDecorator 裸名；13 个命令 id → workbench.action.* 原名；同步修正例外表 §9 错误前提。影响面最大，需分轮做。
+2. **A-3（机制回归）**：撤销三 Registry-as-service、IWorkbenchContribution 钩子、CommandsRegistry 的 when 职责。
+3. **B-1~B-7（空壳）**：DialogService 接真实弹窗或按基准撤销注册；Telemetry 保留 Null（基准对位）但去掉无用的 Workbench 成员；ribbonPages/Groups 统一到 MenuRegistry 单一源或删字段；themeTokens 补 parseContributes 分支；actions/activities 死字段删除；registerContributionCommands 改为真注册或删。
+4. **A-4（契约补齐/登记）**：按基准补方法或显式登记裁剪边界。
+5. **用户新指令（已登记自造删除）**：ResourceRef → 基准 URI/QString；ConfigurationNode.id 删除或登记；IconRegistry 保留（基准存在）；已删的无需动。
