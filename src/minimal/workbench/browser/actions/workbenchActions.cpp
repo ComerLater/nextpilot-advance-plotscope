@@ -94,21 +94,21 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         metadata.provider = QStringLiteral("app.shell");
         (void)commands.addCommandMetadata(metadata);
     };
-    declareShell(QStringLiteral("palette.show"), QStringLiteral("命令面板"), QStringLiteral("视图"),
+    declareShell(QStringLiteral("workbench.action.showCommands"), QStringLiteral("命令面板"), QStringLiteral("视图"),
                  QStringLiteral("Ctrl+Shift+P"), QString());
-    declareShell(QStringLiteral("quick.switch"), QStringLiteral("快速切换"), QStringLiteral("导航"),
+    declareShell(QStringLiteral("workbench.action.quickOpen"), QStringLiteral("快速切换"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+P"), QString());
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
     // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel，
     // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。
-    declareShell(QStringLiteral("editor.next"), QStringLiteral("下一个编辑器"), QStringLiteral("导航"),
+    declareShell(QStringLiteral("workbench.action.nextEditor"), QStringLiteral("下一个编辑器"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+Tab"), QStringLiteral("editor.multiTab"));
-    declareShell(QStringLiteral("editor.close"), QStringLiteral("关闭当前编辑器"), QStringLiteral("视图"),
-                 QStringLiteral("Ctrl+W"), QStringLiteral("editor.closable"));
-    declareShell(QStringLiteral("editor.split"), QStringLiteral("拆分编辑器组"), QStringLiteral("视图"),
+    declareShell(QStringLiteral("workbench.action.closeActiveEditor"), QStringLiteral("关闭当前编辑器"),
+                 QStringLiteral("视图"), QStringLiteral("Ctrl+W"), QStringLiteral("editor.closable"));
+    declareShell(QStringLiteral("workbench.action.splitEditor"), QStringLiteral("拆分编辑器组"), QStringLiteral("视图"),
                  QStringLiteral("Ctrl+\\"), QString());
-    declareShell(QStringLiteral("preferences.keybindings"), QStringLiteral("快捷键设置"), QStringLiteral("设置"),
-                 QString(), QString());
+    declareShell(QStringLiteral("workbench.action.openGlobalKeybindings"), QStringLiteral("快捷键设置"),
+                 QStringLiteral("设置"), QString(), QString());
     declareShell(QStringLiteral("file.exportSettings"), QStringLiteral("导出设置"), QStringLiteral("文件"), QString(),
                  QString());
 
@@ -144,17 +144,18 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("ribbon.group.file.document"), QStringLiteral("layout.restore"), QStringLiteral("history"),
         QString(), 1, QStringLiteral("app.shell"), true);
     add(QStringLiteral("file.settings"), QStringLiteral("设置"), QStringLiteral("ribbon.group.file.document"),
-        QStringLiteral("preferences.open"), QStringLiteral("settings"), QStringLiteral("Ctrl+,"), 2, owner, true);
+        QStringLiteral("workbench.action.openSettings"), QStringLiteral("settings"), QStringLiteral("Ctrl+,"), 2, owner,
+        true);
 
     // 开始页 · 常用：把只存在于命令面板的导航入口抬到可见页签。
     add(QStringLiteral("home.palette"), QStringLiteral("命令面板"), QStringLiteral("ribbon.group.home.data"),
-        QStringLiteral("palette.show"), QStringLiteral("search"), QStringLiteral("Ctrl+Shift+P"), 0,
+        QStringLiteral("workbench.action.showCommands"), QStringLiteral("search"), QStringLiteral("Ctrl+Shift+P"), 0,
         QStringLiteral("app.shell"));
     add(QStringLiteral("home.quickSwitch"), QStringLiteral("快速切换"), QStringLiteral("ribbon.group.home.data"),
-        QStringLiteral("quick.switch"), QStringLiteral("history"), QStringLiteral("Ctrl+P"), 1,
+        QStringLiteral("workbench.action.quickOpen"), QStringLiteral("history"), QStringLiteral("Ctrl+P"), 1,
         QStringLiteral("app.shell"));
     add(QStringLiteral("home.keybindings"), QStringLiteral("快捷键设置"), QStringLiteral("ribbon.group.home.data"),
-        QStringLiteral("preferences.keybindings"), QStringLiteral("settings"), QString(), 2,
+        QStringLiteral("workbench.action.openGlobalKeybindings"), QStringLiteral("settings"), QString(), 2,
         QStringLiteral("app.shell"));
 
     // 视图页 · 面板组：左栏/辅助栏/底部面板显隐的菜单项由各 Action2 descriptor
@@ -162,11 +163,11 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
 
     // 视图页 · 编辑器组：页签切换/关闭（原先只有快捷键）。
     add(QStringLiteral("view.editorNext"), QStringLiteral("下一个编辑器"), QStringLiteral("ribbon.group.view.editor"),
-        QStringLiteral("editor.next"), QStringLiteral("step_fwd"), QStringLiteral("Ctrl+Tab"), 0,
+        QStringLiteral("workbench.action.nextEditor"), QStringLiteral("step_fwd"), QStringLiteral("Ctrl+Tab"), 0,
         QStringLiteral("app.shell"));
     add(QStringLiteral("view.editorClose"), QStringLiteral("关闭当前编辑器"),
-        QStringLiteral("ribbon.group.view.editor"), QStringLiteral("editor.close"), QStringLiteral("close"),
-        QStringLiteral("Ctrl+W"), 1, QStringLiteral("app.shell"));
+        QStringLiteral("ribbon.group.view.editor"), QStringLiteral("workbench.action.closeActiveEditor"),
+        QStringLiteral("close"), QStringLiteral("Ctrl+W"), 1, QStringLiteral("app.shell"));
 
     // 视图页 · 外观组：切换主题(0)
     add(QStringLiteral("app.action.toggleTheme"), QStringLiteral("切换主题"),
@@ -186,8 +187,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("file.screenshot"), QStringLiteral("screenshot"), QString(), 0, QStringLiteral("app.shell"));
 
     // 文件页 · 帮助组：关于(0)
-    add(QStringLiteral("help.about"), QStringLiteral("关于"), QStringLiteral("ribbon.group.file.help"),
-        QStringLiteral("help.about"), QStringLiteral("info"), QString(), 0, QStringLiteral("app.shell"));
+    add(QStringLiteral("workbench.action.showAboutDialog"), QStringLiteral("关于"),
+        QStringLiteral("ribbon.group.file.help"), QStringLiteral("workbench.action.showAboutDialog"),
+        QStringLiteral("info"), QString(), 0, QStringLiteral("app.shell"));
 }
 
 workbench::ContributesDoc shellContributes()

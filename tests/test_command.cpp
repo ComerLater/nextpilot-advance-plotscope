@@ -207,7 +207,8 @@ static void testKeybindings()
     bindings.setDefault(QStringLiteral("file.save"), QStringLiteral("Ctrl+S"));
     bindings.setDefault(QStringLiteral("file.export"), QStringLiteral("Ctrl+S")); // 故意冲突
     bindings.setDefault(QStringLiteral("view.palette"), QStringLiteral("Ctrl+K, Ctrl+P"));
-    bindings.setDefault(QStringLiteral("editor.next"), QStringLiteral("Ctrl+Tab"), QStringLiteral("!editor.multiTab"));
+    bindings.setDefault(QStringLiteral("workbench.action.nextEditor"), QStringLiteral("Ctrl+Tab"),
+                        QStringLiteral("!editor.multiTab"));
 
     CHECK(bindings.sequenceFor(QStringLiteral("file.save")) == QStringLiteral("Ctrl+S"));
 
@@ -232,10 +233,10 @@ static void testKeybindings()
     CHECK(KeybindingsRegistry::normalize(QStringLiteral("ctrl+s")) == QStringLiteral("Ctrl+S"));
 
     // when 与键位同生命周期：有则随 default 存，清空键位时一并清掉。
-    CHECK(bindings.whenFor(QStringLiteral("editor.next")) == QStringLiteral("!editor.multiTab"));
+    CHECK(bindings.whenFor(QStringLiteral("workbench.action.nextEditor")) == QStringLiteral("!editor.multiTab"));
     CHECK(bindings.whenFor(QStringLiteral("file.save")).isEmpty());
-    bindings.setDefault(QStringLiteral("editor.next"), QString());
-    CHECK(bindings.whenFor(QStringLiteral("editor.next")).isEmpty());
+    bindings.setDefault(QStringLiteral("workbench.action.nextEditor"), QString());
+    CHECK(bindings.whenFor(QStringLiteral("workbench.action.nextEditor")).isEmpty());
 }
 
 static void testCommandMetadata()

@@ -402,7 +402,7 @@ private:
     // 视图/编辑器服务接口面（= m_views / m_editor 的接口子对象；未装配为 nullptr）。
     nextpilot::plotscope::workbench::IViewsService *m_viewsService = nullptr;
     nextpilot::plotscope::workbench::IEditorService *m_editorService = nullptr;
-    // 系统级 preferences.open handler（打开全局偏好对话框）；随窗口存亡。
+    // 会话恢复 / Ribbon 布局的惰性标志；随窗口存亡。
     bool m_sessionRestored = false; // 会话恢复只跑一次（首次显示后）
     bool m_ribbonLaidOut = false;   // 是否已按真实宽度重建过 ribbon
 

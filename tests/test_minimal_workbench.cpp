@@ -130,7 +130,7 @@ int main(int argc, char *argv[])
         CHECK(gearPage != nullptr);
 
         QString error;
-        CHECK(window->invokeCommand(QStringLiteral("preferences.open"), &error));
+        CHECK(window->invokeCommand(QStringLiteral("workbench.action.openSettings"), &error));
 
         ResourceRef ref{QStringLiteral("settings:"), QStringLiteral("application/json"), QStringLiteral("设置")};
         auto *page = window->editorService()->openEditor(QStringLiteral("workbench.editor.settings2"), ref);

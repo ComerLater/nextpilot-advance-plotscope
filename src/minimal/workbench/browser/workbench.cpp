@@ -559,10 +559,8 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
                                       [this](const QVariantMap &) { return Result<QVariant>(m_theme->currentName()); });
 
     // 2.2) 「文件 → 设置」= 工作台内置 Settings editor 页签（非模态对话框）。
-    //   preferences.open 只转派到 workbench.action.openSettings，最终执行体唯一。
-    m_commandService->registerCommand(QStringLiteral("preferences.open"), [this](const QVariantMap &args) {
-        return m_commandService->executeCommand(QStringLiteral("workbench.action.openSettings"), args);
-    });
+    //   直接走基准命令 workbench.action.openSettings（由 SettingsContribution 注册真实 handler），
+    //   不再保留本仓自造的 preferences.open 中转别名。
 
     // 3) 装模块（GUI 模式：会调用 onAttach，模块可自带界面入口）
     if (m_extensionService)
@@ -912,15 +910,15 @@ void Workbench::buildCommandLayer()
         const char *when;
     };
     static const DefaultBinding kDefaults[] = {
-        {"palette.show", "Ctrl+Shift+P", ""},
-        {"quick.switch", "Ctrl+P", ""},
+        {"workbench.action.showCommands", "Ctrl+Shift+P", ""},
+        {"workbench.action.quickOpen", "Ctrl+P", ""},
         // 阶段3：三条布局快捷键接真到 VSCode Action2 id（旧 view.toggle* 命令仍保留兜底）。
         {"workbench.action.toggleSidebarVisibility", "Ctrl+B", ""},
         {"workbench.action.toggleAuxiliaryBar", "Ctrl+Alt+B", ""},
         {"workbench.action.togglePanel", "Ctrl+J", ""},
-        {"editor.next", "Ctrl+Tab", "editor.multiTab"},
-        {"editor.close", "Ctrl+W", "editor.closable"},
-        {"editor.split", "Ctrl+\\", ""},
+        {"workbench.action.nextEditor", "Ctrl+Tab", "editor.multiTab"},
+        {"workbench.action.closeActiveEditor", "Ctrl+W", "editor.closable"},
+        {"workbench.action.splitEditor", "Ctrl+\\", ""},
     };
     for (const DefaultBinding &binding : kDefaults)
         m_keybindings->setDefault(QString::fromLatin1(binding.id), QString::fromLatin1(binding.sequence),
@@ -939,12 +937,12 @@ void Workbench::buildCommandLayer()
 bool Workbench::runShellAction(const QString &op, QString *error)
 {
     // shell 命令 op → GUI 动作的集中分派（D7：命令层无代码，这里是工作台的 UI 实现）。
-    if (op == QStringLiteral("palette.show"))
+    if (op == QStringLiteral("workbench.action.showCommands"))
     {
         showCommandPalette();
         return true;
     }
-    if (op == QStringLiteral("quick.switch"))
+    if (op == QStringLiteral("workbench.action.quickOpen"))
     {
         showQuickSwitch();
         return true;
@@ -952,7 +950,7 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
     // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel），
     // handler 在其 run(accessor) 内经 IWorkbenchLayoutService 完成，此处不再重复分派。
-    if (op == QStringLiteral("editor.next"))
+    if (op == QStringLiteral("workbench.action.nextEditor"))
     {
         const int count = m_parts.editor->widgets().size();
         if (count <= 0)
@@ -961,19 +959,19 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         m_parts.editor->activateIndex((current + 1) % count);
         return true;
     }
-    if (op == QStringLiteral("editor.close"))
+    if (op == QStringLiteral("workbench.action.closeActiveEditor"))
     {
         if (!m_parts.editor->closeCurrent())
             m_parts.statusbar->showMessage(QStringLiteral("当前页签不可关闭"));
         return true;
     }
-    if (op == QStringLiteral("editor.split"))
+    if (op == QStringLiteral("workbench.action.splitEditor"))
     {
         if (!m_parts.editor->splitGroup())
             m_parts.statusbar->showMessage(QStringLiteral("当前无法拆分编辑器组"));
         return true;
     }
-    if (op == QStringLiteral("preferences.keybindings"))
+    if (op == QStringLiteral("workbench.action.openGlobalKeybindings"))
     {
         openKeybindingDialog();
         return true;
@@ -1040,7 +1038,7 @@ bool Workbench::runShellAction(const QString &op, QString *error)
             m_parts.statusbar->showMessage(QStringLiteral("导出设置失败"));
         return true;
     }
-    if (op == QStringLiteral("help.about"))
+    if (op == QStringLiteral("workbench.action.showAboutDialog"))
     {
         // 身份文案走 ProductConfiguration（19a/19b）：工作台只拼装，不写死产品名或业务用途描述。
         const QString aboutName = m_spec.displayName;
@@ -1546,6 +1544,15 @@ void Workbench::applyKeybindingConfig()
         {QStringLiteral("view.toggleSideBar"), QStringLiteral("workbench.action.toggleSidebarVisibility")},
         {QStringLiteral("view.toggleAuxZone"), QStringLiteral("workbench.action.toggleAuxiliaryBar")},
         {QStringLiteral("view.togglePanel"), QStringLiteral("workbench.action.togglePanel")},
+        // 轮2：自造命令 id 回归基准原名，旧配置里的自定义键位平滑迁移到新 id。
+        {QStringLiteral("palette.show"), QStringLiteral("workbench.action.showCommands")},
+        {QStringLiteral("quick.switch"), QStringLiteral("workbench.action.quickOpen")},
+        {QStringLiteral("editor.next"), QStringLiteral("workbench.action.nextEditor")},
+        {QStringLiteral("editor.close"), QStringLiteral("workbench.action.closeActiveEditor")},
+        {QStringLiteral("editor.split"), QStringLiteral("workbench.action.splitEditor")},
+        {QStringLiteral("preferences.keybindings"), QStringLiteral("workbench.action.openGlobalKeybindings")},
+        {QStringLiteral("help.about"), QStringLiteral("workbench.action.showAboutDialog")},
+        {QStringLiteral("preferences.open"), QStringLiteral("workbench.action.openSettings")},
     };
     for (auto it = object.constBegin(); it != object.constEnd(); ++it)
     {
@@ -1603,7 +1610,8 @@ void Workbench::rebuildKeybindingActions()
         if (sequence.isEmpty() || KeybindingsRegistry::isChord(sequence))
             continue;
         // Ctrl+Tab / Ctrl+W 在脚本编辑器内有面板级快捷键，交给 eventFilter 分流。
-        if (id == QStringLiteral("editor.next") || id == QStringLiteral("editor.close"))
+        if (id == QStringLiteral("workbench.action.nextEditor") ||
+            id == QStringLiteral("workbench.action.closeActiveEditor"))
             continue;
         if (used.contains(sequence))
             continue; // 冲突的第二个绑定不注册；Palette 会标“(冲突)”
@@ -1632,14 +1640,16 @@ bool Workbench::eventFilter(QObject *watched, QEvent *event)
 
     // 快捷键分流只按 keybinding 的 when 求值，不看控件类名。
     updateEditorMultiTabContext();
-    const QString editorNextSequence = m_keybindings->sequenceFor(QStringLiteral("editor.next"));
-    const QString editorCloseSequence = m_keybindings->sequenceFor(QStringLiteral("editor.close"));
+    const QString editorNextSequence = m_keybindings->sequenceFor(QStringLiteral("workbench.action.nextEditor"));
+    const QString editorCloseSequence =
+        m_keybindings->sequenceFor(QStringLiteral("workbench.action.closeActiveEditor"));
     if (editorNextSequence.isEmpty() && editorCloseSequence.isEmpty())
         return SARibbonMainWindow::eventFilter(watched, event);
     if (!m_parts.editor)
         return SARibbonMainWindow::eventFilter(watched, event);
-    const bool editorNextAllowed = evaluateWhen(m_keybindings->whenFor(QStringLiteral("editor.next")));
-    const bool editorCloseAllowed = evaluateWhen(m_keybindings->whenFor(QStringLiteral("editor.close")));
+    const bool editorNextAllowed = evaluateWhen(m_keybindings->whenFor(QStringLiteral("workbench.action.nextEditor")));
+    const bool editorCloseAllowed =
+        evaluateWhen(m_keybindings->whenFor(QStringLiteral("workbench.action.closeActiveEditor")));
     const bool editorFocused = m_parts.editor->containsFocus(QApplication::focusWidget());
     const bool isEditorNext = !editorNextSequence.isEmpty() && sequence == editorNextSequence;
     const bool isEditorClose = !editorCloseSequence.isEmpty() && sequence == editorCloseSequence;
@@ -1662,7 +1672,8 @@ bool Workbench::eventFilter(QObject *watched, QEvent *event)
     // 焦点不在编辑器区时不劫持，让当前控件自己处理。
     if (isEditorNext || isEditorClose)
     {
-        const QString id = isEditorNext ? QStringLiteral("editor.next") : QStringLiteral("editor.close");
+        const QString id = isEditorNext ? QStringLiteral("workbench.action.nextEditor")
+                                        : QStringLiteral("workbench.action.closeActiveEditor");
         const bool allowed = isEditorNext ? editorNextAllowed : editorCloseAllowed;
         if (!allowed)
         {
@@ -1856,8 +1867,9 @@ void Workbench::ensureActivityShell()
 
     QObject::connect(activityBar, &ActivityBar::activityActivated, activityBar,
                      [this](const QString &id) { m_parts.activitybar->activate(id); });
-    QObject::connect(activityBar, &ActivityBar::settingsRequested, activityBar,
-                     [this]() { (void)m_commandService->executeCommand(QStringLiteral("preferences.open"), {}); });
+    QObject::connect(activityBar, &ActivityBar::settingsRequested, activityBar, [this]() {
+        (void)m_commandService->executeCommand(QStringLiteral("workbench.action.openSettings"), {});
+    });
     QObject::connect(
         activityBar, &ActivityBar::dockDropped, activityBar,
         [this](ads::CDockWidget *dock, const QString &activityId) { m_parts.activitybar->pinView(dock, activityId); });

@@ -606,3 +606,35 @@
 **验收**：build-ccache 141 目标绿 + ctest 32/32；build-debug + ctest 见回填。未合并/未关 issue/未推 main。
 
 > 注：本轮回执"占位"写入，build-debug/preflight/推送结果在后续回填补充。
+
+## 执行回执：整改轮2 —— 命令 id 回归基准原名（用户"开工"）
+
+用户"开工"后轮2。基准 VSCode 1.148.0。逐字取证每个命令 id 的基准原名后替换，keeps 命令执行语义不变、旧配置键位平滑迁移。
+
+**基准取证（vs/<path>:<line>）**：
+
+| 本仓自造 id               | 基准原名                                 | 基准出处                                                              |
+| ------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
+| `palette.show`            | `workbench.action.showCommands`          | workbench/browser/actions/quickAccessActions.ts                       |
+| `quick.switch`            | `workbench.action.quickOpen`             | workbench/browser/actions/quickAccessActions.ts                       |
+| `editor.next`             | `workbench.action.nextEditor`            | workbench/browser/parts/editor/editorActions.ts                       |
+| `editor.close`            | `workbench.action.closeActiveEditor`     | workbench/browser/parts/editor/editorCommands.ts:59                   |
+| `editor.split`            | `workbench.action.splitEditor`           | workbench/browser/parts/editor/editorCommands.ts:79                   |
+| `preferences.keybindings` | `workbench.action.openGlobalKeybindings` | workbench/contrib/preferences/browser/preferences.contribution.ts:875 |
+| `help.about`              | `workbench.action.showAboutDialog`       | workbench/browser/actions/windowActions.ts:399                        |
+| `preferences.open`        | `workbench.action.openSettings`          | workbench/contrib/preferences/browser/preferences.contribution.ts:27  |
+
+**计划表一处客观错误已修正**：`reports/remediation-plan.md` 轮2 表原写 `preferences.keybindings → workbench.action.openKeyboardShortcuts`。基准全局 grep 该 id **0 命中**；打开快捷键设置的真实 id 是 `workbench.action.openGlobalKeybindings`（标题 "Open Keyboard Shortcuts"，preferences.contribution.ts:875/:880）。按 1:1 复刻基准原则以真实值为准，未硬造基准不存在的 id。
+
+**形质一致（非纯改名）**：
+
+- `preferences.open` 是本仓自造的**中转别名**（workbench.cpp 注册后转派到 openSettings），直接改名会自我递归且与 settings 模块的真实 handler 重名。按用户"形一致，质也要相同"——删除中转 handler，调用点（activityBar settingsRequested、Ribbon file.settings op、两个测试）直达 `workbench.action.openSettings`（由 SettingsContribution 在 Starting phase 注册真 handler + metadata）。
+- `kDefaults` 快捷键 8 条同步改基准 id；`editor.multiTab`/`editor.closable` 是 context key（非命令 id），保留不动，替换用带引号精确匹配防误伤。
+- `kLegacyCommandIds` 旧配置迁移表新增 8 条（旧 id → 新 id），保证用户自定义键位不失效。
+- context key `editor.closable` 抽查完好；误伤检查（closeActiveEditorable 等）为 0。
+
+**用户新指令落地（老架构抛弃）**：用户明确"Intent 那一套是老架构，VSCode 能实现相关功能的就抛弃"。contrib/product 层的 `preferences.open` Intent 用法（DataManagerPanel/ui_driver/test_gui，依赖不存在的 `src/product/AppContext.h`，受 `PS_WORKBENCH_ONLY` guard 排除、本就不参与 minimal 构建）——按"抛弃"处理，不做无意义迁移改动，避免制造无法验证的死代码。VSCode 基准的 `workbench.action.openSettings` 已支持 section 聚焦（preferences.contribution handler 读 args.section），功能覆盖老架构。
+
+**改动**：6 文件。`preferences.open` 在 minimal + 参与构建测试内 0 消费残留（仅迁移表保留旧 id 键用于平滑迁移）。
+
+**验收**：build-ccache + ctest 32/32 绿；build-debug（CI 模式跳过本地 env 门禁，因 Qt 检测瞬时缺 aqt）+ ctest 32/32 绿；clang-format 6 文件全 OK。既有 warning（electron-browser/workbench.cpp:125 printf `%d`/qsizetype）与本轮无关。
