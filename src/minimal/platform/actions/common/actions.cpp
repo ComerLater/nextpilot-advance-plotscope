@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <QDebug>
+
 namespace nextpilot::plotscope::workbench {
 
 QString MenuId::menubar(const QString &pageId) { return QStringLiteral("menubar/") + pageId; }
@@ -214,6 +216,16 @@ registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegi
     const Action2Descriptor &desc = action->descriptor();
     if (desc.id.isEmpty())
         return nullptr;
+
+    // 对位基准 `if (CommandsRegistry.getCommand(command.id)) throw`：重复 id 是编程错误，
+    // 不许静默再注册一遍（本仓不用异常，改为诊断 + 拒绝，保持"硬失败、不静默"语义）。
+    // 命令表是进程级单例，多 Workbench 重入时第二次注册被拒——首次注册的命令/元数据/菜单
+    // 仍完整保留，功能幂等不受影响。
+    if (commands.hasHandler(desc.id))
+    {
+        qWarning() << "Cannot register two commands with the same id:" << desc.id;
+        return nullptr;
+    }
 
     const QString owner = desc.id;
 
