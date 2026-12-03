@@ -556,19 +556,19 @@ ParseResult parseContributes(const QJsonObject &contributes, const QString &owne
                 const QString id = obj.value(QStringLiteral("id")).toString();
                 if (!claimId(id, path + QStringLiteral(".id")))
                     continue;
-                IStatusbarEntry s;
+                ContributedStatus s;
                 s.id = id;
-                s.side =
+                s.alignment =
                     obj.value(QStringLiteral("side")).toString().compare(QLatin1String("right"), Qt::CaseInsensitive) ==
                             0
-                        ? StatusSide::Right
-                        : StatusSide::Left;
+                        ? StatusbarAlignment::RIGHT
+                        : StatusbarAlignment::LEFT;
                 s.priority = readInt(obj, QStringLiteral("priority"));
                 s.when = obj.value(QStringLiteral("when")).toString();
                 s.icon = obj.value(QStringLiteral("icon")).toString();
-                s.tooltip = obj.value(QStringLiteral("tooltip")).toString();
-                s.commandId = obj.value(QStringLiteral("commandId")).toString();
-                s.text = obj.value(QStringLiteral("text")).toString();
+                s.entry.tooltip = obj.value(QStringLiteral("tooltip")).toString();
+                s.entry.command = obj.value(QStringLiteral("commandId")).toString();
+                s.entry.text = obj.value(QStringLiteral("text")).toString();
                 result.doc.statuses.append(s);
             }
         }

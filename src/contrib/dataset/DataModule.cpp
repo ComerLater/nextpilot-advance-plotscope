@@ -198,31 +198,31 @@ ContributesDoc DataModule::contributes() const
 
     // 状态栏项：数据源数量、加载进度、回放状态。文本由本模块经 updateStatus 推送。
     {
-        IStatusbarEntry s;
+        ContributedStatus s;
         s.id = QStringLiteral("data.source.count");
-        s.side = StatusSide::Left;
+        s.alignment = StatusbarAlignment::LEFT;
         s.priority = 10;
-        s.tooltip = QStringLiteral("已载入数据源数量");
-        s.provider = QStringLiteral("data");
-        s.text = QStringLiteral("数据源: 0");
+        s.entry.tooltip = QStringLiteral("已载入数据源数量");
+        s.entry.extensionId = QStringLiteral("data");
+        s.entry.text = QStringLiteral("数据源: 0");
         c.statuses.append(s);
 
-        IStatusbarEntry p;
+        ContributedStatus p;
         p.id = QStringLiteral("data.loading.progress");
-        p.side = StatusSide::Left;
+        p.alignment = StatusbarAlignment::LEFT;
         p.priority = 20;
-        p.tooltip = QStringLiteral("数据加载进度");
-        p.provider = QStringLiteral("data");
-        p.text = QStringLiteral("空闲");
+        p.entry.tooltip = QStringLiteral("数据加载进度");
+        p.entry.extensionId = QStringLiteral("data");
+        p.entry.text = QStringLiteral("空闲");
         c.statuses.append(p);
 
-        IStatusbarEntry play;
+        ContributedStatus play;
         play.id = QStringLiteral("playback.state");
-        play.side = StatusSide::Right;
+        play.alignment = StatusbarAlignment::RIGHT;
         play.priority = 10;
-        play.tooltip = QStringLiteral("回放状态");
-        play.provider = QStringLiteral("data");
-        play.text = QStringLiteral("停止");
+        play.entry.tooltip = QStringLiteral("回放状态");
+        play.entry.extensionId = QStringLiteral("data");
+        play.entry.text = QStringLiteral("停止");
         c.statuses.append(play);
     }
 

@@ -784,12 +784,6 @@ target_link_libraries(ps_test_arrow PRIVATE ps_arrow ps_dataset ps_nanoarrow Qt6
 set_target_properties(ps_test_arrow PROPERTIES AUTOMOC ON)
 add_test(NAME ps_arrow COMMAND ps_test_arrow)
 
-# 状态栏登记处（验收 7）：headless，纯数据，不链 Widgets。
-add_executable(ps_test_status_hub test_status_hub.cpp)
-target_link_libraries(ps_test_status_hub PRIVATE ps_context Qt6::Core Qt6::Test)
-set_target_properties(ps_test_status_hub PROPERTIES AUTOMOC ON)
-add_test(NAME ps_status_hub COMMAND ps_test_status_hub)
-
 # ps_instantiation 独立验收（IKXUTD A1b §1.1）：注册/类型安全取用/同 id 拒绝/倒序撤。
 add_executable(ps_test_instantiation test_instantiation.cpp)
 target_link_libraries(ps_test_instantiation PRIVATE ps_instantiation ps_test_main Qt6::Core)

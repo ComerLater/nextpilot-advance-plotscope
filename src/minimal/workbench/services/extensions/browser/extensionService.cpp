@@ -152,12 +152,12 @@ void registerContributedStatuses(nextpilot::plotscope::instantiation::Instantiat
         qWarning() << "[ExtensionService] StatusbarService 不可用，跳过状态栏贡献:" << description.identifier;
         return;
     }
-    for (const IStatusbarEntry &declared : description.contributes.statuses)
+    for (const ContributedStatus &declared : description.contributes.statuses)
     {
         if (declared.id.isEmpty())
             continue;
-        IStatusbarEntry spec = declared;
-        spec.provider = description.identifier;
+        ContributedStatus spec = declared;
+        spec.entry.extensionId = description.identifier;
         statusbar->registerSpec(spec);
     }
 }
@@ -443,7 +443,7 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
         menus->removeMenuMetadata(extensionId);
     }
     if (auto *statusbar = m_services.accessor().get(Extensions::StatusbarSpecs))
-        statusbar->unregisterSpecsByProvider(extensionId);
+        statusbar->unregisterSpecsByExtensionId(extensionId);
     if (auto *themes = m_services.accessor().get(Extensions::ThemeManager))
     {
         themes->unregisterExtensionTokens(extensionId);

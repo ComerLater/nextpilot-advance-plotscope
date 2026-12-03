@@ -111,28 +111,47 @@ struct ThemeTokenSpec
     QString provider; // 归属由 registerExtensionTokens 的 owner 参数携带，本字段不参与
 };
 
-// 状态栏项（VS Code 的 `statusbar`，D8 推模式）：模块声明一项，工作台按 side/priority 排布。
-// 文本由模块经 IStatusbarService::updateEntry(id,text) 推送，工作台不轮询业务数据。
-// provider 由 ExtensionService 写入，缺省 module；状态栏按它成批撤。
-enum class StatusSide
+// 状态栏条目内容接口：对位 VSCode `vs/workbench/services/statusbar/browser/statusbar.ts:142`
+// 的 `IStatusbarEntry`——纯运行时内容（name/text/ariaLabel/tooltip/color/...），
+// 不含 id/alignment/priority。这些定位元数据在基准里是 `addEntry` 的参数
+// （statusbarPart.ts:59），本仓落在声明层 ContributedStatus（见下）。
+
+// statusbar.ts:38 `const enum StatusbarAlignment { LEFT, RIGHT }`。
+enum class StatusbarAlignment
 {
-    Left,
-    Right
+    LEFT,
+    RIGHT
+};
+
+enum class StatusbarEntryKind
+{
+    Standard,
+    Warning,
+    Error,
+    Prominent,
+    Remote,
+    Offline
 };
 
 struct IStatusbarEntry
 {
-    QString id; // 稳定标识，如 "data.source.count"
-    StatusSide side = StatusSide::Left;
-    int priority = 0; // 同侧内升序排布（小的靠边）
-    QString when;     // 可见性表达式（空=总是显示）
-    QString icon;
-    QString tooltip;
-    QString commandId; // 点击触发的命令 id（空=不可点击）
-    QString provider;  // 所属扩展 identifier
-
-    QString text; // 当前显示文本（updateStatus 更新，工作台只读）
+    QString name;                                           // name: 短名（如 "Language Indicator"）
+    QString text;                                           // text: 显示文本，可含 $(icon) 语法
+    QString ariaLabel;                                      // ariaLabel: 屏幕阅读器文本
+    QString role;                                           // role?: 辅助技术的交互角色，默认 "button"
+    QString tooltip;                                        // tooltip?: 悬浮提示
+    QString color;                                          // color?: 前景色（字符串 or ThemeColor）
+    QString backgroundColor;                                // backgroundColor?: 背景色
+    QString command;                                        // command?: 点击命令 id（空=不可点击）
+    StatusbarEntryKind kind = StatusbarEntryKind::Standard; // kind?: 着色语义
+    bool showBeak = false;                                  // showBeak?: 是否显示指示箭头
+    bool showProgress = false; // showProgress?: 进度动画（基准 bool|'loading'|'syncing'，C++ 取布尔形）
+    QString extensionId;       // extensionId?: 提供该条目的扩展 identifier
 };
+
+// 本仓 contributes.statuses 声明条目定义在 workbench/common/contributions.h（ContributedStatus），
+// 定位元数据 id/alignment/priority 对位基准 addEntry(entry, id, alignment, priority) 的入参
+// （statusbarPart.ts:59）；内容契约是上面的 IStatusbarEntry。
 
 // 一个 Activity Bar 入口：点击后切左栏 section 栈并同步 Ribbon 页。
 // 纯数据，不持有 QWidget；实际控件由外壳按描述创建。

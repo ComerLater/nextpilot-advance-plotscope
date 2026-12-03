@@ -377,7 +377,7 @@ private:
     // workbench 侧，装配层不再各持一半）。窗口拥有，注册进服务容器后模块按名取用。
     ViewsService *m_views = nullptr;
     EditorService *m_editor = nullptr;
-    // 状态栏项控件（验收 7）：id → QLabel，按 IStatusbarEntry.side/priority 排布。
+    // 状态栏项控件（验收 7）：id → QLabel，按 ContributedStatus.alignment/priority 排布。
 
     // 对话框启动器（组合根注入；见 setDialogLauncher）。
     std::function<bool(const QString &)> m_dialogLauncher;

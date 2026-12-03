@@ -208,17 +208,16 @@ struct ContributedColor
     QString light; // #RRGGBB
 };
 
-// contributes.statusbar[] —— 状态栏项声明（原状态栏声明迁此）。
+// contributes.statusbar[] —— 状态栏项声明。定位元数据 id/alignment/priority 对位基准
+// addEntry(entry, id, alignment, priority) 的入参（statusbarPart.ts:59），内容与基准 IStatusbarEntry 同形。
 struct ContributedStatus
 {
-    QString id;   // 全局唯一
-    QString side; // left | right
-    int priority = 0;
-    QString when;
-    QString icon;
-    QString tooltip;
-    QString commandId;
-    QString text;
+    QString id;                                              // addEntry 的 id 参数
+    StatusbarAlignment alignment = StatusbarAlignment::LEFT; // addEntry 的 alignment 参数
+    int priority = 0;                                        // addEntry 的 priority 参数
+    QString when;                                            // 可见性表达式（空=总是显示）
+    QString icon;          // Qt 图标名（基准用 $(icon) 内联 text，形式差异）
+    IStatusbarEntry entry; // 基准内容契约
 };
 
 // contributes.customEditors[] —— VSCode 自定义编辑器声明。
@@ -296,14 +295,14 @@ struct ContributesDoc
 
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
-    // manifest 解析的 contributes.statusbar 条目也在解析后转成 IStatusbarEntry 收进 statuses，
-    // 运行时只认这一份状态栏 spec（StatusbarService 注册与卸载都走它）。
+    // manifest 解析的 contributes.statusbar 条目解析后转成 ContributedStatus 收进 statuses，
+    // 运行时只认这一份声明（StatusbarService 注册与卸载都走它）；内容契约是 IStatusbarEntry。
     QList<RibbonPageDescriptor> ribbonPages;
     QList<RibbonGroupDescriptor> ribbonGroups;
     QList<UiAction> actions;
     QList<ActivityItem> activities;
     QList<ThemeTokenSpec> themeTokens;
-    QList<IStatusbarEntry> statuses;
+    QList<ContributedStatus> statuses;
 
     bool isEmpty() const
     {

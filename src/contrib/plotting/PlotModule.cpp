@@ -695,13 +695,13 @@ ContributesDoc PlotModule::contributes() const
         c.themeTokens.append(t);
     }
     {
-        IStatusbarEntry s;
+        ContributedStatus s;
         s.id = QStringLiteral("plot.axes.cursor");
-        s.side = StatusSide::Right;
+        s.alignment = StatusbarAlignment::RIGHT;
         s.priority = 20;
-        s.tooltip = QStringLiteral("当前游标时间");
-        s.provider = QStringLiteral("plot");
-        s.text = QStringLiteral("游标: --");
+        s.entry.tooltip = QStringLiteral("当前游标时间");
+        s.entry.extensionId = QStringLiteral("plot");
+        s.entry.text = QStringLiteral("游标: --");
         c.statuses.append(s);
     }
     {

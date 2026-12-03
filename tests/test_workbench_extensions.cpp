@@ -304,10 +304,10 @@ int main(int argc, char *argv[])
     menuItem.when = QStringLiteral("true");
     menuItem.order = 10;
     viewDesc.contributes.menuItems.append(menuItem);
-    IStatusbarEntry statusSpec;
+    ContributedStatus statusSpec;
     statusSpec.id = QStringLiteral("test.status");
-    statusSpec.side = StatusSide::Right;
-    statusSpec.text = QStringLiteral("就绪");
+    statusSpec.alignment = StatusbarAlignment::RIGHT;
+    statusSpec.entry.text = QStringLiteral("就绪");
     viewDesc.contributes.statuses.append(statusSpec);
     ThemeTokenSpec themeToken;
     themeToken.id = QStringLiteral("test.ext.accent");
@@ -332,7 +332,94 @@ int main(int argc, char *argv[])
     CHECK(titleActions.first()->text() == QStringLiteral("测试菜单"));
     const auto specs = window->statusbarService().specs();
     CHECK(specs.size() == 1);
-    CHECK(specs.first().provider == viewDesc.identifier);
+    CHECK(specs.first().entry.extensionId == viewDesc.identifier);
+
+    // 基准 IStatusbarEntry 契约语义（statusbar.ts:142）：addEntry(entry, id, alignment, priority)
+    // 返回 IStatusbarEntryAccessor；entry 内容为 name/text/ariaLabel/tooltip/kind/extensionId。
+    // 用一组基准语义输入跑一遍，验证字段按契约落位、accessor.update 整体替换、dispose 撤销。
+    {
+        IStatusbarEntry entry;
+        entry.name = QStringLiteral("Language Indicator");
+        entry.text = QStringLiteral("C++");
+        entry.ariaLabel = QStringLiteral("C plus plus");
+        entry.role = QStringLiteral("button");
+        entry.tooltip = QStringLiteral("$() language");
+        entry.color = QStringLiteral("#f2b134");
+        entry.backgroundColor = QStringLiteral("#1A73E8");
+        entry.command = QStringLiteral("workbench.action.showCommands");
+        entry.kind = nextpilot::plotscope::workbench::StatusbarEntryKind::Warning;
+        entry.showBeak = true;
+        entry.showProgress = true;
+        entry.extensionId = QStringLiteral("test.accessor");
+        auto *accessor = window->statusbarService().addEntry(entry, QStringLiteral("test.accessor.entry"),
+                                                             StatusbarAlignment::LEFT, 7);
+        CHECK(accessor != nullptr);
+        accessor->show(); // 本仓 show 才落声明表（对位基准 addEntry 即登记）
+        const auto *declared = window->statusbarService().spec(QStringLiteral("test.accessor.entry"));
+        CHECK(declared != nullptr);
+        CHECK(declared->alignment == StatusbarAlignment::LEFT);
+        CHECK(declared->priority == 7);
+        CHECK(declared->entry.name == entry.name);
+        CHECK(declared->entry.text == entry.text);
+        CHECK(declared->entry.ariaLabel == entry.ariaLabel);
+        CHECK(declared->entry.tooltip == entry.tooltip);
+        CHECK(declared->entry.command == entry.command);
+        CHECK(declared->entry.kind == nextpilot::plotscope::workbench::StatusbarEntryKind::Warning);
+        // IStatusbarEntryAccessor.update(properties)：内容整体替换。
+        IStatusbarEntry updated;
+        updated.name = QStringLiteral("Git Status");
+        updated.text = QStringLiteral("main*");
+        updated.ariaLabel = QStringLiteral("Git branch main dirty");
+        updated.command = QStringLiteral("git.checkout");
+        accessor->update(updated);
+        CHECK(window->statusbarService().text(QStringLiteral("test.accessor.entry")) == QStringLiteral("main*"));
+
+        // IStatusbarEntryContainer 容器契约（statusbarPart.ts:43-111，逐方法照抄语义）。
+        auto &srv = window->statusbarService();
+        const QString accId = QStringLiteral("test.accessor.entry");
+        // isEntryVisible / updateEntryVisibility（statusbarPart.ts:426/430）。
+        CHECK(srv.isEntryVisible(accId));
+        srv.updateEntryVisibility(accId, false);
+        CHECK(!srv.isEntryVisible(accId));
+        srv.updateEntryVisibility(accId, true);
+        CHECK(srv.isEntryVisible(accId));
+        // overrideEntry（statusbarPart.ts:258）：覆盖内容 + 撤销还原。
+        IStatusbarEntry ov;
+        ov.text = QStringLiteral("overridden");
+        ov.kind = nextpilot::plotscope::workbench::StatusbarEntryKind::Error;
+        auto *ovHandle = srv.overrideEntry(accId, ov);
+        CHECK(srv.resolvedEntry(accId).text == QStringLiteral("overridden"));
+        CHECK(srv.resolvedEntry(accId).kind == nextpilot::plotscope::workbench::StatusbarEntryKind::Error);
+        ovHandle->dispose();
+        delete ovHandle;
+        CHECK(srv.resolvedEntry(accId).text == QStringLiteral("main*"));
+        // overrideStyle（statusbarPart.ts:789）：priority 小者优先，撤销还原。
+        IStatusbarStyleOverride s1;
+        s1.priority = 10;
+        s1.background = QStringLiteral("#111111");
+        IStatusbarStyleOverride s2;
+        s2.priority = 1;
+        s2.background = QStringLiteral("#222222");
+        auto *h1 = srv.overrideStyle(s1);
+        auto *h2 = srv.overrideStyle(s2);
+        CHECK(srv.resolvedStyle().background == QStringLiteral("#222222"));
+        h2->dispose();
+        delete h2;
+        CHECK(srv.resolvedStyle().background == QStringLiteral("#111111"));
+        h1->dispose();
+        delete h1;
+        // focus 家族（statusbarPart.ts:90-105）：契约方法存在且可调用。
+        // headless 下 QStatusBar 未进事件循环，焦点真值不可靠，只验证调用不崩 + 返回布尔一致。
+        srv.focus(false);
+        srv.focusNextEntry();
+        srv.focusPreviousEntry();
+        const bool focused = srv.isEntryFocused();
+        CHECK(focused == srv.isEntryFocused());
+
+        accessor->dispose(); // 撤销声明，恢复后续断言的干净状态
+        CHECK(window->statusbarService().spec(QStringLiteral("test.accessor.entry")) == nullptr);
+    }
+
     CHECK(window->themeManager()->color(QStringLiteral("test.ext.accent")) == QColor(QStringLiteral("#123456")));
     const QColor extColor = window->themeManager()->color(QStringLiteral("test.ext.color"));
     CHECK(extColor == QColor(QStringLiteral("#654321")) || extColor == QColor(QStringLiteral("#abcdef")));
@@ -390,9 +477,9 @@ int main(int argc, char *argv[])
     unactivatedMenu.command = QStringLiteral("hello.say");
     unactivatedMenu.group = QStringLiteral("unactivated");
     unactivatedDesc.contributes.menuItems.append(unactivatedMenu);
-    IStatusbarEntry unactivatedStatus;
+    ContributedStatus unactivatedStatus;
     unactivatedStatus.id = QStringLiteral("test.unactivated.status");
-    unactivatedStatus.text = QStringLiteral("未激活");
+    unactivatedStatus.entry.text = QStringLiteral("未激活");
     unactivatedDesc.contributes.statuses.append(unactivatedStatus);
     ConfigurationNode unactivatedConfig;
     unactivatedConfig.id = QStringLiteral("test.unactivated.settings");
@@ -431,9 +518,9 @@ int main(int argc, char *argv[])
     whenView.container = whenContainer.id;
     whenView.when = QStringLiteral("false");
     whenDesc.contributes.views.append(whenView);
-    IStatusbarEntry whenStatus;
+    ContributedStatus whenStatus;
     whenStatus.id = QStringLiteral("test.when.status");
-    whenStatus.text = QStringLiteral("不应显示");
+    whenStatus.entry.text = QStringLiteral("不应显示");
     whenStatus.when = QStringLiteral("false");
     whenDesc.contributes.statuses.append(whenStatus);
     CHECK(workbench.registerExtension(whenDesc,

@@ -124,7 +124,8 @@ int main(int argc, char **argv)
         CHECK(r.doc.colors.size() == 1);
         CHECK(r.doc.colors.at(0).dark == QLatin1String("#f2b134"));
         CHECK(r.doc.statuses.size() == 1);
-        CHECK(r.doc.statuses.at(0).side == nextpilot::plotscope::workbench::StatusSide::Right);
+        CHECK(r.doc.statuses.at(0).alignment == nextpilot::plotscope::workbench::StatusbarAlignment::RIGHT);
+        CHECK(r.doc.statuses.at(0).entry.text == QStringLiteral("游标: --"));
         CHECK(r.doc.statuses.at(0).priority == 20);
     }
 

@@ -5,8 +5,10 @@
 #include <QLabel>
 #include <QStatusBar>
 #include <QWidget>
+#include <Qt>
 
 #include <algorithm>
+#include <functional>
 #include <QStringList>
 
 namespace nextpilot::plotscope::workbench {
@@ -24,9 +26,10 @@ void StatusbarPart::watch(statusbar::StatusbarService *service)
     if (!service || !m_bar)
         return;
     m_service = service;
+    service->setPart(this); // focus 家族委托本部件（对位基准 StatusbarPart 自持容器）
     // 连接以状态栏为上下文：窗口销毁时随它断开，不留悬空 lambda。
     QObject::connect(service, &statusbar::StatusbarService::statusSpecDeclared, m_bar,
-                     [this](const workbench::IStatusbarEntry &spec) { declareItem(spec); });
+                     [this](const workbench::ContributedStatus &spec) { declareItem(spec); });
     QObject::connect(service, &statusbar::StatusbarService::statusSpecRemoved, m_bar,
                      [this](const QString &id) { removeItem(id); });
     QObject::connect(service, &statusbar::StatusbarService::statusChanged, m_bar,
@@ -36,27 +39,41 @@ void StatusbarPart::watch(statusbar::StatusbarService *service)
                      });
     QObject::connect(service, &statusbar::StatusbarService::statusFlashed, m_bar,
                      [this](const QString &text) { showMessage(text); });
+    // overrideEntry/overrideStyle 变化触发内容/样式重取（statusbarPart.ts:377/723）。
+    QObject::connect(service, &statusbar::StatusbarService::entryOverrideChanged, m_bar, [this](const QString &id) {
+        if (QLabel *label = m_labels.value(id, nullptr))
+            label->setText(m_service->text(id));
+    });
+    QObject::connect(service, &statusbar::StatusbarService::styleOverrideChanged, m_bar, [this]() { relayout(); });
     // 装配前模块可能已声明（取决于 activate 顺序），补建一次。
-    for (const workbench::IStatusbarEntry &spec : service->specs())
+    for (const workbench::ContributedStatus &spec : service->specs())
         declareItem(spec);
     relayout();
 }
 
-void StatusbarPart::declareItem(const workbench::IStatusbarEntry &spec)
+void StatusbarPart::declareItem(const workbench::ContributedStatus &spec)
 {
     if (m_labels.contains(spec.id) || !m_bar || !specVisible(spec))
         return;
     QLabel *label = new QLabel(m_bar);
     label->setObjectName(QStringLiteral("status.item.%1").arg(spec.id));
-    if (!spec.tooltip.isEmpty())
-        label->setToolTip(spec.tooltip);
+    label->setFocusPolicy(Qt::StrongFocus); // focus* 家族要求条目可聚焦（statusbarPart.ts:90-105）
+    // 内容按 overrideEntry 解析后呈现（statusbarPart.ts:271 withEntryOverride）。
+    const workbench::IStatusbarEntry resolved = m_service ? m_service->resolvedEntry(spec.id) : spec.entry;
+    if (!resolved.tooltip.isEmpty())
+        label->setToolTip(resolved.tooltip);
+    if (!resolved.ariaLabel.isEmpty())
+        label->setAccessibleName(resolved.ariaLabel);
     label->setText(m_service ? m_service->text(spec.id) : QString());
     m_labels.insert(spec.id, label);
     relayout();
 }
 
-bool StatusbarPart::specVisible(const workbench::IStatusbarEntry &spec) const
+bool StatusbarPart::specVisible(const workbench::ContributedStatus &spec) const
 {
+    // 两段可见性：updateEntryVisibility 的显式隐藏 + contributes.when 求值。
+    if (m_service && !m_service->isEntryVisible(spec.id))
+        return false;
     return spec.when.isEmpty() || !m_whenEvaluator || m_whenEvaluator(spec.when);
 }
 
@@ -64,7 +81,7 @@ void StatusbarPart::refreshVisibility()
 {
     if (!m_service || !m_bar)
         return;
-    for (const workbench::IStatusbarEntry &spec : m_service->specs())
+    for (const workbench::ContributedStatus &spec : m_service->specs())
     {
         if (specVisible(spec))
             declareItem(spec);
@@ -95,17 +112,17 @@ void StatusbarPart::relayout()
         m_bar->removeWidget(label);
     QList<QLabel *> left;
     QList<QLabel *> right;
-    for (const workbench::IStatusbarEntry &spec : m_service->specs())
+    for (const workbench::ContributedStatus &spec : m_service->specs())
     {
         if (!specVisible(spec))
             continue;
         QLabel *label = m_labels.value(spec.id, nullptr);
         if (!label)
             continue;
-        (spec.side == workbench::StatusSide::Left ? left : right).append(label);
+        (spec.alignment == workbench::StatusbarAlignment::LEFT ? left : right).append(label);
     }
     auto priorityOf = [this](const QLabel *label) {
-        for (const workbench::IStatusbarEntry &s : m_service->specs())
+        for (const workbench::ContributedStatus &s : m_service->specs())
             if (s.id == label->objectName().mid(QStringLiteral("status.item.").size()))
                 return s.priority;
         return 0;
@@ -164,43 +181,263 @@ void StatusbarPart::removeWidget(QWidget *widget)
         m_bar->removeWidget(widget);
 }
 
+// focus 家族（statusbarPart.ts:438-456）：本仓单 QStatusBar，委托给栏本体与其条目。
+void StatusbarPart::focusStatusBar(bool preserveEntryFocus)
+{
+    if (!m_bar)
+        return;
+    m_bar->setFocus();
+    if (preserveEntryFocus && !m_labels.isEmpty())
+        m_labels.values().first()->setFocus();
+}
+
+void StatusbarPart::focusNextEntry()
+{
+    if (!m_bar || m_labels.isEmpty())
+        return;
+    const QList<QLabel *> labels = m_labels.values();
+    for (int i = 0; i < labels.size(); ++i)
+        if (labels.at(i)->hasFocus())
+        {
+            labels.at((i + 1) % labels.size())->setFocus();
+            return;
+        }
+    labels.first()->setFocus();
+}
+
+void StatusbarPart::focusPreviousEntry()
+{
+    if (!m_bar || m_labels.isEmpty())
+        return;
+    const QList<QLabel *> labels = m_labels.values();
+    for (int i = 0; i < labels.size(); ++i)
+        if (labels.at(i)->hasFocus())
+        {
+            labels.at((i - 1 + labels.size()) % labels.size())->setFocus();
+            return;
+        }
+    labels.last()->setFocus();
+}
+
+bool StatusbarPart::isEntryFocused() const
+{
+    if (!m_bar)
+        return false;
+    for (QLabel *label : m_labels)
+        if (label->hasFocus())
+            return true;
+    return false;
+}
+
 } // namespace nextpilot::plotscope::workbench
 
 namespace nextpilot::plotscope::statusbar {
 
 StatusBarItem::StatusBarItem(const QString &itemId, StatusbarService *service)
-    : QObject(service), id(itemId), m_service(service)
+    : QObject(service), id(itemId), name(content.name), text(content.text), tooltip(content.tooltip),
+      command(content.command), m_service(service)
 {
 }
 
-StatusbarService::StatusbarService(QObject *parent) : QObject(parent) {}
+// 函数式撤销句柄（toDisposable 对位）：dispose 幂等。
+class LambdaDisposable : public nextpilot::plotscope::base::IDisposable
+{
+public:
+    explicit LambdaDisposable(std::function<void()> fn) : m_fn(std::move(fn)) {}
+    void dispose() override
+    {
+        if (!m_disposed)
+        {
+            m_disposed = true;
+            if (m_fn)
+                m_fn();
+        }
+    }
+    ~LambdaDisposable() override { dispose(); }
 
-void StatusbarService::registerSpec(const workbench::IStatusbarEntry &spec)
+private:
+    std::function<void()> m_fn;
+    bool m_disposed = false;
+};
+
+StatusbarService::StatusbarService(QObject *parent) : QObject(parent) {}
+StatusbarService::~StatusbarService() = default;
+
+bool StatusbarService::isEntryVisible(const QString &id) const
+{
+    // statusbarPart.ts:426 isEntryVisible：未被 updateEntryVisibility(false) 隐藏。
+    return !m_hidden.contains(id);
+}
+
+void StatusbarService::updateEntryVisibility(const QString &id, bool visible)
+{
+    // statusbarPart.ts:430 updateEntryVisibility。
+    if (visible)
+        m_hidden.remove(id);
+    else
+        m_hidden.insert(id);
+    if (m_part)
+        m_part->refreshVisibility();
+}
+
+nextpilot::plotscope::base::IDisposable *StatusbarService::overrideEntry(const QString &id,
+                                                                         const workbench::IStatusbarEntry &override)
+{
+    // statusbarPart.ts:258 overrideEntry：同 id 覆盖，返回撤销句柄；幂等。
+    m_overrides.insert(id, override);
+    Q_EMIT entryOverrideChanged(id);
+    return new LambdaDisposable([this, id, override]() {
+        if (m_overrides.value(id).name == override.name && m_overrides.value(id).text == override.text &&
+            m_overrides.value(id).command == override.command)
+        {
+            m_overrides.remove(id);
+            Q_EMIT entryOverrideChanged(id);
+        }
+    });
+}
+
+nextpilot::plotscope::base::IDisposable *
+StatusbarService::overrideStyle(const workbench::IStatusbarStyleOverride &style)
+{
+    // statusbarPart.ts:789 overrideStyle：入栈，撤销时按指针/值移除。
+    m_styleOverrides.append(style);
+    Q_EMIT styleOverrideChanged();
+    return new LambdaDisposable([this, style]() {
+        for (auto it = m_styleOverrides.begin(); it != m_styleOverrides.end(); ++it)
+            if (it->priority == style.priority && it->foreground == style.foreground &&
+                it->background == style.background && it->border == style.border)
+            {
+                m_styleOverrides.erase(it);
+                break;
+            }
+        Q_EMIT styleOverrideChanged();
+    });
+}
+
+workbench::IStatusbarEntry StatusbarService::resolvedEntry(const QString &id) const
+{
+    // statusbarPart.ts:271 withEntryOverride：条目内容叠加 override（本仓用字段逐项覆盖）。
+    const auto specIt = m_specs.constFind(id);
+    workbench::IStatusbarEntry base =
+        specIt == m_specs.constEnd() ? workbench::IStatusbarEntry{} : specIt.value().entry;
+    // 运行态文案（accessor.update / updateEntry 推入）优先于声明初值，覆盖 base.text。
+    const auto textIt = m_text.constFind(id);
+    if (textIt != m_text.constEnd())
+        base.text = textIt.value();
+    const auto ovrIt = m_overrides.constFind(id);
+    if (ovrIt == m_overrides.constEnd())
+        return base;
+    const workbench::IStatusbarEntry &o = ovrIt.value();
+    if (!o.name.isEmpty())
+        base.name = o.name;
+    if (!o.text.isEmpty())
+        base.text = o.text;
+    if (!o.ariaLabel.isEmpty())
+        base.ariaLabel = o.ariaLabel;
+    if (!o.role.isEmpty())
+        base.role = o.role;
+    if (!o.tooltip.isEmpty())
+        base.tooltip = o.tooltip;
+    if (!o.color.isEmpty())
+        base.color = o.color;
+    if (!o.backgroundColor.isEmpty())
+        base.backgroundColor = o.backgroundColor;
+    if (!o.command.isEmpty())
+        base.command = o.command;
+    if (o.kind != workbench::StatusbarEntryKind::Standard)
+        base.kind = o.kind;
+    if (o.showBeak)
+        base.showBeak = true;
+    if (o.showProgress)
+        base.showProgress = true;
+    if (!o.extensionId.isEmpty())
+        base.extensionId = o.extensionId;
+    return base;
+}
+
+workbench::IStatusbarStyleOverride StatusbarService::resolvedStyle() const
+{
+    // statusbarPart.ts:723 [..styleOverrides].sort(priority)[0]。
+    workbench::IStatusbarStyleOverride best;
+    bool found = false;
+    for (const auto &s : m_styleOverrides)
+        if (!found || s.priority < best.priority)
+        {
+            best = s;
+            found = true;
+        }
+    return best;
+}
+
+void StatusbarService::focus(bool preserveEntryFocus)
+{
+    if (m_part)
+        m_part->focusStatusBar(preserveEntryFocus);
+}
+
+void StatusbarService::focusNextEntry()
+{
+    if (m_part)
+        m_part->focusNextEntry();
+}
+
+void StatusbarService::focusPreviousEntry()
+{
+    if (m_part)
+        m_part->focusPreviousEntry();
+}
+
+bool StatusbarService::isEntryFocused() const { return m_part && m_part->isEntryFocused(); }
+
+void StatusbarService::dispose()
+{
+    clear();
+    m_overrides.clear();
+    m_styleOverrides.clear();
+    m_hidden.clear();
+    m_part = nullptr;
+}
+
+void StatusbarService::registerSpec(const workbench::ContributedStatus &spec)
 {
     if (spec.id.isEmpty())
         return;
     if (m_specs.contains(spec.id))
         return; // 先声明者优先
 
-    workbench::IStatusbarEntry s = spec;
-    if (s.provider.isEmpty())
-        s.provider = QStringLiteral("module");
+    workbench::ContributedStatus s = spec;
+    if (s.entry.extensionId.isEmpty())
+        s.entry.extensionId = QStringLiteral("module");
     m_specs.insert(s.id, s);
     // 声明里给的 text 只作**初始文案**；此后运行态文案归本类，不再回写 spec。
-    m_text.insert(s.id, s.text);
+    m_text.insert(s.id, s.entry.text);
     Q_EMIT statusSpecDeclared(s);
 }
 
-QList<workbench::IStatusbarEntry> StatusbarService::specs() const
+StatusBarItem *StatusbarService::addEntry(const workbench::IStatusbarEntry &entry, const QString &id,
+                                          workbench::StatusbarAlignment alignment, int priority)
 {
-    QList<workbench::IStatusbarEntry> all;
+    // 基准 addEntry(entry, id, alignment, priority) 对位：显式 id（空则动态生成），
+    // 内容取 IStatusbarEntry。返回本仓 StatusBarItem 句柄（update/dispose 语义）。
+    const QString itemId = id.isEmpty() ? QStringLiteral("dynamic.%1").arg(++m_dynamicCounter) : id;
+    const auto item = new StatusBarItem(itemId, this);
+    item->content = entry; // 基准 IStatusbarEntry 全字段一次落位（name/text/ariaLabel/kind/...）
+    item->alignment = alignment;
+    item->priority = priority;
+    m_dynamicItems.append(item);
+    return item;
+}
+
+QList<workbench::ContributedStatus> StatusbarService::specs() const
+{
+    QList<workbench::ContributedStatus> all;
     all.reserve(m_specs.size());
     for (auto it = m_specs.constBegin(); it != m_specs.constEnd(); ++it)
         all.append(it.value());
     // 同侧小 priority 靠前；同权重按 id 字典序，保证装配顺序不影响视觉。
-    std::sort(all.begin(), all.end(), [](const workbench::IStatusbarEntry &a, const workbench::IStatusbarEntry &b) {
-        if (a.side != b.side)
-            return static_cast<int>(a.side) < static_cast<int>(b.side);
+    std::sort(all.begin(), all.end(), [](const workbench::ContributedStatus &a, const workbench::ContributedStatus &b) {
+        if (a.alignment != b.alignment)
+            return static_cast<int>(a.alignment) < static_cast<int>(b.alignment);
         if (a.priority != b.priority)
             return a.priority < b.priority;
         return a.id < b.id;
@@ -208,27 +445,27 @@ QList<workbench::IStatusbarEntry> StatusbarService::specs() const
     return all;
 }
 
-QList<workbench::IStatusbarEntry> StatusbarService::specsOf(workbench::StatusSide side) const
+QList<workbench::ContributedStatus> StatusbarService::specsOf(workbench::StatusbarAlignment alignment) const
 {
-    QList<workbench::IStatusbarEntry> out;
-    for (const workbench::IStatusbarEntry &s : specs())
-        if (s.side == side)
+    QList<workbench::ContributedStatus> out;
+    for (const workbench::ContributedStatus &s : specs())
+        if (s.alignment == alignment)
             out.append(s);
     return out;
 }
 
-const workbench::IStatusbarEntry *StatusbarService::spec(const QString &id) const
+const workbench::ContributedStatus *StatusbarService::spec(const QString &id) const
 {
     const auto it = m_specs.constFind(id);
     return it == m_specs.constEnd() ? nullptr : &it.value();
 }
 
-int StatusbarService::unregisterSpecsByProvider(const QString &provider)
+int StatusbarService::unregisterSpecsByExtensionId(const QString &extensionId)
 {
     QStringList removedIds;
     for (auto it = m_specs.begin(); it != m_specs.end();)
     {
-        if (it.value().provider != provider)
+        if (it.value().entry.extensionId != extensionId)
         {
             ++it;
             continue;
@@ -276,16 +513,6 @@ void StatusbarService::clear()
         item->m_visible = false;
 }
 
-StatusBarItem *StatusbarService::createStatusBarItem(workbench::StatusSide alignment, int priority)
-{
-    // id 自动生成（"dynamic.N"）：调用方不挑 id，避免动态条目撞声明键。
-    const auto item = new StatusBarItem(QStringLiteral("dynamic.%1").arg(++m_dynamicCounter), this);
-    item->alignment = alignment;
-    item->priority = priority;
-    m_dynamicItems.append(item);
-    return item;
-}
-
 void StatusbarService::unregisterSpec(const QString &id)
 {
     if (!m_specs.contains(id))
@@ -301,14 +528,11 @@ void StatusBarItem::show()
 {
     if (m_disposed || m_visible || !m_service)
         return;
-    workbench::IStatusbarEntry spec;
+    workbench::ContributedStatus spec;
     spec.id = id;
-    spec.text = text;
-    spec.tooltip = tooltip;
-    spec.side = alignment;
+    spec.alignment = alignment;
     spec.priority = priority;
-    if (!command.isEmpty())
-        spec.commandId = command;
+    spec.entry = content;          // 基准 IStatusbarEntry 全字段落入声明表
     m_service->registerSpec(spec); // 声明 + statusSpecDeclared + 初始文案入表
     m_visible = true;
 }
@@ -346,6 +570,15 @@ void StatusBarItem::setTooltip(const QString &tip)
 void StatusBarItem::setCommand(const QString &cmd)
 {
     command = cmd; // 同上
+}
+
+void StatusBarItem::update(const workbench::IStatusbarEntry &properties)
+{
+    // IStatusbarEntryAccessor.update(properties) 对位：内容整体替换（含 ariaLabel/kind 等全字段）。
+    content = properties; // name/text/tooltip/command 是 content 的引用，自动同步
+    if (m_visible && m_service)
+        m_service->updateStatus(id, text);
+    // 声明期字段（ariaLabel/name/tooltip/command）变更需 hide/show 生效，与 setTooltip/setCommand 同。
 }
 
 } // namespace nextpilot::plotscope::statusbar
