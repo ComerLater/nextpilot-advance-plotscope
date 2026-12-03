@@ -2,7 +2,7 @@
 // 只链 ps_registry + Qt6::Core，工厂返回空 QWidget*（不构造真实控件），不碰 Gui。
 
 #include "ViewRegistry.h"
-#include "ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "IActionProvider.h"
 #include "IEditorProvider.h"
 #include "ResourceRef.h"

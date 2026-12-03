@@ -2,7 +2,6 @@
 # 本目录对位 VSCode workbench/common/contributions.ts 模块；C++ 一类一对 .h/.cpp，
 # 故落在同名目录，属合理拆分，不代表 VSCode 存在同名子目录。
 add_library(ps_contributions STATIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/ContributionParser.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../contributions.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../contributions.h
 )

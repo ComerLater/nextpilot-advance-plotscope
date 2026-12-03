@@ -6,7 +6,7 @@
 #include "Workbench.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "parts/editor/EditorPart.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "workbench/common/editor/IEditorInput.h"
 #include "workbench/common/editor/IEditorProvider.h"
 #include "workbench/common/views/ViewRegistry.h"

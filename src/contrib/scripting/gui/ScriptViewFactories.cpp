@@ -1,6 +1,6 @@
 #include "ScriptViewFactories.h"
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "ScriptPanels.h"
 #include "BatchPanel.h"
 #include "DebugConsolePanel.h" // 内置 REPL 视图（workbench.panel.repl）

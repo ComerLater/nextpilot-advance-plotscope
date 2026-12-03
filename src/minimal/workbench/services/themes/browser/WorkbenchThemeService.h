@@ -5,7 +5,7 @@
 #include "workbench/services/themes/common/IWorkbenchThemeService.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include <QColor>
 #include <QMap>

@@ -22,7 +22,7 @@
 //
 // 本扫描器只做纯数据 + 路径校验，不做 dlopen（加载归 NativeExtensionLoader）。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include <QList>
 #include <QString>

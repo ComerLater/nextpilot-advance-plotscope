@@ -2,7 +2,7 @@
 #include "ExtensionRegistration.h"
 #include "ViewActionService.h"
 #include "ScriptModule.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include "BatchRunner.h"
 #include "PythonHandler.h"

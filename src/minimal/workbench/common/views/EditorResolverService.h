@@ -12,7 +12,7 @@
 //   选中的编辑器由 `IEditorService` 消费。
 
 #include "base/common/lifecycle/IDisposable.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "workbench/common/editor/IEditorProvider.h"
 #include "workbench/common/editor/ResourceRef.h"
 

@@ -13,7 +13,7 @@
 // 本文件是 app 骨架的配置（app 长什么样），不是 core 机制；声明面即
 // contributes 数据面（VSCode 扩展点口径）。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 namespace nextpilot::plotscope::commands {
 class CommandsRegistry;

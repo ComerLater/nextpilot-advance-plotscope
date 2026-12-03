@@ -1,6 +1,6 @@
 #include "AutomotiveViewFactories.h"
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/views/ViewRegistry.h"

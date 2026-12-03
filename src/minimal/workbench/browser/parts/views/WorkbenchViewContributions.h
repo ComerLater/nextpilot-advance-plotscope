@@ -4,7 +4,7 @@
 // `core.workbench` 登记，经 ExtensionService 统一 binder 挂进 views.registry；
 // 工厂实现留在各自模块目录，工作台不反向 include 装配层。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 namespace nextpilot::plotscope::instantiation {
 class InstantiationService;

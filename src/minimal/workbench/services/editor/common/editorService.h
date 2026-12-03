@@ -4,7 +4,7 @@
 // minimal 实现：workbench/services/editor/browser/EditorService（内部转 ViewRegistry）。
 // VSCode 对位 `vscode.window.registerCustomEditorProvider` 的消费面 + customEditors 查询。
 
-#include "workbench/common/contributions/ContributionParser.h" // ContributedCustomEditor（纯数据）
+#include "workbench/common/contributions.h" // ContributedCustomEditor（纯数据）
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/editor/IEditorProvider.h"

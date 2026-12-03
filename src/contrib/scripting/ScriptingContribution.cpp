@@ -2,7 +2,7 @@
 
 #include "LuaEditorProvider.h"
 #include "platform/commands/common/commands.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views/ViewRegistry.h"
 

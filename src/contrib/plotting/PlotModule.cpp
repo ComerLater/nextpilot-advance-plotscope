@@ -2,7 +2,7 @@
 #include "ExtensionRegistration.h"
 #include "DerivedSeriesStore.h"
 #include "PlotModule.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include "PlotDocument.h"
 

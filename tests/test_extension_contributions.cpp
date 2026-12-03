@@ -3,7 +3,7 @@
 // 只链 ps_registry + Qt6::Core，验证 contributes 是纯数据表，不碰工作台/命令层。
 
 #include "ExtensionRegistry.h"
-#include "ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "RegistryTree.h"
 
 #include <QCoreApplication>

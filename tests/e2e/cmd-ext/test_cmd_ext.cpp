@@ -8,7 +8,7 @@
 #include "AppContext.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "command/CommandsRegistry.h"
-#include "ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "ContributionsFormat.h"
 #include "ViewRegistry.h"
 #include "workbench/services/views/common/viewsService.h"

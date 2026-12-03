@@ -6,7 +6,7 @@
 #include "DataSource.h"
 #include "Dataset.h"
 #include "workbench/common/contributions/Contribution.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "workbench/common/contributions.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"

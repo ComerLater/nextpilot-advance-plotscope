@@ -1,6 +1,6 @@
 #include "DataViewFactories.h"
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "DataCommands.h"
 #include "DataTablePanel.h"
 #include "IIntentExecutor.h"

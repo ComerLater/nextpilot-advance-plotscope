@@ -3,7 +3,7 @@
 //   M2 —— viewsContainers / views / menus 其余 place / colors / statusbar + §3.0.14 畸形用例。
 // 只链 ps_registry + Qt6::Core，不碰工作台、不碰命令层。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include <QCoreApplication>
 #include <QJsonDocument>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "workbench/common/contributions/ContributionParser.h" // ConfigurationNode（纯数据）
+#include "workbench/common/contributions.h" // ConfigurationNode（纯数据）
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QJsonObject>

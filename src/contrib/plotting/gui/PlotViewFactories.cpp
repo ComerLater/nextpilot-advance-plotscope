@@ -2,7 +2,7 @@
 
 #include "PlotCommands.h"
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "InstrumentView.h"

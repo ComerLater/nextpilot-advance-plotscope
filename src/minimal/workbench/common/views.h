@@ -3,7 +3,7 @@
 // 对位 VSCode workbench/common/views.ts：ViewContainerLocation + ViewsRegistry 单文件。
 // ViewRegistry / EditorResolverService 保持独立（IKZVUT 等另案）；ViewProviderRegistry 已并入本文件。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/services/views/common/viewsService.h"
 

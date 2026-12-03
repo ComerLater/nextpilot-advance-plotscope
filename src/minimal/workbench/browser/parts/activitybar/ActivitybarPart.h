@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Part.h"
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include <QHash>
 #include <QStringList>

@@ -16,7 +16,7 @@
 // 工厂/激活入口不塞进 description：注册 API 走 ExtensionRegistry::registerBuiltinExtension，
 // 激活归装配层 ExtensionService（对位 AbstractExtensionService.activateExtension）。
 
-#include "workbench/common/contributions/ContributionParser.h"
+#include "workbench/common/contributions.h"
 
 #include <QString>
 #include <QStringList>
