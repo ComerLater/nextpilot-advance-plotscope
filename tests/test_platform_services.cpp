@@ -6,11 +6,11 @@
 #include "InstantiationService.h"
 
 #include <memory>
-#include "workspace/WorkspaceService.h"
-#include "environment/EnvironmentService.h"
-#include "notification/NotificationService.h"
+#include "platform/workspace/common/workspace.h"
+#include "platform/environment/common/environment.h"
+#include "platform/notification/common/notification.h"
 #include "platform/dialogs/common/dialogs.h"
-#include "telemetry/NullTelemetryService.h"
+#include "platform/telemetry/common/telemetry.h"
 
 #include <QCoreApplication>
 #include <QList>

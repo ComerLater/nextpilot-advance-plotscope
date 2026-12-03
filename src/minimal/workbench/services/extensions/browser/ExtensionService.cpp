@@ -2,7 +2,7 @@
 
 #include "WorkbenchServiceIds.h"
 #include "platform/commands/common/ICommandService.h"
-#include "environment/IEnvironmentService.h"
+#include "platform/environment/common/environment.h"
 #include "workbench/services/extensions/common/ExtensionScanner.h"
 #include "NativeExtensionLoader.h"
 

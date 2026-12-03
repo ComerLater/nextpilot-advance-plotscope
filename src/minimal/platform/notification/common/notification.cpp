@@ -1,4 +1,4 @@
-#include "notification/NotificationService.h"
+#include "platform/notification/common/notification.h"
 
 #include <QDateTime>
 

@@ -1,4 +1,4 @@
-#include "storage/StorageService.h"
+#include "platform/storage/common/storage.h"
 
 #include <QDebug>
 #include <QDir>

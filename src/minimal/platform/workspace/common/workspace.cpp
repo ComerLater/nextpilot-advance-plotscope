@@ -1,4 +1,4 @@
-#include "workspace/WorkspaceService.h"
+#include "platform/workspace/common/workspace.h"
 
 #include <QDir>
 

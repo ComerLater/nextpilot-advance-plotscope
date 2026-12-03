@@ -1,11 +1,11 @@
 #pragma once
 
-#include "platform/environment/include/environment/IEnvironmentService.h"
-#include "platform/storage/include/storage/IStorageService.h"
-#include "platform/workspace/include/workspace/IWorkspaceContextService.h"
-#include "platform/notification/include/notification/INotificationService.h"
+#include "platform/environment/common/environment.h"
+#include "platform/storage/common/storage.h"
+#include "platform/workspace/common/workspace.h"
+#include "platform/notification/common/notification.h"
 #include "platform/dialogs/common/dialogs.h"
-#include "platform/telemetry/include/telemetry/ITelemetryService.h"
+#include "platform/telemetry/common/telemetry.h"
 
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 
@@ -18,7 +18,6 @@
 #include "parts/statusbar/StatusbarPart.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/keybinding/common/KeybindingsRegistry.h"
-#include "storage/IStorageService.h"
 #include "workbench/common/contributions/IWorkbenchContribution.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include <QJsonObject>

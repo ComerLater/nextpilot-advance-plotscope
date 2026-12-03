@@ -21,12 +21,12 @@
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 
 // A0-M7h/M7p：六个 platform 服务面（VSCode 对位）。
-#include "workspace/IWorkspaceContextService.h"
-#include "environment/IEnvironmentService.h"
-#include "notification/INotificationService.h"
+#include "platform/workspace/common/workspace.h"
+#include "platform/environment/common/environment.h"
+#include "platform/notification/common/notification.h"
 #include "platform/dialogs/common/dialogs.h"
-#include "telemetry/ITelemetryService.h"
-#include "storage/IStorageService.h"
+#include "platform/telemetry/common/telemetry.h"
+#include "platform/storage/common/storage.h"
 
 namespace nextpilot::plotscope::workbench {
 

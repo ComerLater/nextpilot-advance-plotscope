@@ -1,7 +1,7 @@
 // A0-M7p：IStorageService 契约验收（VSCode platform/storage 对位）。
 // 自检式（自带 main + CHECK），理由同 test_platform_services：clang-tidy 增量门禁在
 // PS_BUILD_TESTS=OFF 下看不到 doctest include 路径。
-#include "storage/StorageService.h"
+#include "platform/storage/common/storage.h"
 
 #include <QCoreApplication>
 #include <QDir>

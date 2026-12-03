@@ -10,7 +10,7 @@
 #include "workbench/common/contributions/LifecyclePhase.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "InstantiationService.h"
-#include "workspace/IWorkspaceContextService.h"
+#include "platform/workspace/common/workspace.h"
 
 #include <QDebug>
 #include <QWidget>
