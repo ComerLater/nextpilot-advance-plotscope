@@ -109,10 +109,10 @@
 
 ## 轮 6：落位/命名自造
 
-- `SyntaxHighlighter.h/.cpp`（workbench/contrib/files/browser）：基准无同名，高亮归 `vs/editor/common/languages/supports/tokenization.ts`；**不借"Qt 豁免"保留自造文件**——Qt `QSyntaxHighlighter` 只是实现形式（允许），但文件名/落位/契约要按基准迁移或删除自造文件、并入基准对位文件。
-- `fuzzyScorer.h`：`scoreFuzzy` → 基准 `fuzzyScore`，命名空间从 workbench 归 base。
-- `LogService` → `ILogService`（基准 `trace/debug/info/warn/error/getLevel/onDidChangeLogLevel`）；环形缓冲语义归 `IOutputService` 或对位实现。
-- **验收**：双配置 + ctest + preflight 全绿。
+- `fuzzyScorer.h/.cpp`：**取证修正（轮6执行时）——基准文件名即 `fuzzyScorer.ts`、函数即 `scoreFuzzy`（`vs/base/common/fuzzyScorer.ts:25`）**，计划"scoreFuzzy→fuzzyScore"是取证混淆（`fuzzyScore` 属 `filters.ts:698`，另一个低级函数）。本仓文件名/函数名已对位，唯一偏离是命名空间写成 `workbench` 而物理落位已在 `base/common`。处置：命名空间 `workbench` → `base`（对位 `base/common/lifecycle.h`），调用点 `commandsQuickAccess.cpp` 与测试 `using` 同步。**已完成**。
+- `SyntaxHighlighter.h/.cpp`（workbench/contrib/files/browser）：审计 5.4 定 owner 保留项（类名 `SyntaxHighlighter` 保留），但违反"文件名小写化"严格判据（§7 判据①）。处置：`git mv` 改小写 `syntaxHighlighter.h/.cpp`，同步 include（cpp 自包含 / textEditor.cpp / test_text_editor.cpp）与 CMake。**已完成**；src/minimal 大写文件名残留归零。
+- `LogService`（platform/log/common/logService.h/.cpp）：**取证修正（轮6执行时）——基准类名即 `LogService`（`vs/platform/log/common/logService.ts:10`），本仓类名与落位（platform/log/common）均已对位**，计划"→ILogService"是取证错误（`ILogService` 只是基准接口名，非类名）。审计未列违例。真正偏离在**契约（质）**：本仓 `LogService` 是消息流容器（append/all/filtered/clear，输出/问题/调试控制台共用数据源），缺基准 `trace/debug/info/warn/error/getLevel/setLevel/onDidChangeLogLevel/flush`。此项属"契约边界补齐"，**转轮8处理**（与 IEditorService 等 7 处契约裁剪同轮）；本轮命名/落位维不动。
+- **验收**：双配置 + ctest + preflight 全绿；src/minimal 大写文件名残留 0。
 
 ## 轮 7：形式空壳清理（接到 UI 或按基准撤销）
 
@@ -131,6 +131,7 @@
 ## 轮 8：契约边界补齐（无豁免，全部按基准）
 
 - `IEditorService`（20+ → 4）、`IEditorResolverService`、`IStatusbarService`、`IViewsService`、`IConfigurationService`、`IThemeService`、`ConfigurationScope`（3→6 值）、`IDialogService::confirm`（bool→Promise 语义）。
+- `LogService`（轮6转入）：类名/落位已对位基准 `vs/platform/log/common/logService.ts:10`，但契约缺失——需补基准 `ILogService`/`ILogger`（`log.ts:16/233`）的 `trace/debug/info/warn/error/getLevel/setLevel/onDidChangeLogLevel/flush`，`Message.level`（字符串）对位 `LogLevel` 枚举（Off/Trace/Debug/Info/Warning/Error）；现有 append/all/filtered 作为消息流读取面保留（输出/问题/调试控制台数据源，基准 IOutputService 数据面的 C++ 形态）。
 - **全部按基准补齐方法/签名/返回值/事件时机，做到六维一致**——不是只把名字对齐。每个接口补完后用基准语义输入跑一遍（如 `IEditorService.openEditor` 的入参形态、返回语义、关闭事件时机；`IDialogService.confirm` 的 Promise 结果语义）。
 - **无自造豁免**：用户裁定六维全部 1:1、没有自造豁免。裁剪的能力一律按基准补齐；基准确无对应物的（本仓特有命令如 `theme.toggle`/`file.screenshot`）删除或改成基准机制实现，不新增自造契约。**不得以"登记例外"回避对齐**——例外只剩 ADS/SARibbon 第三方基座对接与 C++ 纯语言形式差异（且功能结果必须一致），不因"AGENTS §3/§9 已登记"就保留自造。
 - **验收**：六维核对无自造残留；双配置 + ctest + preflight 全绿；每个补齐接口有基准语义验证。

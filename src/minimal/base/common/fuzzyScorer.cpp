@@ -1,6 +1,6 @@
 #include "base/common/fuzzyScorer.h"
 
-namespace nextpilot::plotscope::workbench {
+namespace nextpilot::plotscope::base {
 
 namespace {
 
@@ -75,4 +75,4 @@ int scoreFuzzy(const QString &query, const QString &target)
     return score;
 }
 
-} // namespace nextpilot::plotscope::workbench
+} // namespace nextpilot::plotscope::base

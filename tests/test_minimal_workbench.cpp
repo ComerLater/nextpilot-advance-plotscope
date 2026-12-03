@@ -47,7 +47,7 @@ int main(int argc, char *argv[])
 
     // A0-M7j 目标一：模糊打分。连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。
     {
-        using nextpilot::plotscope::workbench::scoreFuzzy;
+        using nextpilot::plotscope::base::scoreFuzzy;
         const QString exact = QStringLiteral("settings");
         CHECK(scoreFuzzy(QStringLiteral("sett"), exact) >= 0);
         CHECK(scoreFuzzy(QStringLiteral("zzzz"), exact) < 0);

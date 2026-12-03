@@ -1,4 +1,4 @@
-#include "SyntaxHighlighter.h"
+#include "syntaxHighlighter.h"
 
 #include "platform/theme/common/theme.h"
 #include "editor/common/languages/supports/tokenization.h"

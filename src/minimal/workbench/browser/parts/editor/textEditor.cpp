@@ -3,7 +3,7 @@
 #include "editor/contrib/find/browser/findController.h"
 #include "editor/contrib/find/browser/findWidget.h"
 #include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
-#include "workbench/contrib/files/browser/SyntaxHighlighter.h"
+#include "workbench/contrib/files/browser/syntaxHighlighter.h"
 #include "platform/theme/common/theme.h"
 #include "platform/theme/common/themeService.h"
 

@@ -327,8 +327,8 @@ int CommandPalette::itemScore(const Item &item, const QString &query) const
         return 0;
     // 标题/分类/关键字拼接串打一次分；id 单独打一次，取较高值（对位 VSCode label 与 id 分别匹配）。
     const QString haystack = QStringLiteral("%1 %2 %3 %4").arg(item.title, item.id, item.category, item.keywords);
-    const int joined = scoreFuzzy(q, haystack);
-    const int byId = scoreFuzzy(q, item.id);
+    const int joined = base::scoreFuzzy(q, haystack);
+    const int byId = base::scoreFuzzy(q, item.id);
     return qMax(joined, byId);
 }
 

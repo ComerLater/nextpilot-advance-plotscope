@@ -98,8 +98,8 @@ add_library(ps_workbench_browser OBJECT
     # A0-M7i：编辑器最小可用增强（行号 / 语法高亮 / 查找替换）。
     ../../editor/browser/viewParts/lineNumbers/lineNumbers.cpp
     ../../editor/browser/viewParts/lineNumbers/lineNumbers.h
-    ../contrib/files/browser/SyntaxHighlighter.cpp
-    ../contrib/files/browser/SyntaxHighlighter.h
+    ../contrib/files/browser/syntaxHighlighter.cpp
+    ../contrib/files/browser/syntaxHighlighter.h
     ../../editor/contrib/find/browser/findWidget.cpp
     ../../editor/contrib/find/browser/findWidget.h
     ../../editor/contrib/find/browser/findController.cpp
