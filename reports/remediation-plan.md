@@ -256,3 +256,11 @@
 
 - `ActivityBar`→`ActivityBarCompositeBar`：**审计取证错误已纠正**。基准 activitybarPart.ts 有**两个类**：`ActivitybarPart`（:46，编排）与 `ActivityBarCompositeBar`（:423，竖条控件本体）。审计说"ActivityBar 合并进 ActivitybarPart"是错的——基准两类并存，本仓拆成两类正是对位。改名为 `ActivityBarCompositeBar` 后，本仓两类与基准同文件两类完全对位，形质一致；不合并（合并会破坏 ADS 通栏装配，用户豁免项）。31 处引用已改，注释同步标注基准行号。**已提交**。
 - `ThemeTokens`→`TokenTheme` 并入 tokenization.h：**取证错误，给依据保留**。本仓 `ThemeTokens`（theme.h）是色表查询类（color/seriesColor/adaptColor/table，按 ColorScheme 取 QColor），`TokenTheme`（tokenization.h:11）是语法高亮 scope→token名+字形静态映射（不持有颜色），二者职责完全不同；本仓 `TokenTheme` 已对位基准同名类（tokenization.ts:194）。强行合并会同名冲突。基准无 `ThemeTokens` 同名类，其对应物是分散的 ColorMap + ITheme.getColor；本仓色表是 C++/Qt 主题实现的必需数据层，无单一同名类可照抄，属声明层自造（审计 5.1），给依据保留。
+
+### 轮13 验收（2026-12-04）
+
+- 提交：b522f983（批1）、99745d69（批2）、0b33f179（批4）；批3 无可改项（两项审计误报给依据保留）。
+- 双配置：build-ccache 287/287、build-debug 100%，均只有既有 incomplete-type 警告。
+- ctest：双配置 32/32 全绿。
+- 三条机械判据：①大写文件名残留 0 ✓；②基准无同路径文件 5（=3 项登记项 workbenchActions/SyntaxHighlighter/ps_native_abi）✓；③审计第三节旧名残留仅 5 项（Action2MenuItem/MenuSpec/MenuGroupSpec 归声明层深水区、IDescriptor/SingletonServiceDescriptor 为 C++ 形式差异取证误报），其余全清。
+- 待办深水区（审计第五节声明层整体）：Action2MenuItem/MenuSpec/MenuGroupSpec→IMenuItem/IMenuGroup 需随 contribution 声明层强类型化整体处理，字段语义不同不能孤立改名。
