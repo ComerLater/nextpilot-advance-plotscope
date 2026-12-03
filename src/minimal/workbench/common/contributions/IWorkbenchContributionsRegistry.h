@@ -2,7 +2,7 @@
 
 #include "LifecyclePhase.h"
 #include "IWorkbenchContribution.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 #include <QString>
 

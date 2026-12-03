@@ -1,7 +1,7 @@
 #include "workbench.common.main.h"
 
 #include "platform/instantiation/common/extensions.h"
-#include "platform/instantiation/include/InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 
 #include "platform/configuration/common/ConfigurationService.h"

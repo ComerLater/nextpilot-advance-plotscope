@@ -5,7 +5,7 @@
 //
 // 标识值只用于容器键与诊断；取用同时校验 ServiceTypeTag<T>。
 
-#include "platform/instantiation/include/ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 #include "platform/log/common/LogService.h"
 #include "platform/configuration/common/ConfigurationService.h"
 #include "platform/commands/common/ICommandService.h"

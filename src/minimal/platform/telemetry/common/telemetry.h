@@ -7,7 +7,7 @@
 // 默认实现不落盘、不联网（NullTelemetryService）——上报通道另卡，且必须在开启遥测后才挂接。
 // 纯数据，无 QWidget，headless 可测。
 
-#include "ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QMap>
 #include <QString>

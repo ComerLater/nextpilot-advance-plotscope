@@ -5,7 +5,7 @@
 
 #include "IViewsService.h"
 #include "workbench/common/views/ViewRegistry.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 // 注册半（复审必修 2）：工厂实现留 gui/views、经头文件导出，本 TU 在 gui 层
 // 经 IViewsService 装配口登记（A2d 第⑤步：工作台不再直查 ViewRegistry）；

@@ -3,7 +3,7 @@
 // 子容器未命中回父容器，本容器造的实例由本容器 dispose。
 #include "doctest/doctest.h"
 
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 #include <QString>
 #include <QStringList>

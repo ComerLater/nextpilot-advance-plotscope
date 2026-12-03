@@ -13,7 +13,7 @@
 //   - `diagnostics()`：注册/取用失败的诊断记录，基准无对应，排障用。
 //   - 服务标识在集合内以 `id.name()` 为键并保留 `typeTag` 校验，取代 `Map<ServiceIdentifier, any>`。
 
-#include "IInstantiationService.h"
+#include "instantiation.h"
 
 #include <QHash>
 #include <QSet>

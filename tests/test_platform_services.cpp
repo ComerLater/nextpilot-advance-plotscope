@@ -3,7 +3,7 @@
 // onDidAddNotification），不在 platform 层暴露 history/events/requests 等测试接缝 API。
 // 采用自检式（自带 main + CHECK 宏），不依赖 doctest——与 test_workbench_startup 同口径，
 // 避免 clang-tidy 增量门禁在 PS_BUILD_TESTS=OFF 配置下找不到 doctest 头而误报。
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 #include <memory>
 #include "platform/workspace/common/workspace.h"

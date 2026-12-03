@@ -4,7 +4,7 @@
 #include "Workbench.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "ProductConfiguration.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "IStatusbarService.h"
 #include "IViewsService.h"
 #include "IExtensionService.h"

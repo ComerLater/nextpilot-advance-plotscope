@@ -7,7 +7,7 @@
 // 所有值由构造参数注入（不读全局 getenv / QCoreApplication），headless 可测、
 // 跨进程可复现。纯接口，无 QObject。
 
-#include "ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QString>
 

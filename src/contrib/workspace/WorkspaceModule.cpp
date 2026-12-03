@@ -3,7 +3,7 @@
 #include "ExtensionRegistration.h"
 #include "ErrorCodes.h"
 #include "IIntentExecutor.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"
 #include "IWindow.h"
 #include "ICommands.h"

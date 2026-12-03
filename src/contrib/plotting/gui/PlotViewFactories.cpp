@@ -4,7 +4,7 @@
 
 #include "workbench/common/contributions/ContributionParser.h"
 #include "IIntentExecutor.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "InstrumentView.h"
 #include "PlotThumbnails.h"
 #include "PlotWorkspace.h"

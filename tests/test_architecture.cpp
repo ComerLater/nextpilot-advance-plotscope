@@ -13,7 +13,7 @@
 #include "ServiceLocator.h"
 #include "IWorkbenchContribution.h"
 #include "ICommands.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "CommandAdapter.h"
 #include "DecodedFrame.h"
 #include "IMessageParser.h"

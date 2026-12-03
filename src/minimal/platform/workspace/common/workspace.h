@@ -11,7 +11,7 @@
 // 本服务只读，文件夹在组合根构造时注入（见 WorkspaceService）。
 // 纯接口，无 QObject；platform 层无 QWidget、无上层依赖，headless 可测。
 
-#include "ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QString>
 #include <QStringList>

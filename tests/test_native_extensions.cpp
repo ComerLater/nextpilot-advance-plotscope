@@ -5,7 +5,7 @@
 //   缺失工厂符号、providers 与 vtable 链不匹配、无工厂纯声明扩展激活。
 #include "ExtensionScanner.h"
 #include "NativeExtensionLoader.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/extensions/browser/ExtensionService.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 

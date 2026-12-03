@@ -7,7 +7,7 @@
 #include "BatchRunner.h"
 #include "PythonHandler.h"
 #include "IIntentExecutor.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "IScriptCapabilities.h"
 #include "IWorkspace.h"
 #include "ICommands.h"

@@ -9,7 +9,7 @@
 #include "workbench/common/contributions/Contribution.h"
 #include "workbench/common/contributions/ContributionParser.h"
 #include "IWorkbenchContribution.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"
 #include "ICommands.h"
 #include "IScriptCapabilities.h"

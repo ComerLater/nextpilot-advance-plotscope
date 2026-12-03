@@ -4,7 +4,7 @@
 #include "DataCommands.h"
 #include "DataTablePanel.h"
 #include "IIntentExecutor.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/views/ViewRegistry.h"
 
 #include "AppContext.h"

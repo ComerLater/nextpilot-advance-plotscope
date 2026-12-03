@@ -5,7 +5,7 @@
 #include "ProtocolIntentHandler.h"
 #include "workbench/common/contributions/Contribution.h"
 #include "IWorkbenchContribution.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "ICommands.h"
 #include "CommandAdapter.h"
 

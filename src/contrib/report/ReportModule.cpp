@@ -1,7 +1,7 @@
 #include "ReportModule.h"
 
 #include "IReportExportHost.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 namespace nextpilot::plotscope::report {
 

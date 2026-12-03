@@ -4,8 +4,8 @@
 // `ServicesAccessor` 是取服务的唯一入口，`IInstantiationService` 只声明
 // createInstance / invokeFunction / createChild / dispose。
 
-#include "../common/descriptors.h"
-#include "../common/serviceCollection.h"
+#include "descriptors.h"
+#include "serviceCollection.h"
 
 #include <QString>
 
@@ -48,8 +48,8 @@ public:
     }
 
     template <class Fn, class... Args>
-    auto invokeFunction(Fn &&fn, Args &&...args)
-        -> decltype(fn(std::declval<ServicesAccessor &>(), std::declval<Args>()...))
+    auto invokeFunction(Fn &&fn,
+                        Args &&...args) -> decltype(fn(std::declval<ServicesAccessor &>(), std::declval<Args>()...))
     {
         ServicesAccessor a = accessor();
         return fn(a, std::forward<Args>(args)...);

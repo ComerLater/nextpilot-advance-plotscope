@@ -7,7 +7,7 @@
 #include "PlotDocument.h"
 
 #include "ChannelTransformConfig.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"
 #include "ICommands.h"
 #include "IScriptCapabilities.h"

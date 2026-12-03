@@ -6,7 +6,7 @@
 #include "DebugConsolePanel.h" // 内置 REPL 视图（workbench.panel.repl）
 #include "ProblemsPanel.h"     // 内置「问题」视图（workbench.panel.markers）
 #include "IIntentExecutor.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/views/ViewRegistry.h"
 
 #include "AppContext.h"

@@ -15,7 +15,7 @@
 //   - get 系列以空串/空对象兜底，不返回"未设置"：C++ 侧不为每个键引入 optional 返回。
 //   - 官方 node 侧落 SQLite；本仓用 JSON 文件，属存储介质差异，不改变键值语义。
 
-#include "ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QJsonObject>
 #include <QJsonValue>

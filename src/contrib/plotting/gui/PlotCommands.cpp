@@ -4,7 +4,7 @@
 #include "ICommands.h"
 #include "IIntentExecutor.h"
 #include "IStatusbarService.h"
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 #include <QApplication>
 #include <QCursor>

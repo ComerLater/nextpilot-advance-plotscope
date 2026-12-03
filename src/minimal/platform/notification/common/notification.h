@@ -7,7 +7,7 @@
 // 载荷是纯数据（无 QWidget），platform 层 headless 可测。不负责显示时长/进度条/按钮的 UI
 // 呈现，也不在 platform 层保留通知历史——那属 workbench 层职责（官方 NotificationsModel）。
 
-#include "ServiceIdentifier.h"
+#include "platform/instantiation/common/ServiceIdentifier.h"
 
 #include <QDateTime>
 #include <QString>

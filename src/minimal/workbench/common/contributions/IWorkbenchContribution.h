@@ -9,7 +9,7 @@
 // 扩展宿主里的扩展不走本接口：它们实现 IExtensionService 的扩展入口。两者
 // 区分开，避免把“进程内核心 contrib”和“extension host 扩展”混成一层。
 
-#include "InstantiationService.h"
+#include "platform/instantiation/common/instantiationService.h"
 
 namespace nextpilot::plotscope::workbench {
 
