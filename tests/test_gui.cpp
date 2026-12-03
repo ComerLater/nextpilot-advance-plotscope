@@ -18,7 +18,6 @@
 
 #include "DataManagerPanel.h"
 #include "DataTablePanel.h"
-#include "views/diagnostics/DiagnosticsPanel.h"
 #include "ImportDialog.h"
 
 #include "ScriptPanels.h"
@@ -966,10 +965,7 @@ int main(int argc, char *argv[])
         auto *ctx = window.context();
         CHECK(ctx != nullptr);
         // sidebar（3d 已回退：属性面板留工厂表落右栏 SecondarySidebar，不占左栏）+ bottom：
-        QWidget *diag = ctx->openView(QStringLiteral("diagnostics"));
-        CHECK(diag != nullptr);
-        CHECK(binder->panelWidgets(ViewContainerLocation::Panel).contains(diag));
-        CHECK(binder->dockPageTitle(QStringLiteral("diagnostics")) == QStringLiteral("诊断"));
+        // 自造 diagnostics 视图已删；问题/诊断沿用 VSCode workbench.panel.markers 机制。
         // auxiliary：
         QWidget *aux = ctx->openView(QStringLiteral("probe.aux.view"));
         CHECK(aux != nullptr);
@@ -1153,7 +1149,6 @@ int main(int argc, char *argv[])
         CHECK(activityIds.contains(QStringLiteral("data")));
         CHECK(activityIds.contains(QStringLiteral("script")));
         CHECK(activityIds.contains(QStringLiteral("analysis")));
-        CHECK(activityIds.contains(QStringLiteral("diagnostics")));
         CHECK(activityIds.contains(QStringLiteral("plot"))); // 绘图域 Activity（c4b 起归 PlotModule 声明）
 
         // A2c：plot.properties 归位进左栏（views 声明 area=sidebar，owner plot），
@@ -1210,10 +1205,9 @@ int main(int argc, char *argv[])
         CHECK(binder->captureState().value(QStringLiteral("layoutVersion")).toInt() == 4);
 
         // badge 与 Activity 顺序配置可改、可读。
-        binder->setActivityBadge(QStringLiteral("diagnostics"), 7);
-        CHECK(binder->activityBadge(QStringLiteral("diagnostics")) == 7);
-        binder->setActivityOrder({QStringLiteral("script"), QStringLiteral("data"), QStringLiteral("analysis"),
-                                  QStringLiteral("diagnostics")});
+        binder->setActivityBadge(QStringLiteral("script"), 7);
+        CHECK(binder->activityBadge(QStringLiteral("script")) == 7);
+        binder->setActivityOrder({QStringLiteral("script"), QStringLiteral("data"), QStringLiteral("analysis")});
         CHECK(binder->activityIds().first() == QStringLiteral("script"));
         binder->setActivityOrder(activityIds);
 
@@ -3742,17 +3736,11 @@ int main(int argc, char *argv[])
         panel->showChip(0);
     }
 
-    // --- M2.8 诊断面板：注册树全景（杀手场景收口）---
+    // --- diag.registries 视图动作：注册树全景（杀手场景收口）---
     //
-    // 打开「诊断」dock 面板（按需创建），断言：
-    //   1) diag.registries 枚举到 extension 等全部节点（R4 static 节点上树；
-    //      A2d：panel-factory 节点随工厂表退场）；
-    //   2) 面板行数 == 组合根树上节点数（面板与 diag.registries 同一条数据路径）；
-    //   3) 诊断面板归 ViewContainerLocation::Panel（工作台级 diagnostics Activity 入口，单一来源）。
+    // 自造 DiagnosticsPanel 已删：问题/诊断沿用 VSCode workbench.panel.markers
+    // （ProblemsPanel，script contrib）机制。此处只保留 diag.registries 数据面断言。
     {
-        // 诊断面板归 ViewContainerLocation::Panel（底部面板组），不再是注册表插槽；
-        // 插槽只剩 RibbonPage / RibbonGroup 两类（见 test_architecture 死槽检查）。
-
         // diag.registries：9 类节点齐全（遗留4/遗留5 收口全量上树；
         // A8b contributes 是 Extension 的属性面，不新增 kind；
         // A2d：panel-factory 节点随旧工厂表退场）。
@@ -3772,16 +3760,7 @@ int main(int argc, char *argv[])
         CHECK(kinds.contains(QStringLiteral("parser")));
         CHECK(kinds.contains(QStringLiteral("recording-format")));
         CHECK(kinds.contains(QStringLiteral("recording-backend")));
-
-        // 打开诊断面板（首次按需创建），面板行数 == 树上节点数
-        // A2b 笔2b 第②步：诊断工厂已迁 ViewRegistry（owner core.workbench），
-        // 调用点随之迁 openView（落区由容器 area=bottom 决定 → 底部 Panel）。
-        QWidget *diagWidget = window.context()->openView(QStringLiteral("diagnostics"));
-        CHECK(diagWidget != nullptr);
-        auto *diag = qobject_cast<nextpilot::plotscope::gui::DiagnosticsPanel *>(diagWidget);
-        CHECK(diag != nullptr);
-        CHECK(diag->refresh() == application.context().registryTree().nodes().size());
-        OK("诊断面板：注册树节点齐全，面板行数==树上节点数（diag.registries 同路）");
+        OK("diag.registries：注册树 9 类节点齐全（数据面，诊断面板沿用 VSCode problems 机制）");
     }
     // --- c3b-2d 主题令牌：声明 → 实际可解析 ---
     {
@@ -4188,8 +4167,8 @@ int main(int argc, char *argv[])
         CHECK(ax != nullptr);
 
         // 前置：前面的"包主题令牌"用例直接 setExtensionTokens(packTokens) 覆盖过扩展表，
-        // 模块 token 会被挤掉。切一次主题触发 themeChanged → 工作台 refreshThemeTokens()
-        // 重新合并（模块 token 在内），再切回来，状态才对得上真实装配。
+        // 模块 token 会被挤掉。切一次主题触发 themeChanged（画布经 palette 重推语义色），
+        // 再切回来，状态才对得上真实装配。工作台已无 refreshThemeTokens 读回链。
         CHECK(window.themeManager() != nullptr);
         const auto beforeTheme = window.themeManager()->current();
         const auto otherTheme = beforeTheme == WorkbenchThemeService::Theme::Dark ? WorkbenchThemeService::Theme::Light

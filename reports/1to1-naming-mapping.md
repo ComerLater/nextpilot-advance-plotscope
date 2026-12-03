@@ -212,3 +212,18 @@
 **一处超出落位表的技术连带（请管理员复核）**：`cmake/ArchitectureGuard.cmake` + 唯一真源 `tools/ci/architecture_contract.py` 里有 6 条专门针对 `workbench/common/include/*` 目录的 include 规则（禁 DatasetRegistry/SourceRegistry/ExtensionRegistry/TransformHub/IngestPipeline/Toolbox）。容器删除后这些规则 glob 覆盖为 0，触发守卫"规则失效"自检 FATAL。因这 6 条模式**已全部被 `minimal/*` 通用规则覆盖**（GLOB_RECURSE 覆盖整个 minimal 树），随容器一并删除，防护不削弱（守卫确认 include 规则 13 条全部有覆盖、扫描 488 文件）。未放宽任何正则、未改 target 层映射。
 
 **验收**：残留计数 **51 → 50**（降 1，对应删 `IThemeTokensService.h`）；`IThemeTokensService.h` include 路径全仓残留 0；`themeService.h`（L1）并入后层契约"无跨层倒挂、无同层横向依赖"，`ThemeTokenSpec` 为纯数据结构、include 根全局可解析；Release+Debug 双配置编译绿、ctest 32/32、架构守卫全过。未合并、未关 issue、未推 main。
+
+---
+
+## 执行回执：删除 IThemeTokensService 死链 + DiagnosticsPanel（用户最新指令 / 管理员同口径）
+
+按用户最新指令（"管理员也是我给他指令"）：`IThemeTokensService` 不需要、采用 VSCode 主题切换机制；`DiagnosticsPanel` 不需要、沿用 VSCode 的 problems/诊断机制。两项均属**本仓自造、基准无对应类型**的历史债务，按 1:1 基准口径直接删除，不再保留读回面/自造面板。
+
+| 删除项（本仓自造，基准无此类型）                                                              | 处置                                                                                                                                      | VSCode 对位机制（保留/沿用）                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform/theme/common/themeService.h` 内 `IThemeTokensService` 类 + `contribution.h` include | 删类定义；服务标识 `theme.tokens.readback` 无任何注册点、`m_themeTokensService` 恒 nullptr、`refreshThemeTokens()` 为空操作，整条死链删除 | `IThemeService`/`IWorkbenchThemeService` 的 `setTheme`/`toggle`/`color`/`onDidChangeTheme` + `WorkbenchThemeService::registerExtensionTokens/Colors`（扩展 contributes 灌入） |
+| `workbench/contrib/diagnostics/browser/DiagnosticsPanel.h/.cpp` + `createDiagnosticsPanel`    | 删文件、删 view 声明（`diagnostics`）、删 provider 注册、删默认面板项、删 qrc 图标入口、删 `view.togglePanel` 特判                        | `workbench.panel.markers`（`ProblemsPanel`，script contrib，VSCode `markersView.ts` 对位）；`diag.registries` 视图动作数据面保留                                              |
+
+**删除面**：workbench.cpp（kThemeTokensId / m_themeTokensService / 3 处 refreshThemeTokens 调用 / 函数体 / togglePanel 特判）、workbench.h（前向声明/方法/成员）、BuiltinWorkbenchViews.cpp、WorkbenchViewContributions.cpp/.h、CMakeLists.txt（源+include 根）、ProductConfiguration.cpp（默认面板）、icons.qrc、workbenchThemeService.cpp（注释）、tests（test_gui / test_gui_shell / test_workbench_startup / test_workbench_extensions 计数与断言）。`diag.registries` 命令动作未删。
+
+**验收**：残留计数 **50 → 48**（降 2，对应删 `DiagnosticsPanel.h/.cpp`）；`IThemeTokensService`/`theme.tokens.readback`/`createDiagnosticsPanel` 源码残留 0（仅剩删除说明注释）；架构守卫 13 条 include 规则全有覆盖、扫描 486 文件；Release+Debug 双配置 `cmake --build ... -j4` 绿、ctest 32/32 双绿；ccache 命中 1698→1792（缓存生效）。未合并、未关 issue、未推 main。

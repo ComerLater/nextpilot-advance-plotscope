@@ -9,7 +9,6 @@
 
 #include <QColor>
 #include "platform/instantiation/common/instantiation.h"
-#include "editor/browser/services/contribution.h" // ThemeTokenSpec（IThemeTokensService 声明面，纯数据）
 #include <QMetaObject>
 #include <QString>
 
@@ -30,19 +29,12 @@ public:
     virtual QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &themeId)> listener) = 0;
 };
 
-// 扩展主题 token 读回（工作台读回面，不直连 ExtensionRegistry）。
-// 本仓自建接口：基准 `themeService.ts` 无此类型；按管理员 52586169 落位表第2步
-// "并入 themeService.h（已定）"归并至此，删独立文件。声明面 ThemeTokenSpec 纯数据，
-// 实现由装配层提供。类名/方法签名 PascalCase 不变。
-class IThemeTokensService
-{
-public:
-    virtual ~IThemeTokensService() = default;
-
-    // 扩展 token 全集：包 token 优先、模块 token 兜底，按 id 去重（先到者优先）、
-    // 按 id 升序。
-    virtual QList<nextpilot::plotscope::workbench::ThemeTokenSpec> tokens() const = 0;
-};
+// 说明：本仓曾在 workbench/common/include/IThemeTokensService.h 自建一个"扩展主题
+// token 读回"接口（基准 `themeService.ts` 无此类型），并入本文件后确认其服务标识
+// `theme.tokens.readback` 无任何注册点、实现类缺失，是一条永远走不到的死链，已删除。
+// 主题切换/扩展 token 注入一律走 VSCode 原生机制：IThemeService / IWorkbenchThemeService
+// （setTheme/toggle/color/onDidChangeTheme）+ WorkbenchThemeService 的
+// registerExtensionTokens/registerExtensionColors（扩展 contributes 灌入路径）。
 
 } // namespace nextpilot::plotscope::workbench
 

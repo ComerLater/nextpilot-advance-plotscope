@@ -200,7 +200,7 @@ QColor WorkbenchThemeService::resolvedColor(const QString &token)
 
 void WorkbenchThemeService::setExtensionTokens(const QList<nextpilot::plotscope::workbench::ThemeTokenSpec> &tokens)
 {
-    // 基础表来自 IThemeTokensService；owner 表由 contributes.themeTokens 挂载。
+    // 基础表由装配期直接灌入；owner 表由 contributes.themeTokens 挂载（VSCode 扩展色路径）。
     // 两者分开存，主题刷新只替换基础表，不冲掉扩展声明。
     m_baseExtTokens = tokens;
     rebuildExtensionTokens();

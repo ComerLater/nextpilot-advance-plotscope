@@ -15,7 +15,8 @@ namespace nextpilot::plotscope::workbench {
 // 注册 core.workbench 的 view provider。幂等：registerViewProvider 先到者为准。
 // services 无 views.registry（未装配）时返回 false，不硬造。
 bool registerWorkbenchViews(instantiation::InstantiationService *services);
-// 声明半：sidebar/panel 容器与 output/diagnostics 视图；provider 由 registerWorkbenchViews 装。
+// 声明半：panel 容器与 output 视图；provider 由 registerWorkbenchViews 装。
+// 问题/诊断视图（workbench.panel.markers）归 VSCode 内置 contrib（script gui）声明。
 ContributesDoc builtinWorkbenchViewContributes();
 
 } // namespace nextpilot::plotscope::workbench

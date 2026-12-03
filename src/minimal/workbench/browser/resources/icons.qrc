@@ -50,7 +50,6 @@
     <file alias="terminal.svg">icons/terminal.svg</file>
     <file alias="script_debug.svg">icons/script_debug.svg</file>
     <file alias="property.svg">icons/property.svg</file>
-    <file alias="diagnostics.svg">icons/diagnostics.svg</file>
     <file alias="can_bus.svg">icons/can_bus.svg</file>
     <!-- 底部面板条图标（输出 / 问题 / 调试控制台） -->
     <file alias="output.svg">icons/output.svg</file>

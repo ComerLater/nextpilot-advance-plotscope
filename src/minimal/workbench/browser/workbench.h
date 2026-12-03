@@ -93,7 +93,6 @@ class QAction;
 
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
-class IThemeTokensService;
 class IExtensionService;
 class IExtensionService;
 class IViewsService;
@@ -295,8 +294,6 @@ private:
     // Workspace 里的工作台 UI 配置（Activity 顺序/显隐、侧栏显隐/宽度）。
     void applyWorkspaceUiConfig();
     void saveWorkspaceUiConfig();
-    // 把包 token + 模块 onAttach 声明的语义色合并灌进主题（验收 8）。
-    void refreshThemeTokens();
     void toggleSideBar();
     // 退出钩子：把窗口态与工作台布局落进运行态 storage（同一键只一条真相）。
     // 落盘失败只提示不阻断——退出路径不该因为磁盘问题卡住用户。
@@ -395,9 +392,6 @@ private:
     nextpilot::plotscope::log::LogService *m_log = nullptr;
     std::function<bool(const QString &, QString *)> m_invokeCommand;
     std::function<bool(const QString &, const QHash<QString, QVariant> &)> m_evalWhen; // 系统级主题管理，生命周期归宿主
-    // 工作台读回服务（A8b-M2 裁定 52441633 §三）：格式提示/扩展主题 token/Ribbon 页组
-    // 都经 workbench 接口读回，MainWindow 不直连扩展注册表。借用指针，归装配层。
-    const nextpilot::plotscope::workbench::IThemeTokensService *m_themeTokensService = nullptr;
     // Ribbon 页/组读回服务（裁定 52442006 Step 4）：未装配（bare 工作台）为 nullptr。
     nextpilot::plotscope::workbench::MenuRegistry *m_menuRegistry = nullptr;
     // 视图/编辑器服务接口面（= m_views / m_editor 的接口子对象；未装配为 nullptr）。

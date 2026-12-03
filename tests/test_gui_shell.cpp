@@ -97,13 +97,13 @@ int main(int argc, char *argv[])
         OK("工作台基线：Ribbon 3 页 + 7 组骨架就位（业务页归模块）");
     }
 
-    // --- D) 活动栏工作台级入口（diagnostics 归工作台，不经任何模块）---
+    // --- D) 活动栏工作台级入口（自造 diagnostics 入口已删，诊断走 VSCode problems）---
     {
         auto *binder = window.activitybarPart();
         CHECK(binder->bar() != nullptr);
         const QStringList ids = binder->activityIds();
-        CHECK(ids.contains(QStringLiteral("diagnostics")));
-        OK("工作台基线：活动栏只有工作台级入口");
+        CHECK(!ids.contains(QStringLiteral("diagnostics")));
+        OK("工作台基线：活动栏无自造 diagnostics 入口（沿用 VSCode problems）");
     }
 
     // --- E) 菜单面：工作台标准动作落 MenuRegistry（menubar/<pageId>），不靠业务 ---

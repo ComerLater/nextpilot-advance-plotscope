@@ -235,10 +235,11 @@ int main(int argc, char *argv[])
     CHECK(!directService.registerExtension(directReserved, {}));
     directReserved.identifier = QStringLiteral("app.direct");
     CHECK(!directService.registerExtension(directReserved, {}));
-    // 壳视图声明：panel 容器 + output/problems 两个视图；Ribbon 页/组来自壳扩展 contributes。
+    // 壳视图声明：panel 容器 + output 一个视图；Ribbon 页/组来自壳扩展 contributes。
+    // problems/诊断沿用 VSCode workbench.panel.markers（script contrib），不在工作台壳声明。
     const auto containers = window->viewRegistry()->containersOf(QStringLiteral("core.workbench"));
     CHECK(containers.size() == 1);
-    CHECK(window->viewRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 2);
+    CHECK(window->viewRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 1);
     CHECK(window->viewRegistry()->customEditorsOf(QStringLiteral("evil.settings")).isEmpty());
     bool settingsOwnerHasView = false;
     for (const auto &editor : window->viewRegistry()->customEditorsOf(QStringLiteral("core.settings")))

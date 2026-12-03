@@ -22,11 +22,8 @@ ContributesDoc builtinWorkbenchViewContributes()
     view.order = 0;
     doc.views.append(view);
 
-    view.id = QStringLiteral("diagnostics");
-    view.name = QStringLiteral("问题");
-    view.icon = QStringLiteral("diagnostics");
-    view.order = 3;
-    doc.views.append(view);
+    // 问题/诊断视图（workbench.panel.markers）由 VSCode 内置 contrib（script gui）
+    // 声明与装配；工作台不再声明自造的 diagnostics 视图。
 
     return doc;
 }

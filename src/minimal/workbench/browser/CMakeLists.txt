@@ -127,11 +127,10 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/keybindings/browser/KeybindingDialog.h
     # 业务对话框/面板都已迁出外壳，归各自的 contributions 声明；外壳只通过命令/意图触发。
     # 设置入口（preferences.open）：只转派到工作台内置 Settings editor，不提供界面。
-    # 工作台只留骨架自有视图：诊断（diagnostics）+ 输出（workbench.panel.output）。
-    # 「问题」「调试控制台」按 VSCode 内置 contrib 归位到 script 模块呈现层。
-    # --- 诊断面板（dock.diagnostics）：注册树全景，走 diag.registries 取数（M2.8）---
-    ../contrib/diagnostics/browser/DiagnosticsPanel.cpp
-    ../contrib/diagnostics/browser/DiagnosticsPanel.h
+    # 工作台只留骨架自有视图：输出（workbench.panel.output）。
+    # 「问题（诊断）」「调试控制台」按 VSCode 内置 contrib 归位到 script 模块
+    # 呈现层（workbench.panel.markers / workbench.panel.repl），外壳不代声明。
+    # 自造 DiagnosticsPanel 已删，诊断沿用 VSCode problems 机制。
     # --- 底部页签（dock.bottom，VS Code 语义）：输出 ---
     # 从工作台 LogService 的消息流取数据，不自行维护缓冲。
     ../contrib/output/browser/OutputPanel.cpp
@@ -158,8 +157,7 @@ target_include_directories(ps_workbench_browser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/theme
     # 注册半（BuiltinViewProviders）需要 gui/views 各面板的导出头（复审必修 2：
     # 工厂实现留在 parts/views，ps_workbench_browser 自己 include 自己的子目录，不沾装配层）。
-    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/output/browser
-    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/diagnostics/browser)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/output/browser)
 # c8（契约 §11 链接关 / 验收 6）：ps_workbench_browser 的链接依赖**只许**是 libs 层
 # （ps_workbench_actions / ps_configuration ps_log ps_statusbar / ps_commands / ps_keybinding / ps_workbench_theme / ps_base_browser / 其余 libs/*）
 # 与 Qt；不许出现任何业务模块、工具箱、解析器库，也不含 fastplot / ps_protocol——

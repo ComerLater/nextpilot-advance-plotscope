@@ -131,8 +131,6 @@ const commands::RawContextKey<bool> kEditorMultiTab(QStringLiteral("editor.multi
 const commands::RawContextKey<bool> kEditorClosable(QStringLiteral("editor.closable"), false);
 
 // 工作台自用的服务标识：类型化 accessor 取用，不再走字符串 locator。
-constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<nextpilot::plotscope::workbench::IThemeTokensService>
-    kThemeTokensId{"theme.tokens.readback"};
 constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<nextpilot::plotscope::workbench::ViewRegistry>
     kViewRegistryId{"views.registry"};
 
@@ -391,15 +389,12 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_extensionService = extensions;
     m_menuRegistry = &menus;
 
-    // 工作台读回服务（裁定 52441633 §三 + 52442006 Step 4）：格式提示/扩展主题 token/
-    // Ribbon 页组/视图声明都经 workbench 接口；实现由装配层注册进服务容器。
+    // 工作台读回服务（裁定 52441633 §三 + 52442006 Step 4）：Ribbon 页组/视图声明
+    // 经 workbench 接口；实现由装配层注册进服务容器。扩展主题 token 走 VSCode 原生
+    // WorkbenchThemeService::registerExtensionTokens/Colors，不经工作台读回服务。
     // 尚未装配（build 前/冒烟极简装配）时保持 nullptr，各读回点退化为空。
     using namespace nextpilot::plotscope::instantiation;
     using namespace nextpilot::plotscope::workbench;
-    if (services)
-    {
-        m_themeTokensService = services->accessor().get(kThemeTokensId);
-    }
 
     // 工作台部件：VSCode Workbench 结构——Layout 持 ADS，各 Part 持自己区域的状态。
     m_layout = std::make_unique<Layout>();
@@ -521,13 +516,12 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     //    ARCHITECTURE §7"绑定器是唯一知道 SARibbon/ADS 的地方"。
     if (services)
         m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
-    refreshThemeTokens();
     QObject::connect(m_theme, &WorkbenchThemeService::themeChanged, this, [this](WorkbenchThemeService::Theme) {
         m_parts.ribbon->applyTheme(*m_theme);
         m_layout->applyDockTheme(*m_theme);
-        // 换肤后把语义色重推一遍：绘制路径读的是这份表，
-        // 不重推就会停在旧主题的实色上（验收 8 的消费面）。
-        refreshThemeTokens();
+        // 语义色的消费由画布自己完成（验收 8）：AxesView 订阅 palette change 后
+        // 从 WorkbenchThemeService 取实色重推；换肤经 themeChanged/palette 传播，
+        // 工作台不再持有跨画布色表，也不经任何"token 读回服务"重推。
     });
     m_theme->applyCurrent(); // 把 settings 里的初始值落到全局 QSS 与 ribbon
     m_commandService->registerCommand(QStringLiteral("theme.set"), [this](const QVariantMap &args) {
@@ -574,8 +568,8 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         fprintf(stderr, "[panelTypes] 未命中声明面: %s\n", entry.toUtf8().constData());
     }
 
-    // 3.0-) 模块 onAttach 已完成声明，把模块贡献的语义色合并进主题（验收 8）。
-    refreshThemeTokens();
+    // 3.0-) 模块 onAttach 声明的扩展色/token 已在 extensionService 激活时经
+    // WorkbenchThemeService::registerExtensionTokens/Colors 灌入（VSCode contributes 路径）。
 
     // 3.0) 默认面板布局：清单来自产品 spec（完整产品 / 空工作台各一份）。
     // A2c 收工：12 个业务面板注册点全部迁 views 声明（owner data/plot/script/
@@ -782,21 +776,6 @@ void Workbench::saveWorkspaceUiConfig()
     saveKeybindingConfig();
 }
 
-void Workbench::refreshThemeTokens()
-{
-    if (!m_theme)
-        return;
-    // 扩展 token 全集（包 token 优先、模块 token 兜底、按 id 去重）经 IThemeTokensService
-    // 一次取齐（裁定 52441633 §三），工作台不再自己合并两路来源。
-    if (m_themeTokensService)
-        m_theme->setExtensionTokens(m_themeTokensService->tokens());
-
-    // 语义色的消费由**画布自己**完成（验收 8）：AxesView::applyPalette 里
-    // 从 WorkbenchThemeService 取已声明 token 的实色，注入本画布的 Axes；
-    // 主题切换会改 palette → PaletteChange → applyPalette，自动重推。
-    // 工作台不持有跨画布的全局色表（原先那份进程级表已撤），避免多窗口/多产品串色。
-}
-
 void Workbench::toggleSideBar()
 {
     const bool visible = m_parts.sidebar->toggle();
@@ -918,20 +897,15 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     }
     if (op == QStringLiteral("view.togglePanel"))
     {
-        // 空壳首次 Ctrl+J：底部还没任何页签时，先把 Output/Problems 建出来再显示，
-        // 否则 toggleBottomPanel 找不到 dock，快捷键表现为“没反应”。
-        if (!m_layout->pageDock(QStringLiteral("workbench.panel.output")) &&
-            !m_layout->pageDock(QStringLiteral("diagnostics")))
+        // 空壳首次 Ctrl+J：底部还没任何页签时，先把 Output 建出来再显示，
+        // 否则 toggleBottomPanel 找不到 dock，快捷键表现为"没反应"。
+        // Problems/诊断走 VSCode 机制（workbench.panel.markers，由 contrib 提供），
+        // 空工作台不内置该视图，故这里不再特判创建自造的 diagnostics 面板。
+        if (!m_layout->pageDock(QStringLiteral("workbench.panel.output")))
         {
             if (!m_viewsService)
                 return false;
             m_viewsService->openView(QStringLiteral("workbench.panel.output"));
-            QWidget *problems = m_viewsService->openView(QStringLiteral("diagnostics"));
-            if (problems)
-            {
-                setDockPageVisible(QStringLiteral("diagnostics"), true);
-                m_layout->focusPanel(problems);
-            }
             m_parts.statusbar->showMessage(QStringLiteral("底部面板已显示"));
             return true;
         }
