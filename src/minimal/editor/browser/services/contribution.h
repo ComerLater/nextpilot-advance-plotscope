@@ -3,8 +3,8 @@
 // 贡献数据契约：模块/扩展声明、工作台呈现用的纯数据结构。
 //
 // 真实模型（按本仓实现核对）：
-//   - 扩展身份是 ExtensionDescription（workbench/services/extensions/common/
-//     ExtensionDescription.h）：`identifier` + `contributes` 字段；
+//   - 扩展身份是 IExtensionDescription（workbench/services/extensions/common/
+//     IExtensionDescription.h）：`identifier` + `contributes` 字段；
 //   - `contributes` 由 ContributionParser 解析成 ContributesDoc（与 VSCode package.json
 //     的 contributes 同形），本文件只定义其中的纯数据 struct；
 //   - 挂载/撤销归 IExtensionService（activateByEvent / deactivateExtension），

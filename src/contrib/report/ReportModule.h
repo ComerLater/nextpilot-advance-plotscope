@@ -16,7 +16,7 @@ class IReportExportHost;
 class ReportModule final : public nextpilot::plotscope::workbench::IWorkbenchContribution
 {
 public:
-    static nextpilot::plotscope::workbench::ExtensionDescription description();
+    static nextpilot::plotscope::workbench::IExtensionDescription description();
     static nextpilot::plotscope::workbench::IWorkbenchContribution *create();
 
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;

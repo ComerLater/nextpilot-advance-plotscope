@@ -137,7 +137,7 @@ int main(int argc, char *argv[])
     using namespace nextpilot::plotscope::instantiation;
     using namespace nextpilot::plotscope::workbench;
 
-    product::ProductConfiguration spec;
+    product::IProductConfiguration spec;
     spec.id = QStringLiteral("extensions-test");
     spec.displayName = QStringLiteral("Extensions Test");
 
@@ -177,7 +177,7 @@ int main(int argc, char *argv[])
         LifecyclePhase::Ready));
 
     // 外部扩展不允许借用 core/app 命名空间；入口在 startup 前就拒绝。
-    ExtensionDescription reserved;
+    IExtensionDescription reserved;
     reserved.identifier = QStringLiteral("core.workbench.files");
     reserved.activationEvents = {QStringLiteral("onStartupFinished")};
     CHECK(!workbench.registerExtension(reserved, {}));
@@ -185,7 +185,7 @@ int main(int argc, char *argv[])
     CHECK(!workbench.registerExtension(reserved, {}));
 
     // 非 core id 的外部扩展也不能抢 Settings 的 viewType：core contribution 先 declare。
-    ExtensionDescription conflicting;
+    IExtensionDescription conflicting;
     conflicting.identifier = QStringLiteral("evil.settings");
     conflicting.activationEvents = {QStringLiteral("onStartupFinished")};
     conflicting.contributes.owner = conflicting.identifier;
@@ -195,7 +195,7 @@ int main(int argc, char *argv[])
     conflicting.contributes.customEditors.append(conflictingEditor);
     CHECK(workbench.registerExtension(conflicting, {}));
 
-    ExtensionDescription configDesc;
+    IExtensionDescription configDesc;
     configDesc.identifier = QStringLiteral("test.config");
     configDesc.activationEvents = {QStringLiteral("*")};
     ConfigurationNode configSpec;
@@ -237,7 +237,7 @@ int main(int argc, char *argv[])
 
     // ExtensionService 是最后一道边界：即使绕过 Workbench 直接登记，也不能用 core/app。
     ExtensionService directService(*workbench.services());
-    ExtensionDescription directReserved;
+    IExtensionDescription directReserved;
     directReserved.identifier = QStringLiteral("core.direct");
     directReserved.isBuiltin = false;
     directReserved.activationEvents = {QStringLiteral("onStartupFinished")};
@@ -281,7 +281,7 @@ int main(int argc, char *argv[])
     CHECK(configSpecs->configurations().size() == configCount - 1);
 
     // manifest 视图声明在扩展登记时自动挂载，反激活时整批撤。
-    ExtensionDescription viewDesc;
+    IExtensionDescription viewDesc;
     viewDesc.identifier = QStringLiteral("test.views");
     viewDesc.activationEvents = {QStringLiteral("onStartupFinished")};
     viewDesc.contributes.owner = viewDesc.identifier;
@@ -459,7 +459,7 @@ int main(int argc, char *argv[])
     CHECK(configSpecs->configurations().size() == configCount - 1);
 
     // 未激活扩展同样在登记时挂载声明；卸载必须无条件回收，不能走激活态 early-return。
-    ExtensionDescription unactivatedDesc;
+    IExtensionDescription unactivatedDesc;
     unactivatedDesc.identifier = QStringLiteral("test.unactivated");
     unactivatedDesc.activationEvents = {QStringLiteral("onCommand:test.never")};
     ContributedViewContainer unactivatedContainer;
@@ -504,7 +504,7 @@ int main(int argc, char *argv[])
 
     // views.when / statuses.when 在消费点求值：false 不显示；unregister 彻底移除登记，
     // 同一 id 可再次 register（与 deactivate 的“保留登记”语义区分）。
-    ExtensionDescription whenDesc;
+    IExtensionDescription whenDesc;
     whenDesc.identifier = QStringLiteral("test.when");
     whenDesc.activationEvents = {QStringLiteral("onCommand:test.never")};
     ContributedViewContainer whenContainer;
@@ -539,7 +539,7 @@ int main(int argc, char *argv[])
     int disposed = 0;
     {
         Workbench secondWb(spec, QString());
-        ExtensionDescription probeDesc = contrib::examples::HelloExtension::description();
+        IExtensionDescription probeDesc = contrib::examples::HelloExtension::description();
         probeDesc.identifier = QStringLiteral("test.dispose");
         CHECK(secondWb.registerExtension(
             probeDesc, [&disposed](const instantiation::ServicesAccessor &) { return new DisposeProbe(&disposed); }));

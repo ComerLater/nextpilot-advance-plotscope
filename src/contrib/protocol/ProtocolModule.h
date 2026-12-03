@@ -22,10 +22,10 @@ class ProtocolModule final : public nextpilot::plotscope::workbench::IWorkbenchC
 {
     Q_OBJECT
 public:
-    static nextpilot::plotscope::workbench::ExtensionDescription extensionDescription();
+    static nextpilot::plotscope::workbench::IExtensionDescription extensionDescription();
     static nextpilot::plotscope::workbench::IWorkbenchContribution *create();
 
-    nextpilot::plotscope::workbench::ExtensionDescription description() const override;
+    nextpilot::plotscope::workbench::IExtensionDescription description() const override;
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
     nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
 

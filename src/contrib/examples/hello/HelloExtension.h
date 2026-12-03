@@ -18,7 +18,7 @@ class HelloExtension final : public nextpilot::plotscope::workbench::IWorkbenchC
                              public nextpilot::plotscope::base::IDisposable
 {
 public:
-    static nextpilot::plotscope::workbench::ExtensionDescription description();
+    static nextpilot::plotscope::workbench::IExtensionDescription description();
     // 对位基准：扩展工厂拿 ServicesAccessor 在构造期注入依赖。
     static nextpilot::plotscope::workbench::IWorkbenchContribution *
     create(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);

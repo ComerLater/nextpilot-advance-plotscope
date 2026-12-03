@@ -55,7 +55,7 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
 
-    nextpilot::plotscope::product::ProductConfiguration spec;
+    nextpilot::plotscope::product::IProductConfiguration spec;
     spec.id = QStringLiteral("minimal");
     spec.displayName = QStringLiteral("PlotScope Minimal");
     spec.version = QStringLiteral("0.1.0");

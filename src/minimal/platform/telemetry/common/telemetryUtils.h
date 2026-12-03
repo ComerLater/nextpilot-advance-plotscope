@@ -1,11 +1,11 @@
 #pragma once
 
-// VSCode `platform/telemetry/common/telemetryUtils.ts`：NullTelemetryService 实现（接口在 telemetry.h）。
+// VSCode `platform/telemetry/common/telemetryUtils.ts`：NullTelemetryServiceShape 实现（接口在 telemetry.h）。
 #include "platform/telemetry/common/telemetry.h"
 
 namespace nextpilot::plotscope::telemetry {
 
-class NullTelemetryService final : public ITelemetryService
+class NullTelemetryServiceShape final : public ITelemetryService
 {
 public:
     void publicLog(const QString &name, const QMap<QString, QString> &properties = {},

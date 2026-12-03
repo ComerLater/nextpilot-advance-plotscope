@@ -24,7 +24,7 @@ namespace {
 // VSCode manifest 的声明面在扩展登记时就挂进工作台，不等到 activate：
 // 命令面板/菜单/快捷键编辑器读 commands；视图/自定义编辑器读 views/customEditors。
 void registerContributedCommands(nextpilot::plotscope::instantiation::InstantiationService &services,
-                                 const ExtensionDescription &description)
+                                 const IExtensionDescription &description)
 {
     auto *commands = services.accessor().get(Extensions::CommandService);
     if (!commands)
@@ -55,7 +55,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
 // 视图声明（viewsContainers/views/customEditors）与命令同一时机挂载。
 // 运行期的 provider 仍由扩展在 initialize 里注册；这里只落 manifest 声明。
 void registerContributedViews(nextpilot::plotscope::instantiation::InstantiationService &services,
-                              const ExtensionDescription &description)
+                              const IExtensionDescription &description)
 {
     auto *views = &viewsRegistry();
     auto *editors = services.accessor().get(Extensions::EditorResolverService);
@@ -79,7 +79,7 @@ void registerContributedViews(nextpilot::plotscope::instantiation::Instantiation
 }
 
 void registerContributedMenus(nextpilot::plotscope::instantiation::InstantiationService &services,
-                              const ExtensionDescription &description)
+                              const IExtensionDescription &description)
 {
     auto *menus = &menuRegistry();
     if (!menus)
@@ -105,7 +105,7 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
 }
 
 void registerContributedColors(nextpilot::plotscope::instantiation::InstantiationService &services,
-                               const ExtensionDescription &description)
+                               const IExtensionDescription &description)
 {
     auto *themes = services.accessor().get(Extensions::ThemeManager);
     if (!themes)
@@ -118,7 +118,7 @@ void registerContributedColors(nextpilot::plotscope::instantiation::Instantiatio
 }
 
 void registerContributedConfigurations(nextpilot::plotscope::instantiation::InstantiationService &services,
-                                       const ExtensionDescription &description)
+                                       const IExtensionDescription &description)
 {
     auto *configurations = services.accessor().get(Extensions::ConfigSpecs);
     if (!configurations)
@@ -131,7 +131,7 @@ void registerContributedConfigurations(nextpilot::plotscope::instantiation::Inst
 }
 
 void registerContributedThemeTokens(nextpilot::plotscope::instantiation::InstantiationService &services,
-                                    const ExtensionDescription &description)
+                                    const IExtensionDescription &description)
 {
     auto *themes = services.accessor().get(Extensions::ThemeManager);
     if (!themes)
@@ -144,7 +144,7 @@ void registerContributedThemeTokens(nextpilot::plotscope::instantiation::Instant
 }
 
 void registerContributedStatuses(nextpilot::plotscope::instantiation::InstantiationService &services,
-                                 const ExtensionDescription &description)
+                                 const IExtensionDescription &description)
 {
     auto *statusbar = services.accessor().get(Extensions::StatusbarSpecs);
     if (!statusbar)
@@ -192,7 +192,7 @@ ExtensionService::~ExtensionService()
     }
 }
 
-bool ExtensionService::registerExtension(const ExtensionDescription &description, ExtensionFactory factory)
+bool ExtensionService::registerExtension(const IExtensionDescription &description, ExtensionFactory factory)
 {
     // IKZ621：纯声明扩展允许无工厂——只 mount contributes，激活时直接标记 active。
     if (description.identifier.isEmpty() || m_entries.find(description.identifier) != m_entries.end())
@@ -233,7 +233,7 @@ void ExtensionService::initialize()
 
     for (const NativeExtensionCandidate &cand : report.candidates)
     {
-        ExtensionDescription description;
+        IExtensionDescription description;
         description.identifier = cand.identifier;
         description.name = cand.name;
         description.version = cand.version;
@@ -288,7 +288,7 @@ bool ExtensionService::unregisterExtension(const QString &extensionId)
     return true;
 }
 
-void ExtensionService::bindContributedSurfaces(const ExtensionDescription &description)
+void ExtensionService::bindContributedSurfaces(const IExtensionDescription &description)
 {
     registerContributedCommands(m_services, description);
     registerContributedViews(m_services, description);
@@ -299,7 +299,7 @@ void ExtensionService::bindContributedSurfaces(const ExtensionDescription &descr
     registerContributedStatuses(m_services, description);
 }
 
-bool ExtensionService::matchesActivationEvent(const ExtensionDescription &description, const QString &event) const
+bool ExtensionService::matchesActivationEvent(const IExtensionDescription &description, const QString &event) const
 {
     for (const QString &candidate : description.activationEvents)
         if (candidate == QStringLiteral("*") || candidate == event)
@@ -463,9 +463,9 @@ bool ExtensionService::isActivated(const QString &extensionId) const
 
 QStringList ExtensionService::getActivatedExtensions() const { return m_activatedOrder; }
 
-QList<ExtensionDescription> ExtensionService::getExtensions() const
+QList<IExtensionDescription> ExtensionService::getExtensions() const
 {
-    QList<ExtensionDescription> out;
+    QList<IExtensionDescription> out;
     for (const QString &id : m_order)
     {
         auto it = m_entries.find(id);

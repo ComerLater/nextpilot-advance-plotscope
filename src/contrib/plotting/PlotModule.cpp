@@ -640,9 +640,9 @@ private:
     }
 };
 
-ExtensionDescription PlotModule::extensionDescription()
+IExtensionDescription PlotModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.plot");
     d.name = QStringLiteral("绘图模块");
     d.version = QStringLiteral("1.0");
@@ -654,7 +654,7 @@ ExtensionDescription PlotModule::extensionDescription()
 
 IWorkbenchContribution *PlotModule::create() { return new PlotModule(); }
 
-ExtensionDescription PlotModule::description() const { return extensionDescription(); }
+IExtensionDescription PlotModule::description() const { return extensionDescription(); }
 
 void PlotModule::initialize(InstantiationService &services)
 {

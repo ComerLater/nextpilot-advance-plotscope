@@ -73,7 +73,7 @@ void registerWorkbenchServices()
 
     registerSingleton(Extensions::TelemetryService,
                       SyncDescriptor<telemetry::ITelemetryService>(
-                          [](const ServicesAccessor &) { return new telemetry::NullTelemetryService(); }));
+                          [](const ServicesAccessor &) { return new telemetry::NullTelemetryServiceShape(); }));
 
     // 视图注册三块各自独立登记（对位基准三个独立 registry/service，无聚合 facade）：
     //   ViewsRegistry        → 进程级单例 viewsRegistry()（`Registry.as<IViewsRegistry>`，不进 DI）
@@ -132,7 +132,7 @@ void registerWorkbenchServices()
 namespace nextpilot::plotscope::workbench {
 void registerStandardBuiltinExtensions(Workbench &workbench)
 {
-    ExtensionDescription shellDescription;
+    IExtensionDescription shellDescription;
     ContributesDoc shellDoc = shellContributes();
     shellDoc.owner = QStringLiteral("core.workbench.shell");
     shellDescription.identifier = shellDoc.owner;
@@ -142,7 +142,7 @@ void registerStandardBuiltinExtensions(Workbench &workbench)
     if (!workbench.registerBuiltinExtension(shellDescription, {}))
         qWarning() << "[workbench.common.main] 壳扩展登记失败";
 
-    ExtensionDescription builtinViewsDescription;
+    IExtensionDescription builtinViewsDescription;
     builtinViewsDescription.identifier = QStringLiteral("core.workbench");
     builtinViewsDescription.name = QStringLiteral("Workbench Builtin Views");
     builtinViewsDescription.activationEvents = {QStringLiteral("onStartupFinished")};

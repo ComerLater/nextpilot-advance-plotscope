@@ -13,9 +13,9 @@ using nextpilot::plotscope::commands::ICommandService;
 using nextpilot::plotscope::foundation::Result;
 using nextpilot::plotscope::workbench::IStatusbarService;
 
-nextpilot::plotscope::workbench::ExtensionDescription HelloExtension::description()
+nextpilot::plotscope::workbench::IExtensionDescription HelloExtension::description()
 {
-    nextpilot::plotscope::workbench::ExtensionDescription description;
+    nextpilot::plotscope::workbench::IExtensionDescription description;
     description.identifier = QStringLiteral("example.hello");
     description.name = QStringLiteral("Hello");
     description.version = QStringLiteral("0.1.0");

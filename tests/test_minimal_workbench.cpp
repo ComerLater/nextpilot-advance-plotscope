@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
         CHECK(scoreFuzzy(QString(), exact) == 0);
     }
 
-    product::ProductConfiguration spec;
+    product::IProductConfiguration spec;
     spec.id = QStringLiteral("minimal-test");
     spec.displayName = QStringLiteral("Minimal Test");
 

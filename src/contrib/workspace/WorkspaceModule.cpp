@@ -291,9 +291,9 @@ private:
     nextpilot::plotscope::workbench::ICommands &m_cmds;
 };
 
-ExtensionDescription WorkspaceModule::extensionDescription()
+IExtensionDescription WorkspaceModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.workspace");
     d.name = QStringLiteral("工作区预设模块");
     d.version = QStringLiteral("1.0");
@@ -304,7 +304,7 @@ ExtensionDescription WorkspaceModule::extensionDescription()
 
 IWorkbenchContribution *WorkspaceModule::create() { return new WorkspaceModule(); }
 
-ExtensionDescription WorkspaceModule::description() const { return extensionDescription(); }
+IExtensionDescription WorkspaceModule::description() const { return extensionDescription(); }
 
 void WorkspaceModule::initialize(InstantiationService &services)
 {

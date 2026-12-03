@@ -16,9 +16,9 @@ using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 using namespace nextpilot::plotscope::host;
 
-ExtensionDescription ProtocolModule::extensionDescription()
+IExtensionDescription ProtocolModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.protocol");
     d.name = QStringLiteral("协议模块");
     d.version = QStringLiteral("1.0");
@@ -29,7 +29,7 @@ ExtensionDescription ProtocolModule::extensionDescription()
 
 IWorkbenchContribution *ProtocolModule::create() { return new ProtocolModule(); }
 
-ExtensionDescription ProtocolModule::description() const { return extensionDescription(); }
+IExtensionDescription ProtocolModule::description() const { return extensionDescription(); }
 
 void ProtocolModule::initialize(InstantiationService &services)
 {

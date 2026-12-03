@@ -364,7 +364,7 @@ void testNoFactoryActivation()
     ExtensionService ext(services);
 
     // 纯声明扩展：无工厂注册（IKZ621 冻结契约：无工厂路径必须可用）。
-    ExtensionDescription desc;
+    IExtensionDescription desc;
     desc.identifier = QStringLiteral("acme.demo");
     desc.name = QStringLiteral("Acme Demo");
     desc.version = QStringLiteral("1.0.0");
@@ -389,7 +389,7 @@ void testNoFactoryActivation()
     CHECK(ext.getActivatedExtensions().count(QStringLiteral("acme.demo")) == 1);
 
     // 反证：空 id 仍拒绝。
-    ExtensionDescription bad;
+    IExtensionDescription bad;
     bad.identifier.clear();
     CHECK(!ext.registerExtension(bad, {}));
 }

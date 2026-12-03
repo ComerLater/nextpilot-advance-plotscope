@@ -2,6 +2,9 @@
 
 namespace nextpilot::plotscope::telemetry {
 
-void NullTelemetryService::publicLog(const QString &, const QMap<QString, QString> &, const QMap<QString, double> &) {}
+void NullTelemetryServiceShape::publicLog(const QString &, const QMap<QString, QString> &,
+                                          const QMap<QString, double> &)
+{
+}
 
 } // namespace nextpilot::plotscope::telemetry

@@ -24,7 +24,7 @@
 
 namespace nextpilot::plotscope::workbench {
 
-struct ExtensionDescription
+struct IExtensionDescription
 {
     QString identifier; // 唯一主键（原模块 id，如 "mod.data"）
     QString name;       // 显示名
@@ -36,10 +36,10 @@ struct ExtensionDescription
 };
 
 // 从已登记扩展描述聚合 Ribbon 页/组声明（纯数据；VSCode 口径：工作台只读 contributes）。
-inline QList<RibbonPageDescriptor> ribbonPagesOf(const QList<ExtensionDescription> &extensions)
+inline QList<RibbonPageDescriptor> ribbonPagesOf(const QList<IExtensionDescription> &extensions)
 {
     QList<RibbonPageDescriptor> out;
-    for (const ExtensionDescription &ext : extensions)
+    for (const IExtensionDescription &ext : extensions)
         for (const RibbonPageDescriptor &page : ext.contributes.ribbonPages)
             out.append(page);
     std::sort(out.begin(), out.end(), [](const RibbonPageDescriptor &a, const RibbonPageDescriptor &b) {
@@ -48,10 +48,11 @@ inline QList<RibbonPageDescriptor> ribbonPagesOf(const QList<ExtensionDescriptio
     return out;
 }
 
-inline QList<RibbonGroupDescriptor> ribbonGroupsOf(const QList<ExtensionDescription> &extensions, const QString &pageId)
+inline QList<RibbonGroupDescriptor> ribbonGroupsOf(const QList<IExtensionDescription> &extensions,
+                                                   const QString &pageId)
 {
     QList<RibbonGroupDescriptor> out;
-    for (const ExtensionDescription &ext : extensions)
+    for (const IExtensionDescription &ext : extensions)
         for (const RibbonGroupDescriptor &group : ext.contributes.ribbonGroups)
             if (group.pageId == pageId)
                 out.append(group);

@@ -86,9 +86,9 @@ private:
     ScriptFacade::ViewActionDispatcher m_viewDispatcher;
 };
 
-ExtensionDescription ScriptModule::extensionDescription()
+IExtensionDescription ScriptModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.script");
     d.name = QStringLiteral("脚本模块");
     d.version = QStringLiteral("1.0");
@@ -99,7 +99,7 @@ ExtensionDescription ScriptModule::extensionDescription()
 
 IWorkbenchContribution *ScriptModule::create() { return new ScriptModule(); }
 
-ExtensionDescription ScriptModule::description() const { return extensionDescription(); }
+IExtensionDescription ScriptModule::description() const { return extensionDescription(); }
 
 void ScriptModule::initialize(InstantiationService &services)
 {

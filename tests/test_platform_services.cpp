@@ -175,7 +175,7 @@ static void testLogService()
 static void testTelemetry()
 {
     using namespace nextpilot::plotscope::telemetry;
-    NullTelemetryService tm;
+    NullTelemetryServiceShape tm;
     // noop 契约：level 恒 Off，publicLog 无副作用（不崩即可）；注入属性不应改变级别。
     CHECK(tm.telemetryLevel() == TelemetryLevel::Off);
     tm.publicLog("a", {{"k", "v"}}, {{"ms", 1.5}});
@@ -191,7 +191,7 @@ static void testAccessorIntegration()
     environment::EnvironmentService env(environment::EnvironmentService::Options{});
     notification::NotificationService ns;
     dialogs::DialogService dlg;
-    telemetry::NullTelemetryService tm;
+    telemetry::NullTelemetryServiceShape tm;
 
     ServiceIdentifier<workspace::IWorkspaceContextService> kWorkspace{"contextService"};
     ServiceIdentifier<environment::IEnvironmentService> kEnvironment{"environmentService"};

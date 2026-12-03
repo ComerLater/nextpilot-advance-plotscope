@@ -131,7 +131,7 @@ const commands::RawContextKey<bool> kEditorClosable(QStringLiteral("editor.closa
 
 } // namespace
 
-Workbench::Workbench(const product::ProductConfiguration &spec, const QString &settingsPath,
+Workbench::Workbench(const product::IProductConfiguration &spec, const QString &settingsPath,
                      const QString &extensionsDir, QWidget *parent)
     : SARibbonMainWindow(parent,
                          // UseRibbonFrame    = 无边框（framelesshelper 接管拖拽/缩放/贴边，
@@ -273,25 +273,25 @@ void Workbench::startup()
 }
 
 bool Workbench::registerExtension(
-    const ExtensionDescription &description,
+    const IExtensionDescription &description,
     std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory)
 {
-    ExtensionDescription external = description;
+    IExtensionDescription external = description;
     external.isBuiltin = false;
     return queueOrRegister(std::move(external), std::move(factory), false);
 }
 
 bool Workbench::registerBuiltinExtension(
-    const ExtensionDescription &description,
+    const IExtensionDescription &description,
     std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory)
 {
-    ExtensionDescription builtin = description;
+    IExtensionDescription builtin = description;
     builtin.isBuiltin = true;
     return queueOrRegister(std::move(builtin), std::move(factory), true);
 }
 
 bool Workbench::queueOrRegister(
-    ExtensionDescription description,
+    IExtensionDescription description,
     std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory,
     bool builtin)
 {
@@ -1043,7 +1043,7 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     }
     if (op == QStringLiteral("workbench.action.showAboutDialog"))
     {
-        // 身份文案走 ProductConfiguration（19a/19b）：工作台只拼装，不写死产品名或业务用途描述。
+        // 身份文案走 IProductConfiguration（19a/19b）：工作台只拼装，不写死产品名或业务用途描述。
         const QString aboutName = m_spec.displayName;
         const QString aboutVersion = m_spec.version.isEmpty() ? QString() : QStringLiteral(" v%1").arg(m_spec.version);
         const QString purpose = m_spec.aboutText.isEmpty() ? QString() : QStringLiteral(" — ") + m_spec.aboutText;
@@ -1177,7 +1177,7 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
     QSet<QString> paletteIds;
     QSet<QString> extensionOwners;
     if (m_extensionService)
-        for (const ExtensionDescription &extension : m_extensionService->getExtensions())
+        for (const IExtensionDescription &extension : m_extensionService->getExtensions())
         {
             extensionOwners.insert(extension.identifier);
             for (const CommandPaletteMenuItem &item : extension.contributes.commandPalette)

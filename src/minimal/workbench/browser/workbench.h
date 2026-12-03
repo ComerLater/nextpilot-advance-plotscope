@@ -76,7 +76,7 @@ class ViewsRegistry;
 class ViewProviderService;
 class EditorResolverService;
 class IExtensionService;
-struct ExtensionDescription;
+struct IExtensionDescription;
 } // namespace nextpilot::plotscope::workbench
 namespace nextpilot::plotscope::workbench::settings {
 class ConfigurationService;
@@ -144,7 +144,7 @@ public:
     // spec：产品身份（标题/默认布局/模块清单）；工作台不按产品名分支，全部从 spec 取。
     // 4/4：Workbench 成为组合根宿主——构造只收产品身份 + settings 路径 + 扩展根，
     // 不再从外部收 registry 引用；服务容器与各注册表由 startup() 内部建立。
-    explicit Workbench(const nextpilot::plotscope::product::ProductConfiguration &spec, const QString &settingsPath,
+    explicit Workbench(const nextpilot::plotscope::product::IProductConfiguration &spec, const QString &settingsPath,
                        const QString &extensionsDir = QString(), QWidget *parent = nullptr);
     ~Workbench() override;
 
@@ -156,10 +156,10 @@ public:
     // 扩展登记门面（从旧组合根迁入）：外部扩展在 startup 的 Starting 阶段前缓冲，
     // 之后统一 flush（防抢注：core 先 declare 占位）；内置专用入口允许 core.*/app.*。
     bool registerExtension(
-        const ExtensionDescription &description,
+        const IExtensionDescription &description,
         std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory);
     bool registerBuiltinExtension(
-        const ExtensionDescription &description,
+        const IExtensionDescription &description,
         std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory);
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
@@ -332,7 +332,7 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     // 产品身份快照：装配层注入，工作台只读；不含任何产品分支判断。
-    const nextpilot::plotscope::product::ProductConfiguration m_spec;
+    const nextpilot::plotscope::product::IProductConfiguration m_spec;
     // 组合根拥有的服务/注册表；Workbench 只借用，不创建。
     nextpilot::plotscope::instantiation::InstantiationService *m_services = nullptr;
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *m_contributionRegistry = nullptr;
@@ -423,12 +423,12 @@ private:
     // 扩展登记 pending 队列（组合根门面）：startup 前缓冲的外部扩展，Starting 占位后 flush。
     struct PendingExtension
     {
-        ExtensionDescription description;
+        IExtensionDescription description;
         std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory;
     };
     std::vector<PendingExtension> m_pendingExtensions;
     bool queueOrRegister(
-        ExtensionDescription description,
+        IExtensionDescription description,
         std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory,
         bool builtin);
 

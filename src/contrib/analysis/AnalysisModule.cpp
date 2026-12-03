@@ -288,9 +288,9 @@ private:
     nextpilot::plotscope::workbench::IWindow &m_window;
 };
 
-ExtensionDescription AnalysisModule::extensionDescription()
+IExtensionDescription AnalysisModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.analysis");
     d.name = QStringLiteral("分析模块");
     d.version = QStringLiteral("1.0");
@@ -301,7 +301,7 @@ ExtensionDescription AnalysisModule::extensionDescription()
 
 IWorkbenchContribution *AnalysisModule::create() { return new AnalysisModule(); }
 
-ExtensionDescription AnalysisModule::description() const { return extensionDescription(); }
+IExtensionDescription AnalysisModule::description() const { return extensionDescription(); }
 
 void AnalysisModule::initialize(InstantiationService &services)
 {

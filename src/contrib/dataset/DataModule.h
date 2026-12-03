@@ -29,10 +29,10 @@ class DataModule final : public nextpilot::plotscope::workbench::IWorkbenchContr
     Q_OBJECT
 public:
     // 静态描述：供编译期自注册（PS_REGISTER_EXTENSION）使用，无需实例化。
-    static nextpilot::plotscope::workbench::ExtensionDescription extensionDescription();
+    static nextpilot::plotscope::workbench::IExtensionDescription extensionDescription();
     static nextpilot::plotscope::workbench::IWorkbenchContribution *create();
 
-    nextpilot::plotscope::workbench::ExtensionDescription description() const override;
+    nextpilot::plotscope::workbench::IExtensionDescription description() const override;
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
 
     // GUI 环境下请求自己的界面部件（headless 时宿主不调用）。

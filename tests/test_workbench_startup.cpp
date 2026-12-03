@@ -38,7 +38,7 @@ int main(int argc, char *argv[])
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication qtApp(argc, argv);
 
-    nextpilot::plotscope::product::ProductConfiguration spec;
+    nextpilot::plotscope::product::IProductConfiguration spec;
     spec.id = QStringLiteral("startup-test");
     spec.displayName = QStringLiteral("Startup Test");
     spec.workspaceFolder = QStringLiteral("/tmp/ps-workspace-root");

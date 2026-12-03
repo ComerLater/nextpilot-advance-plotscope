@@ -35,9 +35,9 @@ namespace parser = nextpilot::plotscope::parser; // 限定名 parser:: 需要别
 using namespace nextpilot::plotscope::context;
 using namespace nextpilot::plotscope::host;
 
-ExtensionDescription DataModule::extensionDescription()
+IExtensionDescription DataModule::extensionDescription()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.data");
     d.name = QStringLiteral("数据模块");
     d.version = QStringLiteral("1.0");
@@ -48,7 +48,7 @@ ExtensionDescription DataModule::extensionDescription()
 
 IWorkbenchContribution *DataModule::create() { return new DataModule(); }
 
-ExtensionDescription DataModule::description() const { return extensionDescription(); }
+IExtensionDescription DataModule::description() const { return extensionDescription(); }
 
 void DataModule::initialize(InstantiationService &services)
 {

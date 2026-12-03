@@ -120,9 +120,9 @@ class ProbeModule final : public nextpilot::plotscope::host::IWorkbenchContribut
 {
     Q_OBJECT
 public:
-    static nextpilot::plotscope::registry::ExtensionDescription extensionDescription()
+    static nextpilot::plotscope::registry::IExtensionDescription extensionDescription()
     {
-        nextpilot::plotscope::registry::ExtensionDescription d;
+        nextpilot::plotscope::registry::IExtensionDescription d;
         d.identifier = QStringLiteral("mod.probe");
         d.name = QStringLiteral("探针模块");
         d.version = QStringLiteral("1.0");
@@ -132,7 +132,10 @@ public:
     }
     static nextpilot::plotscope::host::IWorkbenchContribution *create() { return new ProbeModule(); }
 
-    nextpilot::plotscope::registry::ExtensionDescription description() const override { return extensionDescription(); }
+    nextpilot::plotscope::registry::IExtensionDescription description() const override
+    {
+        return extensionDescription();
+    }
 
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override
     {

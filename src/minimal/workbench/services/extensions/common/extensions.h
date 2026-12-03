@@ -102,7 +102,7 @@ public:
     virtual QStringList getActivatedExtensions() const = 0;
 
     // 已登记（静态表）的扩展描述，供诊断/CLI 枚举。
-    virtual QList<nextpilot::plotscope::workbench::ExtensionDescription> getExtensions() const = 0;
+    virtual QList<nextpilot::plotscope::workbench::IExtensionDescription> getExtensions() const = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

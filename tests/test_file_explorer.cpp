@@ -263,7 +263,7 @@ int main(int argc, char **argv)
         }
     }
 
-    nextpilot::plotscope::product::ProductConfiguration spec;
+    nextpilot::plotscope::product::IProductConfiguration spec;
     spec.id = QStringLiteral("file-explorer-test");
     spec.displayName = QStringLiteral("File Explorer Test");
     spec.version = QStringLiteral("0.1.0");

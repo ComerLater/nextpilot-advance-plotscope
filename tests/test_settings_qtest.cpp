@@ -25,9 +25,9 @@ private slots:
     void commandPaletteKeyboardOpensSettings();
 };
 
-static product::ProductConfiguration testProduct()
+static product::IProductConfiguration testProduct()
 {
-    product::ProductConfiguration spec;
+    product::IProductConfiguration spec;
     spec.id = QStringLiteral("qtest-settings");
     spec.displayName = QStringLiteral("QTest Settings");
     return spec;

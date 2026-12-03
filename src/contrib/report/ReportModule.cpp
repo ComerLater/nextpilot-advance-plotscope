@@ -7,15 +7,15 @@ namespace nextpilot::plotscope::report {
 
 using nextpilot::plotscope::instantiation::InstantiationService;
 using nextpilot::plotscope::workbench::ContributesDoc;
-using nextpilot::plotscope::workbench::ExtensionDescription;
+using nextpilot::plotscope::workbench::IExtensionDescription;
 using nextpilot::plotscope::workbench::IWorkbenchContribution;
 using nextpilot::plotscope::workbench::RibbonGroupDescriptor;
 using nextpilot::plotscope::workbench::RibbonPageDescriptor;
 using nextpilot::plotscope::workbench::UiAction;
 
-ExtensionDescription ReportModule::description()
+IExtensionDescription ReportModule::description()
 {
-    ExtensionDescription d;
+    IExtensionDescription d;
     d.identifier = QStringLiteral("mod.report");
     d.name = QStringLiteral("报告模块");
     d.version = QStringLiteral("1.0");
