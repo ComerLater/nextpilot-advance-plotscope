@@ -1,4 +1,4 @@
-#include "keybinding/KeybindingsRegistry.h"
+#include "platform/keybinding/common/KeybindingsRegistry.h"
 
 #include <QKeySequence>
 

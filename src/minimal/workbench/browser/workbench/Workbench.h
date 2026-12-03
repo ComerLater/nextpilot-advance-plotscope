@@ -17,7 +17,7 @@
 #include "ProductConfiguration.h"
 #include "parts/statusbar/StatusbarPart.h"
 #include "platform/commands/common/CommandsRegistry.h"
-#include "keybinding/KeybindingsRegistry.h"
+#include "platform/keybinding/common/KeybindingsRegistry.h"
 #include "storage/IStorageService.h"
 #include "workbench/common/contributions/IWorkbenchContribution.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"

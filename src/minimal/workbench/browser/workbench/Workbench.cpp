@@ -15,7 +15,7 @@
 #include "workbench/common/editor/ResourceRef.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "KeybindingDialog.h"
-#include "keybinding/KeybindingsRegistry.h"
+#include "platform/keybinding/common/KeybindingsRegistry.h"
 #include "contextkey/RawContextKey.h"
 #include "ActionBar.h"
 
