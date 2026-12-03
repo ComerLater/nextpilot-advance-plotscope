@@ -2,8 +2,13 @@
 
 #include <QString>
 #include "platform/instantiation/common/instantiation.h"
+#include "base/common/lifecycle.h"
 #include <QStringList>
 #include <QVector>
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
 
 // 进程级消息流：底部面板条（终端 / 输出 / 问题 / 调试控制台）的唯一数据源。
 //
@@ -15,6 +20,23 @@
 // 铁律：**纯数据，不含 QWidget**（与 Workbench 同一约束）；实例归 Workbench，
 // 不做全局单例，测试之间互不污染。环形缓冲上限见 kMaxMessages。
 namespace nextpilot::plotscope::log {
+
+// 对位 VSCode `LogLevel`（vs/platform/log/common/log.ts:14）：数值越大越严重；
+// Off 关闭日志。用于日志门面的级别阈值判定（canLog，log.ts:60）。
+enum class LogLevel
+{
+    Off = 0,
+    Trace,
+    Debug,
+    Info,
+    Warning,
+    Error,
+};
+
+// 级别字符串 ↔ 枚举：Message.level 沿用字符串（视图着色），门面方法按枚举记录。
+// 对位基准级别的规范名（trace/debug/info/warning/error）。
+QString levelName(LogLevel level);
+LogLevel levelFromName(const QString &name);
 
 struct Message
 {
@@ -43,8 +65,30 @@ public:
     void clear() { m_messages.clear(); }
     int size() const { return m_messages.size(); }
 
+    // 基准 ILogger 门面（log.ts:16/233）：级别阈值 + trace/debug/info/warn/error。
+    // 门面方法把级别规范化为 levelName() 后写进同一条消息流（输出/问题/调试面板共用）。
+    LogLevel getLevel() const { return m_level; }
+    void setLevel(LogLevel level);
+
+    // 对位基准 iconRegistry.ts:96 同类 Event 模式：订阅返回 IDisposable 撤销句柄。
+    std::unique_ptr<base::IDisposable> onDidChangeLogLevel(std::function<void(LogLevel)> listener);
+
+    bool canLog(LogLevel messageLevel) const;
+
+    void trace(const QString &text, const QString &source = QStringLiteral("log"));
+    void debug(const QString &text, const QString &source = QStringLiteral("log"));
+    void info(const QString &text, const QString &source = QStringLiteral("log"));
+    void warn(const QString &text, const QString &source = QStringLiteral("log"));
+    void error(const QString &text, const QString &source = QStringLiteral("log"));
+
+    // 消息即时落进内存缓冲，无需额外 flush（对位 ILogger.flush 的空实现）。
+    void flush() {}
+
 private:
     QVector<Message> m_messages;
+    LogLevel m_level = LogLevel::Info; // 对位 DEFAULT_LOG_LEVEL（log.ts:41）
+    std::vector<std::pair<std::size_t, std::function<void(LogLevel)>>> m_listeners;
+    std::size_t m_nextListenerId = 0;
 };
 
 } // namespace nextpilot::plotscope::log

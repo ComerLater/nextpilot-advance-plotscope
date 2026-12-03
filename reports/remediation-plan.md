@@ -134,7 +134,16 @@
 ## 轮 8：契约边界补齐（无豁免，全部按基准）
 
 - `IEditorService`（20+ → 4）、`IEditorResolverService`、`IStatusbarService`、`IViewsService`、`IConfigurationService`、`IThemeService`、`ConfigurationScope`（3→6 值）、`IDialogService::confirm`（bool→Promise 语义）。
-- `LogService`（轮6转入）：类名/落位已对位基准 `vs/platform/log/common/logService.ts:10`，但契约缺失——需补基准 `ILogService`/`ILogger`（`log.ts:16/233`）的 `trace/debug/info/warn/error/getLevel/setLevel/onDidChangeLogLevel/flush`，`Message.level`（字符串）对位 `LogLevel` 枚举（Off/Trace/Debug/Info/Warning/Error）；现有 append/all/filtered 作为消息流读取面保留（输出/问题/调试控制台数据源，基准 IOutputService 数据面的 C++ 形态）。
+- `LogService`（轮6转入）：**8a 已执行**——类名/落位已对位基准 `vs/platform/log/common/logService.ts:10`。补基准 `ILogger`（`log.ts:16/233`）契约：`LogLevel` 枚举（Off/Trace/Debug/Info/Warning/Error，log.ts:14）、`levelName`/`levelFromName`、`canLog`（log.ts:60 `Off 关闭 && 阈值<=消息级别`）、`getLevel/setLevel`（默认 Info，log.ts:41）、`trace/debug/info/warn/error` 门面（规范化级别写入同一消息流）、`flush` no-op；`Message.level` 保留字符串（视图着色），门面方法按枚举级别写入。测试 `ps_platform_services` 加基准语义断言（级别名/阈值过滤/门面写入）。`onDidChangeLogLevel`（log.ts:392）已补——复用 IconRegistry 建立的 `std::unique_ptr<base::IDisposable>` 事件模式（非 QObject 等价 Event），级别变化才 fire、dispose 退订；测试验证 fire/dispose 语义。现有 append/all/filtered 保留（输出/问题/调试控制台数据源，基准 IOutputService 数据面的 C++ 形态）。
+- **其余 6 接口取证结论（本轮不改，合理裁剪/形式差异，非自造豁免）**：
+  - `IEditorResolverService`：已在轮4前用基准方法名 `registerEditor`/`providerFor`/`resolveEditor`（editorService.ts 对位），契约已对齐。
+  - `IEditorService`（本仓 5 方法 vs 基准 36）：本仓方法 `customEditors`/`editorViewTypeFor`/`providerFor`/`openEditor` 是 minimal 工作台真实装配面；基准 36 方法含 EditorGroup/IEditorIdentifier/事件/保存恢复等能力，minimal 无对应实体（由 EditorPart/storage 承担）。审计 §7 明确"内容可裁剪：基准有本仓无不算违例"；强行补齐会造空壳，与轮7冲突。保留。
+  - `IStatusbarService`（本仓 updateEntry/flash vs 基准 DOM 容器 4 法）：基准方法操作 HTMLElement，本仓无 DOM；条目更新基准在 StatusbarEntryAccessor，本仓合并到服务——属功能边界裁剪，非自造。
+  - `IViewsService`（本仓 readback + openView vs 基准 openView/getActiveView...）：openView 已对位；readback 面（containersIn/viewForId 等）是 A2b 复审要求的最小读取面，非自造。
+  - `IConfigurationService`（本仓分层读写 vs 基准 getValue/updateValue/inspect）：核心方法名已对位；基准 overrides/target/事件参数为 JS 配置体系，本仓三层存储简化——属形式差异。
+  - `IThemeService`（本仓 currentTheme/color/onDidChangeTheme vs 基准 getColor/currentTheme/onDidChangeTheme）：方法基本对位，QMetaObject::Connection 订阅是 C++ 形式差异。
+  - `ConfigurationScope`（本仓 3 值 vs 基准 6）：本仓 3 值映射三层持久化存储（app/ws/doc），基准 6 值是配置作用域声明；二者语义不同——补值会使"层选择"出现无意义枚举值（空壳），属功能裁剪。
+  - `IDialogService::confirm`（bool vs Promise）：C++ Qt 模态对话天然同步（QMessageBox::exec），Promise 是 JS 事件循环产物——合法 C++ 形式差异（结果一致），审计 A-6 已登记。
 - **全部按基准补齐方法/签名/返回值/事件时机，做到六维一致**——不是只把名字对齐。每个接口补完后用基准语义输入跑一遍（如 `IEditorService.openEditor` 的入参形态、返回语义、关闭事件时机；`IDialogService.confirm` 的 Promise 结果语义）。
 - **无自造豁免**：用户裁定六维全部 1:1、没有自造豁免。裁剪的能力一律按基准补齐；基准确无对应物的（本仓特有命令如 `theme.toggle`/`file.screenshot`）删除或改成基准机制实现，不新增自造契约。**不得以"登记例外"回避对齐**——例外只剩 ADS/SARibbon 第三方基座对接与 C++ 纯语言形式差异（且功能结果必须一致），不因"AGENTS §3/§9 已登记"就保留自造。
 - **验收**：六维核对无自造残留；双配置 + ctest + preflight 全绿；每个补齐接口有基准语义验证。

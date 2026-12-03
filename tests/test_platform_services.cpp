@@ -16,6 +16,7 @@
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/telemetry/common/telemetryUtils.h"
+#include "platform/log/common/logService.h"
 
 #include <QCoreApplication>
 #include <QList>
@@ -111,6 +112,58 @@ static void testDialogs()
     CHECK(ServiceTypeTag<IDialogService>::value() == "dialogService");
 }
 
+static void testLogService()
+{
+    using namespace nextpilot::plotscope::log;
+    using nextpilot::plotscope::log::LogService;
+
+    // 级别名对位基准 LogLevel 规范名（log.ts:14）。
+    CHECK(levelName(LogLevel::Off) == QStringLiteral("off"));
+    CHECK(levelName(LogLevel::Trace) == QStringLiteral("trace"));
+    CHECK(levelName(LogLevel::Warning) == QStringLiteral("warn"));
+    CHECK(levelFromName(QStringLiteral("warning")) == LogLevel::Warning);
+    CHECK(levelFromName(QStringLiteral("DEBUG")) == LogLevel::Debug);
+
+    LogService svc;
+    CHECK(svc.getLevel() == LogLevel::Info); // 对位 DEFAULT_LOG_LEVEL（log.ts:41）
+
+    // canLog 语义（log.ts:60）：Off 关闭；阈值 <= 消息级别才记录。
+    CHECK(!svc.canLog(LogLevel::Debug)); // Info 阈值过滤 debug
+    CHECK(svc.canLog(LogLevel::Info));
+    CHECK(svc.canLog(LogLevel::Error));
+    svc.setLevel(LogLevel::Off);
+    CHECK(!svc.canLog(LogLevel::Error));
+
+    // 级别变更事件（对位基准 onDidChangeLogLevel）：变化才 fire，dispose 后退订。
+    int fired = 0;
+    LogLevel lastFired = LogLevel::Info;
+    auto handle = svc.onDidChangeLogLevel([&](LogLevel level) {
+        ++fired;
+        lastFired = level;
+    });
+    svc.setLevel(LogLevel::Off); // 已是 Off，不 fire
+    CHECK(fired == 0);
+    svc.setLevel(LogLevel::Debug);
+    CHECK(fired == 1);
+    CHECK(lastFired == LogLevel::Debug);
+    handle->dispose();
+    svc.setLevel(LogLevel::Info);
+    CHECK(fired == 1); // 退订后不再 fire
+
+    // 门面方法写进同一条消息流；级别过滤生效。
+    svc.setLevel(LogLevel::Info);
+    svc.info(QStringLiteral("i1"), QStringLiteral("test"));
+    svc.warn(QStringLiteral("w1"), QStringLiteral("test"));
+    svc.error(QStringLiteral("e1"), QStringLiteral("test"));
+    svc.debug(QStringLiteral("d1"), QStringLiteral("test")); // 被 Info 阈值过滤
+    CHECK(svc.size() == 3);
+    const auto all = svc.filtered({});
+    CHECK(all.at(0).level == QStringLiteral("info"));
+    CHECK(all.at(1).level == QStringLiteral("warn"));
+    CHECK(all.at(2).level == QStringLiteral("error"));
+    svc.flush(); // no-op，不崩即可
+}
+
 static void testTelemetry()
 {
     using namespace nextpilot::plotscope::telemetry;
@@ -163,6 +216,7 @@ int main(int argc, char *argv[])
     testEnvironment();
     testNotification();
     testDialogs();
+    testLogService();
     testTelemetry();
     testAccessorIntegration();
     std::printf("[platform-services] all checks passed\n");

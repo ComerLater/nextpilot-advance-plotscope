@@ -8,7 +8,6 @@
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/editor/editorInput.h"
-#include "workbench/common/editor/editorInput.h"
 
 #include <QList>
 #include <QString>
