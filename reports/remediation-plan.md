@@ -173,7 +173,7 @@
     - `ThemeTokens`→`TokenTheme` 并入 tokenization.h：本仓已有 TokenTheme（editor/common/languages/supports/tokenization.h，对位基准）+ ThemeTokens（platform/theme/common/theme.h，自造），两类字段不同，需深度合并。**轮10**。
     - `StatusBarItem`/`StatusbarEntry`→`IStatusbarEntry`：StatusBarItem 是 QWidget 控件、StatusbarEntry 是数据 spec，二者语义不同（基准 IStatusbarEntry 是数据接口）；审计把两者都映射 IStatusbarEntry 有误。**给依据保留**（数据 spec 可改 IStatusbarEntry，控件类保留）。
     - `ActivityBar` 合并进 `ActivitybarPart`：owner 保留项相关，与轮10 合并体拆分同批处理。
-    - `StorageService`→`IStorageService`、`LayoutPart`→`Part`、`CliProcessMain`→`CliMain`、`SettingsEditorProvider`→`SettingsEditor2`：需逐一核基准与本仓现状（可能在之前轮次已部分处理）。
+    - `CliProcessMain`→`CliMain`、`SettingsEditorProvider`→`SettingsEditor2`：**批4已完成**。`StorageService` 取证修正见上（不改）。`LayoutPart`→`Parts` 因本仓 workbench.h 已有 `struct Parts`（布局部件容器，通用词同名占用）暂缓，转轮10通用词处理。
     - 5 处"类型放错文件"（IAction/MarkerSeverity/Parts/CommandPalette/QuickAccessProvider）：MarkerSeverity 有两处同名（minimal markersView.h 的 Hint/Info/Warning/Error 对位基准 + contrib scripting 的 Info/Warning/Error/Critical 业务枚举），platform/markers 目录本仓不存在，迁移需新建 CMake 目标，跨层风险高；CommandPalette 迁移涉及 platform→workbench 跨层；QuickAccessProvider 报告自认"若确无则不属此类"。**逐项核后转轮10 或给依据保留**。
 - **验收**：已完成批次双配置 build-ccache + build-debug + ctest 双配置 32/32 全绿；src/minimal 大写文件名残留 0（轮6）；映射表见上。
 
@@ -184,6 +184,19 @@
 - **通用词同名占用**（`Entry`/`Item`/`Row`/`Message`）加模块前缀。
 - 实现逻辑偏离 3 处（第六节）：重名抛错 + `ContextKeyExpr.and`（已在轮4）、f1 分支补 `MenuId.CommandPalette` + `MenuRegistry.addCommand`（本仓命令面板走 metadata，需判定对位方式）。
 - **验收**：六维核对 + 三条机械判据 + 双配置 build/ctest/preflight 全绿。
+
+**轮10 执行前勘查结论（2026-12-04）**：
+
+- `workbenchActions.h/.cpp`（228 行）勘查：本仓已拆出 `layoutActions`/`panelActions`/`auxiliaryBarActions`；剩余是 `applyWorkbenchContributions`（页/组/活动栏声明）+ `registerWorkbenchActions`（Ribbon 装配 + shell 命令元数据声明）。这是 PlotScope 特有的 Ribbon 页/组装配（SARibbon 第三方基座对接，用户唯一豁免项），与基准 `browser/actions/*.ts`（单个 Action2 类定义）结构本质不同。强行拆成 14 个基准文件等于重写装配逻辑、高风险且违反对接豁免。**结论：给依据保留合并体，不拆**；其中三条 shell 命令声明已用基准原名（轮2）。
+- 实现逻辑偏离第 3 条（f1 分支 `MenuId.CommandPalette` + `MenuRegistry.addCommand`）：本仓命令面板走 `CommandMetadata.f1` + `LambdaQuickAccessProvider`（commandsProvider），是 minimal 命令面板的等价机制；基准 `MenuId.CommandPalette` 是 VSCode 快速打开面板的菜单挂点，本仓无该菜单实体。属功能裁剪，给依据保留。
+- **5 处类型放错文件勘查**：
+  - `IAction`（actionbar.h）→ `base/common/actions.h`：本仓 IAction 是纯数据（id/文本/图标/勾选/快捷键），基准 base/common/actions.ts:31 同类；迁移可行（新建头 + 改 4 处 include + ps_foundation INTERFACE 已覆盖 include 路径，无需新 CMake 目标）。**轮10可执行**。
+  - `MarkerSeverity`：minimal markersView.h（Hint/Info/Warning/Error，对位基准）+ contrib scripting MarkerEngine.h（Info/Warning/Error/Critical 业务枚举）两处同名；platform/markers 目录本仓不存在，迁移需新建目录/目标——**给依据保留**（数据模型已在正确语义，目录差异属形式）。
+  - `Parts` enum（layoutService.h）→ 基准 layoutService.ts:21 Parts：本仓名 `LayoutPart`，但 workbench.h 已有 `struct Parts`（布局部件容器）占用通用词。**轮10通用词处理**（枚举改名 Parts 需避让 struct，或给枚举加限定名）。
+  - `CommandPalette`（commandsQuickAccess.h）→ workbench/contrib/quickaccess/browser/commandPalette.ts：跨层迁移（platform→workbench）可能引起 CMake 循环；本仓命令面板是 platform/quickinput 的 LambdaQuickAccessProvider 机制。**给依据保留**（功能对位，目录差异属实现形式）。
+  - `QuickAccessProvider`：审计报告自认"基准无同名类，若确无则不属此类"——**不属放错文件类**，无需处理。
+- **74 个无同名类型 / 通用词前缀**：属声明层（ContributesDoc 等，基准用 IExtensionContributions 强类型）、native 扩展体系（本仓无 Node，AGENTS 豁免）、Qt/SARibbon 对接（豁免）、owner 保留项——多数已在前 9 轮处理或给依据；剩余逐项在轮10 收口时核。
+- **状态**：轮10主体为"给依据/登记"，可执行项仅 `IAction` 归位与 `LayoutPart`/通用词避让，风险已大幅降低。
 
 **轮次顺序调整**：轮 9/10 排在轮 8 之后（类型名改名依赖前面机制/id 稳定），但其中"类型放错文件"可与对应轮次合并做；不跨轮积压。
 
