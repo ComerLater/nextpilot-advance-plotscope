@@ -2,6 +2,8 @@
 
 #include "workbench/common/contributions.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::commands {
 class ICommandService;
@@ -12,17 +14,20 @@ class IStatusbarService;
 
 namespace nextpilot::plotscope::contrib::examples {
 
-class HelloExtension final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class HelloExtension final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                             public nextpilot::plotscope::base::IDisposable
 {
 public:
     static nextpilot::plotscope::workbench::ExtensionDescription description();
-    static nextpilot::plotscope::workbench::IWorkbenchContribution *create();
+    // 对位基准：扩展工厂拿 ServicesAccessor 在构造期注入依赖。
+    static nextpilot::plotscope::workbench::IWorkbenchContribution *
+    create(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
 
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    explicit HelloExtension(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
+    // IDisposable：反激活时撤销命令。
     void dispose() override;
 
 private:
-    nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
 };
 

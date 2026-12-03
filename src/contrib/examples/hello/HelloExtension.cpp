@@ -38,19 +38,26 @@ nextpilot::plotscope::workbench::ExtensionDescription HelloExtension::descriptio
     return description;
 }
 
-nextpilot::plotscope::workbench::IWorkbenchContribution *HelloExtension::create() { return new HelloExtension(); }
-
-void HelloExtension::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
+nextpilot::plotscope::workbench::IWorkbenchContribution *
+HelloExtension::create(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-    m_commands = services.accessor().get(nextpilot::plotscope::workbench::Extensions::CommandService);
-    m_statusbar = services.accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService);
-    if (!m_commands)
+    return new HelloExtension(accessor);
+}
+
+HelloExtension::HelloExtension(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
+{
+    // ctor 经 ServicesAccessor 取依赖并完成装配（原 initialize 逻辑并入构造）。
+    auto *commands = accessor.get(nextpilot::plotscope::workbench::Extensions::CommandService);
+    if (!commands)
         return;
 
+    // 对位 VSCode `ICommandHandler`：handler 首参 ServicesAccessor，执行时现取服务，
+    // 不捕获构造期的对象指针。
     if (!nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            QStringLiteral("hello.say"), [this](const QVariantMap &) {
-                if (m_statusbar)
-                    m_statusbar->flash(QStringLiteral("hello from extension"));
+            QStringLiteral("hello.say"),
+            [](const nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &) {
+                if (auto *statusbar = accessor.get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
+                    statusbar->flash(QStringLiteral("hello from extension"));
                 return Result<QVariant>(QVariant(QStringLiteral("hello")));
             }))
         qWarning() << "[HelloExtension] registerCommand failed: hello.say";
@@ -59,8 +66,6 @@ void HelloExtension::initialize(nextpilot::plotscope::instantiation::Instantiati
 void HelloExtension::dispose()
 {
     nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(QStringLiteral("hello.say"));
-    m_commands = nullptr;
-    m_statusbar = nullptr;
 }
 
 } // namespace nextpilot::plotscope::contrib::examples

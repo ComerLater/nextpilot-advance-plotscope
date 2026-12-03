@@ -18,14 +18,16 @@
 #include <memory>
 #include <vector>
 
-// VSCode `IWorkbenchContribution` 的最小对位：同进程的工作台贡献。
+// VSCode `IWorkbenchContribution`（contributions.ts:20）的对位：空 marker interface。
+// 基准原文只有 `// Marker Interface`，没有任何方法——依赖经构造函数注入
+// （`registerWorkbenchContribution2(id, ctor, phase)` 的 ctor 由 InstantiationService
+// 用 ServicesAccessor 解析），生命周期由实例实现 `base::IDisposable`，registry 用
+// `isDisposable` 判定后纳入回收（对位基准 safeCreateContribution 的 isDisposable 分支）。
 //
-// 贡献由 `WorkbenchContributionsRegistry` 按 LifecyclePhase 实例化；实例只拿
-// 服务容器，不接触窗口/QWidget。需要自绘 UI 的贡献在 initialize 里从容器取
-// 工作台服务，再按服务契约注册。
-//
-// 扩展宿主里的扩展不走本接口：它们实现 IExtensionService 的扩展入口。两者
-// 区分开，避免把“进程内核心 contrib”和“extension host 扩展”混成一层。
+// 装配途径有两种，产物统一是本接口（都是工作台贡献）：`registerWorkbenchContribution2`
+// 用带 ServicesAccessor 的工厂在构造时注入；`registerExtension` 用工厂创建后由
+// ExtensionService 在激活阶段注入。src/contrib 的业务底座是 plotscope 工作台贡献的
+// 基底，随产品编译装配，与 minimal 的 Settings/FileExplorer 同为 contribution。
 
 namespace nextpilot::plotscope::workbench {
 
@@ -33,12 +35,7 @@ class IWorkbenchContribution
 {
 public:
     virtual ~IWorkbenchContribution() = default;
-
-    // 注册命令、订阅服务、声明能力。不得创建窗口级 UI。
-    virtual void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) = 0;
-
-    // 反激活/卸下时的清理；默认无动作。
-    virtual void dispose() {}
+    // Marker Interface：无方法（对位基准 contributions.ts:20）。
 };
 
 } // namespace nextpilot::plotscope::workbench

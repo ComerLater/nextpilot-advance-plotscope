@@ -3,7 +3,6 @@
 #include "LuaEditorProvider.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <QDebug>
@@ -15,13 +14,10 @@ constexpr const char *kScriptingOwner = "core.scripting";
 constexpr const char *kLuaViewType = "script.lua";
 } // namespace
 
-ScriptingContribution::ScriptingContribution() = default;
-ScriptingContribution::~ScriptingContribution() { dispose(); }
-
-void ScriptingContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
+ScriptingContribution::ScriptingContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-    auto *commands = services.accessor().get(nextpilot::plotscope::workbench::Extensions::CommandService);
-    m_registry = services.accessor().get(nextpilot::plotscope::workbench::Extensions::EditorResolverService);
+    auto *commands = accessor.get(nextpilot::plotscope::workbench::Extensions::CommandService);
+    m_registry = accessor.get(nextpilot::plotscope::workbench::Extensions::EditorResolverService);
     if (!commands || !m_registry)
         return;
 
@@ -60,10 +56,11 @@ namespace {
 
 const bool g_scriptingContributionRegistered = []() {
     using namespace nextpilot::plotscope;
-    workbench::registerWorkbenchContribution2(QStringLiteral("core.scripting"),
-                                              instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                                                  []() { return new script::ScriptingContribution(); }),
-                                              workbench::LifecyclePhase::Starting);
+    workbench::registerWorkbenchContribution2(
+        QStringLiteral("core.scripting"),
+        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+            [](const instantiation::ServicesAccessor &a) { return new script::ScriptingContribution(a); }),
+        workbench::LifecyclePhase::Starting);
     return true;
 }();
 

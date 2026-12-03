@@ -1,4 +1,5 @@
 #include "platform/actions/common/actions.h"
+#include "base/common/lifecycle.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "platform/configuration/common/configurationService.h"
@@ -180,7 +181,8 @@ ExtensionService::~ExtensionService()
             continue;
         try
         {
-            it->second.instance->dispose();
+            if (auto *disposable = dynamic_cast<nextpilot::plotscope::base::IDisposable *>(it->second.instance.get()))
+                disposable->dispose();
         }
         catch (...)
         {
@@ -251,21 +253,23 @@ void ExtensionService::initialize()
         const QString libPath = cand.mainFilePath;
         const QList<NativeProviderDecl> providers = cand.native.providers;
         const QString id = cand.identifier;
-        registerExtension(description, [libPath, providers, id]() -> IWorkbenchContribution * {
-            const NativeLoadResult loaded = loadNativeProvider(libPath, providers);
-            if (!loaded.error.isEmpty())
-            {
-                qWarning().noquote() << "[extensions]" << id << "native 加载失败:" << loaded.error;
-                return nullptr; // 激活失败由 ExtensionService 记 skipped，不拖垮工作台
-            }
-            // 无错误但零 provider：manifest 声明与实际导出不符，宁可跳过也不注册空贡献。
-            if (loaded.providers.isEmpty())
-            {
-                qWarning().noquote() << "[extensions]" << id << "native 加载成功但零 provider";
-                return nullptr;
-            }
-            return new NativeProviderContribution(loaded.providers);
-        });
+        registerExtension(description,
+                          [libPath, providers, id](const nextpilot::plotscope::instantiation::ServicesAccessor &)
+                              -> IWorkbenchContribution * {
+                              const NativeLoadResult loaded = loadNativeProvider(libPath, providers);
+                              if (!loaded.error.isEmpty())
+                              {
+                                  qWarning().noquote() << "[extensions]" << id << "native 加载失败:" << loaded.error;
+                                  return nullptr; // 激活失败由 ExtensionService 记 skipped，不拖垮工作台
+                              }
+                              // 无错误但零 provider：manifest 声明与实际导出不符，宁可跳过也不注册空贡献。
+                              if (loaded.providers.isEmpty())
+                              {
+                                  qWarning().noquote() << "[extensions]" << id << "native 加载成功但零 provider";
+                                  return nullptr;
+                              }
+                              return new NativeProviderContribution(loaded.providers);
+                          });
     }
 }
 
@@ -357,13 +361,13 @@ bool ExtensionService::activateExtension(const QString &extensionId, const QStri
     {
         try
         {
-            instance.reset(it->second.factory());
+            instance.reset(it->second.factory(m_services.accessor()));
             if (!instance)
             {
                 skipped.insert(extensionId, QStringLiteral("工厂返回空"));
                 return false;
             }
-            instance->initialize(m_services);
+            // 对位基准：ctor 已完成装配，无 initialize 后置钩子。
         }
         catch (...)
         {
@@ -406,7 +410,8 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     {
         try
         {
-            it->second.instance->dispose();
+            if (auto *disposable = dynamic_cast<nextpilot::plotscope::base::IDisposable *>(it->second.instance.get()))
+                disposable->dispose();
         }
         catch (...)
         {

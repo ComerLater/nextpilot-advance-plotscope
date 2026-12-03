@@ -1,6 +1,8 @@
 #pragma once
 
 #include "workbench/common/contributions.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <memory>
 
@@ -16,13 +18,15 @@ class LuaEditorProvider;
 
 namespace nextpilot::plotscope::script {
 
-class ScriptingContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class ScriptingContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                    public nextpilot::plotscope::base::IDisposable
 {
 public:
-    ScriptingContribution();
-    ~ScriptingContribution() override;
+    // ctor 经 ServicesAccessor 取依赖并完成装配（原 initialize 逻辑并入构造）。
+    explicit ScriptingContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
+    ~ScriptingContribution() override = default;
 
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    // IDisposable：反激活时撤销声明与 provider。
     void dispose() override;
 
 private:

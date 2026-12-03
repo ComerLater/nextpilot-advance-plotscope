@@ -55,11 +55,11 @@ struct PhaseProbe final : workbench::IWorkbenchContribution
     bool *sawViewsOut = nullptr;
 
     PhaseProbe() = default;
-    PhaseProbe(int *startsOut, bool *sawViewsOut) : startsOut(startsOut), sawViewsOut(sawViewsOut) {}
-
-    void initialize(instantiation::InstantiationService &services) override
+    PhaseProbe(const instantiation::ServicesAccessor &accessor, int *startsOut, bool *sawViewsOut)
+        : startsOut(startsOut), sawViewsOut(sawViewsOut)
     {
-        sawViewsAtStart = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
+        // ctor 内完成装配（原 initialize 并入）：探针把观测结果外传。
+        sawViewsAtStart = accessor.get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
         ++starts;
         if (startsOut)
             ++(*startsOut);
@@ -77,11 +77,11 @@ struct ReadyProbe final : workbench::IWorkbenchContribution
     bool *sawViewsOut = nullptr;
 
     ReadyProbe() = default;
-    ReadyProbe(int *readyOut, bool *sawViewsOut) : readyOut(readyOut), sawViewsOut(sawViewsOut) {}
-
-    void initialize(instantiation::InstantiationService &services) override
+    ReadyProbe(const instantiation::ServicesAccessor &accessor, int *readyOut, bool *sawViewsOut)
+        : readyOut(readyOut), sawViewsOut(sawViewsOut)
     {
-        sawViews = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
+        // ctor 内完成装配（原 initialize 并入）：观测值外传而非复用同一指针。
+        sawViews = accessor.get(nextpilot::plotscope::workbench::Extensions::ViewsService) != nullptr;
         ++ready;
         if (readyOut)
             ++(*readyOut);
@@ -94,10 +94,9 @@ struct GlobalProbe final : workbench::IWorkbenchContribution
 {
     int *initialized = nullptr;
 
-    explicit GlobalProbe(int *counter) : initialized(counter) {}
-
-    void initialize(instantiation::InstantiationService &) override
+    explicit GlobalProbe(int *counter) : initialized(counter)
     {
+        // ctor 内完成装配（原 initialize 并入）：工厂构造即计数。
         if (initialized)
             ++(*initialized);
     }
@@ -106,21 +105,21 @@ struct GlobalProbe final : workbench::IWorkbenchContribution
 int g_globalProbeInitialized = 0;
 const bool g_globalProbeRegistered = []() {
     using namespace nextpilot::plotscope;
-    workbench::registerWorkbenchContribution2(QStringLiteral("test.global.probe"),
-                                              instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                                                  []() { return new GlobalProbe(&g_globalProbeInitialized); }),
-                                              workbench::LifecyclePhase::Starting);
+    workbench::registerWorkbenchContribution2(
+        QStringLiteral("test.global.probe"),
+        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+            [](const instantiation::ServicesAccessor &) { return new GlobalProbe(&g_globalProbeInitialized); }),
+        workbench::LifecyclePhase::Starting);
     return true;
 }();
 
-struct DisposeProbe final : workbench::IWorkbenchContribution
+struct DisposeProbe final : workbench::IWorkbenchContribution, public base::IDisposable
 {
     int *disposed = nullptr;
 
     explicit DisposeProbe(int *counter) : disposed(counter) {}
 
-    void initialize(instantiation::InstantiationService &) override {}
-
+    // 对位基准：marker 接口无 initialize；仅 IDisposable 决定是否回收。
     void dispose() override
     {
         if (disposed)
@@ -152,23 +151,29 @@ int main(int argc, char *argv[])
     bool readySawViews = false;
     CHECK(contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([&] { return new PhaseProbe(&startingStarts, &startingSawViews); }),
+        SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
+            return new PhaseProbe(a, &startingStarts, &startingSawViews);
+        }),
         LifecyclePhase::Starting));
     CHECK(!contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([&] { return new PhaseProbe(&startingStarts, &startingSawViews); }),
+        SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
+            return new PhaseProbe(a, &startingStarts, &startingSawViews);
+        }),
         LifecyclePhase::Starting));
-    CHECK(!contributions->registerWorkbenchContribution(QString(), SyncDescriptor<IWorkbenchContribution>([&] {
-                                                            return new PhaseProbe(&startingStarts, &startingSawViews);
-                                                        }),
-                                                        LifecyclePhase::Starting));
+    CHECK(!contributions->registerWorkbenchContribution(
+        QString(), SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
+            return new PhaseProbe(a, &startingStarts, &startingSawViews);
+        }),
+        LifecyclePhase::Starting));
     const auto diagnostics = static_cast<WorkbenchContributionsRegistry *>(contributions)->diagnostics();
     CHECK(diagnostics.join(QStringLiteral("\n"))
               .contains(QStringLiteral("duplicate contribution id test.phase.starting")));
     CHECK(diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("contribution id is empty")));
     CHECK(contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.ready"),
-        SyncDescriptor<IWorkbenchContribution>([&] { return new ReadyProbe(&readyCount, &readySawViews); }),
+        SyncDescriptor<IWorkbenchContribution>(
+            [&](const instantiation::ServicesAccessor &a) { return new ReadyProbe(a, &readyCount, &readySawViews); }),
         LifecyclePhase::Ready));
 
     // 外部扩展不允许借用 core/app 命名空间；入口在 startup 前就拒绝。
@@ -202,7 +207,8 @@ int main(int argc, char *argv[])
     configProp.defaultValue = QStringLiteral("on");
     configSpec.properties.append(configProp);
     configDesc.contributes.configurations.append(configSpec);
-    CHECK(workbench.registerExtension(configDesc, [] { return new PhaseProbe(); }));
+    CHECK(workbench.registerExtension(configDesc,
+                                      [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
 
     CHECK(workbench.registerExtension(contrib::examples::HelloExtension::description(),
                                       contrib::examples::HelloExtension::create));
@@ -312,7 +318,8 @@ int main(int argc, char *argv[])
     colorSpec.dark = QStringLiteral("#654321");
     colorSpec.light = QStringLiteral("#abcdef");
     viewDesc.contributes.colors.append(colorSpec);
-    CHECK(workbench.registerExtension(viewDesc, [] { return new PhaseProbe(); }));
+    CHECK(workbench.registerExtension(viewDesc,
+                                      [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
     auto menuRegistry = &nextpilot::plotscope::workbench::menuRegistry();
     CHECK(menuRegistry != nullptr);
     const auto menuItems = menuRegistry->getMenuItems(QStringLiteral("view/title"));
@@ -395,7 +402,8 @@ int main(int argc, char *argv[])
     unactivatedProp.type = QStringLiteral("string");
     unactivatedConfig.properties.append(unactivatedProp);
     unactivatedDesc.contributes.configurations.append(unactivatedConfig);
-    CHECK(workbench.registerExtension(unactivatedDesc, [] { return new PhaseProbe(); }));
+    CHECK(workbench.registerExtension(unactivatedDesc,
+                                      [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
     CHECK(!window->extensionService()->isActivated(unactivatedDesc.identifier));
     CHECK(window->viewsRegistry()->viewsIn(unactivatedContainer.id).size() == 1);
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).size() == 1);
@@ -428,7 +436,8 @@ int main(int argc, char *argv[])
     whenStatus.text = QStringLiteral("不应显示");
     whenStatus.when = QStringLiteral("false");
     whenDesc.contributes.statuses.append(whenStatus);
-    CHECK(workbench.registerExtension(whenDesc, [] { return new PhaseProbe(); }));
+    CHECK(workbench.registerExtension(whenDesc,
+                                      [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
     CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).size() == 1);
     CHECK(window->viewsService()->viewsInContainer(whenContainer.id).isEmpty());
     CHECK(window->statusBar()->findChild<QLabel *>(QStringLiteral("status.item.test.when.status")) == nullptr);
@@ -436,7 +445,8 @@ int main(int argc, char *argv[])
     CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).isEmpty());
     CHECK(window->statusbarService().specs().isEmpty());
     // 彻底移除后可复用同一 id；deactivateExtension 不具备这个能力。
-    CHECK(workbench.registerExtension(whenDesc, [] { return new PhaseProbe(); }));
+    CHECK(workbench.registerExtension(whenDesc,
+                                      [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
     CHECK(window->extensionService()->unregisterExtension(QStringLiteral("test.when")));
 
     int disposed = 0;
@@ -444,7 +454,8 @@ int main(int argc, char *argv[])
         Workbench secondWb(spec, QString());
         ExtensionDescription probeDesc = contrib::examples::HelloExtension::description();
         probeDesc.identifier = QStringLiteral("test.dispose");
-        CHECK(secondWb.registerExtension(probeDesc, [&disposed]() { return new DisposeProbe(&disposed); }));
+        CHECK(secondWb.registerExtension(
+            probeDesc, [&disposed](const instantiation::ServicesAccessor &) { return new DisposeProbe(&disposed); }));
         secondWb.startup();
         CHECK(secondWb.extensionService()->isActivated(probeDesc.identifier));
     }

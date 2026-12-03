@@ -56,7 +56,7 @@ struct SettingsContributionRegistration
         registerWorkbenchContribution2(QString::fromLatin1(kOwner),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new SettingsContribution(*a.get(Extensions::ConfigSpecs));
+                                               return new SettingsContribution(a);
                                            }),
                                        LifecyclePhase::Starting);
     }
@@ -65,16 +65,13 @@ const SettingsContributionRegistration g_settingsContributionRegistration;
 
 } // namespace
 
-SettingsContribution::SettingsContribution(ConfigurationService &configuration) : m_configuration(&configuration) {}
-
-SettingsContribution::~SettingsContribution() { dispose(); }
-
-void SettingsContribution::initialize(InstantiationService &services)
+SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor &accessor)
+    : m_configuration(accessor.get(Extensions::ConfigSpecs))
 {
-    auto *commands = services.accessor().get(Extensions::CommandService);
+    // 对位基准：ctor 经 ServicesAccessor 取依赖并完成装配（原 initialize 逻辑并入构造）。
     auto *declarations = &viewsRegistry();
-    auto *editorResolver = services.accessor().get(Extensions::EditorResolverService);
-    if (!commands || !declarations || !editorResolver)
+    auto *editorResolver = accessor.get(Extensions::EditorResolverService);
+    if (!declarations || !editorResolver)
     {
         qWarning() << "[SettingsContribution] 壳服务缺失，设置入口不可用";
         return;
@@ -98,7 +95,6 @@ void SettingsContribution::initialize(InstantiationService &services)
     editorResolver->declare(doc, owner);
     m_declarations = declarations;
     m_editorResolver = editorResolver;
-    m_commands = commands;
 
     m_provider = std::make_unique<SettingsEditorProvider>(*m_configuration);
     m_providerRegistration =
@@ -111,7 +107,6 @@ void SettingsContribution::initialize(InstantiationService &services)
         m_provider.reset();
         m_declarations = nullptr;
         m_editorResolver = nullptr;
-        m_commands = nullptr;
         qWarning() << "[SettingsContribution] 设置 provider 注册失败，已回滚声明";
         return;
     }
@@ -125,10 +120,12 @@ void SettingsContribution::initialize(InstantiationService &services)
         qWarning() << "[SettingsContribution] 命令元数据登记失败:" << metadata.id;
 
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
-    // 才注册，所以 handler 延迟到执行时再按服务名取，不在 initialize 里提前依赖。
+    // 才注册。对位 VSCode `ICommandHandler`：handler 首参是 ServicesAccessor，执行时现取服务，
+    // 不捕获构造期的 InstantiationService 引用（消除悬空）。
     m_commandRegistered = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-        QString::fromLatin1(kOpenSettingsCommand), [services = &services](const QVariantMap &args) {
-            auto *editors = services->accessor().get(Extensions::EditorService);
+        QString::fromLatin1(kOpenSettingsCommand),
+        [](const instantiation::ServicesAccessor &accessor, const QVariantMap &args) {
+            auto *editors = accessor.get(Extensions::EditorService);
             if (!editors)
                 return Result<QVariant>(nextpilot::plotscope::foundation::Error{QStringLiteral("NoEditorService"),
                                                                                 QStringLiteral("编辑器服务未就绪")});
@@ -154,17 +151,13 @@ void SettingsContribution::initialize(InstantiationService &services)
 
 void SettingsContribution::dispose()
 {
-    if (m_commands)
-    {
-        if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
-                                       QString::fromLatin1(kOpenSettingsCommand)))
-            qWarning() << "[SettingsContribution] 命令注销失败，可能仍留有旧 handler";
-        m_commandRegistered = false;
-        // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
-        // initialize 里 metadata.provider = core.settings，所以这里传 owner 是正确的。
-        nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(QString::fromLatin1(kOwner));
-        m_commands = nullptr;
-    }
+    if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
+                                   QString::fromLatin1(kOpenSettingsCommand)))
+        qWarning() << "[SettingsContribution] 命令注销失败，可能仍留有旧 handler";
+    m_commandRegistered = false;
+    // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
+    // 构造期 metadata.provider = core.settings，所以这里传 owner 是正确的。
+    nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(QString::fromLatin1(kOwner));
 
     m_providerRegistration.reset(); // 先从 registry 移除借用引用
     m_provider.reset();             // 再销毁 provider，避免裸指针悬空

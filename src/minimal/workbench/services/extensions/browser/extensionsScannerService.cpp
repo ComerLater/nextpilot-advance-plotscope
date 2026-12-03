@@ -197,11 +197,6 @@ NativeLoadResult loadNativeProvider(const QString &libraryPath, const QList<Nati
     return result;
 }
 
-void NativeProviderContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &)
-{
-    // 数据调用归数据面（另卡接入）；本贡献只负责把 provider 生命周期挂在激活面上。
-}
-
 void NativeProviderContribution::dispose()
 {
     // 库常驻契约（A2）：不释放 provider 实例、不卸载库。v1 无卸载槽，

@@ -2,6 +2,8 @@
 
 #include "workbench/common/contributions.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <memory>
 
@@ -29,22 +31,23 @@ ContributesDoc settingsContributes();
 
 // 把 Settings 作为 workbench contribution 登记到 Starting 阶段；重复 id 返回 false。
 
-// 工作台内置 Settings 贡献：声明、provider 与 openSettings 命令都由 initialize 自包含。
+// 工作台内置 Settings 贡献：声明、provider 与 openSettings 命令都在构造期装配。
 // 对应 VSCode `workbench/contrib/settings/browser/settings.contribution.ts`。
-class SettingsContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class SettingsContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                   public nextpilot::plotscope::base::IDisposable
 {
 public:
-    explicit SettingsContribution(ConfigurationService &configuration);
-    ~SettingsContribution() override;
+    // 对位基准：ctor 由 InstantiationService 用 ServicesAccessor 解析并装配（原 initialize 并入）。
+    explicit SettingsContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
+    ~SettingsContribution() override = default;
 
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    // IDisposable：反激活时撤销命令/provider/声明。
     void dispose() override;
 
 private:
     ConfigurationService *m_configuration = nullptr;
     nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
-    nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_providerRegistration;
     bool m_commandRegistered = false;

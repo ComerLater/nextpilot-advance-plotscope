@@ -16,6 +16,7 @@
 #include "extensions.h"
 #include "ps_native_abi.h"
 #include "workbench/common/contributions.h"
+#include "base/common/lifecycle.h"
 
 #include <QString>
 
@@ -40,13 +41,13 @@ NativeLoadResult loadNativeProvider(const QString &libraryPath, const QList<Nati
 
 // 宿主侧占位贡献：持有已加载 provider 的生命周期，直到工作台回收。
 // v1 没有卸载槽：dispose 不做任何库/实例释放（库常驻契约）。
-class NativeProviderContribution final : public IWorkbenchContribution
+class NativeProviderContribution final : public IWorkbenchContribution, public nextpilot::plotscope::base::IDisposable
 {
 public:
     explicit NativeProviderContribution(QList<NativeProvider> providers) : m_providers(std::move(providers)) {}
 
-    // 数据调用归数据面（另卡）；本贡献只负责生命周期占位。
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    // 数据调用归数据面（另卡）；本贡献只负责生命周期占位，装配在构造期完成，无 initialize。
+    // IDisposable：库常驻契约，dispose 不做库/实例释放。
     void dispose() override;
 
     const QList<NativeProvider> &providers() const { return m_providers; }

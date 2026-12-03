@@ -163,9 +163,12 @@ public:
 
     // 扩展登记门面（从旧组合根迁入）：外部扩展在 startup 的 Starting 阶段前缓冲，
     // 之后统一 flush（防抢注：core 先 declare 占位）；内置专用入口允许 core.*/app.*。
-    bool registerExtension(const ExtensionDescription &description, std::function<IWorkbenchContribution *()> factory);
-    bool registerBuiltinExtension(const ExtensionDescription &description,
-                                  std::function<IWorkbenchContribution *()> factory);
+    bool registerExtension(
+        const ExtensionDescription &description,
+        std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory);
+    bool registerBuiltinExtension(
+        const ExtensionDescription &description,
+        std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory);
 
     // 壳内服务（VSCode Workbench 的 service collection；只暴露最小必要面）。
     nextpilot::plotscope::configuration::ConfigurationService &configuration() { return *m_configuration; }
@@ -430,11 +433,13 @@ private:
     struct PendingExtension
     {
         ExtensionDescription description;
-        std::function<IWorkbenchContribution *()> factory;
+        std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory;
     };
     std::vector<PendingExtension> m_pendingExtensions;
-    bool queueOrRegister(ExtensionDescription description, std::function<IWorkbenchContribution *()> factory,
-                         bool builtin);
+    bool queueOrRegister(
+        ExtensionDescription description,
+        std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory,
+        bool builtin);
 
 Q_SIGNALS:
     void messageAppended(const QString &level, const QString &source, const QString &text, const QString &locator);

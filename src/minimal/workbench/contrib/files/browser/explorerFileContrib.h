@@ -1,6 +1,8 @@
 #pragma once
 
 #include "workbench/common/contributions.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <memory>
 
@@ -36,20 +38,22 @@ QString fileExplorerOwner();
 
 // 只给 minimal 组合根使用的内置贡献：在工作区根上注册 File Explorer 视图 provider
 // 与文本编辑器 provider。完整产品不注册它，避免把 minimal 的文件能力带进业务产品。
-class FileExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class FileExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                       public nextpilot::plotscope::base::IDisposable
 {
 public:
-    explicit FileExplorerContribution(QString workspaceFolder);
-    ~FileExplorerContribution() override;
+    // 对位基准：ctor 由 InstantiationService 用 ServicesAccessor 解析，装配在构造期完成
+    // （原 initialize 逻辑并入此处）。marker 接口无 initialize 钩子。
+    explicit FileExplorerContribution(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
+    ~FileExplorerContribution() override = default;
 
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    // IDisposable：反激活时按 owner 整批撤销。
     void dispose() override;
 
 private:
     // 声明 + provider 三块按 owner 整批撤（失败回滚与 dispose 共用）。
     void rollback(const QString &owner);
 
-    QString m_workspaceFolder;
     nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
     nextpilot::plotscope::workbench::ViewProviderService *m_providers = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;

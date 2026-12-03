@@ -276,24 +276,28 @@ void Workbench::startup()
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Eventually);
 }
 
-bool Workbench::registerExtension(const ExtensionDescription &description,
-                                  std::function<IWorkbenchContribution *()> factory)
+bool Workbench::registerExtension(
+    const ExtensionDescription &description,
+    std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory)
 {
     ExtensionDescription external = description;
     external.isBuiltin = false;
     return queueOrRegister(std::move(external), std::move(factory), false);
 }
 
-bool Workbench::registerBuiltinExtension(const ExtensionDescription &description,
-                                         std::function<IWorkbenchContribution *()> factory)
+bool Workbench::registerBuiltinExtension(
+    const ExtensionDescription &description,
+    std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory)
 {
     ExtensionDescription builtin = description;
     builtin.isBuiltin = true;
     return queueOrRegister(std::move(builtin), std::move(factory), true);
 }
 
-bool Workbench::queueOrRegister(ExtensionDescription description, std::function<IWorkbenchContribution *()> factory,
-                                bool builtin)
+bool Workbench::queueOrRegister(
+    ExtensionDescription description,
+    std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)> factory,
+    bool builtin)
 {
     // 外部扩展的命名空间边界：core/app 是工作台内置保留区，外部借用会抢 view/owner/命令。
     if (!builtin && (description.identifier.startsWith(QStringLiteral("core.")) ||

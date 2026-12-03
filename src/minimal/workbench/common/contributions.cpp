@@ -1,5 +1,7 @@
 #include "contributions.h"
 
+#include "base/common/lifecycle.h"
+
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QSet>
@@ -45,13 +47,17 @@ WorkbenchContributionsRegistry::~WorkbenchContributionsRegistry() { disposeAll()
 
 void WorkbenchContributionsRegistry::disposeAll()
 {
-    // 贡献实例归注册表，先 dispose 再析构，顺序与激活相反。
+    // 对位基准 `instanceDisposables`：仅实例实现 IDisposable（`isDisposable`）才回收。
+    // 逆序 dispose（与激活相反），先 dispose 再析构。
     for (auto it = m_instances.rbegin(); it != m_instances.rend(); ++it)
         if (*it)
         {
+            auto *disposable = dynamic_cast<nextpilot::plotscope::base::IDisposable *>(it->get());
+            if (!disposable)
+                continue;
             try
             {
-                (*it)->dispose();
+                disposable->dispose();
             }
             catch (...)
             {
@@ -97,8 +103,10 @@ bool WorkbenchContributionsRegistry::registerWorkbenchContribution(
 void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantiation::InstantiationService &services,
                                                  LifecyclePhase phase)
 {
-    // 只处理登记阶段等于当前阶段的条目；每个条目只实例化一次。
-    // 按索引遍历：贡献在 initialize 里追加登记时 vector 可能扩容，引用会失效。
+    // 对位基准 `safeCreateContribution`：`instantiationService.createInstance(ctor)` 一步
+    // 完成构造 + 依赖注入（本仓 createRaw(accessor) 的工厂内取服务并构造），没有 initialize
+    // 后置钩子；构造成功后若实例 isDisposable 则由 disposeAll 回收。按索引遍历：工厂内
+    // 追加登记时 vector 可能扩容，引用会失效。
     for (std::size_t i = 0; i < m_entries.size(); ++i)
     {
         if (m_entries[i].instantiated || m_entries[i].phase != phase)
@@ -106,7 +114,18 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
 
         auto descriptor = m_entries[i].descriptor;
         m_entries[i].instantiated = true;
-        void *raw = descriptor ? descriptor->createRaw(services.accessor()) : nullptr;
+        void *raw = nullptr;
+        try
+        {
+            raw = descriptor ? descriptor->createRaw(services.accessor()) : nullptr;
+        }
+        catch (...)
+        {
+            m_diagnostics.append(QStringLiteral("contribution %1 factory threw (phase=%2)")
+                                     .arg(m_entries[i].id)
+                                     .arg(static_cast<int>(phase)));
+            continue;
+        }
         auto *contribution = static_cast<IWorkbenchContribution *>(raw);
         if (!contribution)
         {
@@ -115,21 +134,7 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
                                      .arg(static_cast<int>(phase)));
             continue;
         }
-
-        // createRaw 返回裸指针：先交给 unique_ptr 接管，initialize 抛异常时也不会泄漏。
-        std::unique_ptr<IWorkbenchContribution> instance(contribution);
-        try
-        {
-            instance->initialize(services);
-        }
-        catch (...)
-        {
-            m_diagnostics.append(QStringLiteral("contribution %1 initialize threw (phase=%2)")
-                                     .arg(m_entries[i].id)
-                                     .arg(static_cast<int>(phase)));
-            continue;
-        }
-        m_instances.emplace_back(std::move(instance));
+        m_instances.emplace_back(contribution);
     }
 }
 

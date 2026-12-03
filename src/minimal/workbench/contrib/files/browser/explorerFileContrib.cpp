@@ -98,9 +98,7 @@ struct FileExplorerContributionRegistration
         registerWorkbenchContribution2(fileExplorerOwner(),
                                        nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
                                            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               const auto *workspace = a.get(Extensions::WorkspaceService);
-                                               return new FileExplorerContribution(
-                                                   workspace ? workspace->workspaceFolders().value(0) : QString());
+                                               return new FileExplorerContribution(a);
                                            }),
                                        LifecyclePhase::Starting);
     }
@@ -109,32 +107,26 @@ const FileExplorerContributionRegistration g_fileExplorerContributionRegistratio
 
 } // namespace
 
-FileExplorerContribution::FileExplorerContribution(QString workspaceFolder)
-    : m_workspaceFolder(std::move(workspaceFolder))
+FileExplorerContribution::FileExplorerContribution(
+    const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-}
-
-FileExplorerContribution::~FileExplorerContribution() { dispose(); }
-
-void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
-{
-    // 对位 VSCode ExplorerViewletViewsContribution：声明面（views/customEditors）与运行层
+    // 对位 VSCode ExplorerViewletViewsContribution：ctor 经 ServicesAccessor 取依赖并
+    // 完成装配（原 initialize 逻辑并入构造）。声明面（views/customEditors）与运行层
     // provider 由 contribution 自包含地挂进各注册表。这些表在组合根早期就绪，早于
-    // build——因此 contribution 走 BlockStartup(Starting) 阶段即可，稳定早于默认面板 openView。
-    m_theme = services.accessor().get(Extensions::ThemeService);
+    // build——因此 contribution 走 BlockStartup(Starting) 阶段即可。
+    m_theme = accessor.get(Extensions::ThemeService);
     m_declarations = &viewsRegistry();
-    m_providers = services.accessor().get(Extensions::ViewProviderService);
-    m_editorResolver = services.accessor().get(Extensions::EditorResolverService);
+    m_providers = accessor.get(Extensions::ViewProviderService);
+    m_editorResolver = accessor.get(Extensions::EditorResolverService);
     if (!m_declarations || !m_providers || !m_editorResolver)
     {
         qWarning() << "files: 视图注册表未就绪，File Explorer 不注册";
         return;
     }
 
-    // 工作区根从 IWorkspaceContextService 取——与 workspace 服务共享同一份事实，
-    // 避免入口构造参数与服务各持一份产生分歧；无服务时回退到构造参数。
-    QString root = m_workspaceFolder;
-    if (auto *workspace = services.accessor().get(Extensions::WorkspaceService))
+    // 工作区根从 IWorkspaceContextService 取——与 workspace 服务共享同一份事实。
+    QString root;
+    if (auto *workspace = accessor.get(Extensions::WorkspaceService))
     {
         const QStringList folders = workspace->workspaceFolders();
         if (!folders.isEmpty())

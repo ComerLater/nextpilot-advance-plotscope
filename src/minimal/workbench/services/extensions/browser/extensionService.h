@@ -17,7 +17,10 @@ namespace nextpilot::plotscope::workbench {
 class ExtensionService final : public IExtensionService
 {
 public:
-    using ExtensionFactory = std::function<IWorkbenchContribution *()>;
+    // 对位基准 `IConstructorSignature`：工厂拿 ServicesAccessor 在构造期注入依赖，
+    // 不再有 initialize 后置钩子。
+    using ExtensionFactory =
+        std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)>;
 
     explicit ExtensionService(nextpilot::plotscope::instantiation::InstantiationService &services);
     ~ExtensionService() override;
