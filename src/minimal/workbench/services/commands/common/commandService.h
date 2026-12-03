@@ -34,6 +34,7 @@ public:
     const CommandsRegistry &registry() const { return m_registry; }
 
     // registerAction2 通道：对位 VSCode ICommandHandler（首参 ServicesAccessor）。
+    // 组合根注入 accessor provider，供进程级命令表执行 accessor handler 时取服务。
     bool registerAction(const QString &id, AccessorCommandHandler handler)
     {
         return m_registry.registerCommand(id, std::move(handler));
@@ -43,20 +44,9 @@ public:
         m_registry.setAccessorProvider(std::move(provider));
     }
 
-    // ---- ICommandService ----
-    bool registerCommand(const QString &id, CommandHandler h) override;
+    // ---- ICommandService（基准只有 executeCommand）----
     nextpilot::plotscope::foundation::Result<QVariant> executeCommand(const QString &id,
                                                                       const QVariantMap &args) override;
-    bool unregisterCommand(const QString &id) override;
-
-    bool addCommandMetadata(const CommandMetadata &metadata) override;
-    int removeCommandMetadata(const QString &owner) override;
-    const CommandMetadata *getCommandMetadata(const QString &id) const override;
-    QList<CommandMetadata> commandMetadata() const override;
-
-    // 已注册命令列表（命令表 ∪ 系统命令声明的 ops），供 ai.tools / 诊断。
-    QStringList commandIds() const;
-    int commandCount() const { return m_registry.count(); }
 
 private:
     CommandsRegistry &m_registry;

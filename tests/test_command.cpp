@@ -268,16 +268,11 @@ static void testCommandMetadata()
     CHECK(registry.getCommandMetadata(open.id) == nullptr);
     CHECK(registry.hasHandler(open.id)); // 元数据撤销不碰 handler 表
 
+    // 对位基准 ICommandService 只有 executeCommand：注册/元数据都在 CommandsRegistry（上方已验），
+    // 门面只做执行派发。这里验证门面 executeCommand 走同一张 handler 表。
     CommandService service(registry);
-    CommandMetadata settings;
-    settings.id = QStringLiteral("settings.open");
-    settings.title = QStringLiteral("设置");
-    settings.provider = QStringLiteral("p1");
-    CHECK(service.addCommandMetadata(settings));
-    CHECK(service.getCommandMetadata(settings.id) != nullptr);
-    CHECK(service.commandMetadata().size() == 1);
-    CHECK(service.removeCommandMetadata(QStringLiteral("p1")) == 1);
-    CHECK(service.commandMetadata().isEmpty());
+    nextpilot::plotscope::foundation::Result<QVariant> executed = service.executeCommand(open.id, {});
+    CHECK(executed.ok() && executed.value().toBool()); // 门面 executeCommand 走同一张 handler 表
 }
 
 int main()

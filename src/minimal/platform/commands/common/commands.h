@@ -42,22 +42,16 @@ struct CommandMetadata
     std::function<QString()> disabledReason;
 };
 
+// 对位基准 `ICommandService`（commands.ts:22-27）：只有 executeCommand。注册归
+// CommandsRegistry（模块级单例，基准同口径），元数据和 when 求值也都不在服务接口上。
+// 本仓把 register/metadata 从接口移除——那些是 CommandsRegistry 的职责，经其单例访问。
 class ICommandService
 {
 public:
     virtual ~ICommandService() = default;
 
-    // 返回 false 表示 id 已被占用（先到者为准），调用方据此决定是否覆盖/报错。
-    virtual bool registerCommand(const QString &id, CommandHandler handler) = 0;
-    virtual bool unregisterCommand(const QString &id) = 0;
     virtual nextpilot::plotscope::foundation::Result<QVariant> executeCommand(const QString &id,
                                                                               const QVariantMap &args) = 0;
-
-    virtual bool addCommandMetadata(const CommandMetadata &metadata) = 0;
-    virtual int removeCommandMetadata(const QString &owner) = 0;
-    // 返回值指向注册表内部存储，仅在下次 add/removeCommandMetadata 前有效；勿长期持有。
-    virtual const CommandMetadata *getCommandMetadata(const QString &id) const = 0;
-    virtual QList<CommandMetadata> commandMetadata() const = 0;
 };
 
 } // namespace nextpilot::plotscope::commands

@@ -47,18 +47,18 @@ void HelloExtension::initialize(nextpilot::plotscope::instantiation::Instantiati
     if (!m_commands)
         return;
 
-    if (!m_commands->registerCommand(QStringLiteral("hello.say"), [this](const QVariantMap &) {
-            if (m_statusbar)
-                m_statusbar->flash(QStringLiteral("hello from extension"));
-            return Result<QVariant>(QVariant(QStringLiteral("hello")));
-        }))
+    if (!nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            QStringLiteral("hello.say"), [this](const QVariantMap &) {
+                if (m_statusbar)
+                    m_statusbar->flash(QStringLiteral("hello from extension"));
+                return Result<QVariant>(QVariant(QStringLiteral("hello")));
+            }))
         qWarning() << "[HelloExtension] registerCommand failed: hello.say";
 }
 
 void HelloExtension::dispose()
 {
-    if (m_commands)
-        m_commands->unregisterCommand(QStringLiteral("hello.say"));
+    nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(QStringLiteral("hello.say"));
     m_commands = nullptr;
     m_statusbar = nullptr;
 }

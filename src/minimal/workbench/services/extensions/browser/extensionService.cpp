@@ -46,7 +46,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         for (const CommandPaletteMenuItem &item : description.contributes.commandPalette)
             if (item.command == declared.command && !item.when.isEmpty())
                 metadata.when = item.when;
-        if (!commands->addCommandMetadata(metadata))
+        if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
             qWarning() << "[ExtensionService] duplicate command contribution:" << declared.command;
     }
 }
@@ -420,8 +420,8 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     // 声明面在 registerExtension 时已挂载，不依赖是否激活；卸载必须无条件回收，
     // 否则未激活扩展会在全局注册表里留下无主条目。
     m_boundSurfaces.remove(extensionId);
-    if (auto *commands = m_services.accessor().get(Extensions::CommandService))
-        (void)commands->removeCommandMetadata(extensionId);
+    if (m_services.accessor().get(Extensions::CommandService))
+        (void)nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(extensionId);
     // 先销毁该 owner 已打开的 ViewPane/dock，再撤声明；否则声明没了，
     // ViewsService 已无法按 owner 找到并关闭活实例。
     if (auto *viewsService = m_services.accessor().get(Extensions::ViewsService))

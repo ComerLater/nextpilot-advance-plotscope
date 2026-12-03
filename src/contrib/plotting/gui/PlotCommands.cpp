@@ -103,7 +103,7 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
     for (const char *raw : kKinds)
     {
         const QString kind = QString::fromLatin1(raw);
-        commands->registerCommand(
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
             QStringLiteral("plot.type.") + kind, [act, kind](const QVariantMap &) -> Result<QVariant> {
                 QVariantMap p;
                 p.insert(QStringLiteral("type"), kind);
@@ -126,20 +126,21 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
     }
 
     // 布局大按钮：data="pick" 弹 m×n 选择器，否则用固定网格。
-    commands->registerCommand(QStringLiteral("figure.grid"), [act](const QVariantMap &args) -> Result<QVariant> {
-        const QString op = args.value(QStringLiteral("data")) == QStringLiteral("pick")
-                               ? QStringLiteral("figure.grid.pick")
-                               : QStringLiteral("figure.grid");
-        return act.view(op, paramsOf(args))
-                   ? Result<QVariant>(QVariant(true))
-                   : Result<QVariant>(fail(QStringLiteral("E_VIEW_ACTION"), QStringLiteral("网格动作未注册")));
-    });
+    nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("figure.grid"), [act](const QVariantMap &args) -> Result<QVariant> {
+            const QString op = args.value(QStringLiteral("data")) == QStringLiteral("pick")
+                                   ? QStringLiteral("figure.grid.pick")
+                                   : QStringLiteral("figure.grid");
+            return act.view(op, paramsOf(args))
+                       ? Result<QVariant>(QVariant(true))
+                       : Result<QVariant>(fail(QStringLiteral("E_VIEW_ACTION"), QStringLiteral("网格动作未注册")));
+        });
 
     // 网格线：X / Y 各有开关，归一到 plot.grid {axis}。
     for (const char *axis : {"x", "y"})
     {
         const QString axisName = QString::fromLatin1(axis);
-        commands->registerCommand(
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
             QStringLiteral("plot.grid.") + axisName, [act, axisName](const QVariantMap &args) -> Result<QVariant> {
                 QVariantMap p = paramsOf(args);
                 p.insert(QStringLiteral("axis"), axisName);
@@ -153,7 +154,7 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
     for (const char *fmt : {"png", "csv"})
     {
         const QString format = QString::fromLatin1(fmt);
-        commands->registerCommand(
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
             QStringLiteral("plot.export.") + format, [act, format](const QVariantMap &args) -> Result<QVariant> {
                 const bool png = format == QStringLiteral("png");
                 const QString path = QFileDialog::getSaveFileName(
@@ -170,73 +171,75 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
     }
 
     // 截图：抓当前窗口存 PNG（GUI 能力，归呈现层）。
-    commands->registerCommand(QStringLiteral("plot.screenshot"), [act](const QVariantMap &) -> Result<QVariant> {
-        QWidget *window = QApplication::activeWindow();
-        if (!window)
-            return Result<QVariant>(fail(QStringLiteral("E_NO_WINDOW"), QStringLiteral("没有活动窗口")));
-        const QString path = QFileDialog::getSaveFileName(
-            window, QStringLiteral("截图"), QStringLiteral("plotscope.png"), QStringLiteral("PNG 图片 (*.png)"));
-        if (path.isEmpty())
-            return Result<QVariant>(QVariant(false));
-        if (!window->grab().save(path))
-            return Result<QVariant>(fail(QStringLiteral("E_IO"), QStringLiteral("截图写入失败")));
-        return Result<QVariant>(QVariant(true));
-    });
+    nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("plot.screenshot"), [act](const QVariantMap &) -> Result<QVariant> {
+            QWidget *window = QApplication::activeWindow();
+            if (!window)
+                return Result<QVariant>(fail(QStringLiteral("E_NO_WINDOW"), QStringLiteral("没有活动窗口")));
+            const QString path = QFileDialog::getSaveFileName(
+                window, QStringLiteral("截图"), QStringLiteral("plotscope.png"), QStringLiteral("PNG 图片 (*.png)"));
+            if (path.isEmpty())
+                return Result<QVariant>(QVariant(false));
+            if (!window->grab().save(path))
+                return Result<QVariant>(fail(QStringLiteral("E_IO"), QStringLiteral("截图写入失败")));
+            return Result<QVariant>(QVariant(true));
+        });
 
     // 「网格」下拉：菜单内容归 plot（工作台只提供按钮位，不再持有 QMenu）。
-    commands->registerCommand(QStringLiteral("plot.grid.menu"), [act](const QVariantMap &) -> Result<QVariant> {
-        QVariantMap state;
-        QVariant qv;
-        Result<QVariant> q(qv);
-        if (act.view(QStringLiteral("plot.grid.query"), QVariantMap(), &q) && q)
-            state = q.value().toMap();
-        QMenu menu;
-        auto toggle = [act, &menu, &state](const QString &label, const QString &axis) {
-            QAction *a = menu.addAction(label);
-            a->setCheckable(true);
-            a->setChecked(state.value(axis).toBool());
-            QObject::connect(a, &QAction::triggered, &menu, [act, axis, on = state.value(axis).toBool()] {
+    nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("plot.grid.menu"), [act](const QVariantMap &) -> Result<QVariant> {
+            QVariantMap state;
+            QVariant qv;
+            Result<QVariant> q(qv);
+            if (act.view(QStringLiteral("plot.grid.query"), QVariantMap(), &q) && q)
+                state = q.value().toMap();
+            QMenu menu;
+            auto toggle = [act, &menu, &state](const QString &label, const QString &axis) {
+                QAction *a = menu.addAction(label);
+                a->setCheckable(true);
+                a->setChecked(state.value(axis).toBool());
+                QObject::connect(a, &QAction::triggered, &menu, [act, axis, on = state.value(axis).toBool()] {
+                    QVariantMap p;
+                    p.insert(QStringLiteral("axis"), axis);
+                    p.insert(QStringLiteral("on"), !on);
+                    QVariant rv;
+                    Result<QVariant> r(rv);
+                    if (!act.view(QStringLiteral("plot.grid"), p, &r))
+                        act.message(QStringLiteral("网格线切换失败"));
+                });
+            };
+            toggle(QStringLiteral("X 网格线"), QStringLiteral("x"));
+            toggle(QStringLiteral("Y 网格线"), QStringLiteral("y"));
+            menu.addSeparator();
+            QAction *off = menu.addAction(QStringLiteral("全部关闭"));
+            QObject::connect(off, &QAction::triggered, &menu, [act] {
                 QVariantMap p;
-                p.insert(QStringLiteral("axis"), axis);
-                p.insert(QStringLiteral("on"), !on);
+                p.insert(QStringLiteral("on"), false);
                 QVariant rv;
                 Result<QVariant> r(rv);
                 if (!act.view(QStringLiteral("plot.grid"), p, &r))
-                    act.message(QStringLiteral("网格线切换失败"));
+                    act.message(QStringLiteral("网格线关闭失败"));
             });
-        };
-        toggle(QStringLiteral("X 网格线"), QStringLiteral("x"));
-        toggle(QStringLiteral("Y 网格线"), QStringLiteral("y"));
-        menu.addSeparator();
-        QAction *off = menu.addAction(QStringLiteral("全部关闭"));
-        QObject::connect(off, &QAction::triggered, &menu, [act] {
-            QVariantMap p;
-            p.insert(QStringLiteral("on"), false);
-            QVariant rv;
-            Result<QVariant> r(rv);
-            if (!act.view(QStringLiteral("plot.grid"), p, &r))
-                act.message(QStringLiteral("网格线关闭失败"));
+            menu.exec(QCursor::pos());
+            return Result<QVariant>(QVariant(true));
         });
-        menu.exec(QCursor::pos());
-        return Result<QVariant>(QVariant(true));
-    });
 
     // 删除选中曲线：选中态是工作台数据（AppContext::selection），动作语义归 plot。
-    commands->registerCommand(QStringLiteral("plot.series.removeSelected"),
-                              [act](const QVariantMap &) -> Result<QVariant> {
-                                  const context::Selection &selection = act.ctx->selection();
-                                  const QString key = selection.ids.value(QStringLiteral("seriesKey")).toString();
-                                  if (selection.kind != context::SelectionKind::Series || key.isEmpty())
-                                  {
-                                      act.message(QStringLiteral("未选中曲线"));
-                                      return Result<QVariant>(QVariant(false));
-                                  }
-                                  QVariantMap p;
-                                  p.insert(QStringLiteral("key"), key);
-                                  if (!act.view(QStringLiteral("plot.series.remove"), p))
-                                      act.message(QStringLiteral("删除曲线失败"));
-                                  return Result<QVariant>(QVariant(true));
-                              });
+    nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("plot.series.removeSelected"), [act](const QVariantMap &) -> Result<QVariant> {
+            const context::Selection &selection = act.ctx->selection();
+            const QString key = selection.ids.value(QStringLiteral("seriesKey")).toString();
+            if (selection.kind != context::SelectionKind::Series || key.isEmpty())
+            {
+                act.message(QStringLiteral("未选中曲线"));
+                return Result<QVariant>(QVariant(false));
+            }
+            QVariantMap p;
+            p.insert(QStringLiteral("key"), key);
+            if (!act.view(QStringLiteral("plot.series.remove"), p))
+                act.message(QStringLiteral("删除曲线失败"));
+            return Result<QVariant>(QVariant(true));
+        });
 
     installed = true;
     return true;

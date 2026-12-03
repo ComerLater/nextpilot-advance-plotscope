@@ -315,9 +315,10 @@ void WorkspaceModule::initialize(InstantiationService &services)
         return;
     m_handler = new Handler(*ws, *window, *cmds, this);
     m_cmds = cmds;
-    auto reg = [this, cmds](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
+    auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
         m_commandIds.append(id);
-        cmds->registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
     };
     reg(QStringLiteral("workspace.preset.save"), m_handler);
     reg(QStringLiteral("workspace.preset.open"), m_handler);
@@ -327,9 +328,8 @@ void WorkspaceModule::initialize(InstantiationService &services)
 
 void WorkspaceModule::onDetach()
 {
-    if (m_cmds)
-        for (const QString &id : m_commandIds)
-            m_cmds->unregisterCommand(id);
+    for (const QString &id : m_commandIds)
+        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
     m_commandIds.clear();
 }
 

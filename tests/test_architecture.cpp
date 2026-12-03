@@ -136,10 +136,10 @@ public:
 
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override
     {
-        auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
-        if (cmds)
-            cmds->registerCommand(QStringLiteral("probe.ping"), nextpilot::plotscope::workbench::asCommandHandler(
-                                                                    new ProbeHandler, QStringLiteral("probe.ping")));
+        (void)services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            QStringLiteral("probe.ping"),
+            nextpilot::plotscope::workbench::asCommandHandler(new ProbeHandler, QStringLiteral("probe.ping")));
     }
 };
 

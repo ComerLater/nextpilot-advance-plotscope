@@ -123,9 +123,10 @@ void ScriptModule::initialize(InstantiationService &services)
         return capsRef.dispatchViewAction(id, params, out);
     };
     m_handler = new Handler(capsRef.executor(), capsRef.recorder(), viewDispatcher, this);
-    auto reg = [this, cmds](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
+    auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
         m_commandIds.append(id);
-        cmds->registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
     };
     reg(QStringLiteral("script.run"), m_handler);
 
@@ -646,9 +647,8 @@ void ScriptModule::onDetach()
         m_caps->unregisterViewActionsWithPrefix(QStringLiteral("script."));
         m_caps->unregisterViewActionsWithPrefix(QStringLiteral("data.batch."));
     }
-    if (m_cmds)
-        for (const QString &id : m_commandIds)
-            m_cmds->unregisterCommand(id);
+    for (const QString &id : m_commandIds)
+        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
     m_commandIds.clear();
 }
 

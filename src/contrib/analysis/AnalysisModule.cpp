@@ -320,9 +320,10 @@ void AnalysisModule::initialize(InstantiationService &services)
         m_handler->bindMenu(menus,
                             nextpilot::plotscope::workbench::MenuId::menubar(QStringLiteral("ribbon.page.analysis")),
                             kDynamicProvider);
-    auto reg = [this, cmds](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
+    auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
         m_commandIds.append(id);
-        cmds->registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
     };
     reg(QStringLiteral("analysis.run"), m_handler);
     reg(QStringLiteral("analysis.favorite"), m_handler);
@@ -372,9 +373,8 @@ ContributesDoc AnalysisModule::contributes() const
 
 void AnalysisModule::onDetach()
 {
-    if (m_cmds)
-        for (const QString &id : m_commandIds)
-            m_cmds->unregisterCommand(id);
+    for (const QString &id : m_commandIds)
+        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
     m_commandIds.clear();
 }
 

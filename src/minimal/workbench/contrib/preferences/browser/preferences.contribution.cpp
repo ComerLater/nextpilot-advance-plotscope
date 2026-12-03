@@ -121,12 +121,12 @@ void SettingsContribution::initialize(InstantiationService &services)
     metadata.title = QStringLiteral("打开设置");
     metadata.category = QStringLiteral("首选项");
     metadata.provider = owner;
-    if (!commands->addCommandMetadata(metadata))
+    if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
         qWarning() << "[SettingsContribution] 命令元数据登记失败:" << metadata.id;
 
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册，所以 handler 延迟到执行时再按服务名取，不在 initialize 里提前依赖。
-    m_commandRegistered = commands->registerCommand(
+    m_commandRegistered = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
         QString::fromLatin1(kOpenSettingsCommand), [services = &services](const QVariantMap &args) {
             auto *editors = services->accessor().get(Extensions::EditorService);
             if (!editors)
@@ -156,12 +156,13 @@ void SettingsContribution::dispose()
 {
     if (m_commands)
     {
-        if (m_commandRegistered && !m_commands->unregisterCommand(QString::fromLatin1(kOpenSettingsCommand)))
+        if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
+                                       QString::fromLatin1(kOpenSettingsCommand)))
             qWarning() << "[SettingsContribution] 命令注销失败，可能仍留有旧 handler";
         m_commandRegistered = false;
         // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
         // initialize 里 metadata.provider = core.settings，所以这里传 owner 是正确的。
-        m_commands->removeCommandMetadata(QString::fromLatin1(kOwner));
+        nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(QString::fromLatin1(kOwner));
         m_commands = nullptr;
     }
 

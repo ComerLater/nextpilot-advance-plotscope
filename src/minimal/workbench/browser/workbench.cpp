@@ -549,18 +549,18 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         // 工作台不再持有跨画布色表，也不经任何"token 读回服务"重推。
     });
     m_theme->applyCurrent(); // 把 settings 里的初始值落到全局 QSS 与 ribbon
-    m_commandService->registerCommand(QStringLiteral("theme.set"), [this](const QVariantMap &args) {
+    commands::commandsRegistry().registerCommand(QStringLiteral("theme.set"), [this](const QVariantMap &args) {
         const QString name = args.value(QStringLiteral("theme"), QStringLiteral("light")).toString();
         m_theme->setTheme(name == QStringLiteral("dark") ? WorkbenchThemeService::Theme::Dark
                                                          : WorkbenchThemeService::Theme::Light);
         return Result<QVariant>(m_theme->currentName());
     });
-    m_commandService->registerCommand(QStringLiteral("theme.toggle"), [this](const QVariantMap &) {
+    commands::commandsRegistry().registerCommand(QStringLiteral("theme.toggle"), [this](const QVariantMap &) {
         m_theme->toggle();
         return Result<QVariant>(m_theme->currentName());
     });
-    m_commandService->registerCommand(QStringLiteral("theme.get"),
-                                      [this](const QVariantMap &) { return Result<QVariant>(m_theme->currentName()); });
+    commands::commandsRegistry().registerCommand(
+        QStringLiteral("theme.get"), [this](const QVariantMap &) { return Result<QVariant>(m_theme->currentName()); });
 
     // 2.2) 「文件 → 设置」= 工作台内置 Settings editor 页签（非模态对话框）。
     //   直接走基准命令 workbench.action.openSettings（由 SettingsContribution 注册真实 handler），
