@@ -228,8 +228,10 @@ void Workbench::startup()
     m_notificationService = accessor.get(kNotificationServiceId);
     m_dialogService = accessor.get(kDialogServiceId);
     m_telemetryService = accessor.get(kTelemetryServiceId);
-    m_extensionService = accessor.get(kExtensionServiceId);
+    // 命令服务先取：容器按创建逆序 dispose，扩展析构会反注册自己的命令
+    // （HelloExtension::dispose -> unregisterCommand），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(kCommandServiceId));
+    m_extensionService = accessor.get(kExtensionServiceId);
     m_menuRegistry = accessor.get(kMenuRegistryServiceId);
     m_viewRegistry = accessor.get(kViewRegistryServiceId);
     m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
