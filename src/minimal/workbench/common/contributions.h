@@ -216,8 +216,8 @@ struct ContributedStatus
     StatusbarAlignment alignment = StatusbarAlignment::LEFT; // addEntry 的 alignment 参数
     int priority = 0;                                        // addEntry 的 priority 参数
     QString when;                                            // 可见性表达式（空=总是显示）
-    QString icon;          // Qt 图标名（基准用 $(icon) 内联 text，形式差异）
-    IStatusbarEntry entry; // 基准内容契约
+    QString icon;                                            // Qt 图标名（基准用 $(icon) 内联 text，形式差异）
+    IStatusbarEntry entry;                                   // 基准内容契约
 };
 
 // contributes.customEditors[] —— VSCode 自定义编辑器声明。
