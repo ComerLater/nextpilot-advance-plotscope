@@ -343,3 +343,29 @@
 **残留计数**：大写开头 15 → **2**（仅剩 `SyntaxHighlighter.h/.cpp`，用户点名保留的新增项）。
 
 **验收**：build-ccache + build-debug 双配置 `cmake --build -j4` 绿、ctest 32/32 双绿；架构守卫通过；37 文件 61+/61- 纯改名/include 无逻辑改动；commit/push preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：批次6 架构级 1:1——删除 ViewRegistry facade，三块拆为独立服务（阶段1）
+
+用户明确"自创老代码不要了，参考 VSCode 架构把功能接上来"，并给出规则来源 `src/minimal/AGENTS.md`（豁免仅 6 类，facade/ContributesDoc 聚合不在其中）。批次5 的"小写化保留 facade"作废，本批真正删除 facade。
+
+**VSCode 基准事实**（`refs/vscode` @ 661626d0）：无 `ViewRegistry` 类；views 在 `common/views.ts` 的 `ViewsRegistry` 经 `Registry.add` 进程级独立注册，editor 在 `editorResolverService.ts:419 registerEditor`，provider 在 webview/tree service。三者各自注册，**无聚合校验 facade**。
+
+**本批改动（删 facade，三块各自独立 DI 服务）：**
+
+- 删除 `src/minimal/workbench/common/views/viewRegistry.h/.cpp` 与 `Extensions::ViewRegistry` 服务 id、`kViewRegistryId` 单例。
+- 新增三个独立服务（各带 ServiceIdentifier，对位基准各自 registry/service）：
+  - `ViewsRegistry` → id `workbench.registry.view`（声明面 validate/declare/undeclare/viewsIn…）
+  - `ViewProviderRegistry` → id `workbench.registry.viewProvider`（provider 面 add/create/provider）
+  - `EditorResolverService` → id `editorResolverService`（customEditor 面 validate/declare/registerEditor/providerFor/resolveEditor）
+- 调用点全部改接、保留"先两块 validate 再两块 declare"的原子性（原 facade 双写语义不丢）：
+  - 装配：`workbench.common.main.cpp`（三注册）、`workbench.h/.cpp`（三成员+三访问器 viewsRegistry/viewProviderRegistry/editorResolver+contributionDump）
+  - minimal contrib：`extensionService.cpp`（bindContributedSurfaces 双声明/undeclare）、`viewsService.cpp/.h`（声明读走 ViewsRegistry、create 走 ViewProviderRegistry）、`editorService.cpp/.h`（走 EditorResolverService）、`viewsViewlet.cpp`、`explorerFileContrib.cpp/.h`、`preferences.contribution.cpp/.h`
+  - contrib 业务（完整产品侧，当前 `PS_WORKBENCH_ONLY=OFF` 入口已删除不编译，但同步改对以便重建）：4 个 `*ViewFactories.cpp` + `DataModule.cpp`、`ScriptingContribution.cpp/.h`
+  - 测试：`test_editor_multiview`、`test_file_explorer`、`test_workbench_extensions`、`test_workbench_startup`
+- 全仓注释中过时的 `ViewRegistry`/`views.registry` 表述同步更新为诚实标注（17 处）。
+
+**未纳入本批**：`test_view_registry.cpp`、`test_gui.cpp`、`tests/e2e/cmd-ext/test_cmd_ext.cpp` 引用的 `registry::ViewRegistry` 属 product/core 侧另一个类（该类定义与 `ViewRegistry.h` 全仓已不存在，完整产品入口已删除），是历史死测试代码，`PS_WORKBENCH_ONLY=ON` 下不参与构建；留待阶段2/3 按 VSCode 贡献模型重建时一并处理。
+
+**验收**：build-ccache + build-debug 双配置 `cmake --build -j4` 绿；ctest 32/32 双绿；架构守卫 + libs/层契约全过。commit/push preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。

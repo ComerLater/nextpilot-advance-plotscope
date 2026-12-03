@@ -42,7 +42,7 @@ public:
 };
 
 // A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomEditorProvider 对位，IKXXJ2 正文）。
-// 工作台持有表（ViewRegistry 运行层），扩展经 registerEditorProvider 注册；
+// 工作台持有表（EditorResolverService 运行层），扩展经 registerEditor 注册；
 // 工作台只拿不透明控件，不解释业务。
 //
 // 四语义（正文 §3.0.5）：isDirty / setDirtyCallback / saveAs / readonly——

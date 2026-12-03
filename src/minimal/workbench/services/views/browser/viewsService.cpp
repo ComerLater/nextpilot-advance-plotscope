@@ -5,7 +5,7 @@
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
 #include "parts/sidebar/sidebarPart.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
 
 #include <algorithm>
 
@@ -17,18 +17,19 @@ namespace nextpilot::plotscope::workbench {
 
 using namespace nextpilot::plotscope::workbench;
 
-ViewsService::ViewsService(ViewRegistry &views, nextpilot::plotscope::workbench::Workbench &workbench,
+ViewsService::ViewsService(ViewsRegistry &declarations, ViewProviderRegistry &providers,
+                           nextpilot::plotscope::workbench::Workbench &workbench,
                            nextpilot::plotscope::workbench::ICommands *executor, Layout *layout, EditorPart *editor,
                            SidebarPart *sidebar, ActivitybarPart *activitybar, QMainWindow *window)
-    : m_views(views), m_workbench(workbench), m_executor(executor), m_layout(layout), m_editor(editor),
-      m_sidebar(sidebar), m_activitybar(activitybar), m_window(window)
+    : m_declarations(declarations), m_providers(providers), m_workbench(workbench), m_executor(executor),
+      m_layout(layout), m_editor(editor), m_sidebar(sidebar), m_activitybar(activitybar), m_window(window)
 {
 }
 
 QList<ContributedViewContainer> ViewsService::containersIn(const QString &area) const
 {
     QList<ContributedViewContainer> out;
-    for (const ContributedViewContainer &c : m_views.allContainers())
+    for (const ContributedViewContainer &c : m_declarations.allContainers())
     {
         if (c.area != area)
             continue;
@@ -43,7 +44,7 @@ QList<ContributedViewContainer> ViewsService::containersIn(const QString &area) 
 QList<ContributedView> ViewsService::viewsInContainer(const QString &containerId) const
 {
     QList<ContributedView> out;
-    for (const ContributedView &view : m_views.viewsIn(containerId))
+    for (const ContributedView &view : m_declarations.viewsIn(containerId))
         if (viewVisible(view))
             out.append(view);
     return out;
@@ -56,7 +57,7 @@ bool ViewsService::viewVisible(const ContributedView &view) const
 
 ContributedViewContainer ViewsService::containerForId(const QString &containerId) const
 {
-    for (const ContributedViewContainer &c : m_views.allContainers())
+    for (const ContributedViewContainer &c : m_declarations.allContainers())
         if (c.id == containerId)
             return c;
     return ContributedViewContainer{};
@@ -64,7 +65,7 @@ ContributedViewContainer ViewsService::containerForId(const QString &containerId
 
 ContributedView ViewsService::viewForId(const QString &viewId) const
 {
-    for (const ContributedView &v : m_views.allViews())
+    for (const ContributedView &v : m_declarations.allViews())
         if (v.id == viewId)
             return v;
     return ContributedView{};
@@ -72,7 +73,7 @@ ContributedView ViewsService::viewForId(const QString &viewId) const
 
 bool ViewsService::registerViewProvider(const QString &viewId, ViewFactory factory, const QString &owner)
 {
-    return m_views.registerViewProvider(viewId, std::move(factory), owner);
+    return m_providers.add(viewId, std::move(factory), owner);
 }
 
 int ViewsService::closeViewsOfOwner(const QString &owner)
@@ -143,7 +144,7 @@ QWidget *ViewsService::openView(const QString &viewId)
         qWarning() << "openView: 未接执行器, viewId =" << viewId;
         return nullptr;
     }
-    QWidget *widget = m_views.create(viewId, m_workbench, *m_executor, parent);
+    QWidget *widget = m_providers.create(viewId, m_workbench, *m_executor, parent);
     if (!widget)
         return nullptr;
     if (m_layout)

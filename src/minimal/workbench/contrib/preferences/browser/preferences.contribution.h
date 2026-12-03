@@ -14,7 +14,8 @@ class ICommandService;
 namespace nextpilot::plotscope::workbench {
 class IEditorProvider;
 class IWorkbenchContributionsRegistry;
-class ViewRegistry;
+class ViewsRegistry;
+class EditorResolverService;
 }
 namespace nextpilot::plotscope::workbench::settings {
 class ConfigurationService;
@@ -41,7 +42,8 @@ public:
 
 private:
     ConfigurationService *m_configuration = nullptr;
-    nextpilot::plotscope::workbench::ViewRegistry *m_registry = nullptr;
+    nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
+    nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_providerRegistration;

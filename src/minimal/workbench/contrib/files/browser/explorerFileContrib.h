@@ -11,7 +11,9 @@ namespace nextpilot::plotscope::workbench {
 class IEditorProvider;
 class IThemeService;
 class IWorkbenchContributionsRegistry;
-class ViewRegistry;
+class ViewsRegistry;
+class ViewProviderRegistry;
+class EditorResolverService;
 }
 
 namespace nextpilot::plotscope::workbench::files {
@@ -44,8 +46,13 @@ public:
     void dispose() override;
 
 private:
+    // 声明 + provider 三块按 owner 整批撤（失败回滚与 dispose 共用）。
+    void rollback(const QString &owner);
+
     QString m_workspaceFolder;
-    nextpilot::plotscope::workbench::ViewRegistry *m_registry = nullptr;
+    nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
+    nextpilot::plotscope::workbench::ViewProviderRegistry *m_providers = nullptr;
+    nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_textProvider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_textRegistration;

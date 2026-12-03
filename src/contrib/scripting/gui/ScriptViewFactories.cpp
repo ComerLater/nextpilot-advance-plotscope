@@ -7,7 +7,8 @@
 #include "ProblemsPanel.h"     // 内置「问题」视图（workbench.panel.markers）
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include "AppContext.h"
 
@@ -120,8 +121,13 @@ bool installScriptViewFactories(instantiation::InstantiationService *services, c
 {
     if (!services || !appCtx || !executor)
         return false;
-    auto *views = services->getService<nextpilot::plotscope::workbench::ViewRegistry>(QStringLiteral("views.registry"));
-    if (!views)
+    auto *decls =
+        services->getService<nextpilot::plotscope::workbench::ViewsRegistry>(QStringLiteral("workbench.registry.view"));
+    auto *providers = services->getService<nextpilot::plotscope::workbench::ViewProviderRegistry>(
+        QStringLiteral("workbench.registry.viewProvider"));
+    auto *editors = services->getService<nextpilot::plotscope::workbench::EditorResolverService>(
+        QStringLiteral("editorResolverService"));
+    if (!decls || !providers || !editors)
         return false;
 
     const QString owner = QStringLiteral("script");
@@ -213,22 +219,28 @@ bool installScriptViewFactories(instantiation::InstantiationService *services, c
         batch.priority = 0;
         doc.customEditors.append(batch);
 
-        views->declare(doc);
+        // views 与 customEditors 两块独立 registry 各 validate 后 declare（对位 VSCode
+        // 各扩展点独立注册；无跨 registry 聚合事务）。
+        if (decls->validate(doc, owner) && editors->validate(doc, owner))
+        {
+            decls->declare(doc, owner);
+            editors->declare(doc, owner);
+        }
     }
 
     // ---- 注册半 ----
     bool ok = true;
-    ok &= views->registerViewProvider(QStringLiteral("script.files"), &createScriptFilesPanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("script.console"), &createScriptConsolePanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("script.debug"), &createScriptDebugPanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.repl"), &createDebugConsolePanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.markers"), &createProblemsPanel, owner);
+    ok &= providers->add(QStringLiteral("script.files"), &createScriptFilesPanel, owner);
+    ok &= providers->add(QStringLiteral("script.console"), &createScriptConsolePanel, owner);
+    ok &= providers->add(QStringLiteral("script.debug"), &createScriptDebugPanel, owner);
+    ok &= providers->add(QStringLiteral("workbench.panel.repl"), &createDebugConsolePanel, owner);
+    ok &= providers->add(QStringLiteral("workbench.panel.markers"), &createProblemsPanel, owner);
     if (!editorProvider())
         editorProvider().reset(new EditorProvider(*appCtx, *executor));
-    ok &= views->registerEditorProvider(QStringLiteral("script.editor"), editorProvider().get(), owner) != nullptr;
+    ok &= editors->registerEditor(QStringLiteral("script.editor"), editorProvider().get(), owner) != nullptr;
     if (!batchProvider())
         batchProvider().reset(new BatchSummaryProvider(*appCtx, *executor));
-    ok &= views->registerEditorProvider(QStringLiteral("script.batchSummary"), batchProvider().get(), owner) != nullptr;
+    ok &= editors->registerEditor(QStringLiteral("script.batchSummary"), batchProvider().get(), owner) != nullptr;
     return ok;
 }
 

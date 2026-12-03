@@ -2,7 +2,6 @@
 
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
-#include "workbench/common/views/viewRegistry.h"
 
 #include <QMainWindow>
 
@@ -10,16 +9,16 @@ namespace nextpilot::plotscope::workbench {
 
 using namespace nextpilot::plotscope::workbench;
 
-EditorService::EditorService(ViewRegistry &views, Layout *layout, EditorPart *editor, QMainWindow *window)
-    : m_views(views), m_layout(layout), m_editor(editor), m_window(window)
+EditorService::EditorService(IEditorResolverService &resolver, Layout *layout, EditorPart *editor, QMainWindow *window)
+    : m_resolver(resolver), m_layout(layout), m_editor(editor), m_window(window)
 {
 }
 
-QList<ContributedCustomEditor> EditorService::customEditors() const { return m_views.allCustomEditors(); }
+QList<ContributedCustomEditor> EditorService::customEditors() const { return m_resolver.allCustomEditors(); }
 
-QString EditorService::editorViewTypeFor(const ResourceRef &ref) const { return m_views.editorViewTypeFor(ref); }
+QString EditorService::editorViewTypeFor(const ResourceRef &ref) const { return m_resolver.resolveEditor(ref); }
 
-IEditorProvider *EditorService::providerFor(const QString &viewType) const { return m_views.editorProvider(viewType); }
+IEditorProvider *EditorService::providerFor(const QString &viewType) const { return m_resolver.providerFor(viewType); }
 
 QWidget *EditorService::openEditor(const QString &viewType, const ResourceRef &ref)
 {
@@ -27,7 +26,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const ResourceRef &r
         return nullptr;
     // parent = 中央区宿主；不留浮窗再 reparent。
     QWidget *parent = m_layout ? m_layout->dockHost(m_window, m_editor) : m_window;
-    IEditorProvider *provider = m_views.editorProvider(viewType);
+    IEditorProvider *provider = m_resolver.providerFor(viewType);
     if (provider == nullptr || !provider->canOpen(ref))
         return nullptr;
 
@@ -121,7 +120,7 @@ QString EditorService::titleFor(const ResourceRef &ref, const QString &viewType)
     // 页签标题：ref.title（资源名）优先，空则回退声明里的 displayName。
     if (!ref.title.isEmpty())
         return ref.title;
-    for (const ContributedCustomEditor &editor : m_views.allCustomEditors())
+    for (const ContributedCustomEditor &editor : m_resolver.allCustomEditors())
         if (editor.viewType == viewType)
             return editor.displayName;
     return QString();

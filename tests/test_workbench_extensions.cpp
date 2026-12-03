@@ -8,7 +8,8 @@
 #include "product.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/extensions/common/extensions.h"
@@ -211,7 +212,9 @@ int main(int argc, char *argv[])
     CHECK(g_globalProbeInitialized == 1);
 
     CHECK(window->services() != nullptr);
-    CHECK(window->viewRegistry() != nullptr);
+    CHECK(window->viewsRegistry() != nullptr);
+    CHECK(window->viewProviderRegistry() != nullptr);
+    CHECK(window->editorResolver() != nullptr);
     CHECK(window->viewsService() != nullptr);
     // view provider 由扩展运行层注册；声明 owner 已在 startup 前登记。
     CHECK(window->viewsService()->registerViewProvider(
@@ -236,15 +239,15 @@ int main(int argc, char *argv[])
     directReserved.identifier = QStringLiteral("app.direct");
     CHECK(!directService.registerExtension(directReserved, {}));
     // 壳视图声明：panel 容器 + output/markers/repl 三个内置视图；Ribbon 页/组来自壳扩展 contributes。
-    const auto containers = window->viewRegistry()->containersOf(QStringLiteral("core.workbench"));
+    const auto containers = window->viewsRegistry()->containersOf(QStringLiteral("core.workbench"));
     CHECK(containers.size() == 1);
-    CHECK(window->viewRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 3);
-    CHECK(window->viewRegistry()->customEditorsOf(QStringLiteral("evil.settings")).isEmpty());
+    CHECK(window->viewsRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 3);
+    CHECK(window->editorResolver()->customEditorsOf(QStringLiteral("evil.settings")).isEmpty());
     bool settingsOwnerHasView = false;
-    for (const auto &editor : window->viewRegistry()->customEditorsOf(QStringLiteral("core.settings")))
+    for (const auto &editor : window->editorResolver()->customEditorsOf(QStringLiteral("core.settings")))
         settingsOwnerHasView |= editor.viewType == settings::SettingsEditorProvider::viewType();
     CHECK(settingsOwnerHasView);
-    CHECK(window->viewRegistry()->editorProvider(settings::SettingsEditorProvider::viewType()) != nullptr);
+    CHECK(window->editorResolver()->providerFor(settings::SettingsEditorProvider::viewType()) != nullptr);
     CHECK(ribbonPagesOf(window->extensionService()->getExtensions()).size() >= 3);
 
     QString error;
@@ -326,7 +329,7 @@ int main(int argc, char *argv[])
     CHECK(window->themeManager()->color(QStringLiteral("test.ext.accent")) == QColor(QStringLiteral("#123456")));
     const QColor extColor = window->themeManager()->color(QStringLiteral("test.ext.color"));
     CHECK(extColor == QColor(QStringLiteral("#654321")) || extColor == QColor(QStringLiteral("#abcdef")));
-    CHECK(window->viewRegistry()->viewsIn(viewContainer.id).size() == 1);
+    CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).size() == 1);
     QWidget *openedView = window->viewsService()->openView(QStringLiteral("test.view"));
     CHECK(openedView != nullptr);
     QPointer<QWidget> openedViewGuard(openedView);
@@ -334,7 +337,7 @@ int main(int argc, char *argv[])
     CHECK(skipped.isEmpty());
     CHECK(window->extensionService()->isActivated(viewDesc.identifier));
     CHECK(window->extensionService()->deactivateExtension(viewDesc.identifier));
-    CHECK(window->viewRegistry()->viewsIn(viewContainer.id).isEmpty());
+    CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).isEmpty());
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     CHECK(openedViewGuard.isNull());
@@ -348,12 +351,12 @@ int main(int argc, char *argv[])
     const auto reactivated = window->extensionService()->activateByEvent(QStringLiteral("onStartupFinished"), {});
     CHECK(reactivated.isEmpty());
     CHECK(window->extensionService()->isActivated(viewDesc.identifier));
-    CHECK(window->viewRegistry()->viewsIn(viewContainer.id).size() == 1);
+    CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).size() == 1);
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).size() == 1);
     CHECK(window->statusbarService().specs().size() == 1);
     CHECK(window->themeManager()->color(QStringLiteral("test.ext.accent")) == QColor(QStringLiteral("#123456")));
     CHECK(window->extensionService()->deactivateExtension(viewDesc.identifier));
-    CHECK(window->viewRegistry()->viewsIn(viewContainer.id).isEmpty());
+    CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).isEmpty());
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).isEmpty());
     CHECK(window->statusbarService().specs().isEmpty());
 
@@ -394,12 +397,12 @@ int main(int argc, char *argv[])
     unactivatedDesc.contributes.configurations.append(unactivatedConfig);
     CHECK(workbench.registerExtension(unactivatedDesc, [] { return new PhaseProbe(); }));
     CHECK(!window->extensionService()->isActivated(unactivatedDesc.identifier));
-    CHECK(window->viewRegistry()->viewsIn(unactivatedContainer.id).size() == 1);
+    CHECK(window->viewsRegistry()->viewsIn(unactivatedContainer.id).size() == 1);
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).size() == 1);
     CHECK(window->statusbarService().specs().size() == 1);
     CHECK(configSpecs->configurations().size() == configCount);
     CHECK(!window->extensionService()->deactivateExtension(unactivatedDesc.identifier));
-    CHECK(window->viewRegistry()->viewsIn(unactivatedContainer.id).isEmpty());
+    CHECK(window->viewsRegistry()->viewsIn(unactivatedContainer.id).isEmpty());
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).isEmpty());
     CHECK(window->statusbarService().specs().isEmpty());
     CHECK(configSpecs->configurations().size() == configCount - 1);
@@ -426,11 +429,11 @@ int main(int argc, char *argv[])
     whenStatus.when = QStringLiteral("false");
     whenDesc.contributes.statuses.append(whenStatus);
     CHECK(workbench.registerExtension(whenDesc, [] { return new PhaseProbe(); }));
-    CHECK(window->viewRegistry()->viewsIn(whenContainer.id).size() == 1);
+    CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).size() == 1);
     CHECK(window->viewsService()->viewsInContainer(whenContainer.id).isEmpty());
     CHECK(window->statusBar()->findChild<QLabel *>(QStringLiteral("status.item.test.when.status")) == nullptr);
     CHECK(window->extensionService()->unregisterExtension(QStringLiteral("test.when")));
-    CHECK(window->viewRegistry()->viewsIn(whenContainer.id).isEmpty());
+    CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).isEmpty());
     CHECK(window->statusbarService().specs().isEmpty());
     // 彻底移除后可复用同一 id；deactivateExtension 不具备这个能力。
     CHECK(workbench.registerExtension(whenDesc, [] { return new PhaseProbe(); }));

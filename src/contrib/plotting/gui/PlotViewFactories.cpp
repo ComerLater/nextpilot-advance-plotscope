@@ -9,7 +9,8 @@
 #include "PlotThumbnails.h"
 #include "PlotWorkspace.h"
 #include "PropertyPanel.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include "AppContext.h"
 #include "IWorkspace.h"
@@ -148,8 +149,13 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
 {
     if (!services || !appCtx || !executor)
         return false;
-    auto *views = services->getService<nextpilot::plotscope::workbench::ViewRegistry>(QStringLiteral("views.registry"));
-    if (!views)
+    auto *decls =
+        services->getService<nextpilot::plotscope::workbench::ViewsRegistry>(QStringLiteral("workbench.registry.view"));
+    auto *providers = services->getService<nextpilot::plotscope::workbench::ViewProviderRegistry>(
+        QStringLiteral("workbench.registry.viewProvider"));
+    auto *editors = services->getService<nextpilot::plotscope::workbench::EditorResolverService>(
+        QStringLiteral("editorResolverService"));
+    if (!decls || !providers || !editors)
         return false;
 
     const QString owner = QStringLiteral("plot");
@@ -198,23 +204,28 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
         workspace.priority = 0;
         doc.customEditors.append(workspace);
 
-        views->declare(doc);
+        // views 与 customEditors 两块独立 registry 各 validate 后 declare（对位 VSCode
+        // 各扩展点独立注册；无跨 registry 聚合事务）。
+        if (decls->validate(doc, owner) && editors->validate(doc, owner))
+        {
+            decls->declare(doc, owner);
+            editors->declare(doc, owner);
+        }
     }
 
     // ---- 注册半 ----
     bool ok = true;
     // plot.properties（A2c 表 A：sidebar；PropertyPanel 已迁 modules/plot/gui）。
-    ok &= views->registerViewProvider(QStringLiteral("plot.properties"),
-                                      &nextpilot::plotscope::workbench::createPropertyPanel, owner);
+    ok &=
+        providers->add(QStringLiteral("plot.properties"), &nextpilot::plotscope::workbench::createPropertyPanel, owner);
     // plot.instrument（editor；声明已在本函数落）。
     if (!instrumentProvider())
         instrumentProvider().reset(new InstrumentEditorProvider(*appCtx, *executor));
-    ok &=
-        views->registerEditorProvider(QStringLiteral("plot.instrument"), instrumentProvider().get(), owner) != nullptr;
+    ok &= editors->registerEditor(QStringLiteral("plot.instrument"), instrumentProvider().get(), owner) != nullptr;
     // plot.workspace（editor；容器 centralRef=plot://workspace 由工作台透传打开）。
     if (!workspaceProvider())
         workspaceProvider().reset(new WorkspaceEditorProvider(*appCtx, *executor));
-    ok &= views->registerEditorProvider(QStringLiteral("plot.workspace"), workspaceProvider().get(), owner) != nullptr;
+    ok &= editors->registerEditor(QStringLiteral("plot.workspace"), workspaceProvider().get(), owner) != nullptr;
     // 动作命令归 plot 自己（工作台只按 id 执行命令，不认识 plot.* 语义）。
     installPlotCommands(services, appCtx, executor);
     return ok;

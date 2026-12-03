@@ -4,6 +4,7 @@
 // 与 editorService 同构：接口在 services/editor/common，实现在 services/editor/browser。
 
 #include "workbench/services/editor/common/editorResolverService.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 #include <QList>
@@ -40,4 +41,14 @@ private:
     QHash<QString, ProviderEntry> m_providers; // viewType -> provider + owner
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识：对位 VSCode `src/vs/workbench/services/editor/common/editorResolverService.ts`
+// 的 `IEditorResolverService = createDecorator('editorResolverService')`。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::workbench::EditorResolverService>
+    EditorResolverService{"editorResolverService"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

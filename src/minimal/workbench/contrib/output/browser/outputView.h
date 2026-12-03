@@ -35,7 +35,7 @@ private:
     QPlainTextEdit *m_view = nullptr;
 };
 
-// 视图工厂（导出）：工作台装配经它把本视图注册进 ViewRegistry
+// 视图工厂（导出）：工作台装配经它把本视图的 provider 注册进 ViewProviderRegistry
 // （registerViewProvider，owner core.workbench，见 WorkbenchViewContributions.cpp）。
 QWidget *createOutputPanel(nextpilot::plotscope::workbench::Workbench &workbench,
                            nextpilot::plotscope::workbench::ICommands &exec, QWidget *parent);

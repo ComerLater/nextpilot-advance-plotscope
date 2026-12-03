@@ -79,7 +79,9 @@ class MenuRegistry;
 class IWorkbenchContributionsRegistry;
 class WorkbenchContributionsRegistry;
 class ExtensionService;
-class ViewRegistry;
+class ViewsRegistry;
+class ViewProviderRegistry;
+class EditorResolverService;
 class IExtensionService;
 struct ExtensionDescription;
 } // namespace nextpilot::plotscope::workbench
@@ -226,13 +228,15 @@ public:
     ViewPane *viewPane() const { return m_parts.viewPane.get(); }
     // 工作台内工作台服务（诊断/测试用；模块侧按名字从服务容器取，不从这里伸手）。
     nextpilot::plotscope::workbench::IViewsService *viewsService() const { return m_viewsService; }
-    // 组合根持有的视图注册表。
-    nextpilot::plotscope::workbench::ViewRegistry *viewRegistry() const { return m_viewRegistry; }
+    // 组合根持有的三个独立视图注册表（对位基准三个 registry/service，无聚合 facade）。
+    nextpilot::plotscope::workbench::ViewsRegistry *viewsRegistry() const { return m_viewsRegistry; }
+    nextpilot::plotscope::workbench::ViewProviderRegistry *viewProviderRegistry() const { return m_viewProviders; }
+    nextpilot::plotscope::workbench::EditorResolverService *editorResolver() const { return m_editorResolver; }
     nextpilot::plotscope::workbench::IEditorService *editorService() const { return m_editorService; }
     // 产品声明的默认工作区文件夹；空 = 未指定。
     QString workspaceFolder() const { return m_spec.workspaceFolder; }
     // 扩展声明清单的文本快照（对位 CLI `--contributions`）：core.*/app.skeleton 为壳保留 owner。
-    // 入口只调本方法，不 include workbench/common/* 的 ViewRegistry 头（4/4 验收）。
+    // 入口只调本方法，不 include workbench/common/* 的视图注册表头（4/4 验收）。
     // businessOwners 非 0 表示有外部 owner 混入（CLI 以此判失败）。
     struct ContributionDump
     {
@@ -332,7 +336,9 @@ private:
     // 组合根拥有的服务/注册表；Workbench 只借用，不创建。
     nextpilot::plotscope::instantiation::InstantiationService *m_services = nullptr;
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *m_contributionRegistry = nullptr;
-    nextpilot::plotscope::workbench::ViewRegistry *m_viewRegistry = nullptr;
+    nextpilot::plotscope::workbench::ViewsRegistry *m_viewsRegistry = nullptr;
+    nextpilot::plotscope::workbench::ViewProviderRegistry *m_viewProviders = nullptr;
+    nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     // 服务面借用指针：命令执行归 CommandService、扩展生命周期归 IExtensionService。
     nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;
     nextpilot::plotscope::workbench::IExtensionService *m_extensionService = nullptr;

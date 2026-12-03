@@ -9,7 +9,8 @@
 #include "workbench/common/contributions.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/common/editor/editorInput.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -135,7 +136,7 @@ int main(int argc, char **argv)
     // canOpen 是否在推荐链路生效：selector 命中但 canOpen=false 的声明不能抢走文件。
     {
         using namespace nextpilot::plotscope::workbench;
-        ViewRegistry registry;
+        EditorResolverService resolver;
         ContributesDoc doc;
         doc.owner = QStringLiteral("test.rejecting");
         ContributedCustomEditor editor;
@@ -154,15 +155,16 @@ int main(int argc, char **argv)
         custom.priority = 10;
         custom.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
         doc.customEditors << editor << fallback << custom;
-        CHECK(registry.declare(doc, doc.owner));
+        CHECK(resolver.validate(doc, doc.owner));
+        resolver.declare(doc, doc.owner);
         RejectingProvider rejecting;
         AcceptingProvider low;
         AcceptingProvider high;
-        CHECK(registry.registerEditorProvider(editor.viewType, &rejecting, doc.owner) != nullptr);
-        CHECK(registry.registerEditorProvider(fallback.viewType, &low, doc.owner) != nullptr);
-        CHECK(registry.registerEditorProvider(custom.viewType, &high, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(editor.viewType, &rejecting, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(fallback.viewType, &low, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(custom.viewType, &high, doc.owner) != nullptr);
         ResourceRef text{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("a.txt")};
-        CHECK(registry.editorViewTypeFor(text) == custom.viewType);
+        CHECK(resolver.resolveEditor(text) == custom.viewType);
     }
 
     // provider 选型：文件必须存在且是普通文件；扩展名可判定的纯文本直接接。
@@ -268,12 +270,12 @@ int main(int argc, char **argv)
     CHECK(workbench != nullptr);
     CHECK(workbench->workspaceFolder() == dir.path());
     CHECK(
-        workbench->viewRegistry()->viewsIn(nextpilot::plotscope::workbench::files::fileExplorerContainerId()).size() ==
+        workbench->viewsRegistry()->viewsIn(nextpilot::plotscope::workbench::files::fileExplorerContainerId()).size() ==
         1);
 
     bool activityFound = false;
     for (const auto &container :
-         workbench->viewRegistry()->containersOf(nextpilot::plotscope::workbench::files::fileExplorerOwner()))
+         workbench->viewsRegistry()->containersOf(nextpilot::plotscope::workbench::files::fileExplorerOwner()))
         if (container.id == nextpilot::plotscope::workbench::files::fileExplorerActivityId())
             activityFound = true;
     CHECK(activityFound);
@@ -435,7 +437,7 @@ int main(int argc, char **argv)
     if (auto *part = workbench->editorPart())
     {
         using namespace nextpilot::plotscope::workbench;
-        ViewRegistry *registry = workbench->viewRegistry();
+        EditorResolverService *resolver = workbench->editorResolver();
         ContributesDoc stubDoc;
         stubDoc.owner = QStringLiteral("test.shared.editor");
         ContributedCustomEditor stub;
@@ -444,10 +446,11 @@ int main(int argc, char **argv)
         stub.priority = 98;
         stub.selector << ContributedEditorSelector{QStringLiteral("application/x-test-stub"), QString()};
         stubDoc.customEditors << stub;
-        CHECK(registry->declare(stubDoc, stubDoc.owner));
+        CHECK(resolver->validate(stubDoc, stubDoc.owner));
+        resolver->declare(stubDoc, stubDoc.owner);
         // 测试进程内不回收：视图回调借用 provider，提前析构会悬空。
         auto *stubProvider = new SharedStubProvider;
-        CHECK(registry->registerEditorProvider(stub.viewType, stubProvider, stubDoc.owner) != nullptr);
+        CHECK(resolver->registerEditor(stub.viewType, stubProvider, stubDoc.owner) != nullptr);
 
         const ResourceRef stubRef{QStringLiteral("test://shared-doc"), QStringLiteral("application/x-test-stub"),
                                   QStringLiteral("共享文档")};
@@ -489,7 +492,7 @@ int main(int argc, char **argv)
     if (auto *part = workbench->editorPart())
     {
         using namespace nextpilot::plotscope::workbench;
-        ViewRegistry *registry = workbench->viewRegistry();
+        EditorResolverService *resolver = workbench->editorResolver();
         ContributesDoc doc;
         doc.owner = QStringLiteral("test.second.editor");
         ContributedCustomEditor second;
@@ -498,10 +501,11 @@ int main(int argc, char **argv)
         second.priority = 99;
         second.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
         doc.customEditors << second;
-        CHECK(registry->declare(doc, doc.owner));
+        CHECK(resolver->validate(doc, doc.owner));
+        resolver->declare(doc, doc.owner);
         // 测试进程内不回收：视图的回调借用 provider，提前析构会造成悬空。
         auto *secondProvider = new nextpilot::plotscope::workbench::files::TextEditorProvider;
-        CHECK(registry->registerEditorProvider(second.viewType, secondProvider, doc.owner) != nullptr);
+        CHECK(resolver->registerEditor(second.viewType, secondProvider, doc.owner) != nullptr);
 
         const ResourceRef shared{textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")};
         CHECK(part->setActiveGroup(0));

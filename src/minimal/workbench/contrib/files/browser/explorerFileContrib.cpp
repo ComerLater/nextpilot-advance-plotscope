@@ -7,7 +7,8 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "platform/workspace/common/workspace.h"
 
@@ -118,13 +119,15 @@ FileExplorerContribution::~FileExplorerContribution() { dispose(); }
 void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
 {
     // 对位 VSCode ExplorerViewletViewsContribution：声明面（views/customEditors）与运行层
-    // provider 由 contribution 自包含地挂进 views.registry。该表在组合根早期就绪，早于
+    // provider 由 contribution 自包含地挂进各注册表。这些表在组合根早期就绪，早于
     // build——因此 contribution 走 BlockStartup(Starting) 阶段即可，稳定早于默认面板 openView。
     m_theme = services.accessor().get(Extensions::ThemeService);
-    m_registry = services.accessor().get(Extensions::ViewRegistry);
-    if (!m_registry)
+    m_declarations = services.accessor().get(Extensions::ViewsRegistry);
+    m_providers = services.accessor().get(Extensions::ViewProviderRegistry);
+    m_editorResolver = services.accessor().get(Extensions::EditorResolverService);
+    if (!m_declarations || !m_providers || !m_editorResolver)
     {
-        qWarning() << "files: views.registry 未就绪，File Explorer 不注册";
+        qWarning() << "files: 视图注册表未就绪，File Explorer 不注册";
         return;
     }
 
@@ -138,16 +141,21 @@ void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::I
             root = folders.first();
     }
     const QString owner = fileExplorerOwner();
-    // 声明先于 provider：registerEditorProvider 要求 viewType 已声明。
-    // declare 失败（全局 id 冲突）即早退，避免 provider 已注册但声明缺失的不一致状态。
-    if (!m_registry->declare(fileExplorerContributes(), owner))
+    // 声明先于 provider：registerEditor 要求 viewType 已声明。
+    // 两块先各自 validate 再写（整份登记或整份拒绝），失败即早退，不留半挂载。
+    const ContributesDoc doc = fileExplorerContributes();
+    if (!m_declarations->validate(doc, owner) || !m_editorResolver->validate(doc, owner))
     {
-        m_registry = nullptr;
+        m_declarations = nullptr;
+        m_providers = nullptr;
+        m_editorResolver = nullptr;
         qWarning() << "files: 视图声明未登记（全局 id 冲突），File Explorer 不注册";
         return;
     }
+    m_declarations->declare(doc, owner);
+    m_editorResolver->declare(doc, owner);
 
-    const bool viewRegistered = m_registry->registerViewProvider(
+    const bool viewRegistered = m_providers->add(
         fileExplorerViewId(),
         [root](Workbench &workbench, ICommandService &, QWidget *parent) {
             return new FileExplorerView(workbench, root, parent);
@@ -155,31 +163,39 @@ void FileExplorerContribution::initialize(nextpilot::plotscope::instantiation::I
         owner);
     if (!viewRegistered)
     {
-        m_registry->undeclare(owner);
-        m_registry = nullptr;
+        rollback(owner);
         qWarning() << "files: File Explorer view provider 注册失败，已回滚声明";
         return;
     }
 
     m_textProvider = std::make_unique<TextEditorProvider>(m_theme);
-    m_textRegistration = m_registry->registerEditorProvider(textEditorViewType(), m_textProvider.get(), owner);
+    m_textRegistration = m_editorResolver->registerEditor(textEditorViewType(), m_textProvider.get(), owner);
     if (!m_textRegistration)
     {
         m_textProvider.reset();
-        m_registry->undeclare(owner);
-        m_registry = nullptr;
+        rollback(owner);
         qWarning() << "files: 文本编辑器 provider 注册失败，已回滚声明";
     }
+}
+
+void FileExplorerContribution::rollback(const QString &owner)
+{
+    if (m_declarations)
+        m_declarations->undeclare(owner);
+    if (m_editorResolver)
+        m_editorResolver->undeclare(owner);
+    if (m_providers)
+        m_providers->unregisterOwner(owner);
+    m_declarations = nullptr;
+    m_providers = nullptr;
+    m_editorResolver = nullptr;
 }
 
 void FileExplorerContribution::dispose()
 {
     m_textRegistration.reset();
     m_textProvider.reset();
-    // undeclare 已内含 unregisterOwner；再调一次会把 provider 清理写两遍。
-    if (m_registry)
-        m_registry->undeclare(fileExplorerOwner());
-    m_registry = nullptr;
+    rollback(fileExplorerOwner());
 }
 
 } // namespace nextpilot::plotscope::workbench::files

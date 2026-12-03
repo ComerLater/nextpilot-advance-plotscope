@@ -9,7 +9,7 @@
 #include "workbench/browser/layout.h"
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "parts/editor/editorPart.h"
 
 #include <DockManager.h>
@@ -130,7 +130,7 @@ TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
     layout.ensureDock(&window, &part);
     part.install();
 
-    nextpilot::plotscope::workbench::ViewRegistry registry;
+    nextpilot::plotscope::workbench::EditorResolverService resolver;
     nextpilot::plotscope::workbench::ContributesDoc doc;
     doc.owner = QStringLiteral("test.noinput");
     nextpilot::plotscope::workbench::ContributedCustomEditor editor;
@@ -140,13 +140,14 @@ TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
     editor.selector << nextpilot::plotscope::workbench::ContributedEditorSelector{
         QStringLiteral("application/x-noinput"), QString()};
     doc.customEditors << editor;
-    REQUIRE(registry.declare(doc, doc.owner));
+    REQUIRE(resolver.validate(doc, doc.owner));
+    resolver.declare(doc, doc.owner);
 
     // 测试进程内不回收：视图回调借用 provider，提前析构会悬空。
     auto *provider = new NoInputProvider;
-    REQUIRE(registry.registerEditorProvider(editor.viewType, provider, doc.owner) != nullptr);
+    REQUIRE(resolver.registerEditor(editor.viewType, provider, doc.owner) != nullptr);
 
-    nextpilot::plotscope::workbench::EditorService service(registry, &layout, &part, &window);
+    nextpilot::plotscope::workbench::EditorService service(resolver, &layout, &part, &window);
     const nextpilot::plotscope::workbench::ResourceRef ref{
         QStringLiteral("test://no-input"), QStringLiteral("application/x-noinput"), QStringLiteral("无输入")};
 

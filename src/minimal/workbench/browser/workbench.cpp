@@ -5,8 +5,9 @@
 #include "workbench/services/themes/browser/workbenchThemeService.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench.h"
-// 工作台在装配期构造 ViewsService/EditorService：accessor 取 ViewRegistry 需要完整类型。
-#include "workbench/common/views/viewRegistry.h"
+// 工作台在装配期构造 ViewsService/EditorService：accessor 取三个视图注册表需要完整类型。
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <cstdio>
 
@@ -127,10 +128,6 @@ const commands::RawContextKey<QString> kEditorActive(QStringLiteral("editor.acti
 const commands::RawContextKey<bool> kEditorMultiTab(QStringLiteral("editor.multiTab"), false);
 const commands::RawContextKey<bool> kEditorClosable(QStringLiteral("editor.closable"), false);
 
-// 工作台自用的服务标识：类型化 accessor 取用，不再走字符串 locator。
-constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<nextpilot::plotscope::workbench::ViewRegistry>
-    kViewRegistryId{"views.registry"};
-
 } // namespace
 
 Workbench::Workbench(const product::ProductConfiguration &spec, const QString &settingsPath,
@@ -233,7 +230,9 @@ void Workbench::startup()
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
     m_extensionService = accessor.get(Extensions::ExtensionService);
     m_menuRegistry = accessor.get(Extensions::MenuRegistry);
-    m_viewRegistry = accessor.get(Extensions::ViewRegistry);
+    m_viewsRegistry = accessor.get(Extensions::ViewsRegistry);
+    m_viewProviders = accessor.get(Extensions::ViewProviderRegistry);
+    m_editorResolver = accessor.get(Extensions::EditorResolverService);
     m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
     m_configurationSpecs = accessor.get(Extensions::ConfigSpecs);
 
@@ -465,17 +464,19 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 工作台内三个工作台服务：读回/创建/摆放合成一份，注册进容器供模块按名取用。
     if (services)
     {
-        nextpilot::plotscope::workbench::ViewRegistry *viewsRegistry = services->accessor().get(kViewRegistryId);
-        if (viewsRegistry)
+        auto *declarations = services->accessor().get(Extensions::ViewsRegistry);
+        auto *providers = services->accessor().get(Extensions::ViewProviderRegistry);
+        auto *resolver = services->accessor().get(Extensions::EditorResolverService);
+        if (declarations && providers && resolver)
         {
-            m_views = new ViewsService(*viewsRegistry, *this, m_commandService, m_layout.get(), m_parts.editor.get(),
-                                       m_parts.sidebar.get(), m_parts.activitybar.get(), this);
+            m_views = new ViewsService(*declarations, *providers, *this, m_commandService, m_layout.get(),
+                                       m_parts.editor.get(), m_parts.sidebar.get(), m_parts.activitybar.get(), this);
             m_views->setWhenEvaluator([this](const QString &when) {
                 if (!m_commands || when.isEmpty())
                     return true;
                 return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService());
             });
-            m_editor = new EditorService(*viewsRegistry, m_layout.get(), m_parts.editor.get(), this);
+            m_editor = new EditorService(*resolver, m_layout.get(), m_parts.editor.get(), this);
             m_viewsService = m_views;
             m_editorService = m_editor;
             // Activity 声明读回面要在 rebuild 之前就位（containersIn("activitybar")）。
@@ -1930,18 +1931,18 @@ Workbench::ContributionDump Workbench::contributionDump() const
     auto isShellOwner = [](const QString &owner) {
         return owner == QStringLiteral("app.skeleton") || owner.startsWith(QStringLiteral("core."));
     };
-    if (!m_viewRegistry)
+    if (!m_viewsRegistry || !m_editorResolver)
         return out;
-    for (const QString &owner : m_viewRegistry->declaredOwners())
+    for (const QString &owner : m_viewsRegistry->declaredOwners())
     {
         if (!isShellOwner(owner))
             ++out.businessOwners;
-        for (const auto &c : m_viewRegistry->containersOf(owner))
-            for (const auto &v : m_viewRegistry->viewsIn(c.id))
+        for (const auto &c : m_viewsRegistry->containersOf(owner))
+            for (const auto &v : m_viewsRegistry->viewsIn(c.id))
             {
                 out.lines << QStringLiteral("views %1 owner=%2 container=%3 area=%4").arg(v.id, owner, c.id, c.area);
             }
-        for (const auto &ce : m_viewRegistry->customEditorsOf(owner))
+        for (const auto &ce : m_editorResolver->customEditorsOf(owner))
         {
             out.lines << QStringLiteral("customEditors %1 owner=%2 priority=%3")
                              .arg(ce.viewType, owner, QString::number(ce.priority));

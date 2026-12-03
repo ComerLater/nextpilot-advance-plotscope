@@ -29,7 +29,8 @@
 #include "platform/workspace/common/workspace.h"
 #include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/actions/common/actions.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/common/contributions.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
@@ -77,8 +78,18 @@ void registerWorkbenchServices()
     // 对位基准 `workbench.ts`：菜单/视图注册表随工作台实例（provider 表不能跨工作台存活）。
     registerSingleton(Extensions::MenuRegistry,
                       SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
-    registerSingleton(Extensions::ViewRegistry,
-                      SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return new ViewRegistry(); }));
+    // 视图注册三块各自独立登记（对位基准三个独立 registry/service，无聚合 facade）：
+    //   ViewsRegistry        → workbench.registry.view（进程级 Registry.as 面）
+    //   ViewProviderRegistry → IWebviewViewService / ITreeViewService 的 provider 面
+    //   EditorResolverService→ editorResolverService
+    registerSingleton(Extensions::ViewsRegistry,
+                      SyncDescriptor<ViewsRegistry>([](const ServicesAccessor &) { return new ViewsRegistry(); }));
+    registerSingleton(
+        Extensions::ViewProviderRegistry,
+        SyncDescriptor<ViewProviderRegistry>([](const ServicesAccessor &) { return new ViewProviderRegistry(); }));
+    registerSingleton(
+        Extensions::EditorResolverService,
+        SyncDescriptor<EditorResolverService>([](const ServicesAccessor &) { return new EditorResolverService(); }));
 
     registerSingleton(Extensions::LogService,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));

@@ -2,10 +2,12 @@
 
 // 视图服务（VSCode 对位 workbench 侧 `ViewsService`）：声明读回 + 打开并摆放。
 //
-// 创建走 ViewRegistry 的工厂，摆放走 `Layout`，复用的 widget 簿记在本类内部。
+// 声明读回走 ViewsRegistry，创建走 ViewProviderRegistry 的工厂，摆放走 `Layout`，
+// 复用的 widget 簿记在本类内部。对位基准 views 注册表与 webview/tree provider 两面分离。
 // 模块只见接口，不见 workbench:: 类型。
 
 #include "workbench/services/views/common/viewsService.h"
+#include "workbench/common/views.h"
 #include "platform/commands/common/commands.h"
 
 #include <QHash>
@@ -19,9 +21,6 @@ class QWidget;
 namespace nextpilot::plotscope::workbench {
 class Workbench;
 }
-namespace nextpilot::plotscope::workbench {
-class ViewRegistry;
-}
 
 namespace nextpilot::plotscope::workbench {
 
@@ -33,7 +32,8 @@ class SidebarPart;
 class ViewsService final : public nextpilot::plotscope::workbench::IViewsService
 {
 public:
-    ViewsService(nextpilot::plotscope::workbench::ViewRegistry &views,
+    ViewsService(nextpilot::plotscope::workbench::ViewsRegistry &declarations,
+                 nextpilot::plotscope::workbench::ViewProviderRegistry &providers,
                  nextpilot::plotscope::workbench::Workbench &workbench,
                  nextpilot::plotscope::workbench::ICommands *executor, Layout *layout, EditorPart *editor,
                  SidebarPart *sidebar, ActivitybarPart *activitybar, QMainWindow *window);
@@ -53,7 +53,8 @@ public:
 
 private:
     bool viewVisible(const nextpilot::plotscope::workbench::ContributedView &view) const;
-    nextpilot::plotscope::workbench::ViewRegistry &m_views;
+    nextpilot::plotscope::workbench::ViewsRegistry &m_declarations;
+    nextpilot::plotscope::workbench::ViewProviderRegistry &m_providers;
     nextpilot::plotscope::workbench::Workbench &m_workbench;
     nextpilot::plotscope::workbench::ICommands *m_executor = nullptr; // 借用
     Layout *m_layout = nullptr;                                       // 借用

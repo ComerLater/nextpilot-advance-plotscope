@@ -5,7 +5,8 @@
 #include "DataTablePanel.h"
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include "AppContext.h"
 #include "DataManagerPanel.h"
@@ -88,8 +89,13 @@ bool installDataViewFactories(instantiation::InstantiationService *services, con
 {
     if (!services || !appCtx || !executor)
         return false;
-    auto *views = services->getService<nextpilot::plotscope::workbench::ViewRegistry>(QStringLiteral("views.registry"));
-    if (!views)
+    auto *decls =
+        services->getService<nextpilot::plotscope::workbench::ViewsRegistry>(QStringLiteral("workbench.registry.view"));
+    auto *providers = services->getService<nextpilot::plotscope::workbench::ViewProviderRegistry>(
+        QStringLiteral("workbench.registry.viewProvider"));
+    auto *editors = services->getService<nextpilot::plotscope::workbench::EditorResolverService>(
+        QStringLiteral("editorResolverService"));
+    if (!decls || !providers || !editors)
         return false;
 
     const QString owner = QStringLiteral("data");
@@ -124,18 +130,24 @@ bool installDataViewFactories(instantiation::InstantiationService *services, con
         editor.priority = 0;
         doc.customEditors.append(editor);
 
-        views->declare(doc);
+        // views 与 customEditors 两块独立 registry 各 validate 后 declare（对位 VSCode
+        // 各扩展点独立注册；无跨 registry 聚合事务）。
+        if (decls->validate(doc, owner) && editors->validate(doc, owner))
+        {
+            decls->declare(doc, owner);
+            editors->declare(doc, owner);
+        }
     }
 
     // ---- 注册半 ----
     bool ok = true;
     // data.datasetTree（v3 表 A：sidebar；声明 owner "data"）。
-    ok &= views->registerViewProvider(QStringLiteral("data.datasetTree"),
-                                      &nextpilot::plotscope::workbench::createDatasetTreePanel, owner);
+    ok &= providers->add(QStringLiteral("data.datasetTree"), &nextpilot::plotscope::workbench::createDatasetTreePanel,
+                         owner);
     // data.table（editor；声明已在本函数落）。
     if (!editorProvider())
         editorProvider().reset(new DataEditorProvider(*appCtx, *executor));
-    ok &= views->registerEditorProvider(QStringLiteral("data.table"), editorProvider().get(), owner) != nullptr;
+    ok &= editors->registerEditor(QStringLiteral("data.table"), editorProvider().get(), owner) != nullptr;
     // 命令面：来源库项（data.source.*）的 handler 归 data 自己（动作 = 命令）。
     ok &= installDataCommands(services, appCtx, executor);
     return ok;

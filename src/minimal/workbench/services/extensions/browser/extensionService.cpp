@@ -1,5 +1,6 @@
 #include "platform/actions/common/actions.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"
@@ -55,14 +56,25 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
 void registerContributedViews(nextpilot::plotscope::instantiation::InstantiationService &services,
                               const ExtensionDescription &description)
 {
-    auto *views = services.accessor().get(Extensions::ViewRegistry);
-    if (!views)
+    auto *views = services.accessor().get(Extensions::ViewsRegistry);
+    auto *editors = services.accessor().get(Extensions::EditorResolverService);
+    if (!views || !editors)
     {
-        qWarning() << "[ExtensionService] ViewRegistry 不可用，跳过视图贡献:" << description.identifier;
+        qWarning() << "[ExtensionService] ViewsRegistry/EditorResolverService 不可用，跳过视图贡献:"
+                   << description.identifier;
         return;
     }
-    if (!views->declare(description.contributes, description.identifier))
+    // 两块先各自 validate 通过再写，保持"整份登记或整份拒绝"，不留半挂载。
+    // 对位基准 views 扩展点与 customEditors 扩展点各自注册；此处同函数内保持原子性判断。
+    const QString &owner = description.identifier;
+    if (owner.isEmpty() || !views->validate(description.contributes, owner) ||
+        !editors->validate(description.contributes, owner))
+    {
         qWarning() << "[ExtensionService] 视图声明未登记（全局 id 冲突）:" << description.identifier;
+        return;
+    }
+    views->declare(description.contributes, owner);
+    editors->declare(description.contributes, owner);
 }
 
 void registerContributedMenus(nextpilot::plotscope::instantiation::InstantiationService &services,
@@ -414,8 +426,12 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     // ViewsService 已无法按 owner 找到并关闭活实例。
     if (auto *viewsService = m_services.accessor().get(Extensions::ViewsService))
         (void)viewsService->closeViewsOfOwner(extensionId);
-    if (auto *views = m_services.accessor().get(Extensions::ViewRegistry))
+    if (auto *views = m_services.accessor().get(Extensions::ViewsRegistry))
         views->undeclare(extensionId);
+    if (auto *editors = m_services.accessor().get(Extensions::EditorResolverService))
+        editors->undeclare(extensionId);
+    if (auto *providers = m_services.accessor().get(Extensions::ViewProviderRegistry))
+        providers->unregisterOwner(extensionId);
     if (auto *menus = m_services.accessor().get(Extensions::MenuRegistry))
     {
         menus->removeMenuItemsByOwner(extensionId);

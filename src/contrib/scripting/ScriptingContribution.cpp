@@ -4,7 +4,7 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <QDebug>
 
@@ -21,7 +21,7 @@ ScriptingContribution::~ScriptingContribution() { dispose(); }
 void ScriptingContribution::initialize(nextpilot::plotscope::instantiation::InstantiationService &services)
 {
     auto *commands = services.accessor().get(nextpilot::plotscope::workbench::Extensions::CommandService);
-    m_registry = services.accessor().get(nextpilot::plotscope::workbench::Extensions::ViewRegistry);
+    m_registry = services.accessor().get(nextpilot::plotscope::workbench::Extensions::EditorResolverService);
     if (!commands || !m_registry)
         return;
 
@@ -34,12 +34,16 @@ void ScriptingContribution::initialize(nextpilot::plotscope::instantiation::Inst
     editor.selector.append(selector);
     editor.priority = 10;
     doc.customEditors.append(editor);
-    if (!m_registry->declare(doc, QString::fromLatin1(kScriptingOwner)))
+    // editor 声明走独立的 EditorResolverService（对位 VSCode IEditorResolverService），
+    // 先 validate 再 declare，失败不留半挂载。
+    if (!m_registry->validate(doc, QString::fromLatin1(kScriptingOwner)))
         qWarning() << "[ScriptingContribution] customEditor 声明失败";
+    else
+        m_registry->declare(doc, QString::fromLatin1(kScriptingOwner));
 
     m_provider = std::make_unique<LuaEditorProvider>(*commands);
-    m_registration = m_registry->registerEditorProvider(QString::fromLatin1(kLuaViewType), m_provider.get(),
-                                                        QString::fromLatin1(kScriptingOwner));
+    m_registration = m_registry->registerEditor(QString::fromLatin1(kLuaViewType), m_provider.get(),
+                                                QString::fromLatin1(kScriptingOwner));
 }
 
 void ScriptingContribution::dispose()

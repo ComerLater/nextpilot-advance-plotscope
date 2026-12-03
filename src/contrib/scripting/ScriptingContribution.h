@@ -8,7 +8,7 @@ namespace nextpilot::plotscope::base {
 class IDisposable;
 }
 namespace nextpilot::plotscope::workbench {
-class ViewRegistry;
+class EditorResolverService;
 }
 namespace nextpilot::plotscope::script {
 class LuaEditorProvider;
@@ -26,7 +26,7 @@ public:
     void dispose() override;
 
 private:
-    nextpilot::plotscope::workbench::ViewRegistry *m_registry = nullptr;
+    nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
     std::unique_ptr<LuaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
 };

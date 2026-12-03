@@ -17,7 +17,7 @@
 //   1. 声明 contributes（ContributesDoc 的 JSON 形状，见 ContributionParser.h）；
 //   2. 经 IExtensionService / BuiltinExtensions 登记并激活；卸载走 deactivateExtension。
 //
-// 查询方读解析后的声明表（ViewRegistry / MenuRegistry / StatusbarService …）；
+// 查询方读解析后的声明表（ViewsRegistry / MenuRegistry / StatusbarService …）；
 // ribbon 页签目前仍经 IExtensionService 聚合。
 
 #include <QList>

@@ -4,6 +4,7 @@
 // 转发 + 中央区页签摆放（摆放经 `Layout`），复用的 widget 簿记在本类内部。
 
 #include "workbench/services/editor/common/editorService.h"
+#include "workbench/services/editor/common/editorResolverService.h"
 
 #include "workbench/common/editor/editorInput.h"
 
@@ -17,10 +18,6 @@ class QMainWindow;
 class QWidget;
 
 namespace nextpilot::plotscope::workbench {
-class ViewRegistry;
-}
-
-namespace nextpilot::plotscope::workbench {
 
 class EditorPart;
 class Layout;
@@ -28,7 +25,7 @@ class Layout;
 class EditorService final : public nextpilot::plotscope::workbench::IEditorService
 {
 public:
-    EditorService(nextpilot::plotscope::workbench::ViewRegistry &views, Layout *layout, EditorPart *editor,
+    EditorService(nextpilot::plotscope::workbench::IEditorResolverService &resolver, Layout *layout, EditorPart *editor,
                   QMainWindow *window);
 
     QList<nextpilot::plotscope::workbench::ContributedCustomEditor> customEditors() const override;
@@ -46,7 +43,7 @@ private:
     QString titleFor(const nextpilot::plotscope::workbench::ResourceRef &ref, const QString &viewType) const;
 
 private:
-    nextpilot::plotscope::workbench::ViewRegistry &m_views;
+    nextpilot::plotscope::workbench::IEditorResolverService &m_resolver;
     Layout *m_layout = nullptr;
     EditorPart *m_editor = nullptr;  // 借用
     QMainWindow *m_window = nullptr; // 借用

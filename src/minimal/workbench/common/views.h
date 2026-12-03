@@ -1,10 +1,12 @@
 #pragma once
 
 // 对位 VSCode workbench/common/views.ts：ViewContainerLocation + ViewsRegistry 单文件。
-// ViewRegistry / EditorResolverService 保持独立（IKZVUT 等另案）；ViewProviderRegistry 已并入本文件。
+// 三块注册表各自独立登记（对位基准各自 registry/service，无聚合 facade）：
+//   ViewsRegistry（本文件）/ ViewProviderRegistry（本文件）/ EditorResolverService（独立文件）。
 
 #include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/views/common/viewsService.h"
 
 #include <QHash>
@@ -125,4 +127,19 @@ private:
     QList<QString> m_ownerOrder;
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识：对位 VSCode 各 registry 文件内 Extensions 常量（去 k 前缀）。
+// - ViewsRegistry → `vs/workbench/common/views.ts` 的 Extensions.ViewsRegistry
+//   （值 `workbench.registry.view`，进程级 Registry.as 登记面）。
+// - ViewProviderRegistry → 对位 `IWebviewViewService` / `ITreeViewService` 的 provider
+//   注册面；本仓无 webview/tree 之分，合为一个 QWidget factory 表，故用独立 id。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::ViewsRegistry>
+    ViewsRegistry{"workbench.registry.view"};
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
+    ::nextpilot::plotscope::workbench::ViewProviderRegistry>
+    ViewProviderRegistry{"workbench.registry.viewProvider"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

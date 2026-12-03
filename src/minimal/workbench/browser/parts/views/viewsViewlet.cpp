@@ -5,37 +5,32 @@
 #include "workbench/contrib/debug/browser/repl.h"
 
 #include "workbench/services/views/common/viewsService.h"
-#include "workbench/common/views/viewRegistry.h"
+#include "workbench/common/views.h"
 #include "platform/instantiation/common/instantiationService.h"
 
 // 注册半：工厂实现留在各自 contrib（output / markers / debug），经头文件导出，
-// 本 TU 在 gui 层经 IViewsService 装配口登记（工作台不再直查 ViewRegistry）。
+// 本 TU 在 gui 层经 IViewsService 装配口登记（工作台不再直查聚合 facade）。
 // 骨架自有三个底部面板：输出（workbench.panel.output）、问题（workbench.panel.markers）、
 // 调试控制台（workbench.panel.repl）——对位 VSCode 内置 contrib（output / markers / debug）。
 // 数据源同为 Workbench 的 LogService，零业务依赖。自造 DiagnosticsPanel 已删。
 
 namespace nextpilot::plotscope::workbench {
 
-namespace {
-constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<nextpilot::plotscope::workbench::ViewRegistry>
-    kViewRegistryId{"views.registry"};
-} // namespace
-
 bool registerWorkbenchViews(instantiation::InstantiationService *services)
 {
     if (!services)
         return false;
-    // 装配口直接落注册表（views.registry）：provider 安装早于工作台构建，工作台内 ViewsService
-    // 尚未注册（它由 MainWindow 装配时登记）。读回/打开仍经 IViewsService。
-    auto *views = services->accessor().get(kViewRegistryId);
-    if (!views)
+    // 装配口直接落 ViewProviderRegistry：provider 安装早于工作台构建，工作台内 ViewsService
+    // 尚未注册（它由 MainWindow 装配时登记）。对位基准 webviewView/treeView provider 注册面。
+    auto *providers = services->accessor().get(Extensions::ViewProviderRegistry);
+    if (!providers)
         return false;
 
     const QString owner = QStringLiteral("core.workbench");
     bool ok = true;
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.markers"), &createMarkersView, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.repl"), &createReplView, owner);
+    ok &= providers->add(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner);
+    ok &= providers->add(QStringLiteral("workbench.panel.markers"), &createMarkersView, owner);
+    ok &= providers->add(QStringLiteral("workbench.panel.repl"), &createReplView, owner);
     return ok;
 }
 

@@ -1,8 +1,8 @@
 #pragma once
 
 // A8b-M2 裁定 52442006 Step 5：视图声明的读回与打开经本服务——工作台（sideBar 容器）
-// 不直接持有 ViewRegistry，声明/打开链路都走接口；minimal 实现：
-// workbench/services/views/browser/viewsService（内部转 ViewRegistry）。VSCode 对位
+// 不直接持有具体 registry，声明/打开链路都走接口；minimal 实现：
+// workbench/services/views/browser/viewsService（内部转各独立 registry）。VSCode 对位
 // `vscode.window.registerWebviewViewProvider` 的消费面 + `viewsContainers` 查询。
 
 #include "workbench/common/contributions.h" // ContributedView / ContributedViewContainer（纯数据）
@@ -51,7 +51,7 @@ public:
     virtual nextpilot::plotscope::workbench::ContributedView viewForId(const QString &viewId) const = 0;
 
     // 装配口（A2d 第⑤步）：呈现层装配 TU 经本接口注册 provider——工作台/模块侧
-    // 都不再直查 ViewRegistry（先到者为准；owner 参与卸载与校验）。
+    // 都不再直查具体 registry（先到者为准；owner 参与卸载与校验）。
     virtual bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
                                       const QString &owner) = 0;
 
@@ -60,7 +60,7 @@ public:
     virtual QWidget *openView(const QString &viewId) = 0;
 
     // owner 反激活/卸载时关闭它已打开的视图：撤 dock、侧栏页登记与活实例簿记。
-    // 返回实际关闭数量；声明面由调用方随后 `ViewRegistry::undeclare(owner)` 撤。
+    // 返回实际关闭数量；声明面由调用方随后 `ViewsRegistry::undeclare(owner)` 撤。
     virtual int closeViewsOfOwner(const QString &owner) = 0;
 };
 
