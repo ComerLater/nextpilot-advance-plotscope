@@ -34,7 +34,7 @@ if(PS_WORKBENCH_ONLY)
         ${CMAKE_SOURCE_DIR}/src/minimal/base/browser/ui
         ${CMAKE_SOURCE_DIR}/src/minimal/platform/actions/common
         ${CMAKE_SOURCE_DIR}/src/minimal/workbench/common)
-    target_link_libraries(ps_test_actions PRIVATE ps_base_browser ps_actions ps_contributions ps_views Qt6::Widgets Qt6::Gui Qt6::Core)
+    target_link_libraries(ps_test_actions PRIVATE ps_base_browser ps_actions ps_contributions ps_views ps_keybinding Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_actions PROPERTIES AUTOMOC ON)
     add_test(NAME ps_actions COMMAND ps_test_actions)
     set_tests_properties(ps_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -232,7 +232,7 @@ add_test(NAME ps_dataset_standalone COMMAND ps_test_dataset_standalone)
 add_executable(ps_test_actions test_actions.cpp
     ${CMAKE_SOURCE_DIR}/src/minimal/workbench/browser/actions/ActionBar.cpp)
 target_include_directories(ps_test_actions PRIVATE ${CMAKE_SOURCE_DIR}/src/minimal/workbench/browser)
-target_link_libraries(ps_test_actions PRIVATE ps_base_browser ps_actions ps_contributions ps_views Qt6::Widgets Qt6::Gui Qt6::Core)
+target_link_libraries(ps_test_actions PRIVATE ps_base_browser ps_actions ps_contributions ps_views ps_keybinding Qt6::Widgets Qt6::Gui Qt6::Core)
 set_target_properties(ps_test_actions PROPERTIES AUTOMOC ON)
 add_test(NAME ps_actions COMMAND ps_test_actions)
 set_tests_properties(ps_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

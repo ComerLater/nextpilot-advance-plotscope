@@ -43,11 +43,12 @@ foundation::Result<QVariant> ToggleSidebarVisibilityAction::run(const instantiat
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 
-void registerLayoutActions(commands::CommandsRegistry &commands, MenuRegistry &menus)
+void registerLayoutActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                           commands::KeybindingsRegistry &keybindings)
 {
     // VSCode 末尾：registerAction2(ToggleSidebarVisibilityAction)。
     static ToggleSidebarVisibilityAction action;
-    (void)registerAction2(&action, commands, menus);
+    (void)registerAction2(&action, commands, menus, keybindings);
 }
 
 } // namespace nextpilot::plotscope::workbench

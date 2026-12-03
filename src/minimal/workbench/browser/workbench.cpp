@@ -258,10 +258,14 @@ void Workbench::startup()
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
     m_extensionService->initialize();
     registerWorkbenchActions(*m_menuRegistry, commands::commandsRegistry());
+    // 键位表先于 Action2 注册就位：registerAction2 在其内注册键位规则
+    // （对位基准 registerKeybindingRule，键位由 descriptor 驱动而非硬编码表）。
+    if (!m_keybindings)
+        m_keybindings = std::make_unique<KeybindingsRegistry>();
     // 阶段3：按 VSCode 基准文件归位的 Action2 布局动作（渐进迁移，旧 id 兼容路径并存）。
-    registerLayoutActions(commands::commandsRegistry(), *m_menuRegistry);
-    registerPanelActions(commands::commandsRegistry(), *m_menuRegistry);
-    registerAuxiliaryBarActions(commands::commandsRegistry(), *m_menuRegistry);
+    registerLayoutActions(commands::commandsRegistry(), *m_menuRegistry, *m_keybindings);
+    registerPanelActions(commands::commandsRegistry(), *m_menuRegistry, *m_keybindings);
+    registerAuxiliaryBarActions(commands::commandsRegistry(), *m_menuRegistry, *m_keybindings);
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
     build(m_rootServices.get(), *m_commandService, m_extensionService, *m_menuRegistry);
@@ -869,7 +873,9 @@ void Workbench::buildCommandLayer()
                 return false;
             return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService().createOverlay(extra));
         });
-    m_keybindings = std::make_unique<KeybindingsRegistry>();
+    // startup 已为 Action2 键位注册提前建表；这里只兜底未走 startup 的装配路径。
+    if (!m_keybindings)
+        m_keybindings = std::make_unique<KeybindingsRegistry>();
     QObject::connect(qApp, &QApplication::focusChanged, this,
                      [this](QWidget *, QWidget *) { updateEditorMultiTabContext(); });
 
@@ -912,10 +918,8 @@ void Workbench::buildCommandLayer()
     static const DefaultBinding kDefaults[] = {
         {"workbench.action.showCommands", "Ctrl+Shift+P", ""},
         {"workbench.action.quickOpen", "Ctrl+P", ""},
-        // 阶段3：三条布局快捷键接真到 VSCode Action2 id（旧 view.toggle* 命令仍保留兜底）。
-        {"workbench.action.toggleSidebarVisibility", "Ctrl+B", ""},
-        {"workbench.action.toggleAuxiliaryBar", "Ctrl+Alt+B", ""},
-        {"workbench.action.togglePanel", "Ctrl+J", ""},
+        // 三条布局快捷键（toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel）已由
+        // 各自 Action2 descriptor 的 shortcut 经 registerAction2 注册进本表，这里不再硬编码。
         {"workbench.action.nextEditor", "Ctrl+Tab", "editor.multiTab"},
         {"workbench.action.closeActiveEditor", "Ctrl+W", "editor.closable"},
         {"workbench.action.splitEditor", "Ctrl+\\", ""},

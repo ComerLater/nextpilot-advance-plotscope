@@ -176,9 +176,10 @@ class Action2Registration final : public ::nextpilot::plotscope::base::IDisposab
 {
 public:
     Action2Registration(::nextpilot::plotscope::commands::CommandsRegistry *commands, MenuRegistry *menus,
-                        QString commandId, QString owner, QStringList menuIds)
-        : m_commands(commands), m_menus(menus), m_commandId(std::move(commandId)), m_owner(std::move(owner)),
-          m_menuIds(std::move(menuIds))
+                        ::nextpilot::plotscope::commands::KeybindingsRegistry *keybindings, QString commandId,
+                        QString owner, QStringList menuIds)
+        : m_commands(commands), m_menus(menus), m_keybindings(keybindings), m_commandId(std::move(commandId)),
+          m_owner(std::move(owner)), m_menuIds(std::move(menuIds))
     {
     }
 
@@ -195,11 +196,15 @@ public:
         if (m_menus)
             for (const QString &menuId : m_menuIds)
                 m_menus->removeMenuItems(menuId, m_owner);
+        // 对位基准 registerKeybindingRule 返回的 disposable：撤销 Action2 注册的键位。
+        if (m_keybindings)
+            m_keybindings->removeDefault(m_commandId);
     }
 
 private:
     ::nextpilot::plotscope::commands::CommandsRegistry *m_commands;
     MenuRegistry *m_menus;
+    ::nextpilot::plotscope::commands::KeybindingsRegistry *m_keybindings;
     QString m_commandId;
     QString m_owner;
     QStringList m_menuIds;
@@ -209,7 +214,8 @@ private:
 } // namespace
 
 ::nextpilot::plotscope::base::IDisposable *
-registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus)
+registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
+                ::nextpilot::plotscope::commands::KeybindingsRegistry &keybindings)
 {
     if (!action)
         return nullptr;
@@ -242,6 +248,13 @@ registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegi
     commands.registerCommand(desc.id, [action](const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor,
                                                const QVariantMap &args) { return action->run(accessor, args); });
 
+    // keybinding（对位基准 actions.ts:852-867 的 registerKeybindingRule）：descriptor 有
+    // shortcut 时注册一条默认键位规则。when 取 precondition——基准是
+    // `ContextKeyExpr.and(command.precondition, keybinding.when)`，本仓 shortcut 为单一
+    // 字符串、无独立 keybinding.when，等价于 and(precondition, "") = precondition。
+    if (!desc.shortcut.isEmpty())
+        keybindings.setDefault(desc.id, desc.shortcut, desc.when);
+
     QStringList menuIds;
     for (const Action2MenuItem &mi : desc.menu)
     {
@@ -259,7 +272,7 @@ registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegi
     }
     menuIds.removeDuplicates();
 
-    return new Action2Registration(&commands, &menus, desc.id, owner, std::move(menuIds));
+    return new Action2Registration(&commands, &menus, &keybindings, desc.id, owner, std::move(menuIds));
 }
 
 } // namespace nextpilot::plotscope::workbench

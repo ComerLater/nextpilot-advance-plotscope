@@ -1,6 +1,6 @@
 #include "editor/browser/services/contribution.h"
 #include "platform/actions/common/actions.h"
-#include "platform/actions/common/actions.h"
+#include "platform/keybinding/common/keybindingsRegistry.h"
 #include "base/browser/ui/actionbar/actionbar.h"
 
 #include <QAction>
@@ -108,12 +108,13 @@ int main(int argc, char **argv)
     }
 
     // registerAction2（对位 vs/platform/actions/common/actions.ts:821-874）：
-    // 一个 descriptor 拆成命令 handler + 元数据 + 菜单项三处登记；run 收到 accessor；
+    // 一个 descriptor 拆成命令 handler + 元数据 + 菜单项 + 键位规则四处登记；run 收到 accessor；
     // dispose 整批撤销。用基准语义跑一遍验证地基可用。
     {
         using namespace nextpilot::plotscope;
         commands::CommandsRegistry commands;
         MenuRegistry menus;
+        commands::KeybindingsRegistry keybindings;
 
         int accessorSeen = 0;
         struct TestAction final : IAction2
@@ -140,22 +141,28 @@ int main(int argc, char **argv)
         mi.group = QStringLiteral("group.a");
         action.d.menu.append(mi);
 
-        base::IDisposable *reg = registerAction2(&action, commands, menus);
+        base::IDisposable *reg = registerAction2(&action, commands, menus, keybindings);
         OK(reg != nullptr, "registerAction2 返回 disposable");
         OK(commands.hasHandler(QStringLiteral("test.action2")), "Action2 注册命令 handler");
         OK(commands.getCommandMetadata(QStringLiteral("test.action2")) != nullptr, "Action2 注册命令元数据");
         OK(menus.getMenuItems(mi.menuId).size() == 1, "Action2 登记菜单项");
         OK(menus.getMenuItems(mi.menuId).first().command == QStringLiteral("test.action2"), "菜单项指向命令 id");
+        OK(keybindings.sequenceFor(QStringLiteral("test.action2")) == QStringLiteral("Ctrl+2"),
+           "Action2 注册键位规则（对位 registerKeybindingRule）");
 
         foundation::Result<QVariant> out{QVariant()};
         OK(commands.executeById(QStringLiteral("test.action2"), {}, &out, nullptr) && out.value().toInt() == 42,
            "Action2 命令可执行且 run 结果回传");
         OK(accessorSeen == 1, "Action2 run 收到可用 accessor");
 
+        // 重名保护（对位基准 if (getCommand(id)) throw）：同 id 再注册应被拒。
+        OK(registerAction2(&action, commands, menus, keybindings) == nullptr, "重复 id 注册被拒（重名保护）");
+
         reg->dispose();
         OK(!commands.hasHandler(QStringLiteral("test.action2")), "dispose 撤销命令 handler");
         OK(commands.getCommandMetadata(QStringLiteral("test.action2")) == nullptr, "dispose 撤销元数据");
         OK(menus.getMenuItems(mi.menuId).isEmpty(), "dispose 撤销菜单项");
+        OK(keybindings.sequenceFor(QStringLiteral("test.action2")).isEmpty(), "dispose 撤销键位规则");
         delete reg;
     }
 

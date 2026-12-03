@@ -6,8 +6,9 @@ add_library(ps_actions STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/actions.h
 )
 target_include_directories(ps_actions PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
-# registerAction2 调用 CommandsRegistry（命令 handler + 元数据登记），对位 VSCode
-# actions.ts 对 commands.ts 的依赖；ps_commands 不反向依赖 ps_actions，无环。
-target_link_libraries(ps_actions PUBLIC ps_foundation ps_commands ps_instantiation Qt6::Core Qt6::Gui)
+# registerAction2 调用 CommandsRegistry（命令 handler + 元数据登记）与 KeybindingsRegistry
+# （键位规则），对位 VSCode actions.ts 对 commands.ts / keybindingsRegistry.ts 的依赖；
+# ps_commands / ps_keybinding 都不反向依赖 ps_actions，无环。
+target_link_libraries(ps_actions PUBLIC ps_foundation ps_commands ps_keybinding ps_instantiation Qt6::Core Qt6::Gui)
 set_target_properties(ps_actions PROPERTIES AUTOMOC ON)
 target_compile_features(ps_actions PUBLIC cxx_std_17)

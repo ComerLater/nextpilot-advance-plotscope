@@ -23,6 +23,7 @@ private:
 };
 
 // 注册本文件所有 Action2（对位 layoutActions.ts 末尾的 registerAction2 调用）。
-void registerLayoutActions(commands::CommandsRegistry &commands, MenuRegistry &menus);
+void registerLayoutActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                           commands::KeybindingsRegistry &keybindings);
 
 } // namespace nextpilot::plotscope::workbench

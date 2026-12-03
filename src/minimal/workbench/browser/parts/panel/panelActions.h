@@ -20,6 +20,7 @@ private:
 };
 
 // 注册本文件所有 Action2（对位 panelActions.ts 末尾的 registerAction2 调用）。
-void registerPanelActions(commands::CommandsRegistry &commands, MenuRegistry &menus);
+void registerPanelActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                          commands::KeybindingsRegistry &keybindings);
 
 } // namespace nextpilot::plotscope::workbench

@@ -44,10 +44,11 @@ foundation::Result<QVariant> TogglePanelAction::run(const instantiation::Service
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 
-void registerPanelActions(commands::CommandsRegistry &commands, MenuRegistry &menus)
+void registerPanelActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                          commands::KeybindingsRegistry &keybindings)
 {
     static TogglePanelAction action;
-    (void)registerAction2(&action, commands, menus);
+    (void)registerAction2(&action, commands, menus, keybindings);
 }
 
 } // namespace nextpilot::plotscope::workbench

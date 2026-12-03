@@ -20,6 +20,7 @@ private:
 };
 
 // 注册本文件所有 Action2（对位 auxiliaryBarActions.ts 末尾的 registerAction2 调用）。
-void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus);
+void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                                 commands::KeybindingsRegistry &keybindings);
 
 } // namespace nextpilot::plotscope::workbench

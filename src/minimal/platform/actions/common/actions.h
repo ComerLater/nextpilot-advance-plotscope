@@ -16,6 +16,7 @@
 #include "base/common/errors.h"
 #include "base/common/lifecycle.h"
 #include "platform/commands/common/commands.h"
+#include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::workbench {
@@ -184,8 +185,13 @@ public:
 };
 
 // 对位 `registerAction2(ctor)`（actions.ts:821-874）：descriptor 拆成命令 handler
-// （首参 accessor）+ 命令元数据 + 每个 menu 的菜单项三处登记，返回 disposable。
+// （首参 accessor）+ 命令元数据 + 每个 menu 的菜单项 + 键位规则四处登记，返回 disposable。
+// keybindings 对位基准 `KeybindingsRegistry.registerKeybindingRule`：本仓键位注册表由
+// 组合根持有，显式注入（基准从模块单例取）。descriptor 有 shortcut 时注册一条键位规则，
+// when 取 precondition——对位基准 `and(command.precondition, keybinding.when)`，本仓
+// shortcut 无独立 when，等价于 and(precondition, "") = precondition。
 ::nextpilot::plotscope::base::IDisposable *
-registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus);
+registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
+                ::nextpilot::plotscope::commands::KeybindingsRegistry &keybindings);
 
 } // namespace nextpilot::plotscope::workbench

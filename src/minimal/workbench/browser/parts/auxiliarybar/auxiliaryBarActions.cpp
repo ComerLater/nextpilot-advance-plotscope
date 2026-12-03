@@ -40,10 +40,11 @@ foundation::Result<QVariant> ToggleAuxiliaryBarAction::run(const instantiation::
     return foundation::Result<QVariant>{QVariant(!visible)};
 }
 
-void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus)
+void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus,
+                                 commands::KeybindingsRegistry &keybindings)
 {
     static ToggleAuxiliaryBarAction action;
-    (void)registerAction2(&action, commands, menus);
+    (void)registerAction2(&action, commands, menus, keybindings);
 }
 
 } // namespace nextpilot::plotscope::workbench

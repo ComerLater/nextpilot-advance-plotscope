@@ -40,6 +40,13 @@ bool KeybindingsRegistry::setOverride(const QString &commandId, const QString &s
     return true;
 }
 
+bool KeybindingsRegistry::removeDefault(const QString &commandId)
+{
+    const int a = m_defaults.remove(commandId);
+    const int b = m_when.remove(commandId);
+    return a + b > 0;
+}
+
 bool KeybindingsRegistry::clearOverride(const QString &commandId) { return m_overrides.remove(commandId) > 0; }
 
 bool KeybindingsRegistry::hasOverride(const QString &commandId) const { return m_overrides.contains(commandId); }

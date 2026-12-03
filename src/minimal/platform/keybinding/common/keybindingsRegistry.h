@@ -21,6 +21,8 @@ class KeybindingsRegistry
 {
 public:
     void setDefault(const QString &commandId, const QString &sequence, const QString &when = QString());
+    // 对位基准 `registerKeybindingRule` 返回 disposable 的撤销面：移除默认键位与其 when。
+    bool removeDefault(const QString &commandId);
     bool setOverride(const QString &commandId, const QString &sequence);
     bool clearOverride(const QString &commandId);
     bool hasOverride(const QString &commandId) const;
