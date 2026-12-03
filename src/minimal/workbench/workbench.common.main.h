@@ -9,4 +9,8 @@ namespace nextpilot::plotscope::workbench {
 // 新增壳服务只在这里加一行，不改组合根编排。
 void registerWorkbenchServices();
 
+// 标准内置装配清单（对位 VSCode workbench.common.main.ts 的集中 import）：
+// shell / builtinViews 声明登记；由 Workbench::startup() 调用。
+void registerStandardBuiltinExtensions(class Workbench &workbench);
+
 } // namespace nextpilot::plotscope::workbench

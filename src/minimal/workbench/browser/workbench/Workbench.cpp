@@ -55,7 +55,7 @@
 #include "platform/theme/common/IThemeService.h"
 #include "IThemeTokensService.h"
 #include "WorkbenchActions.h"
-#include "BuiltinExtensions.h"
+#include "workbench/workbench.common.main.h"
 #include "parts/views/WorkbenchViewContributions.h"
 #include "workbench/workbench.common.main.h"
 #include "platform/instantiation/common/extensions.h"

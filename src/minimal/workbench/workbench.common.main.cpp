@@ -1,4 +1,12 @@
 #include "workbench/services/extensions/common/extensions.h"
+#include "workbench/browser/workbench/Workbench.h"
+#include "workbench/browser/actions/WorkbenchActions.h"
+#include "workbench/browser/parts/views/WorkbenchViewContributions.h"
+#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/contrib/files/browser/FileExplorerContribution.h"
+#include "workbench/contrib/settings/browser/SettingsContribution.h"
+
+#include <QDebug>
 #include "workbench.common.main.h"
 
 #include "platform/instantiation/common/extensions.h"
@@ -99,4 +107,28 @@ void registerWorkbenchServices()
                           [](const ServicesAccessor &) { return new workspace::WorkspaceService(); }));
 }
 
+} // namespace nextpilot::plotscope::workbench
+
+// 标准内置装配清单（从 BuiltinExtensions.cpp 并入；对位 VSCode workbench.common.main.ts）。
+namespace nextpilot::plotscope::workbench {
+void registerStandardBuiltinExtensions(Workbench &workbench)
+{
+    ExtensionDescription shellDescription;
+    ContributesDoc shellDoc = shellContributes();
+    shellDoc.owner = QStringLiteral("core.workbench.shell");
+    shellDescription.identifier = shellDoc.owner;
+    shellDescription.name = QStringLiteral("Workbench Shell");
+    shellDescription.activationEvents = {QStringLiteral("onStartupFinished")};
+    shellDescription.contributes = shellDoc;
+    if (!workbench.registerBuiltinExtension(shellDescription, {}))
+        qWarning() << "[workbench.common.main] 壳扩展登记失败";
+
+    ExtensionDescription builtinViewsDescription;
+    builtinViewsDescription.identifier = QStringLiteral("core.workbench");
+    builtinViewsDescription.name = QStringLiteral("Workbench Builtin Views");
+    builtinViewsDescription.activationEvents = {QStringLiteral("onStartupFinished")};
+    builtinViewsDescription.contributes = builtinWorkbenchViewContributes();
+    if (!workbench.registerBuiltinExtension(builtinViewsDescription, {}))
+        qWarning() << "[workbench.common.main] 内置视图扩展登记失败";
+}
 } // namespace nextpilot::plotscope::workbench

@@ -104,8 +104,6 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/files/browser/FindController.cpp
     ../contrib/files/browser/FindController.h
     parts/views/BuiltinWorkbenchViews.cpp
-    workbench/BuiltinExtensions.cpp
-    workbench/BuiltinExtensions.h
     ../services/editor/browser/editorService.cpp
     ../services/editor/browser/editorService.h
     ../services/extensions/browser/extensionService.cpp
