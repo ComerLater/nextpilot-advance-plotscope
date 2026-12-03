@@ -7,7 +7,7 @@
 #include "platform/configuration/common/ConfigurationService.h"
 #include "platform/commands/common/CommandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
-#include "platform/dialogs/include/dialogs/DialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/environment/include/environment/IEnvironmentService.h"
 #include "platform/log/common/LogService.h"
 #include "platform/notification/include/notification/NotificationService.h"

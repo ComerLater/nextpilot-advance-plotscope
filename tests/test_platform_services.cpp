@@ -9,7 +9,7 @@
 #include "workspace/WorkspaceService.h"
 #include "environment/EnvironmentService.h"
 #include "notification/NotificationService.h"
-#include "dialogs/DialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "telemetry/NullTelemetryService.h"
 
 #include <QCoreApplication>

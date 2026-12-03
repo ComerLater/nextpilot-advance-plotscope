@@ -24,7 +24,7 @@
 #include "workspace/IWorkspaceContextService.h"
 #include "environment/IEnvironmentService.h"
 #include "notification/INotificationService.h"
-#include "dialogs/IDialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "telemetry/ITelemetryService.h"
 #include "storage/IStorageService.h"
 

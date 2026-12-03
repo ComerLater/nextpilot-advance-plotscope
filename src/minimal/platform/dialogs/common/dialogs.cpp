@@ -1,4 +1,4 @@
-#include "dialogs/DialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 
 namespace nextpilot::plotscope::dialogs {
 

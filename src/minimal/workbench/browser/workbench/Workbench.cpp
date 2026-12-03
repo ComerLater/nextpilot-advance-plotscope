@@ -59,7 +59,7 @@
 #include "platform/workspace/include/workspace/WorkspaceService.h"
 #include "platform/storage/include/storage/StorageService.h"
 #include "platform/notification/include/notification/NotificationService.h"
-#include "platform/dialogs/include/dialogs/DialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/include/telemetry/NullTelemetryService.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 

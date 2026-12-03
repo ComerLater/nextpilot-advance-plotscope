@@ -4,7 +4,7 @@
 #include "platform/storage/include/storage/IStorageService.h"
 #include "platform/workspace/include/workspace/IWorkspaceContextService.h"
 #include "platform/notification/include/notification/INotificationService.h"
-#include "platform/dialogs/include/dialogs/IDialogService.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/include/telemetry/ITelemetryService.h"
 
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
