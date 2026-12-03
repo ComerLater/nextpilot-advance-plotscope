@@ -26,19 +26,19 @@ struct RibbonGroupDescriptor;
 
 namespace nextpilot::plotscope::workbench {
 
-// Ribbon 部件（VSCode 对位 TitlebarPart：窗口顶部 chrome，本仓承载是 SARibbon）。
+// Ribbon 部件（VSCode 对位 BrowserTitlebarPart：窗口顶部 chrome，本仓承载是 SARibbon）。
 //
 // SARibbonBar 由 QMainWindow 构造并通过 `attach()` 交给本部件接管；本部件不 delete 它
 // （所有权仍在宿主窗口），只负责页签状态、可见页集合与最小/常规模式的工作台内口径。
 // Ribbon 页/组/动作的构建体全部归本部件私有实现：绑定器只转发既有访问器，不持有
 // 构建逻辑。
-class TitlebarPart : public Part
+class BrowserTitlebarPart : public Part
 {
 public:
     using CommandDispatcher =
         std::function<void(const QString &actionId, const QString &commandId, const QString &data)>;
 
-    TitlebarPart();
+    BrowserTitlebarPart();
 
     // 接管宿主的 ribbon 控件；重复 attach 同一实例为空操作。
     void attach(SARibbonBar *bar);

@@ -68,7 +68,7 @@ void SidebarPart::setWidth(int width)
     // 240 是首次启动默认值，不是上限：用户可在 170–360 内拖拽；上限与 issue IKZDPO 对齐。
     const int target = qBound(170, width, 360);
     if (m_layout)
-        m_layout->setRegionSize(reg::ViewContainerLocation::Sidebar, Dimension{target, 0});
+        m_layout->setRegionSize(reg::ViewContainerLocation::Sidebar, IDimension{target, 0});
 
     for (ads::CDockWidget *dock : docks())
     {

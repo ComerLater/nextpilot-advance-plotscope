@@ -17,7 +17,7 @@ namespace nextpilot::plotscope::workbench::files {
 
 class FindController;
 class FindWidget;
-class LineNumbers;
+class LineNumbersOverlay;
 class SyntaxHighlighter;
 
 // 文本编辑器基类。对位 VSCode `AbstractTextEditor`
@@ -71,7 +71,7 @@ private:
 
     IThemeService *m_themeService = nullptr;
     QMetaObject::Connection m_themeConnection;
-    LineNumbers *m_lineNumbers = nullptr;
+    LineNumbersOverlay *m_lineNumbers = nullptr;
     SyntaxHighlighter *m_highlighter = nullptr;
     FindWidget *m_findWidget = nullptr;
     // 值语义所有权：FindController 不是 QObject，不随父对象析构，必须由编辑器持有。

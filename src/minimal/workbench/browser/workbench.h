@@ -117,7 +117,7 @@ class ActivitybarPart;
 class EditorPart;
 class Layout;
 class PanelPart;
-class TitlebarPart;
+class BrowserTitlebarPart;
 class SidebarPart;
 class ViewPane;
 class WorkbenchThemeService;
@@ -222,7 +222,7 @@ public:
 
     // 诊断/测试用：工作台布局与各部件（VSCode Workbench 持 Part 的形状）。
     Layout *layout() const { return m_layout.get(); }
-    TitlebarPart *titlebarPart() const { return m_parts.ribbon.get(); }
+    BrowserTitlebarPart *titlebarPart() const { return m_parts.ribbon.get(); }
     ActivitybarPart *activitybarPart() const { return m_parts.activitybar.get(); }
     SidebarPart *sidebarPart() const { return m_parts.sidebar.get(); }
     PanelPart *panelPart() const { return m_parts.panel.get(); }
@@ -345,7 +345,7 @@ private:
     // 工作台：布局（ADS 唯一持有者）+ 六个 Part + 视图面板（VSCode Workbench 结构）。
     struct Parts
     {
-        std::unique_ptr<TitlebarPart> ribbon;
+        std::unique_ptr<BrowserTitlebarPart> ribbon;
         std::unique_ptr<ActivitybarPart> activitybar;
         std::unique_ptr<SidebarPart> sidebar;
         std::unique_ptr<PanelPart> panel;

@@ -34,7 +34,7 @@ namespace nextpilot::plotscope::workbench {
 struct ActivityItem;
 class IViewsService;
 class Layout;
-class TitlebarPart;
+class BrowserTitlebarPart;
 class SidebarPart;
 } // namespace nextpilot::plotscope::workbench
 
@@ -124,8 +124,8 @@ public:
     const QString &activeActivity() const { return m_activeActivity; }
     void setActiveActivityId(const QString &activityId) { m_activeActivity = activityId; }
 
-    // 部件协作：停靠体系（Layout）、左栏成员（SidebarPart）、顶部页签（TitlebarPart）。
-    void attachWorkbench(Layout *layout, SidebarPart *sidebar, TitlebarPart *ribbon);
+    // 部件协作：停靠体系（Layout）、左栏成员（SidebarPart）、顶部页签（BrowserTitlebarPart）。
+    void attachWorkbench(Layout *layout, SidebarPart *sidebar, BrowserTitlebarPart *ribbon);
 
     // 声明读回：containersIn("activitybar") -> 入口最小面（ActivityItem）。
     QList<nextpilot::plotscope::workbench::ActivityItem> activities() const;
@@ -159,9 +159,9 @@ private:
     QString pageKeyOf(ads::CDockWidget *dock) const;
 
     ActivityBar *m_bar = nullptr;
-    Layout *m_layout = nullptr;       // 借用
-    SidebarPart *m_sidebar = nullptr; // 借用
-    TitlebarPart *m_ribbon = nullptr; // 借用
+    Layout *m_layout = nullptr;              // 借用
+    SidebarPart *m_sidebar = nullptr;        // 借用
+    BrowserTitlebarPart *m_ribbon = nullptr; // 借用
     QWidget *m_shellFrame = nullptr;
     nextpilot::plotscope::workbench::IViewsService *m_views = nullptr; // 借用
     QStringList m_order;

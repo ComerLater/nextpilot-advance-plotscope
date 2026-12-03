@@ -12,7 +12,7 @@ class DialogService final : public IDialogService
 {
 public:
     bool confirm(const QString &message, const QString &title = QString()) override;
-    void show(const QString &message, DialogSeverity severity, const QString &title = QString()) override;
+    void show(const QString &message, Severity severity, const QString &title = QString()) override;
 };
 
 } // namespace nextpilot::plotscope::dialogs

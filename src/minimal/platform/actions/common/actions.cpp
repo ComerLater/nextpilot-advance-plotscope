@@ -214,12 +214,12 @@ private:
 } // namespace
 
 ::nextpilot::plotscope::base::IDisposable *
-registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
+registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
                 ::nextpilot::plotscope::commands::KeybindingsRegistry &keybindings)
 {
     if (!action)
         return nullptr;
-    const Action2Descriptor &desc = action->descriptor();
+    const IAction2Options &desc = action->descriptor();
     if (desc.id.isEmpty())
         return nullptr;
 
@@ -235,7 +235,7 @@ registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegi
 
     const QString owner = desc.id;
 
-    ::nextpilot::plotscope::commands::CommandMetadata metadata;
+    ::nextpilot::plotscope::commands::ICommandMetadata metadata;
     metadata.id = desc.id;
     metadata.title = desc.title;
     metadata.category = desc.category;

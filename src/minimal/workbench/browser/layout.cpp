@@ -78,12 +78,12 @@ QJsonObject rectInWindow(QWidget *widget, QWidget *window)
 }
 
 // 初始区域尺寸：左栏 240（VSCode 默认侧栏宽度），其余 0=由 ADS 决定。
-Dimension defaultRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location)
+IDimension defaultRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location)
 {
     switch (location)
     {
-        case nextpilot::plotscope::workbench::ViewContainerLocation::Sidebar: return Dimension{240, 0};
-        default: return Dimension{0, 0};
+        case nextpilot::plotscope::workbench::ViewContainerLocation::Sidebar: return IDimension{240, 0};
+        default: return IDimension{0, 0};
     }
 }
 } // namespace
@@ -119,17 +119,17 @@ Part *Layout::part(const QString &id) const
     return nullptr;
 }
 
-Dimension Layout::regionSize(nextpilot::plotscope::workbench::ViewContainerLocation location) const
+IDimension Layout::regionSize(nextpilot::plotscope::workbench::ViewContainerLocation location) const
 {
     return m_regionSizes.value(int(location), defaultRegionSize(location));
 }
 
-void Layout::setRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location, const Dimension &size)
+void Layout::setRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location, const IDimension &size)
 {
     m_regionSizes.insert(int(location), size);
 }
 
-void Layout::layout(const Dimension &dimension)
+void Layout::layout(const IDimension &dimension)
 {
     m_size = dimension;
     for (Part *p : m_parts)

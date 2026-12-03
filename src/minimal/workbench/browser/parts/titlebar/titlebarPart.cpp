@@ -42,9 +42,9 @@ QIcon iconFor(const QString &name)
 }
 } // namespace
 
-TitlebarPart::TitlebarPart() : Part(QStringLiteral("workbench.titlebar")) {}
+BrowserTitlebarPart::BrowserTitlebarPart() : Part(QStringLiteral("workbench.titlebar")) {}
 
-void TitlebarPart::applyTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
+void BrowserTitlebarPart::applyTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
     if (!m_bar)
         return;
@@ -69,27 +69,27 @@ SARibbonToolButton:checked { background: %5; color: %6; }
                              .arg(panel, border, textDim, text, accent, accentText));
 }
 
-void TitlebarPart::attach(SARibbonBar *bar)
+void BrowserTitlebarPart::attach(SARibbonBar *bar)
 {
     if (bar)
         m_bar = bar;
 }
 
-SARibbonBar *TitlebarPart::bar() const { return m_bar.data(); }
+SARibbonBar *BrowserTitlebarPart::bar() const { return m_bar.data(); }
 
-bool TitlebarPart::whenVisible(const QString &when) const
+bool BrowserTitlebarPart::whenVisible(const QString &when) const
 {
     // 空表达式=恒真；没有求值器时一律可见（headless/测试环境不崩）。
     return when.isEmpty() || !m_whenEval || m_whenEval(when);
 }
 
-QWidget *TitlebarPart::createContent(QWidget *)
+QWidget *BrowserTitlebarPart::createContent(QWidget *)
 {
     // 容器就是宿主的 SARibbonBar，本部件不新建控件。
     return m_bar.data();
 }
 
-void TitlebarPart::createRibbon(SARibbonBar *ribbon)
+void BrowserTitlebarPart::createRibbon(SARibbonBar *ribbon)
 {
     if (!ribbon)
         return;
@@ -120,7 +120,7 @@ void TitlebarPart::createRibbon(SARibbonBar *ribbon)
     rebuild();
 }
 
-void TitlebarPart::refreshWhenVisible()
+void BrowserTitlebarPart::refreshWhenVisible()
 {
     // 只有可见集合真的变了才重建：上下文每改一个键都重建 ribbon 会闪。
     if (!bar())
@@ -130,7 +130,7 @@ void TitlebarPart::refreshWhenVisible()
     rebuild();
 }
 
-QStringList TitlebarPart::visibleRibbonPageLabels() const
+QStringList BrowserTitlebarPart::visibleRibbonPageLabels() const
 {
     QStringList out;
     const auto pages = ribbonPages();
@@ -139,7 +139,7 @@ QStringList TitlebarPart::visibleRibbonPageLabels() const
     return out;
 }
 
-QList<nextpilot::plotscope::workbench::RibbonPageDescriptor> TitlebarPart::ribbonPages() const
+QList<nextpilot::plotscope::workbench::RibbonPageDescriptor> BrowserTitlebarPart::ribbonPages() const
 {
     if (!m_menus)
         return {};
@@ -152,7 +152,8 @@ QList<nextpilot::plotscope::workbench::RibbonPageDescriptor> TitlebarPart::ribbo
     return pages;
 }
 
-QList<nextpilot::plotscope::workbench::RibbonGroupDescriptor> TitlebarPart::ribbonGroupsOf(const QString &pageId) const
+QList<nextpilot::plotscope::workbench::RibbonGroupDescriptor>
+BrowserTitlebarPart::ribbonGroupsOf(const QString &pageId) const
 {
     if (!m_menus)
         return {};
@@ -165,7 +166,7 @@ QList<nextpilot::plotscope::workbench::RibbonGroupDescriptor> TitlebarPart::ribb
     return groups;
 }
 
-void TitlebarPart::rebuild()
+void BrowserTitlebarPart::rebuild()
 {
     if (!bar())
         return;
@@ -398,7 +399,7 @@ void TitlebarPart::rebuild()
     setLastVisiblePages(visiblePages);
 }
 
-void TitlebarPart::updateActionStyle(const QString &actionId, const QIcon &icon, const QString &text)
+void BrowserTitlebarPart::updateActionStyle(const QString &actionId, const QIcon &icon, const QString &text)
 {
     QAction *act = action(actionId);
     if (!act)
@@ -412,7 +413,7 @@ void TitlebarPart::updateActionStyle(const QString &actionId, const QIcon &icon,
     }
 }
 
-bool TitlebarPart::setRibbonPage(const QString &area)
+bool BrowserTitlebarPart::setRibbonPage(const QString &area)
 {
     if (!bar())
         return false;
@@ -430,7 +431,7 @@ bool TitlebarPart::setRibbonPage(const QString &area)
     return false;
 }
 
-QString TitlebarPart::currentRibbonPageArea() const
+QString BrowserTitlebarPart::currentRibbonPageArea() const
 {
     if (!bar())
         return QString();
@@ -439,9 +440,9 @@ QString TitlebarPart::currentRibbonPageArea() const
     return index >= 0 && index < pages.size() ? pages.at(index).id : QString();
 }
 
-int TitlebarPart::pendingRibbonPage() const { return pendingPage(); }
+int BrowserTitlebarPart::pendingRibbonPage() const { return pendingPage(); }
 
-bool TitlebarPart::applyPendingRibbonPage()
+bool BrowserTitlebarPart::applyPendingRibbonPage()
 {
     if (pendingPage() < 0 || !bar())
         return false;
@@ -462,9 +463,9 @@ bool TitlebarPart::applyPendingRibbonPage()
     return actual == page;
 }
 
-int TitlebarPart::actionTriggerCount(const QString &actionId) const { return triggerCount(actionId); }
+int BrowserTitlebarPart::actionTriggerCount(const QString &actionId) const { return triggerCount(actionId); }
 
-bool TitlebarPart::triggerAction(const QString &actionId)
+bool BrowserTitlebarPart::triggerAction(const QString &actionId)
 {
     QAction *act = action(actionId);
     if (!act)

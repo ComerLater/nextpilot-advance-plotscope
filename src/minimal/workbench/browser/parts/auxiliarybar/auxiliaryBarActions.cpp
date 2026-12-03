@@ -4,7 +4,7 @@
 
 namespace nextpilot::plotscope::workbench {
 
-const Action2Descriptor &ToggleAuxiliaryBarAction::descriptor() const
+const IAction2Options &ToggleAuxiliaryBarAction::descriptor() const
 {
     if (m_desc.id.isEmpty())
     {

@@ -75,7 +75,7 @@ QStringList CommandsRegistry::commandIds() const
     return out;
 }
 
-bool CommandsRegistry::addCommandMetadata(const CommandMetadata &metadata)
+bool CommandsRegistry::addCommandMetadata(const ICommandMetadata &metadata)
 {
     // 元数据按 command id 唯一；菜单项可用 actionId 共享同一命令而不重复元数据。
     if (metadata.id.isEmpty() || metadata.title.isEmpty() || getCommandMetadata(metadata.id))
@@ -96,9 +96,9 @@ int CommandsRegistry::removeCommandMetadata(const QString &owner)
     return removed;
 }
 
-const CommandMetadata *CommandsRegistry::getCommandMetadata(const QString &id) const
+const ICommandMetadata *CommandsRegistry::getCommandMetadata(const QString &id) const
 {
-    for (const CommandMetadata &metadata : m_metadata)
+    for (const ICommandMetadata &metadata : m_metadata)
         if (metadata.id == id)
             return &metadata;
     return nullptr;

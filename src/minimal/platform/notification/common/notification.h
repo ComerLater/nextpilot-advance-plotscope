@@ -23,7 +23,7 @@ enum class Severity
     Error
 };
 
-struct Notification
+struct INotification
 {
     Severity severity = Severity::Info;
     QString message;

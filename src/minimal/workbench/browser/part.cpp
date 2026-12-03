@@ -18,7 +18,7 @@ void Part::create(QWidget *parent)
         m_container->setVisible(m_visible);
 }
 
-void Part::layout(const Dimension &) {}
+void Part::layout(const IDimension &) {}
 
 void Part::setVisible(bool visible)
 {

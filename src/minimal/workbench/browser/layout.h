@@ -25,7 +25,7 @@ class CDockWidget;
 
 namespace nextpilot::plotscope::workbench {
 
-using base::Dimension;
+using base::IDimension;
 
 class EditorPart;
 class IThemeService;
@@ -36,7 +36,7 @@ class StatusbarPart;
 // 布局（VSCode `src/vs/workbench/browser/layout.ts`）。
 //
 // 持 ADS 停靠体系（它就是本仓的 Grid）、各区域登记表与页签定位表；
-// 职责：Part 登记 + 整体 Dimension 分发 + 区域尺寸记录。
+// 职责：Part 登记 + 整体 IDimension 分发 + 区域尺寸记录。
 class Layout
 {
 public:
@@ -103,12 +103,12 @@ public:
     Part *part(const QString &id) const;
 
     // 区域尺寸记录：默认值 + 显式设置（各 Part 读取）。
-    Dimension regionSize(nextpilot::plotscope::workbench::ViewContainerLocation location) const;
-    void setRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location, const Dimension &size);
+    IDimension regionSize(nextpilot::plotscope::workbench::ViewContainerLocation location) const;
+    void setRegionSize(nextpilot::plotscope::workbench::ViewContainerLocation location, const IDimension &size);
 
     // 整体尺寸变化：记录后逐 Part 分发。
-    void layout(const Dimension &dimension);
-    Dimension size() const { return m_size; }
+    void layout(const IDimension &dimension);
+    IDimension size() const { return m_size; }
 
     // --- 停靠体系（ADS）：工作台内唯一持有者，Part/绑定器只借用 ---
     ads::CDockManager *dock() const { return m_dock; }
@@ -139,8 +139,8 @@ private:
     ads::CDockSplitter *rootHorizontalSplitter() const;
 
     QList<Part *> m_parts;
-    QHash<int, Dimension> m_regionSizes;
-    Dimension m_size;
+    QHash<int, IDimension> m_regionSizes;
+    IDimension m_size;
 
     ads::CDockManager *m_dock = nullptr;
     // ADS 构造时装上的内建样式表：换肤时以它为底再叠停靠区样式。

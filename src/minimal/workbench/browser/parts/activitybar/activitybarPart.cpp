@@ -196,7 +196,7 @@ QString ActivityBar::activityAt(const QPoint &globalPos) const { return m_bar->i
 
 ActivitybarPart::ActivitybarPart() : Part(QStringLiteral("workbench.activitybar")) {}
 
-void ActivitybarPart::attachWorkbench(Layout *layout, SidebarPart *sidebar, TitlebarPart *ribbon)
+void ActivitybarPart::attachWorkbench(Layout *layout, SidebarPart *sidebar, BrowserTitlebarPart *ribbon)
 {
     m_layout = layout;
     m_sidebar = sidebar;

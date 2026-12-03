@@ -116,7 +116,7 @@ AbstractTextEditor::AbstractTextEditor(QWidget *parent, IThemeService *theme)
     setWordWrapMode(QTextOption::NoWrap);
     setTabChangesFocus(false);
 
-    m_lineNumbers = new LineNumbers(this);
+    m_lineNumbers = new LineNumbersOverlay(this);
     connect(this, &QPlainTextEdit::blockCountChanged, this, &AbstractTextEditor::updateLineNumbersWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &AbstractTextEditor::updateLineNumbers);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &AbstractTextEditor::refreshExtraSelections);

@@ -4,7 +4,7 @@
 
 namespace nextpilot::plotscope::workbench {
 
-const Action2Descriptor &ToggleSidebarVisibilityAction::descriptor() const
+const IAction2Options &ToggleSidebarVisibilityAction::descriptor() const
 {
     if (m_desc.id.isEmpty())
     {

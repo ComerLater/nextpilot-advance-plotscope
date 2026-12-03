@@ -24,7 +24,7 @@ namespace nextpilot::plotscope::workbench {
 // 菜单标识（VSCode `src/vs/platform/actions/common/actions.ts` 的 `MenuId`）。
 //
 // 值域只允许本文件里的形态：`menubar/<pageId>`、`view/title` 等固定 id。
-// 过去工作台里拼的 RibbonPage 页路径字符串一律作废——RibbonPage 只是 TitlebarPart 内部控件名。
+// 过去工作台里拼的 RibbonPage 页路径字符串一律作废——RibbonPage 只是 BrowserTitlebarPart 内部控件名。
 struct MenuId
 {
     // 菜单栏某一页：`menubar/<pageId>`，pageId 来自 contributes，与 `dock()` / openView 同源。
@@ -162,7 +162,7 @@ struct Action2MenuItem
 };
 
 // 对位 `IAction2Options`（title/category/f1/menu/keybinding 合并后的 descriptor）。
-struct Action2Descriptor
+struct IAction2Options
 {
     QString id;       // 命令 id
     QString title;    // ICommandAction.title
@@ -175,11 +175,11 @@ struct Action2Descriptor
 };
 
 // 对位 `abstract class Action2`（actions.ts:815-818）：desc + run(accessor, args)。
-class IAction2
+class Action2
 {
 public:
-    virtual ~IAction2() = default;
-    virtual const Action2Descriptor &descriptor() const = 0;
+    virtual ~Action2() = default;
+    virtual const IAction2Options &descriptor() const = 0;
     virtual ::nextpilot::plotscope::foundation::Result<QVariant>
     run(const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args) = 0;
 };
@@ -191,7 +191,7 @@ public:
 // when 取 precondition——对位基准 `and(command.precondition, keybinding.when)`，本仓
 // shortcut 无独立 when，等价于 and(precondition, "") = precondition。
 ::nextpilot::plotscope::base::IDisposable *
-registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
+registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus,
                 ::nextpilot::plotscope::commands::KeybindingsRegistry &keybindings);
 
 } // namespace nextpilot::plotscope::workbench

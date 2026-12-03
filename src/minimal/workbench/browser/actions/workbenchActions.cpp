@@ -71,11 +71,11 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 注册，避免两处清单漂移。
     applyWorkbenchContributions(
         [&menus, &owner](const QString &id, const QString &label, int order) {
-            // MenuSpec 存裸页 id：TitlebarPart 读取时再拼 menubar/<pageId>。
+            // MenuSpec 存裸页 id：BrowserTitlebarPart 读取时再拼 menubar/<pageId>。
             menus.registerMenu(id, label, order, owner);
         },
         [&menus, &owner](const QString &id, const QString &label, const QString &parent, int order) {
-            // 组读取侧按裸页 id 查（TitlebarPart::ribbonGroupsOf），与菜单项
+            // 组读取侧按裸页 id 查（BrowserTitlebarPart::ribbonGroupsOf），与菜单项
             // 的 menubar/<pageId> 键不同。
             menus.registerMenuGroup(parent, id, label, order, owner);
         },
@@ -85,7 +85,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 这里只登记元数据；实现仍由工作台按 id 路由到既有 UI 动作。
     auto declareShell = [&commands](const QString &id, const QString &title, const QString &category,
                                     const QString &shortcut, const QString &when) {
-        commands::CommandMetadata metadata;
+        commands::ICommandMetadata metadata;
         metadata.id = id;
         metadata.title = title;
         metadata.category = category;
@@ -122,7 +122,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
             return;
         if (!commands.getCommandMetadata(op))
         {
-            commands::CommandMetadata metadata;
+            commands::ICommandMetadata metadata;
             metadata.id = op;
             metadata.title = label;
             metadata.category = QStringLiteral("工作台");

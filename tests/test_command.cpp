@@ -250,7 +250,7 @@ static void testCommandMetadata()
         return nextpilot::plotscope::foundation::Result<QVariant>(QVariant(true));
     }));
 
-    CommandMetadata open;
+    ICommandMetadata open;
     open.id = QStringLiteral("workbench.action.openSettings");
     open.title = QStringLiteral("打开设置");
     open.category = QStringLiteral("首选项");
@@ -261,7 +261,7 @@ static void testCommandMetadata()
     CHECK(registry.getCommandMetadata(open.id)->title == open.title);
     CHECK(registry.commandMetadata().size() == 1);
 
-    CommandMetadata other;
+    ICommandMetadata other;
     other.id = QStringLiteral("theme.toggle");
     other.title = QStringLiteral("切换主题");
     other.provider = QStringLiteral("app.shell");

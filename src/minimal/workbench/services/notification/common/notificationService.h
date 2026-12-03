@@ -19,7 +19,7 @@ public:
     void notify(Severity severity, const QString &message, const QString &source = QString()) override;
 
 Q_SIGNALS:
-    void didNotify(const Notification &notification);
+    void didNotify(const INotification &notification);
 };
 
 } // namespace nextpilot::plotscope::notification

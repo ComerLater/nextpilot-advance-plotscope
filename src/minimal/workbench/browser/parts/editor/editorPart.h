@@ -21,7 +21,7 @@ namespace nextpilot::plotscope::workbench {
 
 // Editor 部件（VSCode `src/vs/workbench/browser/parts/editor/editorPart.ts`）。
 //
-// 中央区由若干 EditorGroup 组成：每组一个停靠区、一条页签栏、一个当前页。
+// 中央区由若干 EditorGroupView 组成：每组一个停靠区、一条页签栏、一个当前页。
 // install() 建出首个常驻组；分裂出的组在最后一个页签关闭后回收。
 class EditorPart : public Part
 {
@@ -47,7 +47,7 @@ public:
     bool setActiveGroup(int index);
     bool splitGroup();
     // 以下三个是 pillar 内的 widget 寻址辅助，无 VSCode 对位：VSCode 用
-    // EditorInput/EditorGroup 定位，本仓中央区的内容以 QWidget* 交付。
+    // EditorInput/EditorGroupView 定位，本仓中央区的内容以 QWidget* 交付。
     // 激活承载该内容的组，并让该页签置前（跨组聚焦用）。
     bool activateGroupOf(QWidget *content);
     // 内容所在的组下标；不在任何组返回 -1。
@@ -76,7 +76,7 @@ protected:
 private:
     // 对位 VSCode `EditorGroupView` 的最小态：只记停靠区与占位页签，
     // 未搬 EditorGroupModel（页签模型、preview、sticky 都不在此层）。
-    struct EditorGroup
+    struct EditorGroupView
     {
         int id = 0;
         QPointer<ads::CDockAreaWidget> area;
@@ -95,7 +95,7 @@ private:
     void removeEmptyGroups();
     int indexOfGroupId(int id) const;
     void syncActiveGroup(ads::CDockWidget *dock);
-    QList<QWidget *> groupWidgets(const EditorGroup &group) const;
+    QList<QWidget *> groupWidgets(const EditorGroupView &group) const;
     int groupIndexOf(const ads::CDockAreaWidget *area) const;
 
     ads::CDockManager *m_dock = nullptr;
@@ -110,7 +110,7 @@ private:
     // 连到已有 QObject 上的信号连接。Part 不是 QObject，析构时无法靠父子关系自动
     // 断开，只能自己记下来显式 disconnect，免得回调打回已销毁的 this。
     QList<QMetaObject::Connection> m_connections;
-    QList<EditorGroup> m_groups;
+    QList<EditorGroupView> m_groups;
 };
 
 } // namespace nextpilot::plotscope::workbench

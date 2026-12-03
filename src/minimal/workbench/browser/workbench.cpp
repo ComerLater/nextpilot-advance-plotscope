@@ -102,7 +102,7 @@
 
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::workbench;
-using nextpilot::plotscope::commands::CommandMetadata;
+using nextpilot::plotscope::commands::ICommandMetadata;
 using namespace nextpilot::plotscope::product;
 using nextpilot::plotscope::configuration::ConfigurationScope;
 using nextpilot::plotscope::storage::StorageScope;
@@ -360,7 +360,7 @@ void Workbench::declareViewToggleCommands()
                 if (!m_commandService)
                     continue;
                 auto &commandRegistry = m_commandService->registry();
-                CommandMetadata toggle;
+                ICommandMetadata toggle;
                 toggle.id = a.id;
                 toggle.title = a.label;
                 toggle.category = QStringLiteral("视图");
@@ -408,7 +408,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
     // 工作台部件：VSCode Workbench 结构——Layout 持 ADS，各 Part 持自己区域的状态。
     m_layout = std::make_unique<Layout>();
-    m_parts.ribbon = std::make_unique<TitlebarPart>();
+    m_parts.ribbon = std::make_unique<BrowserTitlebarPart>();
     m_parts.activitybar = std::make_unique<ActivitybarPart>();
     m_parts.sidebar = std::make_unique<SidebarPart>();
     m_parts.panel = std::make_unique<PanelPart>();
@@ -416,11 +416,11 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_parts.statusbar = std::make_unique<StatusbarPart>();
     m_parts.viewPane = std::make_unique<ViewPane>();
 
-    // 读回服务由用它的 Part 借用持有：Activity 声明归 ActivitybarPart，Ribbon 页归 TitlebarPart。
+    // 读回服务由用它的 Part 借用持有：Activity 声明归 ActivitybarPart，Ribbon 页归 BrowserTitlebarPart。
     m_parts.ribbon->setMenuRegistry(m_menuRegistry);
     m_parts.ribbon->setCommandsRegistry(&m_commandService->registry());
     m_parts.viewPane->setMenuRegistry(m_menuRegistry);
-    // 部件间协作：Activity 需要停靠表（Layout）、左栏成员表（SidebarPart）与页签（TitlebarPart）。
+    // 部件间协作：Activity 需要停靠表（Layout）、左栏成员表（SidebarPart）与页签（BrowserTitlebarPart）。
     m_parts.activitybar->attachWorkbench(m_layout.get(), m_parts.sidebar.get(), m_parts.ribbon.get());
     // Part 只借用工作台内的 dock 登记表与归属查询，不复制状态；登记进 Layout 后
     // 整体尺寸变化由 Layout 统一分发给各 Part。
@@ -455,7 +455,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 这里把每条通知投影到状态栏消息——空壳的最小可见通知中心。Error/Warning 带级别前缀。
     if (auto *notifyService = dynamic_cast<notification::NotificationService *>(m_notificationService))
         QObject::connect(notifyService, &notification::NotificationService::didNotify, this,
-                         [this](const notification::Notification &n) {
+                         [this](const notification::INotification &n) {
                              QString prefix;
                              if (n.severity == notification::Severity::Error)
                                  prefix = QStringLiteral("[错误] ");
@@ -537,7 +537,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
     // 2.1) 主题管理（系统级 GUI 能力，生命周期归宿主）。
     //    WorkbenchThemeService 实现 IThemeService，只产出 token/色/palette 并发 themeChanged；
-    //    SARibbon/ADS 选择器归 TitlebarPart/Layout，它们订阅后各自套用——守
+    //    SARibbon/ADS 选择器归 BrowserTitlebarPart/Layout，它们订阅后各自套用——守
     //    ARCHITECTURE §7"绑定器是唯一知道 SARibbon/ADS 的地方"。
     if (services)
         m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
@@ -1100,7 +1100,7 @@ void Workbench::registerShellCommands()
         });
     };
 
-    for (const CommandMetadata &command : m_commands->commandMetadata())
+    for (const ICommandMetadata &command : m_commands->commandMetadata())
     {
         if (command.provider != QStringLiteral("app.shell") || m_commands->contains(command.id))
             continue;
@@ -1116,7 +1116,7 @@ void Workbench::registerShellCommands()
         const QString id = QStringLiteral("activity.activate.%1").arg(activityId);
         if (m_commands->contains(id))
             continue;
-        CommandMetadata command;
+        ICommandMetadata command;
         command.id = id;
         command.title = QStringLiteral("转到 %1").arg(label);
         command.category = QStringLiteral("导航");
@@ -1170,7 +1170,7 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
         for (const QString &id : conflict.commandIds)
             conflicts[id] << conflict.sequence;
 
-    const QList<CommandMetadata> metas = m_commands ? m_commands->commandMetadata() : QList<CommandMetadata>();
+    const QList<ICommandMetadata> metas = m_commands ? m_commands->commandMetadata() : QList<ICommandMetadata>();
 
     // VSCode `menus.commandPalette`：扩展命令必须显式收进命令面板；
     // 工作台内置贡献（app.shell、core.settings 等）不属于任何已登记扩展，
@@ -1185,7 +1185,7 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
                 paletteIds.insert(item.command);
         }
 
-    for (const CommandMetadata &command : metas)
+    for (const ICommandMetadata &command : metas)
     {
         if (extensionOwners.contains(command.provider) && !paletteIds.contains(command.id))
             continue;
@@ -1472,7 +1472,7 @@ bool Workbench::executeCommand(const QString &id, QString *error)
     QString reason;
     if (m_menuRegistry)
     {
-        const CommandMetadata *meta = m_commands->getCommandMetadata(id);
+        const ICommandMetadata *meta = m_commands->getCommandMetadata(id);
         if (meta && !meta->when.isEmpty() &&
             !commands::contextKeyService().whenExpr(meta->when).evaluate(commands::contextKeyService()))
             reason = QStringLiteral("命令当前不可用: %1").arg(meta->when);

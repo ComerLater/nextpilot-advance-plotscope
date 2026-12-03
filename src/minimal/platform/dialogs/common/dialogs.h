@@ -13,17 +13,14 @@
 // 故保留同步 headless 契约；接真实 UI 或二次开发插件前需单独改造为异步对位。
 
 #include "platform/instantiation/common/instantiation.h"
+#include "base/common/severity.h"
 
 #include <QString>
 
 namespace nextpilot::plotscope::dialogs {
 
-enum class DialogSeverity
-{
-    Info,
-    Warning,
-    Error
-};
+// 对位基准 dialogs.ts 直接用 Severity（从 base/common/severity import）；本仓 Severity 归 foundation 命名空间。
+using foundation::Severity;
 
 class IDialogService
 {
@@ -34,17 +31,11 @@ public:
     virtual bool confirm(const QString &message, const QString &title = QString()) = 0;
 
     // 单向提示（无返回值）。
-    virtual void show(const QString &message, DialogSeverity severity, const QString &title = QString()) = 0;
+    virtual void show(const QString &message, Severity severity, const QString &title = QString()) = 0;
 
-    void info(const QString &message, const QString &title = QString()) { show(message, DialogSeverity::Info, title); }
-    void warn(const QString &message, const QString &title = QString())
-    {
-        show(message, DialogSeverity::Warning, title);
-    }
-    void error(const QString &message, const QString &title = QString())
-    {
-        show(message, DialogSeverity::Error, title);
-    }
+    void info(const QString &message, const QString &title = QString()) { show(message, Severity::Info, title); }
+    void warn(const QString &message, const QString &title = QString()) { show(message, Severity::Warning, title); }
+    void error(const QString &message, const QString &title = QString()) { show(message, Severity::Error, title); }
 };
 
 } // namespace nextpilot::plotscope::dialogs

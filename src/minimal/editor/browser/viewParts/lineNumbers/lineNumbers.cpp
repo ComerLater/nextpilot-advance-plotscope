@@ -6,7 +6,7 @@
 
 namespace nextpilot::plotscope::workbench::files {
 
-LineNumbers::LineNumbers(AbstractTextEditor *editor) : QWidget(editor), m_editor(editor)
+LineNumbersOverlay::LineNumbersOverlay(AbstractTextEditor *editor) : QWidget(editor), m_editor(editor)
 {
     setObjectName(QStringLiteral("workbench.editor.lineNumbers"));
     setCursor(Qt::ArrowCursor);
@@ -14,8 +14,8 @@ LineNumbers::LineNumbers(AbstractTextEditor *editor) : QWidget(editor), m_editor
     setAttribute(Qt::WA_TransparentForMouseEvents, true);
 }
 
-QSize LineNumbers::sizeHint() const { return QSize(m_editor->lineNumbersWidth(), 0); }
+QSize LineNumbersOverlay::sizeHint() const { return QSize(m_editor->lineNumbersWidth(), 0); }
 
-void LineNumbers::paintEvent(QPaintEvent *event) { m_editor->paintLineNumbers(event); }
+void LineNumbersOverlay::paintEvent(QPaintEvent *event) { m_editor->paintLineNumbers(event); }
 
 } // namespace nextpilot::plotscope::workbench::files

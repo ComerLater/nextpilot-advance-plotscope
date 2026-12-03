@@ -1,7 +1,7 @@
 #pragma once
 
 // commands.h —— 对位 VSCode src/vs/platform/commands/common/commands.ts。
-// 该文件在基准同时定义 ICommandService(commands.ts:22) / CommandMetadata / CommandsRegistry(commands.ts:67)。
+// 该文件在基准同时定义 ICommandService(commands.ts:22) / ICommandMetadata / CommandsRegistry(commands.ts:67)。
 // 本仓按管理员 52586169 第1步把 CommandsRegistry.h 并入此处，不另立文件。
 // 类名/方法签名保持 PascalCase 不变。
 
@@ -27,7 +27,7 @@ namespace nextpilot::plotscope::commands {
 using CommandHandler = std::function<nextpilot::plotscope::foundation::Result<QVariant>(const QVariantMap &args)>;
 
 // VSCode `ICommandHandlerDescription`：命令的展示元数据（不是菜单项）。
-struct CommandMetadata
+struct ICommandMetadata
 {
     QString id;
     QString title;
@@ -132,11 +132,11 @@ public:
     int count() const { return m_handlers.size() + m_accessorHandlers.size(); }
 
     // 命令展示元数据：与 handler 同 id 空间、同一张命令表的另一半。
-    bool addCommandMetadata(const CommandMetadata &metadata);
+    bool addCommandMetadata(const ICommandMetadata &metadata);
     int removeCommandMetadata(const QString &owner);
     // 指针指向内部 QList 元素，增删元数据后失效；仅用于即时读取。
-    const CommandMetadata *getCommandMetadata(const QString &id) const;
-    QList<CommandMetadata> commandMetadata() const { return m_metadata; }
+    const ICommandMetadata *getCommandMetadata(const QString &id) const;
+    QList<ICommandMetadata> commandMetadata() const { return m_metadata; }
 
     // 只执行 handler（对位基准：命令表不求值 when、不持有上下文）。
     // 可见性/条件由命令元数据在工作台入口经 contextKeyService() 求值。
@@ -146,7 +146,7 @@ private:
     QHash<QString, CommandHandler> m_handlers;
     QHash<QString, AccessorCommandHandler> m_accessorHandlers;
     AccessorProvider m_accessorProvider;
-    QList<CommandMetadata> m_metadata;
+    QList<ICommandMetadata> m_metadata;
 };
 
 // 对位 VSCode `export const CommandsRegistry`：模块级单例，不是服务。

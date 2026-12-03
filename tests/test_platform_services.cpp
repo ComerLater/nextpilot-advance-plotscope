@@ -79,8 +79,8 @@ static void testNotification()
     using namespace nextpilot::plotscope::notification;
     NotificationService ns;
     // 订阅信号收集通知（官方 onDidAddNotification 的 Qt 对位），不依赖内部历史查询。
-    QList<Notification> received;
-    QObject::connect(&ns, &NotificationService::didNotify, [&](const Notification &n) { received.append(n); });
+    QList<INotification> received;
+    QObject::connect(&ns, &NotificationService::didNotify, [&](const INotification &n) { received.append(n); });
 
     ns.info("i");
     ns.warn("w", "src");
@@ -108,8 +108,16 @@ static void testDialogs()
     dlg.info("hello");
     dlg.warn("w2");
     dlg.error("e2");
-    dlg.show("raw", DialogSeverity::Warning);
+    dlg.show("raw", Severity::Warning);
     CHECK(ServiceTypeTag<IDialogService>::value() == "dialogService");
+    // Severity.fromValue（severity.ts:26）：解析 error/warning/warn/info，其余 Ignore。
+    using nextpilot::plotscope::foundation::Severity;
+    using nextpilot::plotscope::foundation::severityFromValue;
+    CHECK(severityFromValue(QStringLiteral("error")) == Severity::Error);
+    CHECK(severityFromValue(QStringLiteral("WARNING")) == Severity::Warning);
+    CHECK(severityFromValue(QStringLiteral("warn")) == Severity::Warning);
+    CHECK(severityFromValue(QStringLiteral("info")) == Severity::Info);
+    CHECK(severityFromValue(QStringLiteral("unknown")) == Severity::Ignore);
 }
 
 static void testLogService()

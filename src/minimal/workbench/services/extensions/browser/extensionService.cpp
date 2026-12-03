@@ -38,7 +38,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         if (declared.command.isEmpty())
             continue;
 
-        nextpilot::plotscope::commands::CommandMetadata metadata;
+        nextpilot::plotscope::commands::ICommandMetadata metadata;
         metadata.id = declared.command;
         metadata.title = declared.title;
         metadata.category = declared.category;

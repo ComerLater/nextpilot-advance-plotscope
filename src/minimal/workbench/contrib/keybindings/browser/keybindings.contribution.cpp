@@ -38,7 +38,7 @@ KeybindingDialog::KeybindingDialog(CommandsRegistry &commands, KeybindingsRegist
     for (int row = 0; row < ids.size(); ++row)
     {
         const QString id = ids.at(row);
-        const CommandMetadata *command = m_commands.getCommandMetadata(id);
+        const ICommandMetadata *command = m_commands.getCommandMetadata(id);
         const QString title = command ? command->title : id;
         m_table->setItem(row, 0, new QTableWidgetItem(QStringLiteral("%1  (%2)").arg(title, id)));
         m_table->setItem(row, 1, new QTableWidgetItem(m_bindings.defaultSequenceFor(id)));

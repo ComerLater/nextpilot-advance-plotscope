@@ -12,14 +12,14 @@
 namespace nextpilot::plotscope::workbench {
 
 // 对位 layoutActions.ts:343 ToggleSidebarVisibilityAction。
-class ToggleSidebarVisibilityAction final : public IAction2
+class ToggleSidebarVisibilityAction final : public Action2
 {
 public:
-    const Action2Descriptor &descriptor() const override;
+    const IAction2Options &descriptor() const override;
     foundation::Result<QVariant> run(const instantiation::ServicesAccessor &accessor, const QVariantMap &args) override;
 
 private:
-    mutable Action2Descriptor m_desc; // 首次 descriptor() 惰性填充（含菜单位置）
+    mutable IAction2Options m_desc; // 首次 descriptor() 惰性填充（含菜单位置）
 };
 
 // 注册本文件所有 Action2（对位 layoutActions.ts 末尾的 registerAction2 调用）。

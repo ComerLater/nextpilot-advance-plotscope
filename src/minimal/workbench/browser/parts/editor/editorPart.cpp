@@ -111,7 +111,7 @@ void EditorPart::install()
 
 void EditorPart::adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, bool empty)
 {
-    EditorGroup group;
+    EditorGroupView group;
     group.id = m_groupSeq++;
     group.area = area;
     group.home = home;
@@ -156,7 +156,7 @@ bool EditorPart::activateGroupOf(QWidget *content)
     const int index = groupIndexOfContent(content);
     if (index < 0 || index >= m_groups.size())
         return false;
-    EditorGroup &group = m_groups[index];
+    EditorGroupView &group = m_groups[index];
     ads::CDockAreaWidget *area = group.area.data();
     if (!area)
         return false;
@@ -183,7 +183,7 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
         return nullptr;
 
     const int index = (groupIndex < 0 || groupIndex >= m_groups.size()) ? m_activeGroup : groupIndex;
-    EditorGroup &group = m_groups[index];
+    EditorGroupView &group = m_groups[index];
     // 组内页签全部关掉后，ADS 会把空 area 从容器摘走（可能还在 deleteLater
     // 队列里）：这里把它当成"无 area"，后面的重建路径会新建一条页签栏。
     if (group.area && group.area->dockWidgets().isEmpty())
@@ -256,7 +256,7 @@ bool EditorPart::splitGroup()
 {
     if (!m_dock || !m_installed || m_groups.isEmpty())
         return false;
-    const EditorGroup &active = m_groups[m_activeGroup];
+    const EditorGroupView &active = m_groups[m_activeGroup];
     auto *area = active.area ? active.area.data() : (m_editorDock ? m_editorDock->dockAreaWidget() : nullptr);
     if (!area)
         return false;
@@ -325,7 +325,7 @@ void EditorPart::watchTabClose(ads::CDockWidget *dock)
     const QPointer<ads::CDockAreaWidget> area = dock->dockAreaWidget();
     // 按组 id 回收：停靠区可能已被 ADS 销毁，不能靠 area 指针反查。
     int groupId = -1;
-    for (const EditorGroup &group : m_groups)
+    for (const EditorGroupView &group : m_groups)
         if (group.area == area)
             groupId = group.id;
     if (groupId < 0)
@@ -348,7 +348,7 @@ void EditorPart::watchTabClose(ads::CDockWidget *dock)
         }
         // 首组不回收（VSCode：组留着）：只把状态退化为空组，下一次打开内容时
         // 由 setContent 重建页签栏。这里不能往正在被 ADS 摘除的 area 加页签。
-        EditorGroup &group = m_groups[index];
+        EditorGroupView &group = m_groups[index];
         group.home = nullptr;
         group.empty = true;
         group.area = nullptr;
@@ -390,7 +390,7 @@ void EditorPart::removeEmptyGroups()
     // 首组常驻：不参与清扫，语义与 dropGroupById 一致。
     for (int i = m_groups.size() - 1; i >= 1 && m_groups.size() > 1; --i)
     {
-        const EditorGroup &group = m_groups[i];
+        const EditorGroupView &group = m_groups[i];
         if (group.empty)
             continue; // 占位态是合法空组，留着等首个内容
         ads::CDockAreaWidget *area = group.area.data();
@@ -411,7 +411,7 @@ ads::CDockWidget *EditorPart::dockForContent(QWidget *content) const
 {
     if (!content)
         return nullptr;
-    for (const EditorGroup &group : m_groups)
+    for (const EditorGroupView &group : m_groups)
     {
         ads::CDockAreaWidget *area = group.area.data();
         if (!area)
@@ -426,7 +426,7 @@ ads::CDockWidget *EditorPart::dockForContent(QWidget *content) const
     return nullptr;
 }
 
-QList<QWidget *> EditorPart::groupWidgets(const EditorGroup &group) const
+QList<QWidget *> EditorPart::groupWidgets(const EditorGroupView &group) const
 {
     QList<QWidget *> out;
     if (!group.area || group.empty)
@@ -453,7 +453,7 @@ QStringList EditorPart::titles() const
     QStringList out;
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return out;
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area || group.empty)
         return out;
     for (ads::CDockWidget *dock : group.area->dockWidgets())
@@ -466,7 +466,7 @@ int EditorPart::currentIndex() const
 {
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return -1;
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area)
         return -1;
     return group.area->currentIndex();
@@ -476,7 +476,7 @@ bool EditorPart::activateIndex(int index)
 {
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return false;
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area)
         return false;
     if (index < 0 || index >= group.area->dockWidgets().size())
@@ -489,7 +489,7 @@ QString EditorPart::currentTitle() const
 {
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return QString();
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area)
         return QString();
     ads::CDockWidget *current = group.area->currentDockWidget();
@@ -500,7 +500,7 @@ bool EditorPart::hasClosableTab() const
 {
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return false;
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area)
         return false;
     ads::CDockWidget *current = group.area->currentDockWidget();
@@ -514,7 +514,7 @@ bool EditorPart::isMultiTabAtFocus(QWidget *focus) const
     // 遍历全部组的内容，先找到焦点所属页签，再沿父链找它内层的页签栏。
     if (!focus)
         return false;
-    for (const EditorGroup &group : m_groups)
+    for (const EditorGroupView &group : m_groups)
     {
         for (QWidget *content : groupWidgets(group))
         {
@@ -536,7 +536,7 @@ bool EditorPart::containsFocus(QWidget *focus) const
 {
     if (!focus)
         return false;
-    for (const EditorGroup &group : m_groups)
+    for (const EditorGroupView &group : m_groups)
         for (QWidget *content : groupWidgets(group))
             if (content && (content == focus || content->isAncestorOf(focus)))
                 return true;
@@ -547,7 +547,7 @@ bool EditorPart::closeCurrent()
 {
     if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
         return false;
-    const EditorGroup &group = m_groups[m_activeGroup];
+    const EditorGroupView &group = m_groups[m_activeGroup];
     if (!group.area)
         return false;
     ads::CDockWidget *current = group.area->currentDockWidget();

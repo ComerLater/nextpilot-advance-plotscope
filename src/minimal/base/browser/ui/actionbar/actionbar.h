@@ -25,7 +25,7 @@ struct IAction
 
 // 动作栏（VSCode `src/vs/base/browser/ui/actionbar/actionbar.ts` 的创建/更新面）。
 //
-// 全仓唯一创建 `QAction` 的地方；生命周期接管在 TitlebarPart / ViewPane 两笔。
+// 全仓唯一创建 `QAction` 的地方；生命周期接管在 BrowserTitlebarPart / ViewPane 两笔。
 class ActionBar
 {
 public:

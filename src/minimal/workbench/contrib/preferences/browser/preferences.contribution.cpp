@@ -16,7 +16,7 @@
 
 namespace nextpilot::plotscope::workbench::settings {
 
-using nextpilot::plotscope::commands::CommandMetadata;
+using nextpilot::plotscope::commands::ICommandMetadata;
 using nextpilot::plotscope::commands::ICommandService;
 using nextpilot::plotscope::foundation::Result;
 using nextpilot::plotscope::instantiation::InstantiationService;
@@ -111,7 +111,7 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
         return;
     }
 
-    CommandMetadata metadata;
+    ICommandMetadata metadata;
     metadata.id = QString::fromLatin1(kOpenSettingsCommand);
     metadata.title = QStringLiteral("打开设置");
     metadata.category = QStringLiteral("首选项");

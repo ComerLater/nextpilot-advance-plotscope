@@ -8,7 +8,7 @@ NotificationService::NotificationService(QObject *parent) : QObject(parent) {}
 
 void NotificationService::notify(Severity severity, const QString &message, const QString &source)
 {
-    Notification item;
+    INotification item;
     item.severity = severity;
     item.message = message;
     item.source = source;

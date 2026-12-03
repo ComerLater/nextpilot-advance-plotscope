@@ -32,9 +32,9 @@ static int g_fail = 0;
 
 using nextpilot::plotscope::base::ActionBar;
 using nextpilot::plotscope::base::IAction;
-using nextpilot::plotscope::workbench::Action2Descriptor;
+using nextpilot::plotscope::workbench::Action2;
 using nextpilot::plotscope::workbench::Action2MenuItem;
-using nextpilot::plotscope::workbench::IAction2;
+using nextpilot::plotscope::workbench::IAction2Options;
 using nextpilot::plotscope::workbench::IMenuItem;
 using nextpilot::plotscope::workbench::MenuId;
 using nextpilot::plotscope::workbench::MenuRegistry;
@@ -117,11 +117,11 @@ int main(int argc, char **argv)
         commands::KeybindingsRegistry keybindings;
 
         int accessorSeen = 0;
-        struct TestAction final : IAction2
+        struct TestAction final : Action2
         {
-            Action2Descriptor d;
+            IAction2Options d;
             int *seen;
-            const Action2Descriptor &descriptor() const override { return d; }
+            const IAction2Options &descriptor() const override { return d; }
             foundation::Result<QVariant> run(const instantiation::ServicesAccessor &accessor,
                                              const QVariantMap &) override
             {

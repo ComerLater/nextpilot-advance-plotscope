@@ -160,8 +160,20 @@
 
 - **30 个明确类型名**按报告第三节改回基准原名（`IAction2`→`Action2`、`Action2Descriptor`→`IAction2Options`、`Action2MenuItem`→`IMenuItem`、`CommandMetadata`→`ICommandMetadata`、`DialogSeverity`→`Severity`、`Notification`→`INotification`、`StorageService`→`IStorageService`、`LayoutPart`→`Part`、`CliProcessMain`→`CliMain`、`SettingsEditorProvider`→`SettingsEditor2` 等）。
 - **5 处类型放错文件**（第四节）：`IAction`→`base/common/actions.ts`、`MarkerSeverity`→`platform/markers/common/markers.ts`、`Parts` enum→`layoutService.ts`、`CommandPalette`→`workbench/contrib/quickaccess/browser/commandPalette.ts`。
-- **文件命名**：`SyntaxHighlighter.h/.cpp` 小写化或并入 `textEditor.h`（与轮6合并做）。
-- **验收**：报告第七节三条 shell 判据跑通——文件名小写化残留 0、基准无同路径文件 0（除登记项）、类型名集合逐文件比对贴映射表。
+- **文件命名**：`SyntaxHighlighter.h/.cpp` 小写化或并入 `textEditor.h`（与轮6合并做）——**轮6已完成小写化**。
+- **轮9执行进展（分批）**：
+  - 批1 `DialogSeverity`→`Severity`（base/common/severity.h，对位 base/common/severity.ts:6）：新建 severity.h（foundation 命名空间，4 值 Ignore/Info/Warning/Error + severityFromValue），dialogs.h 用 `using foundation::Severity`；测试补 fromValue 语义断言。**已完成**。
+  - 批2 机械改名：`CommandMetadata`→`ICommandMetadata`（commands.ts:39）、`Notification`→`INotification`（notification.ts:140）、`Dimension`→`IDimension`（dom.ts:735）、`EditorGroup`→`EditorGroupView`（editorGroupView.ts，仅注释占用处已清）。**已完成**，22 文件。
+  - 批3a `IAction2`→`Action2`（actions.ts:816）、`Action2Descriptor`→`IAction2Options`（actions.ts:812）。**已完成**，9 文件。
+  - 批3b `LineNumbers`→`LineNumbersOverlay`（lineNumbers.ts:21）、`TitlebarPart`→`BrowserTitlebarPart`（titlebarPart.ts:227）。**已完成**，13 文件。
+  - **剩余深水区项（转轮10 或给依据保留）**：
+    - `Action2MenuItem`→`IMenuItem`：本仓已有 IMenuItem（对位 MenuRegistry 项），Action2MenuItem 多一个 menuId 字段（基准 IMenuItem.id），二者语义不同；合并不能简单改名，需改菜单注册机制（appendMenuItem 参数携带 menuId）。**给依据保留/轮10**。
+    - `ThemeTokens`→`TokenTheme` 并入 tokenization.h：本仓已有 TokenTheme（editor/common/languages/supports/tokenization.h，对位基准）+ ThemeTokens（platform/theme/common/theme.h，自造），两类字段不同，需深度合并。**轮10**。
+    - `StatusBarItem`/`StatusbarEntry`→`IStatusbarEntry`：StatusBarItem 是 QWidget 控件、StatusbarEntry 是数据 spec，二者语义不同（基准 IStatusbarEntry 是数据接口）；审计把两者都映射 IStatusbarEntry 有误。**给依据保留**（数据 spec 可改 IStatusbarEntry，控件类保留）。
+    - `ActivityBar` 合并进 `ActivitybarPart`：owner 保留项相关，与轮10 合并体拆分同批处理。
+    - `StorageService`→`IStorageService`、`LayoutPart`→`Part`、`CliProcessMain`→`CliMain`、`SettingsEditorProvider`→`SettingsEditor2`：需逐一核基准与本仓现状（可能在之前轮次已部分处理）。
+    - 5 处"类型放错文件"（IAction/MarkerSeverity/Parts/CommandPalette/QuickAccessProvider）：MarkerSeverity 有两处同名（minimal markersView.h 的 Hint/Info/Warning/Error 对位基准 + contrib scripting 的 Info/Warning/Error/Critical 业务枚举），platform/markers 目录本仓不存在，迁移需新建 CMake 目标，跨层风险高；CommandPalette 迁移涉及 platform→workbench 跨层；QuickAccessProvider 报告自认"若确无则不属此类"。**逐项核后转轮10 或给依据保留**。
+- **验收**：已完成批次双配置 build-ccache + build-debug + ctest 双配置 32/32 全绿；src/minimal 大写文件名残留 0（轮6）；映射表见上。
 
 ### 轮 10：合并体拆分 + 自造类型清零
 
