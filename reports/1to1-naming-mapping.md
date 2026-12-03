@@ -251,13 +251,23 @@
 
 **实现**（对位 VSCode `workbench/contrib/markers|debug`，数据源零业务依赖）：
 
-- `workbench/contrib/markers/browser/ProblemsView.h/.cpp`：问题面板（`workbench.panel.markers`），对位 `markersView.ts`。引入 `MarkerSeverity`（1/2/4/8 位值，对位 `platform/markers/common/markers.ts:62`）+ level→severity 映射；只收 warn/error 清单，severity 着色走主题 token。
-- `workbench/contrib/debug/browser/DebugConsole.h/.cpp`：调试控制台（`workbench.panel.repl`），对位 VSCode debug console；只收 debug 级别事件。
+- `workbench/contrib/markers/browser/MarkersView.h/.cpp`（类 `MarkersView`）：问题面板（`workbench.panel.markers`），对位 `markersView.ts`。引入 `MarkerSeverity`（1/2/4/8 位值，对位 `platform/markers/common/markers.ts:62`）+ level→severity 映射；只收 warn/error 清单，severity 着色走主题 token。
+- `workbench/contrib/debug/browser/Repl.h/.cpp`（类 `Repl`）：调试控制台（`workbench.panel.repl`），对位 `repl.ts`；只收 debug 级别事件。
 - 两者数据源均为 `Workbench::log()` + `messageAppended` 信号（与 OutputPanel 同一条消息流，零业务依赖）；空壳无求值后端，面板为只读事件视图，不自造跳转/求值接口。
 - 装配：provider 注册 + view 声明并入 `WorkbenchViewContributions.cpp`，owner `core.workbench`；CMake 纳入两个新目录。
 - 测试：panel 视图计数 1→3（`workbench.panel` = output/markers/repl），两处断言同步更新。
 
 **架构合法性**：`MINIMAL_ALLOWED_INCLUDE_REGEX = ^(workbench|editor)/contrib/` 放行 `workbench/contrib/`，架构守卫零业务 include 通过。
+
+**执行回执：符号名 1:1 对齐（用户纠正：类名/文件名应对位 VSCode 源码符号）**
+
+用户指出 `ProblemsView` 未对位 VSCode 源码类名 `MarkersView`（原按面板显示名 Problems 命名，无硬理由），Debug Console 同理。两处按 1:1 改：
+
+- `ProblemsView.h/.cpp` → `markers/browser/MarkersView.h/.cpp`，类 `ProblemsView` → `MarkersView`，工厂 `createProblemsView` → `createMarkersView`（对位 `markersView.ts` / `MarkersView`）。
+- `DebugConsole.h/.cpp` → `debug/browser/Repl.h/.cpp`，类 `DebugConsole` → `Repl`，工厂 `createDebugConsole` → `createReplView`（对位 `repl.ts` / `Repl`）。
+- view id（`workbench.panel.markers` / `workbench.panel.repl`）、显示名与图标不变——这些本就对位。
+- 同步 `WorkbenchViewContributions.cpp`（include + 工厂引用）、`browser/CMakeLists.txt`、本映射文档；`src/contrib/scripting` 的 `DebugConsolePanel` 属自研定制、不动。
+- 用 `git mv` 重命名以保留历史。
 
 **验收**：架构守卫 minimal 扫描 167 文件、四层契约全过；Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；commit preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。
 

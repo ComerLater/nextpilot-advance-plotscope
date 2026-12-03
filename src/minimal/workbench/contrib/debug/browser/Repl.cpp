@@ -1,4 +1,4 @@
-#include "DebugConsole.h"
+#include "Repl.h"
 
 #include "workbench.h"
 #include "log/common/logService.h"
@@ -17,12 +17,9 @@ using nextpilot::plotscope::log::Message;
 using nextpilot::plotscope::workbench::Workbench;
 
 // 视图工厂（导出）：工作台装配经 registerViewProvider 注册（owner core.workbench）。
-QWidget *createDebugConsole(Workbench &workbench, ICommands &, QWidget *parent)
-{
-    return new DebugConsole(workbench, parent);
-}
+QWidget *createReplView(Workbench &workbench, ICommands &, QWidget *parent) { return new Repl(workbench, parent); }
 
-DebugConsole::DebugConsole(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
+Repl::Repl(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(6, 4, 6, 4);
@@ -32,7 +29,7 @@ DebugConsole::DebugConsole(Workbench &workbench, QWidget *parent) : QWidget(pare
     bar->setSpacing(6);
     auto *clearBtn = new QPushButton(QStringLiteral("清空"), this);
     clearBtn->setToolTip(QStringLiteral("清空调试事件（共享消息流同步清空）"));
-    connect(clearBtn, &QPushButton::clicked, this, &DebugConsole::clearConsole);
+    connect(clearBtn, &QPushButton::clicked, this, &Repl::clearConsole);
     bar->addStretch(1);
     bar->addWidget(clearBtn);
     layout->addLayout(bar);
@@ -58,15 +55,14 @@ DebugConsole::DebugConsole(Workbench &workbench, QWidget *parent) : QWidget(pare
                                             "表达式求值由宿主扩展提供。"));
 }
 
-void DebugConsole::reloadFromLog()
+void Repl::reloadFromLog()
 {
     m_view->clear();
     for (const Message &m : m_workbench.log().all())
         appendMessage(m.level, m.source, m.text, m.locator);
 }
 
-void DebugConsole::appendMessage(const QString &level, const QString &source, const QString &text,
-                                 const QString &locator)
+void Repl::appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator)
 {
     Q_UNUSED(source);
     if (level != QStringLiteral("debug"))
@@ -80,7 +76,7 @@ void DebugConsole::appendMessage(const QString &level, const QString &source, co
         m_view->appendPlainText(QStringLiteral("    %1").arg(locator));
 }
 
-void DebugConsole::clearConsole()
+void Repl::clearConsole()
 {
     m_workbench.log().clear();
     m_view->clear();

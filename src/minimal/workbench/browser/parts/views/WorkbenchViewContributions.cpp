@@ -1,8 +1,8 @@
 #include "WorkbenchViewContributions.h"
 
 #include "OutputPanel.h"
-#include "workbench/contrib/markers/browser/ProblemsView.h"
-#include "workbench/contrib/debug/browser/DebugConsole.h"
+#include "workbench/contrib/markers/browser/MarkersView.h"
+#include "workbench/contrib/debug/browser/Repl.h"
 
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/common/views/ViewRegistry.h"
@@ -34,8 +34,8 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
     const QString owner = QStringLiteral("core.workbench");
     bool ok = true;
     ok &= views->registerViewProvider(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.markers"), &createProblemsView, owner);
-    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.repl"), &createDebugConsole, owner);
+    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.markers"), &createMarkersView, owner);
+    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.repl"), &createReplView, owner);
     return ok;
 }
 

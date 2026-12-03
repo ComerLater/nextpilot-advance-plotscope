@@ -132,12 +132,12 @@ add_library(ps_workbench_browser OBJECT
     # --- 底部页签（dock.bottom，VS Code 语义）：输出 ---
     ../contrib/output/browser/OutputPanel.cpp
     ../contrib/output/browser/OutputPanel.h
-    # --- 问题面板（workbench.panel.markers，对位 markersView.ts）---
-    ../contrib/markers/browser/ProblemsView.cpp
-    ../contrib/markers/browser/ProblemsView.h
-    # --- 调试控制台（workbench.panel.repl，对位 debug console）---
-    ../contrib/debug/browser/DebugConsole.cpp
-    ../contrib/debug/browser/DebugConsole.h
+    # --- 问题面板（workbench.panel.markers，对位 markersView.ts / MarkersView）---
+    ../contrib/markers/browser/MarkersView.cpp
+    ../contrib/markers/browser/MarkersView.h
+    # --- 调试控制台（workbench.panel.repl，对位 repl.ts / Repl）---
+    ../contrib/debug/browser/Repl.cpp
+    ../contrib/debug/browser/Repl.h
     # --- 资源 ---
     resources/icons.qrc
 )

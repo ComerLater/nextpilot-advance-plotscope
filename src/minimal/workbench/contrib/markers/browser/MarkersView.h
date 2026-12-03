@@ -36,11 +36,11 @@ MarkerSeverity severityFromLevel(const QString &level);
 // severity → 显示名（Error/Warning/Info/Hint），对位 MarkerSeverity.toString。
 QString severityToString(MarkerSeverity severity);
 
-class ProblemsView final : public QWidget
+class MarkersView final : public QWidget
 {
     Q_OBJECT
 public:
-    explicit ProblemsView(Workbench &workbench, QWidget *parent = nullptr);
+    explicit MarkersView(Workbench &workbench, QWidget *parent = nullptr);
 
     // 追加一条（仅 Warning/Error 入表；公开供单测直接喂数据）。
     void appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator);
@@ -57,6 +57,6 @@ private:
 };
 
 // 视图工厂（导出）：工作台装配经 registerViewProvider 注册（owner core.workbench）。
-QWidget *createProblemsView(Workbench &workbench, ICommands &exec, QWidget *parent);
+QWidget *createMarkersView(Workbench &workbench, ICommands &exec, QWidget *parent);
 
 } // namespace nextpilot::plotscope::workbench

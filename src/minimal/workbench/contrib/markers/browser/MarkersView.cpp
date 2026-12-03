@@ -1,4 +1,4 @@
-#include "ProblemsView.h"
+#include "MarkersView.h"
 
 #include "workbench.h"
 #include "log/common/logService.h"
@@ -64,12 +64,12 @@ bool isProblemLevel(const QString &level)
 } // namespace
 
 // 视图工厂（导出）：工作台装配经 registerViewProvider 注册（owner core.workbench）。
-QWidget *createProblemsView(Workbench &workbench, ICommands &, QWidget *parent)
+QWidget *createMarkersView(Workbench &workbench, ICommands &, QWidget *parent)
 {
-    return new ProblemsView(workbench, parent);
+    return new MarkersView(workbench, parent);
 }
 
-ProblemsView::ProblemsView(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
+MarkersView::MarkersView(Workbench &workbench, QWidget *parent) : QWidget(parent), m_workbench(workbench)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(6, 4, 6, 4);
@@ -82,7 +82,7 @@ ProblemsView::ProblemsView(Workbench &workbench, QWidget *parent) : QWidget(pare
     bar->addStretch(1);
     auto *clearBtn = new QPushButton(QStringLiteral("清空"), this);
     clearBtn->setToolTip(QStringLiteral("清空问题（共享消息流同步清空，输出面板一并清掉）"));
-    connect(clearBtn, &QPushButton::clicked, this, &ProblemsView::clearProblems);
+    connect(clearBtn, &QPushButton::clicked, this, &MarkersView::clearProblems);
     bar->addWidget(clearBtn);
     layout->addLayout(bar);
 
@@ -110,15 +110,15 @@ ProblemsView::ProblemsView(Workbench &workbench, QWidget *parent) : QWidget(pare
     updateSummary();
 }
 
-void ProblemsView::reloadFromLog()
+void MarkersView::reloadFromLog()
 {
     m_table->setRowCount(0);
     for (const Message &m : m_workbench.log().all())
         appendMessage(m.level, m.source, m.text, m.locator);
 }
 
-void ProblemsView::appendMessage(const QString &level, const QString &source, const QString &text,
-                                 const QString &locator)
+void MarkersView::appendMessage(const QString &level, const QString &source, const QString &text,
+                                const QString &locator)
 {
     if (!isProblemLevel(level))
         return;
@@ -136,7 +136,7 @@ void ProblemsView::appendMessage(const QString &level, const QString &source, co
     updateSummary();
 }
 
-void ProblemsView::clearProblems()
+void MarkersView::clearProblems()
 {
     // 与输出面板同一份消息流：清空即全局清空，避免"输出清了、问题还挂着"的错位。
     m_workbench.log().clear();
@@ -144,8 +144,8 @@ void ProblemsView::clearProblems()
     updateSummary();
 }
 
-void ProblemsView::updateSummary() { m_summary->setText(QStringLiteral("%1 条").arg(m_table->rowCount())); }
+void MarkersView::updateSummary() { m_summary->setText(QStringLiteral("%1 条").arg(m_table->rowCount())); }
 
-int ProblemsView::rowCount() const { return m_table ? m_table->rowCount() : 0; }
+int MarkersView::rowCount() const { return m_table ? m_table->rowCount() : 0; }
 
 } // namespace nextpilot::plotscope::workbench
