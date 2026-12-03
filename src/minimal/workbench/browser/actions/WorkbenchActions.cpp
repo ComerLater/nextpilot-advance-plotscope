@@ -4,7 +4,7 @@
 
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 
 namespace nextpilot::plotscope::workbench {

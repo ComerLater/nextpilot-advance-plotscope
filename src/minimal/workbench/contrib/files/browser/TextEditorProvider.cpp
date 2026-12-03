@@ -1,5 +1,5 @@
 #include "TextEditorProvider.h"
-#include "TextFileEditor.h"
+#include "workbench/contrib/files/browser/editors/textFileEditor.h"
 
 #include <QDebug>
 #include <QFile>

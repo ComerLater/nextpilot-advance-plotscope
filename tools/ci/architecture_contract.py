@@ -101,7 +101,7 @@ L4_TARGET_PREFIXES = {
 MINIMAL_REQUIRED_LINKS = ("ads::ads", "SARibbonBar::SARibbonBar")
 MINIMAL_FORBIDDEN_LINK_PATTERNS = (r"^node", r"^electron")
 MINIMAL_FORBIDDEN_INCLUDE_REGEX = r'#[ \t]*include[ \t]*["<][^">]*(contrib|toolbox|plugin)/'
-MINIMAL_ALLOWED_INCLUDE_REGEX = r"^workbench/contrib/"
+MINIMAL_ALLOWED_INCLUDE_REGEX = r"^(workbench|editor)/contrib/"
 MINIMAL_BUSINESS_HEADER_REGEX = r"^(Plot|Data|Script|Protocol|Report|Analysis|Automotive)"
 MINIMAL_NODE_INCLUDE_REGEX = r'#[ \t]*include[ \t]*[<"](node|electron)[^">]*[">]'
 

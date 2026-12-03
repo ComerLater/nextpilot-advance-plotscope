@@ -1,4 +1,4 @@
-#include "TextFileEditor.h"
+#include "workbench/contrib/files/browser/editors/textFileEditor.h"
 
 #include <QFile>
 #include <QFileInfo>

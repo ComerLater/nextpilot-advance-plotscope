@@ -1,6 +1,6 @@
 #pragma once
 
-#include "base/browser/ui/grid/Dimension.h"
+#include "editor/common/core/2d/dimension.h"
 
 #include <QString>
 

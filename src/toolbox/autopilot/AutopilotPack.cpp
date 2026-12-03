@@ -1,6 +1,6 @@
 #include "AutopilotPack.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "UlogFormatParser.h"
 
 using namespace nextpilot::plotscope::workbench;

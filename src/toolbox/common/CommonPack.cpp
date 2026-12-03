@@ -1,6 +1,6 @@
 #include "CommonPack.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "CsvFormatParser.h"
 #include "CustomProtocolFormatParser.h"
 

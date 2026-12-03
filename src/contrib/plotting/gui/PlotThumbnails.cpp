@@ -1,5 +1,5 @@
 #include "PlotThumbnails.h"
-#include "IconRegistry.h"
+#include "platform/theme/common/iconRegistry.h"
 #include "workbenchThemeService.h"
 
 #include <QPainter>

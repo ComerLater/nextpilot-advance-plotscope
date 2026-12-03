@@ -1,4 +1,4 @@
-#include "ExtensionManagementCLI.h"
+#include "platform/extensionManagement/common/extensionManagementCLI.h"
 
 #include "ExtensionScanner.h"
 #include "NativeExtensionLoader.h"

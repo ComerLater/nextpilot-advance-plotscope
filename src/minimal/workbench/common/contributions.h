@@ -7,7 +7,7 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/editor/ResourceRef.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 
 #include <QDebug>
 #include <QJsonObject>

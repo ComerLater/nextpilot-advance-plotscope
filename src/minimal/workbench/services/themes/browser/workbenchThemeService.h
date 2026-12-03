@@ -4,7 +4,7 @@
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/themes/common/IWorkbenchThemeService.h"
 #include "base/common/Result.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 
 #include <QColor>

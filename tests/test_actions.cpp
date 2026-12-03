@@ -1,7 +1,7 @@
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"
-#include "base/browser/ui/actionbar/ActionBar.h"
+#include "base/browser/ui/actionbar/actionbar.h"
 
 #include <QAction>
 #include <QApplication>

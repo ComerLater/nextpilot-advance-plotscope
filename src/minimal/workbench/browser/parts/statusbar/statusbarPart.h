@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Part.h"
+#include "workbench/browser/part.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "platform/instantiation/common/instantiation.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 
 #include <QHash>
 #include <QList>

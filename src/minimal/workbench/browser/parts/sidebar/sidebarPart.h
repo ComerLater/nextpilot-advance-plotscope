@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Part.h"
-#include "parts/views/ViewContainerModel.h"
+#include "workbench/browser/part.h"
+#include "workbench/services/views/common/viewContainerModel.h"
 
 #include <QList>
 #include <QString>

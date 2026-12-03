@@ -1,8 +1,8 @@
 #include "AbstractTextEditor.h"
 
-#include "FindController.h"
-#include "FindWidget.h"
-#include "LineNumbers.h"
+#include "editor/contrib/find/browser/findController.h"
+#include "editor/contrib/find/browser/findWidget.h"
+#include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
 #include "SyntaxHighlighter.h"
 #include "platform/theme/common/ThemeTokens.h"
 #include "platform/theme/common/IThemeService.h"

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QPointer>
-#include "Part.h"
+#include "workbench/browser/part.h"
 
 #include <QHash>
 #include <QStringList>

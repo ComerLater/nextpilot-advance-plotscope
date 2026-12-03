@@ -1,7 +1,7 @@
 #include "editorService.h"
 
 #include "parts/editor/editorPart.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "workbench/common/views/ViewRegistry.h"
 
 #include <QMainWindow>

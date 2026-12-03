@@ -1,6 +1,6 @@
-#include "Layout.h"
+#include "workbench/browser/layout.h"
 
-#include "Part.h"
+#include "workbench/browser/part.h"
 
 #include "parts/activitybar/ActivitybarPart.h"
 #include "parts/editor/editorPart.h"

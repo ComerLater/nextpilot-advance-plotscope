@@ -31,8 +31,8 @@ namespace nextpilot::plotscope::workbench {
 // 一个 UI 入口：点一下发一个意图。真控件由外壳/模块按描述创建，本结构无指针。
 struct UiAction
 {
-    QString id;        // 稳定标识，如 "ap.plot.attitude"
-    QString label;     // 显示文本，如 "姿态曲线"
+    QString id;    // 稳定标识，如 "ap.plot.attitude"
+    QString label; // 显示文本，如 "姿态曲线"
     // 挂载点 id：对位 VSCode `IMenuItem` 的 `group`（menus.place 内的分组）。
     // 本仓 Ribbon 页/组（如 "ribbon.group.plot.series"）是该 group 的产品渲染形态，
     // `ribbon.*` 常量属应用布局，不是 VSCode 通用约定。

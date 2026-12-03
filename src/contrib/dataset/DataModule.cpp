@@ -6,7 +6,7 @@
 #include "IngestPipeline.h"
 #include "ErrorCodes.h"
 #include "Events.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/contributions.h"
 #include "platform/instantiation/common/instantiationService.h"

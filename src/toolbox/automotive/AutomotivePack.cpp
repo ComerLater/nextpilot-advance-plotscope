@@ -1,6 +1,6 @@
 #include "AutomotivePack.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 
 using namespace nextpilot::plotscope::workbench;
 

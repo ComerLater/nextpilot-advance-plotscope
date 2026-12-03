@@ -2,7 +2,7 @@
 // 验证：ReportTemplate 纯数据零虚函数；扩展包可贡献模板并 mount/unmount；
 // provider/domain 由 mount() 自动写入；按包原子撤销。
 
-#include "Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "ExtensionRegistry.h"
 #include "RegistryTree.h"
 

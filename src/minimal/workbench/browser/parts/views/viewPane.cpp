@@ -2,7 +2,7 @@
 
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"
-#include "ActionBar.h"
+#include "base/browser/ui/actionbar/actionbar.h"
 #include "platform/commands/common/CommandsRegistry.h"
 
 #include <QAction>

@@ -1,4 +1,4 @@
-#include "LineNumbers.h"
+#include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
 
 #include "AbstractTextEditor.h"
 

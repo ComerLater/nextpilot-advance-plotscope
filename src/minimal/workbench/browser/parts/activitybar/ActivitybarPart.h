@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Part.h"
+#include "workbench/browser/part.h"
 #include "workbench/common/contributions.h"
 
 #include <QHash>

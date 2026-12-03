@@ -7,7 +7,7 @@
 #include "workbench.h"
 #include "ProductConfiguration.h"
 #include "workbench/contrib/files/browser/FileExplorerContribution.h"
-#include "workbench/services/extensions/browser/ExtensionManagementCLI.h"
+#include "platform/extensionManagement/common/extensionManagementCLI.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>

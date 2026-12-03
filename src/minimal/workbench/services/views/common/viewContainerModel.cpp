@@ -1,4 +1,4 @@
-#include "parts/views/ViewContainerModel.h"
+#include "workbench/services/views/common/viewContainerModel.h"
 
 namespace nextpilot::plotscope::workbench {
 

@@ -23,7 +23,7 @@
 #include "KeybindingDialog.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
-#include "ActionBar.h"
+#include "base/browser/ui/actionbar/actionbar.h"
 
 #include "ActivityBar.h"
 
@@ -31,7 +31,7 @@
 #include "SARibbonBar.h"
 #include "parts/activitybar/ActivitybarPart.h"
 #include "parts/editor/editorPart.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "parts/panel/panelPart.h"
 #include "parts/titlebar/titlebarPart.h"
 #include "parts/sidebar/sidebarPart.h"
@@ -42,10 +42,10 @@
 #include <QHBoxLayout>
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"
-#include "IconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
+#include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
 #include "workbenchThemeService.h"
 
-#include "platform/commands/common/CommandService.h"
+#include "workbench/services/commands/common/commandService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/contributions.h"
@@ -58,7 +58,7 @@
 #include "parts/views/WorkbenchViewContributions.h"
 #include "platform/instantiation/common/extensions.h"
 #include "base/common/Result.h"
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "platform/environment/common/environment.h"
 #include "platform/environment/common/environmentService.h"
 #include "platform/workspace/common/workspace.h"

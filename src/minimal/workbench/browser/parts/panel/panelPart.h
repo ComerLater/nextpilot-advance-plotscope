@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Part.h"
+#include "workbench/browser/part.h"
 
 #include <QList>
 #include <QString>

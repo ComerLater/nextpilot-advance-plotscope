@@ -1,6 +1,6 @@
 #include "ApbinPack.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "ApbinFormatParser.h"
 
 using namespace nextpilot::plotscope::workbench;

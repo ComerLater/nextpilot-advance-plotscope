@@ -14,7 +14,7 @@
 #include "platform/commands/common/commands.h"
 
 #include "platform/configuration/common/configuration.h"
-#include "platform/commands/common/CommandService.h"
+#include "workbench/services/commands/common/commandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/services/dialogs/common/dialogService.h"

@@ -1,6 +1,6 @@
 #include "Rosbag2Pack.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "Rosbag2FormatParser.h"
 
 using namespace nextpilot::plotscope::workbench;

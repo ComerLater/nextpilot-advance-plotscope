@@ -45,10 +45,10 @@ set_target_properties(ps_workbench_theme PROPERTIES AUTOMOC ON POSITION_INDEPEND
 add_library(ps_workbench_browser OBJECT
     # --- 外壳层 ---
     # M4：VSCode Workbench 的 Part / Layout（6 个 Part + Layout）
-    parts/Part.cpp
-    parts/Part.h
-    parts/Layout.cpp
-    parts/Layout.h
+    part.cpp
+    part.h
+    layout.cpp
+    layout.h
     parts/titlebar/titlebarPart.cpp
     parts/titlebar/titlebarPart.h
     parts/activitybar/ActivitybarPart.cpp
@@ -63,8 +63,8 @@ add_library(ps_workbench_browser OBJECT
     parts/statusbar/statusbarPart.h
     parts/views/viewPane.cpp
     parts/views/viewPane.h
-    parts/views/ViewContainerModel.cpp
-    parts/views/ViewContainerModel.h
+    ../services/views/common/viewContainerModel.cpp
+    ../services/views/common/viewContainerModel.h
     workbench.cpp
     workbench.h
     ../workbench.common.main.cpp
@@ -90,17 +90,17 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/files/browser/TextEditorProvider.h
     ../contrib/files/browser/AbstractTextEditor.cpp
     ../contrib/files/browser/AbstractTextEditor.h
-    ../contrib/files/browser/TextFileEditor.cpp
-    ../contrib/files/browser/TextFileEditor.h
+    ../contrib/files/browser/editors/textFileEditor.cpp
+    ../contrib/files/browser/editors/textFileEditor.h
     # A0-M7i：编辑器最小可用增强（行号 / 语法高亮 / 查找替换）。
-    ../contrib/files/browser/LineNumbers.cpp
-    ../contrib/files/browser/LineNumbers.h
+    ../../editor/browser/viewParts/lineNumbers/lineNumbers.cpp
+    ../../editor/browser/viewParts/lineNumbers/lineNumbers.h
     ../contrib/files/browser/SyntaxHighlighter.cpp
     ../contrib/files/browser/SyntaxHighlighter.h
-    ../contrib/files/browser/FindWidget.cpp
-    ../contrib/files/browser/FindWidget.h
-    ../contrib/files/browser/FindController.cpp
-    ../contrib/files/browser/FindController.h
+    ../../editor/contrib/find/browser/findWidget.cpp
+    ../../editor/contrib/find/browser/findWidget.h
+    ../../editor/contrib/find/browser/findController.cpp
+    ../../editor/contrib/find/browser/findController.h
     parts/views/BuiltinWorkbenchViews.cpp
     ../services/editor/browser/editorService.cpp
     ../services/editor/browser/editorService.h
@@ -113,8 +113,8 @@ add_library(ps_workbench_browser OBJECT
     ../services/extensions/browser/NativeExtensionLoader.cpp
     ../services/extensions/browser/NativeExtensionLoader.h
     # A0-M7o：--list-extensions 诊断输出（对位 ExtensionManagementCLI.ls()），不属产品入口。
-    ../services/extensions/browser/ExtensionManagementCLI.cpp
-    ../services/extensions/browser/ExtensionManagementCLI.h
+    ../../platform/extensionManagement/common/extensionManagementCLI.cpp
+    ../../platform/extensionManagement/common/extensionManagementCLI.h
     # 工作台内置视图声明/注册半：minimal 组合根启动时先声明容器与视图，再装 provider。
     parts/views/WorkbenchViewContributions.cpp
     parts/views/WorkbenchViewContributions.h

@@ -8,9 +8,9 @@
 # 对位 VSCode vs/platform/commands/common：源与头同处 common/，无 include/<mod>/ 容器。
 add_library(ps_commands STATIC
     common/CommandsRegistry.cpp
-    common/CommandService.cpp
+    ../../workbench/services/commands/common/commandService.cpp
     common/CommandsRegistry.h
-    common/CommandService.h
+    ../../workbench/services/commands/common/commandService.h
     common/commands.h
 )
 target_include_directories(ps_commands PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)

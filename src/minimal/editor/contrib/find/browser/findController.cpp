@@ -1,4 +1,4 @@
-#include "FindController.h"
+#include "editor/contrib/find/browser/findController.h"
 
 #include "AbstractTextEditor.h"
 

@@ -1,4 +1,4 @@
-# ps_contributions —— contributes 解析 + WorkbenchContributionsRegistry
+# ps_contributions —— contributes 解析 + Workbench../../../editor/browser/services/contributionsRegistry
 # 本目录对位 VSCode workbench/common/contributions.ts 模块；C++ 一类一对 .h/.cpp，
 # 故落在同名目录，属合理拆分，不代表 VSCode 存在同名子目录。
 add_library(ps_contributions STATIC

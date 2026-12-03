@@ -35,7 +35,7 @@
 #include "PropertyPanel.h"           // A2c：PropertyPanel 归位 modules/plot/gui（PUBLIC include 随库可达）
 #include "workbenchThemeService.h"
 #include "ExtensionRegistry.h"
-#include "Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "DialogLauncherHub.h"
 #include "AxesView.h"
 #include "fastplot/SemanticColors.h"
@@ -47,7 +47,7 @@
 #include "layout/DockedAxes.h"
 #include "DockAreaWidget.h"
 #include "DockWidget.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "command/CommandsRegistry.h"
 #include "command/keybindingsRegistry.h"
 #include "FilterEditorDialog.h"

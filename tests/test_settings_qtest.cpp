@@ -2,7 +2,7 @@
 #include "ActivityBar.h"
 #include "ProductConfiguration.h"
 #include "workbench.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "parts/activitybar/ActivitybarPart.h"
 #include "parts/editor/editorPart.h"
 #include "workbench/contrib/quickaccess/browser/CommandPalette.h"

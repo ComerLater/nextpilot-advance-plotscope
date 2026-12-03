@@ -1,8 +1,8 @@
 #pragma once
 
-#include "CompositeBar.h"
+#include "workbench/browser/parts/compositeBar.h"
 
-#include "workbench/common/contributions/Contribution.h"
+#include "editor/browser/services/contribution.h"
 
 #include <QPointer>
 #include <QStringList>

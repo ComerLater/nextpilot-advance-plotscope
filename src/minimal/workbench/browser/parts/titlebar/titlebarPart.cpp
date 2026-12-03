@@ -7,8 +7,8 @@
 #include "workbench/services/extensions/common/extensions.h"
 #include "platform/theme/common/IThemeService.h"
 
-#include "ActionBar.h"
-#include "IconRegistry.h"
+#include "base/browser/ui/actionbar/actionbar.h"
+#include "platform/theme/common/iconRegistry.h"
 
 #include "SARibbonBar.h"
 #include "SARibbonCategory.h"

@@ -1,4 +1,4 @@
-#include "Part.h"
+#include "workbench/browser/part.h"
 
 #include <QWidget>
 

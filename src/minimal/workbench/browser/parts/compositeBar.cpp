@@ -1,4 +1,4 @@
-#include "CompositeBar.h"
+#include "workbench/browser/parts/compositeBar.h"
 
 #include <QBoxLayout>
 #include <QFile>

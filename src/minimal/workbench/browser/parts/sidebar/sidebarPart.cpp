@@ -5,7 +5,7 @@
 #include "../../../3rdparty/ads/src/DockSplitter.h"
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
-#include "Layout.h"
+#include "workbench/browser/layout.h"
 
 #include "workbench/common/views.h"
 

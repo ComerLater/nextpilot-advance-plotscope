@@ -2,7 +2,7 @@
 #include "FileExplorerView.h"
 #include "ProductConfiguration.h"
 #include "TextEditorProvider.h"
-#include "TextFileEditor.h"
+#include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "parts/editor/editorPart.h"

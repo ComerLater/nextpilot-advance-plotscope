@@ -5,7 +5,7 @@
 //   · 同一 when 串启动期只解析 1 次（执行 100 次计数不变）
 //   · 三层作用域：View 层键覆盖 Shell 层同名键
 
-#include "platform/commands/common/CommandService.h"
+#include "workbench/services/commands/common/commandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/contextkey/browser/contextKeyService.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"

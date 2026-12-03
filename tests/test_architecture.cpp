@@ -7,7 +7,7 @@
 #include "ExtensionRegistry.h"
 #include "PluginScanner.h"
 #include "Toolbox.h"
-#include "Contribution.h"
+#include "editor/browser/services/contribution.h"
 #include "Registry.h"
 #include "NullContributionSink.h"
 #include "ServiceLocator.h"

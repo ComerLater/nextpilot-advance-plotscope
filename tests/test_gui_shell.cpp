@@ -10,7 +10,7 @@
 #include "App.h"
 #include "AppContext.h"
 #include "MainWindow.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "parts/ActivitybarPart.h"
 #include "parts/editorPart.h"
 #include "BuiltinWorkbenchViews.h"

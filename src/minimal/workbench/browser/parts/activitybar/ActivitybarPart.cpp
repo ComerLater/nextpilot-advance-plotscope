@@ -2,7 +2,7 @@
 
 #include "ActivityBar.h"
 #include "workbench/services/views/common/viewsService.h"
-#include "Layout.h"
+#include "workbench/browser/layout.h"
 #include "titlebar/titlebarPart.h"
 #include "parts/sidebar/sidebarPart.h"
 

@@ -3,7 +3,7 @@
 #include "workbench.h"
 #include "parts/activitybar/ActivitybarPart.h"
 #include "parts/editor/editorPart.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "parts/sidebar/sidebarPart.h"
 #include "workbench/common/views/ViewRegistry.h"
 

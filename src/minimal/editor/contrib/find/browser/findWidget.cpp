@@ -1,6 +1,6 @@
-#include "FindWidget.h"
+#include "editor/contrib/find/browser/findWidget.h"
 
-#include "FindController.h"
+#include "editor/contrib/find/browser/findController.h"
 #include "AbstractTextEditor.h"
 #include "platform/theme/common/ThemeTokens.h"
 

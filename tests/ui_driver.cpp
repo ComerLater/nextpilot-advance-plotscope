@@ -44,7 +44,7 @@
 #include "test_registry_access.h"
 #include "WorkbenchAdapters.h" // settings 场景：SettingsEditorWidget / BuiltinSettingsEditorProvider
 #include "MainWindow.h"
-#include "parts/Layout.h"
+#include "workbench/browser/layout.h"
 #include "parts/ActivitybarPart.h"
 #include "parts/panelPart.h"
 #include "parts/editorPart.h"

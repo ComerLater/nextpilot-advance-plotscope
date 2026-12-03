@@ -3,7 +3,7 @@
 // 扩展主题 token 读回（工作台读回面，不直连 ExtensionRegistry）。
 // 声明面是 `ThemeTokenSpec`（纯数据）；实现由装配层提供。
 
-#include "workbench/common/contributions/Contribution.h" // ThemeTokenSpec（纯数据）
+#include "editor/browser/services/contribution.h" // ThemeTokenSpec（纯数据）
 
 #include <QList>
 

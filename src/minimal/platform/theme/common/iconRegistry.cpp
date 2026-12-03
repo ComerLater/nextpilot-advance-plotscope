@@ -1,4 +1,4 @@
-#include "IconRegistry.h"
+#include "platform/theme/common/iconRegistry.h"
 
 nextpilot::plotscope::workbench::IconRegistry &nextpilot::plotscope::workbench::IconRegistry::instance()
 {
