@@ -18,7 +18,7 @@
 
 #include "base/common/lifecycle/IDisposable.h"
 #include "platform/instantiation/common/instantiation.h"
-#include "workbench/common/views/EditorResolverService.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/common/views.h"
 
 #include <QString>

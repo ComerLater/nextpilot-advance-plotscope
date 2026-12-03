@@ -1,4 +1,4 @@
-#include "workbench/common/views/EditorResolverService.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <limits>
 

@@ -1,9 +1,12 @@
 #pragma once
 
-// customEditor 的声明 + provider 注册 + resource→viewType 解析。
+// customEditor 的声明 + provider 注册 + resource→viewType 解析的**读回接口**。
 // 对位 VSCode `IEditorResolverService`
 // （`src/vs/workbench/services/editor/common/editorResolverService.ts`）：
 // `registerEditor(editor)` → `IDisposable`、`resolveEditor(input)`、`getEditors(resource)`。
+//
+// 实现在 `workbench/services/editor/browser/editorResolverService.h/.cpp`
+// （`EditorResolverService`），与 editorService 的 common 接口 + browser 实现同构。
 //
 // 仓内差异（写明白，避免当成 VSCode 全量能力）：
 // - 只处理 `contributes.customEditors`；不做默认编辑器关联（default editor association）
@@ -16,7 +19,6 @@
 #include "workbench/common/editor/IEditorProvider.h"
 #include "workbench/common/editor/ResourceRef.h"
 
-#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -24,41 +26,32 @@
 
 namespace nextpilot::plotscope::workbench {
 
-class EditorResolverService
+class IEditorResolverService
 {
 public:
+    virtual ~IEditorResolverService() = default;
+
     // customEditor viewType 跨 owner 全局唯一。与既有声明冲突时返回 false 并告警。
-    bool validate(const ContributesDoc &doc, const QString &owner) const;
+    virtual bool validate(const ContributesDoc &doc, const QString &owner) const = 0;
 
     // 调用方负责先 validate。
-    void declare(const ContributesDoc &doc, const QString &owner);
+    virtual void declare(const ContributesDoc &doc, const QString &owner) = 0;
 
     // 按 owner 整批撤声明；provider 由持有方在 unmount 时调 `unregisterEditor`。
-    void undeclare(const QString &owner);
+    virtual void undeclare(const QString &owner) = 0;
 
-    QList<ContributedCustomEditor> allCustomEditors() const { return m_editors; }
-    QList<ContributedCustomEditor> customEditorsOf(const QString &owner) const;
-    QString editorOwner(const QString &viewType) const;
+    virtual QList<ContributedCustomEditor> allCustomEditors() const = 0;
+    virtual QList<ContributedCustomEditor> customEditorsOf(const QString &owner) const = 0;
+    virtual QString editorOwner(const QString &viewType) const = 0;
 
     // 对位 `IEditorResolverService.registerEditor`：owner 必须等于该 viewType 的声明者
     //（防冒名），未声明一律拒；返回句柄，dispose 即撤该条。
-    std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, IEditorProvider *provider,
-                                                      const QString &owner);
+    virtual std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, IEditorProvider *provider,
+                                                              const QString &owner) = 0;
     // 对位 `getEditors(resource)` 的注册面：按 viewType 取 provider（未注册返回 nullptr）。
-    IEditorProvider *providerFor(const QString &viewType) const;
+    virtual IEditorProvider *providerFor(const QString &viewType) const = 0;
     // 对位 `resolveEditor`：按 selector（mime / filenamePattern）与 priority 取 viewType。
-    QString resolveEditor(const ResourceRef &ref) const;
-
-private:
-    struct ProviderEntry
-    {
-        IEditorProvider *provider = nullptr; // 借用，不拥有
-        QString owner;
-        bool disposed = false;
-    };
-
-    QList<ContributedCustomEditor> m_editors;
-    QHash<QString, ProviderEntry> m_providers; // viewType -> provider + owner
+    virtual QString resolveEditor(const ResourceRef &ref) const = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -5,7 +5,7 @@ add_library(ps_views STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ViewRegistry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../views.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../views.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/EditorResolverService.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../services/editor/browser/editorResolverService.cpp
 )
 target_include_directories(ps_views PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 target_link_libraries(ps_views PUBLIC ps_contributions ps_actions ps_commands ps_foundation Qt6::Core)
