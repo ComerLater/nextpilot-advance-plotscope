@@ -2,7 +2,7 @@
 
 #include "ISubscriptions.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "IStatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 #include "IViewsService.h"
 #include "IWorkbenchContribution.h"
 

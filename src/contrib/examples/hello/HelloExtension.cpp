@@ -2,7 +2,7 @@
 
 #include "base/common/Result.h"
 #include "platform/commands/common/commands.h"
-#include "IStatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 
 #include <QDebug>

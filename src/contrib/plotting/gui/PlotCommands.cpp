@@ -3,7 +3,7 @@
 #include "AppContext.h"
 #include "platform/commands/common/commands.h"
 #include "IIntentExecutor.h"
-#include "IStatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 #include "platform/instantiation/common/instantiationService.h"
 
 #include <QApplication>

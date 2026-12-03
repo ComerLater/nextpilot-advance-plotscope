@@ -19,7 +19,7 @@
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
-#include "workbench/services/statusbar/browser/StatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbarService.h"
 #include "workbench/services/themes/browser/WorkbenchThemeService.h"
 
 #include <QString>

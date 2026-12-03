@@ -5,7 +5,7 @@
 #include <cstdio>
 
 #include "workbench/services/editor/browser/editorService.h"
-#include "StatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbarService.h"
 #include "ViewsService.h"
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"

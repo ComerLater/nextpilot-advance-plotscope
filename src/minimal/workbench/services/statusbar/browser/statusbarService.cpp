@@ -1,4 +1,4 @@
-#include "StatusbarService.h"
+#include "statusbarService.h"
 
 #include <QStringList>
 

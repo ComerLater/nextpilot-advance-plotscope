@@ -1,7 +1,7 @@
 #include "parts/statusbar/StatusbarPart.h"
 
 #include "workbench/common/contributions/Contribution.h"
-#include "StatusbarService.h"
+#include "workbench/services/statusbar/browser/statusbarService.h"
 
 #include <QLabel>
 #include <QStatusBar>

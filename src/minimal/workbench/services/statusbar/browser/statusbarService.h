@@ -1,7 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions/Contribution.h"
-#include "IStatusbarService.h"
+#include "statusbar.h"
 
 #include <QHash>
 #include <QList>
