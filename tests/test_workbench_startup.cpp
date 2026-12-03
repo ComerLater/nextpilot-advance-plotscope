@@ -55,15 +55,15 @@ int main(int argc, char *argv[])
     CHECK(window->services() != nullptr);
     CHECK(window->viewsService() != nullptr);
     CHECK(window->editorService() != nullptr);
-    CHECK(window->viewProviderRegistry()->provider(QStringLiteral("workbench.panel.output")) != nullptr);
+    CHECK(window->viewProviderService()->provider(QStringLiteral("workbench.panel.output")) != nullptr);
     CHECK(window->editorResolver()->providerFor(QStringLiteral("workbench.editor.settings2")) != nullptr);
     // files 是标准内置 contribution：Activity Bar 有且只有 File Explorer 一个入口。
     CHECK(window->viewsService()->containersIn(QStringLiteral("activitybar")).size() == 1);
     // 壳视图声明：panel 一个容器、output/markers/repl 三个内置视图（对位 VSCode contrib）。
     CHECK(window->viewsRegistry()->containersOf(QStringLiteral("core.workbench")).size() == 1);
     CHECK(window->viewsRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 3);
-    CHECK(window->viewProviderRegistry()->provider(QStringLiteral("workbench.panel.markers")) != nullptr);
-    CHECK(window->viewProviderRegistry()->provider(QStringLiteral("workbench.panel.repl")) != nullptr);
+    CHECK(window->viewProviderService()->provider(QStringLiteral("workbench.panel.markers")) != nullptr);
+    CHECK(window->viewProviderService()->provider(QStringLiteral("workbench.panel.repl")) != nullptr);
     // 壳 Ribbon：3 页、8 组；来自内置扩展 contributes，不是工作台硬编码。
     const auto extensions = window->extensionService()->getExtensions();
     CHECK(nextpilot::plotscope::workbench::ribbonPagesOf(extensions).size() == 3);

@@ -12,7 +12,7 @@ class IEditorProvider;
 class IThemeService;
 class IWorkbenchContributionsRegistry;
 class ViewsRegistry;
-class ViewProviderRegistry;
+class ViewProviderService;
 class EditorResolverService;
 }
 
@@ -51,7 +51,7 @@ private:
 
     QString m_workspaceFolder;
     nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
-    nextpilot::plotscope::workbench::ViewProviderRegistry *m_providers = nullptr;
+    nextpilot::plotscope::workbench::ViewProviderService *m_providers = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_textProvider;

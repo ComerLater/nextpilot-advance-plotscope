@@ -153,7 +153,7 @@ QList<ContributedView> ViewsRegistry::viewsIn(const QString &containerId) const
 
 namespace nextpilot::plotscope::workbench {
 
-bool ViewProviderRegistry::add(const QString &viewId, ViewFactory factory, const QString &owner)
+bool ViewProviderService::add(const QString &viewId, ViewFactory factory, const QString &owner)
 {
     if (viewId.isEmpty() || !factory)
         return false;
@@ -164,7 +164,7 @@ bool ViewProviderRegistry::add(const QString &viewId, ViewFactory factory, const
     return true;
 }
 
-int ViewProviderRegistry::unregisterOwner(const QString &owner)
+int ViewProviderService::unregisterOwner(const QString &owner)
 {
     int removed = 0;
     for (auto it = m_providers.begin(); it != m_providers.end();)
@@ -180,14 +180,14 @@ int ViewProviderRegistry::unregisterOwner(const QString &owner)
     return removed;
 }
 
-const ViewProviderRegistry::ProviderEntry *ViewProviderRegistry::provider(const QString &viewId) const
+const ViewProviderService::ProviderEntry *ViewProviderService::provider(const QString &viewId) const
 {
     auto it = m_providers.constFind(viewId);
     return it == m_providers.constEnd() ? nullptr : &it.value();
 }
 
-QWidget *ViewProviderRegistry::create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,
-                                      nextpilot::plotscope::workbench::ICommands &executor, QWidget *parent) const
+QWidget *ViewProviderService::create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,
+                                     nextpilot::plotscope::workbench::ICommands &executor, QWidget *parent) const
 {
     const ProviderEntry *e = provider(viewId);
     return e ? e->factory(workbench, executor, parent) : nullptr;

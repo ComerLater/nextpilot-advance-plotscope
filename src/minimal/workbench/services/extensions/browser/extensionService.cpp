@@ -430,7 +430,7 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
         views->undeclare(extensionId);
     if (auto *editors = m_services.accessor().get(Extensions::EditorResolverService))
         editors->undeclare(extensionId);
-    if (auto *providers = m_services.accessor().get(Extensions::ViewProviderRegistry))
+    if (auto *providers = m_services.accessor().get(Extensions::ViewProviderService))
         providers->unregisterOwner(extensionId);
     if (auto *menus = m_services.accessor().get(Extensions::MenuRegistry))
     {

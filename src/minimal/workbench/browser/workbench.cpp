@@ -237,7 +237,7 @@ void Workbench::startup()
     m_extensionService = accessor.get(Extensions::ExtensionService);
     m_menuRegistry = accessor.get(Extensions::MenuRegistry);
     m_viewsRegistry = accessor.get(Extensions::ViewsRegistry);
-    m_viewProviders = accessor.get(Extensions::ViewProviderRegistry);
+    m_viewProviderService = accessor.get(Extensions::ViewProviderService);
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
     m_contributionRegistry = accessor.get(kWorkbenchContributionsRegistryId);
     m_configurationSpecs = accessor.get(Extensions::ConfigSpecs);
@@ -475,7 +475,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     if (services)
     {
         auto *declarations = services->accessor().get(Extensions::ViewsRegistry);
-        auto *providers = services->accessor().get(Extensions::ViewProviderRegistry);
+        auto *providers = services->accessor().get(Extensions::ViewProviderService);
         auto *resolver = services->accessor().get(Extensions::EditorResolverService);
         if (declarations && providers && resolver)
         {

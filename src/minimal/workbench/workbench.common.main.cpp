@@ -80,13 +80,13 @@ void registerWorkbenchServices()
                       SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
     // 视图注册三块各自独立登记（对位基准三个独立 registry/service，无聚合 facade）：
     //   ViewsRegistry        → workbench.registry.view（进程级 Registry.as 面）
-    //   ViewProviderRegistry → IWebviewViewService / ITreeViewService 的 provider 面
+    //   ViewProviderService → IWebviewViewService / ITreeViewService 的 provider 面
     //   EditorResolverService→ editorResolverService
     registerSingleton(Extensions::ViewsRegistry,
                       SyncDescriptor<ViewsRegistry>([](const ServicesAccessor &) { return new ViewsRegistry(); }));
     registerSingleton(
-        Extensions::ViewProviderRegistry,
-        SyncDescriptor<ViewProviderRegistry>([](const ServicesAccessor &) { return new ViewProviderRegistry(); }));
+        Extensions::ViewProviderService,
+        SyncDescriptor<ViewProviderService>([](const ServicesAccessor &) { return new ViewProviderService(); }));
     registerSingleton(
         Extensions::EditorResolverService,
         SyncDescriptor<EditorResolverService>([](const ServicesAccessor &) { return new EditorResolverService(); }));

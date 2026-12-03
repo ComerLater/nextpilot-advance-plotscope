@@ -20,9 +20,9 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
 {
     if (!services)
         return false;
-    // 装配口直接落 ViewProviderRegistry：provider 安装早于工作台构建，工作台内 ViewsService
+    // 装配口直接落 ViewProviderService：provider 安装早于工作台构建，工作台内 ViewsService
     // 尚未注册（它由 MainWindow 装配时登记）。对位基准 webviewView/treeView provider 注册面。
-    auto *providers = services->accessor().get(Extensions::ViewProviderRegistry);
+    auto *providers = services->accessor().get(Extensions::ViewProviderService);
     if (!providers)
         return false;
 

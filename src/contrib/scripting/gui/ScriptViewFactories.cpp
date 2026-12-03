@@ -123,8 +123,8 @@ bool installScriptViewFactories(instantiation::InstantiationService *services, c
         return false;
     auto *decls =
         services->getService<nextpilot::plotscope::workbench::ViewsRegistry>(QStringLiteral("workbench.registry.view"));
-    auto *providers = services->getService<nextpilot::plotscope::workbench::ViewProviderRegistry>(
-        QStringLiteral("workbench.registry.viewProvider"));
+    auto *providers = services->getService<nextpilot::plotscope::workbench::ViewProviderService>(
+        QStringLiteral("workbench.viewProviderService"));
     auto *editors = services->getService<nextpilot::plotscope::workbench::EditorResolverService>(
         QStringLiteral("editorResolverService"));
     if (!decls || !providers || !editors)

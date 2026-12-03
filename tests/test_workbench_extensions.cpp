@@ -213,7 +213,7 @@ int main(int argc, char *argv[])
 
     CHECK(window->services() != nullptr);
     CHECK(window->viewsRegistry() != nullptr);
-    CHECK(window->viewProviderRegistry() != nullptr);
+    CHECK(window->viewProviderService() != nullptr);
     CHECK(window->editorResolver() != nullptr);
     CHECK(window->viewsService() != nullptr);
     // view provider 由扩展运行层注册；声明 owner 已在 startup 前登记。

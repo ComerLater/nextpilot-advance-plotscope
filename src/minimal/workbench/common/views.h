@@ -2,7 +2,7 @@
 
 // 对位 VSCode workbench/common/views.ts：ViewContainerLocation + ViewsRegistry 单文件。
 // 三块注册表各自独立登记（对位基准各自 registry/service，无聚合 facade）：
-//   ViewsRegistry（本文件）/ ViewProviderRegistry（本文件）/ EditorResolverService（独立文件）。
+//   ViewsRegistry（本文件）/ ViewProviderService（本文件）/ EditorResolverService（独立文件）。
 
 #include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
@@ -60,10 +60,12 @@ ViewContainerLocation toViewContainerLocation(const QString &name);
 
 } // namespace nextpilot::plotscope::workbench
 
-// view provider 表（对位 IWebviewViewService.add / ITreeViewService.registerTreeDataProvider；基准无独立 registry 类）。
+// view provider 服务（对位 IWebviewViewService / ITreeViewService：二者都是 *Service，
+// provider 注册是服务成员方法 register/registerTreeDataProvider，不在 ViewsRegistry 里）。
+// 本仓无 webview/tree 之分，合为一个 QWidget factory service。
 namespace nextpilot::plotscope::workbench {
 
-class ViewProviderRegistry
+class ViewProviderService
 {
 public:
     using ViewFactory = nextpilot::plotscope::workbench::ViewFactory;
@@ -129,17 +131,19 @@ private:
 
 } // namespace nextpilot::plotscope::workbench
 
-// 服务标识：对位 VSCode 各 registry 文件内 Extensions 常量（去 k 前缀）。
-// - ViewsRegistry → `vs/workbench/common/views.ts` 的 Extensions.ViewsRegistry
-//   （值 `workbench.registry.view`，进程级 Registry.as 登记面）。
-// - ViewProviderRegistry → 对位 `IWebviewViewService` / `ITreeViewService` 的 provider
-//   注册面；本仓无 webview/tree 之分，合为一个 QWidget factory 表，故用独立 id。
+// 服务标识：对位 VSCode 各 registry/service 文件内的 Extensions 装饰常量（去 k 前缀）。
+// - ViewsRegistry → `vs/workbench/common/views.ts:36` 的 Extensions.ViewsRegistry
+//   （值 `workbench.registry.view`，进程级 Registry.as 静态登记表，非 DI 服务）。
+// - ViewProviderService → 对位 `vs/workbench/contrib/webviewView/browser/webviewViewService.ts:72`
+//   的 `IWebviewViewService`（值 `webviewViewService`）与 treeView 的 `ITreeViewService`：
+//   二者均为 createDecorator 的 *Service（service 风格 id，非 registry）。本仓无 webview/tree
+//   之分，合为一个 QWidget factory service，故取中性 id `workbench.viewProviderService`。
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::ViewsRegistry>
     ViewsRegistry{"workbench.registry.view"};
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
-    ::nextpilot::plotscope::workbench::ViewProviderRegistry>
-    ViewProviderRegistry{"workbench.registry.viewProvider"};
+    ::nextpilot::plotscope::workbench::ViewProviderService>
+    ViewProviderService{"workbench.viewProviderService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

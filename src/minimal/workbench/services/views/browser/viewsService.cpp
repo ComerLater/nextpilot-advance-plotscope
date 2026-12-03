@@ -17,7 +17,7 @@ namespace nextpilot::plotscope::workbench {
 
 using namespace nextpilot::plotscope::workbench;
 
-ViewsService::ViewsService(ViewsRegistry &declarations, ViewProviderRegistry &providers,
+ViewsService::ViewsService(ViewsRegistry &declarations, ViewProviderService &providers,
                            nextpilot::plotscope::workbench::Workbench &workbench,
                            nextpilot::plotscope::workbench::ICommands *executor, Layout *layout, EditorPart *editor,
                            SidebarPart *sidebar, ActivitybarPart *activitybar, QMainWindow *window)

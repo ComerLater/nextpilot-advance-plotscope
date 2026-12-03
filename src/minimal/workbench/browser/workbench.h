@@ -81,7 +81,7 @@ class IWorkbenchContributionsRegistry;
 class WorkbenchContributionsRegistry;
 class ExtensionService;
 class ViewsRegistry;
-class ViewProviderRegistry;
+class ViewProviderService;
 class EditorResolverService;
 class IExtensionService;
 struct ExtensionDescription;
@@ -237,7 +237,7 @@ public:
     nextpilot::plotscope::workbench::IViewsService *viewsService() const { return m_viewsService; }
     // 组合根持有的三个独立视图注册表（对位基准三个 registry/service，无聚合 facade）。
     nextpilot::plotscope::workbench::ViewsRegistry *viewsRegistry() const { return m_viewsRegistry; }
-    nextpilot::plotscope::workbench::ViewProviderRegistry *viewProviderRegistry() const { return m_viewProviders; }
+    nextpilot::plotscope::workbench::ViewProviderService *viewProviderService() const { return m_viewProviderService; }
     nextpilot::plotscope::workbench::EditorResolverService *editorResolver() const { return m_editorResolver; }
     nextpilot::plotscope::workbench::IEditorService *editorService() const { return m_editorService; }
     // 产品声明的默认工作区文件夹；空 = 未指定。
@@ -343,7 +343,7 @@ private:
     nextpilot::plotscope::instantiation::InstantiationService *m_services = nullptr;
     nextpilot::plotscope::workbench::IWorkbenchContributionsRegistry *m_contributionRegistry = nullptr;
     nextpilot::plotscope::workbench::ViewsRegistry *m_viewsRegistry = nullptr;
-    nextpilot::plotscope::workbench::ViewProviderRegistry *m_viewProviders = nullptr;
+    nextpilot::plotscope::workbench::ViewProviderService *m_viewProviderService = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     // 服务面借用指针：命令执行归 CommandService、扩展生命周期归 IExtensionService。
     nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;

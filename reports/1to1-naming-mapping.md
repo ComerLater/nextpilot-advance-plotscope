@@ -459,3 +459,27 @@
 - `test_workbench_startup.cpp`：新增 Ribbon 展示层验证——经 `Extensions::MenuRegistry` 查 `ribbon.page.view`，确认三条命令仍由各自 Action2 descriptor 挂在面板组（回应"Ribbon 是 Command 背后 UI 展示"：展示由 Command 驱动，删旧手工菜单项后展示层完整）。
 
 **验收**：双配置 build+ctest 32/32 绿（含 Ribbon 展示验证）。commit/push preflight 见回填。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：阶段3-第5轮 ViewProviderRegistry → ViewProviderService（跟 VSCode 一样）
+
+用户指出：阶段1 删 facade 拆三服务时，`ViewProviderRegistry` 保留了独立服务 id `workbench.registry.viewProvider`，是照 `workbench.registry.view` 仿造的 registry 风格命名，未真正对位基准。要求"跟 VSCode 一样"。
+
+**基准取证**（refs/vscode）：
+
+- `vs/workbench/common/views.ts:408-430` `IViewsRegistry` 接口**无任何 provider 注册方法**；`ViewsRegistry` 由 `Registry.add(Extensions.ViewsRegistry, new ViewsRegistry())`（:588）登记，`workbench.registry.view`（:36）是进程级静态 Registry 常量，非 DI 服务。
+- provider 注册走两个独立 **service**：`vs/workbench/contrib/webviewView/browser/webviewViewService.ts:72` `IWebviewViewService = createDecorator('webviewViewService')`，接口方法 `register(viewType, resolver)`（:86）；treeView 侧 `ITreeViewService.registerTreeDataProvider`。
+- 全仓 grep 确认基准**不存在** `ViewProviderRegistry` / `workbench.registry.viewProvider`。即 provider 注册在基准是 *Service（service 风格 id），不是 registry。
+
+**本轮改动（20 文件全局改名，语义不变）**：
+
+- 类名 `ViewProviderRegistry` → `ViewProviderService`；服务标识 `Extensions::ViewProviderRegistry` → `Extensions::ViewProviderService`；服务 id `workbench.registry.viewProvider` → `workbench.viewProviderService`（对齐基准 `webviewViewService` 的 service 风格，去 registry 前缀）。
+- accessor `viewProviderRegistry()` → `viewProviderService()`；成员 `m_viewProviders` → `m_viewProviderService`。
+- 5 处 `getService<T>(id字符串)`（dataset/scripting/plotting/automotive 的 ViewFactories）模板参数与 id 字符串同步改名（显式字符串调用，必须一起改）。
+- 注释修正：`views.h` 明确 ViewsRegistry 是静态 Registry 常量（非 DI）、provider 对位 `IWebviewViewService:72`/`ITreeViewService` 的 createDecorator *Service；`IWebviewViewService.add` → `.register`（基准真实方法名）；lifecycle/common.main/viewsViewlet 等同步。
+- 测试 `test_workbench_extensions.cpp` / `test_workbench_startup.cpp` 的 accessor 调用同步改名。
+
+**口径说明**：本仓无 webview/tree 之分，合为一个 QWidget factory service，故取中性名 `ViewProviderService` / `workbench.viewProviderService`，但**命名体系与基准一致**（*Service + service 风格 id），不再是自造的 registry id。类名/服务 id 语义对齐基准，功能零变化。
+
+**验收**：双配置 build + ctest 32/32 绿，架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。
