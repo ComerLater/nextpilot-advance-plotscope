@@ -1,6 +1,6 @@
 // plotscope-minimal-cli —— minimal headless 入口。
 // 对位 VSCode `src/vs/code/node/cli.ts`：入口解析参数并处理 --help/--version，
-// 其余进程内命令交给 CliProcessMain（对位 cliProcessMain.ts 的 CliMain）。
+// 其余进程内命令交给 CliMain（对位 cliProcessMain.ts 的 CliMain）。
 
 #include "cliArgs.h"
 #include "cliProcessMain.h"
@@ -37,6 +37,6 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    nextpilot::plotscope::code::cli::CliProcessMain process;
+    nextpilot::plotscope::code::cli::CliMain process;
     return process.run(args);
 }

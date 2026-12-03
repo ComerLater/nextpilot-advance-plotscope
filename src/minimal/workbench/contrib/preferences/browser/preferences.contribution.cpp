@@ -34,7 +34,7 @@ ContributesDoc settingsContributes()
     doc.owner = QString::fromLatin1(kOwner);
 
     ContributedCustomEditor editor;
-    editor.viewType = SettingsEditorProvider::viewType();
+    editor.viewType = SettingsEditor2::viewType();
     editor.displayName = QStringLiteral("设置");
     editor.priority = -10;
     ContributedEditorSelector selector;
@@ -96,9 +96,8 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
     m_declarations = declarations;
     m_editorResolver = editorResolver;
 
-    m_provider = std::make_unique<SettingsEditorProvider>(*m_configuration);
-    m_providerRegistration =
-        m_editorResolver->registerEditor(SettingsEditorProvider::viewType(), m_provider.get(), owner);
+    m_provider = std::make_unique<SettingsEditor2>(*m_configuration);
+    m_providerRegistration = m_editorResolver->registerEditor(SettingsEditor2::viewType(), m_provider.get(), owner);
     if (!m_providerRegistration)
     {
         // provider 失败不能留下已 declare 的半套状态；回滚声明后不再注册命令。
@@ -131,7 +130,7 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
                                                                                 QStringLiteral("编辑器服务未就绪")});
             IResourceEditorInput ref{QStringLiteral("settings:"), QStringLiteral("application/json"),
                                      QStringLiteral("设置")};
-            QWidget *page = editors->openEditor(SettingsEditorProvider::viewType(), ref);
+            QWidget *page = editors->openEditor(SettingsEditor2::viewType(), ref);
             if (!page)
                 return nextpilot::plotscope::foundation::Result<QVariant>(nextpilot::plotscope::foundation::Error{
                     QStringLiteral("NoView"), QStringLiteral("设置编辑器未能打开")});

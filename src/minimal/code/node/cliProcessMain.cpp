@@ -6,7 +6,7 @@
 
 namespace nextpilot::plotscope::code::cli {
 
-int CliProcessMain::run(const CliArgs &args)
+int CliMain::run(const CliArgs &args)
 {
     if (args.verbose)
     {
@@ -24,7 +24,7 @@ int CliProcessMain::run(const CliArgs &args)
     return 0;
 }
 
-int CliProcessMain::listExtensions(const CliArgs &args) const
+int CliMain::listExtensions(const CliArgs &args) const
 {
     // minimal 当前没有扩展宿主，列表为空是真实结果；stdout 保持空，方便脚本消费。
     if (args.verbose)
@@ -35,7 +35,7 @@ int CliProcessMain::listExtensions(const CliArgs &args) const
     return 0;
 }
 
-int CliProcessMain::printStatus(const CliArgs &args) const
+int CliMain::printStatus(const CliArgs &args) const
 {
     QTextStream out(stdout);
     out << "product: " << QCoreApplication::applicationName() << ' ' << QCoreApplication::applicationVersion() << '\n';

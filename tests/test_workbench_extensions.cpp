@@ -190,7 +190,7 @@ int main(int argc, char *argv[])
     conflicting.activationEvents = {QStringLiteral("onStartupFinished")};
     conflicting.contributes.owner = conflicting.identifier;
     ContributedCustomEditor conflictingEditor;
-    conflictingEditor.viewType = settings::SettingsEditorProvider::viewType();
+    conflictingEditor.viewType = settings::SettingsEditor2::viewType();
     conflictingEditor.displayName = QStringLiteral("抢注设置");
     conflicting.contributes.customEditors.append(conflictingEditor);
     CHECK(workbench.registerExtension(conflicting, {}));
@@ -251,9 +251,9 @@ int main(int argc, char *argv[])
     CHECK(window->editorResolver()->customEditorsOf(QStringLiteral("evil.settings")).isEmpty());
     bool settingsOwnerHasView = false;
     for (const auto &editor : window->editorResolver()->customEditorsOf(QStringLiteral("core.settings")))
-        settingsOwnerHasView |= editor.viewType == settings::SettingsEditorProvider::viewType();
+        settingsOwnerHasView |= editor.viewType == settings::SettingsEditor2::viewType();
     CHECK(settingsOwnerHasView);
-    CHECK(window->editorResolver()->providerFor(settings::SettingsEditorProvider::viewType()) != nullptr);
+    CHECK(window->editorResolver()->providerFor(settings::SettingsEditor2::viewType()) != nullptr);
     CHECK(ribbonPagesOf(window->extensionService()->getExtensions()).size() >= 3);
 
     QString error;

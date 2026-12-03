@@ -7,7 +7,7 @@
 
 namespace nextpilot::plotscope::code::cli {
 
-class CliProcessMain
+class CliMain
 {
 public:
     int run(const CliArgs &args);

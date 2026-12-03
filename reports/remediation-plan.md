@@ -166,6 +166,8 @@
   - 批2 机械改名：`CommandMetadata`→`ICommandMetadata`（commands.ts:39）、`Notification`→`INotification`（notification.ts:140）、`Dimension`→`IDimension`（dom.ts:735）、`EditorGroup`→`EditorGroupView`（editorGroupView.ts，仅注释占用处已清）。**已完成**，22 文件。
   - 批3a `IAction2`→`Action2`（actions.ts:816）、`Action2Descriptor`→`IAction2Options`（actions.ts:812）。**已完成**，9 文件。
   - 批3b `LineNumbers`→`LineNumbersOverlay`（lineNumbers.ts:21）、`TitlebarPart`→`BrowserTitlebarPart`（titlebarPart.ts:227）。**已完成**，13 文件。
+  - 批4 `CliProcessMain`→`CliMain`（cliProcessMain.ts:81）、`SettingsEditorProvider`→`SettingsEditor2`（settingsEditor2.ts:121）。**已完成**，7 文件。
+  - `StorageService` 取证修正：**取证显示本仓 `StorageService` 是实现类（`final : IStorageService`，platform/storage/common/storageService.h），对位基准 `storageService.ts` 的实现类（RemoteStorageService/AbstractStorageService）；`IStorageService` 是接口（本仓 storage.h 已有）**。审计"StorageService→IStorageService"是取证错误，类名正确，不改。
   - **剩余深水区项（转轮10 或给依据保留）**：
     - `Action2MenuItem`→`IMenuItem`：本仓已有 IMenuItem（对位 MenuRegistry 项），Action2MenuItem 多一个 menuId 字段（基准 IMenuItem.id），二者语义不同；合并不能简单改名，需改菜单注册机制（appendMenuItem 参数携带 menuId）。**给依据保留/轮10**。
     - `ThemeTokens`→`TokenTheme` 并入 tokenization.h：本仓已有 TokenTheme（editor/common/languages/supports/tokenization.h，对位基准）+ ThemeTokens（platform/theme/common/theme.h，自造），两类字段不同，需深度合并。**轮10**。

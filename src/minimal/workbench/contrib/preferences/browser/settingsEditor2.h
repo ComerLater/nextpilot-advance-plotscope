@@ -16,12 +16,12 @@ class IConfigurationService;
 
 namespace nextpilot::plotscope::workbench::settings {
 
-class SettingsEditorProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class SettingsEditor2 final : public nextpilot::plotscope::workbench::IEditorProvider
 {
 public:
     static QString viewType() { return QStringLiteral("workbench.editor.settings2"); }
 
-    explicit SettingsEditorProvider(nextpilot::plotscope::workbench::IConfigurationService &svc) : m_svc(&svc) {}
+    explicit SettingsEditor2(nextpilot::plotscope::workbench::IConfigurationService &svc) : m_svc(&svc) {}
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
