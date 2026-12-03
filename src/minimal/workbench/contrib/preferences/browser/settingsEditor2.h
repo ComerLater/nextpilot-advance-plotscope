@@ -23,8 +23,8 @@ public:
 
     explicit SettingsEditorProvider(nextpilot::plotscope::workbench::IConfigurationService &svc) : m_svc(&svc) {}
 
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const override;
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override;
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
 
 private:
     nextpilot::plotscope::workbench::IConfigurationService *m_svc = nullptr;

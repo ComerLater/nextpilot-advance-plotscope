@@ -50,8 +50,8 @@ void spin(int timeoutMs = 400)
 class NoInputProvider final : public nextpilot::plotscope::workbench::IEditorProvider
 {
 public:
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &) const override { return true; }
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &, QWidget *parent) override
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &, QWidget *parent) override
     {
         ++createCalls;
         return new QLabel(QStringLiteral("no-input view"), parent);
@@ -81,8 +81,8 @@ TEST_CASE("防抖窗口内连续编辑只同步一次")
     // 逆序析构保证 host（及其子视图）先于 provider 消失，重排会让回调打到已释放的 provider。
     nextpilot::plotscope::workbench::files::TextEditorProvider provider;
     QWidget host;
-    const nextpilot::plotscope::workbench::ResourceRef ref{path, QStringLiteral("text/plain"),
-                                                           QStringLiteral("multi.txt")};
+    const nextpilot::plotscope::workbench::IResourceEditorInput ref{path, QStringLiteral("text/plain"),
+                                                                    QStringLiteral("multi.txt")};
     auto input = provider.createInput(ref);
     REQUIRE(input != nullptr);
     QWidget *viewA = provider.createView(input, ref, &host);
@@ -148,7 +148,7 @@ TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
     REQUIRE(resolver.registerEditor(editor.viewType, provider, doc.owner) != nullptr);
 
     nextpilot::plotscope::workbench::EditorService service(resolver, &layout, &part, &window);
-    const nextpilot::plotscope::workbench::ResourceRef ref{
+    const nextpilot::plotscope::workbench::IResourceEditorInput ref{
         QStringLiteral("test://no-input"), QStringLiteral("application/x-noinput"), QStringLiteral("无输入")};
 
     REQUIRE(part.setActiveGroup(0));

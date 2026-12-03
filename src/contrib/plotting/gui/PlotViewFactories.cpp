@@ -29,7 +29,7 @@ namespace {
 
 // ---- plot.workspace editor provider ----
 //
-// ResourceRef 构成（A2c PR 必答：viewType → scheme → uri 表；uri 语义归 owner——
+// IResourceEditorInput 构成（A2c PR 必答：viewType → scheme → uri 表；uri 语义归 owner——
 // plot 模块自己定义并消费，工作台不解析）：
 //   scheme  : plot://
 //   uri     : plot://workspace（工作区单例：同 ref 复用同一页签）
@@ -48,22 +48,22 @@ public:
     {
     }
 
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const override
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override
     {
-        return ref.uri == QLatin1String("plot://workspace");
+        return ref.resource == QLatin1String("plot://workspace");
     }
 
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override
     {
         Q_UNUSED(ref);
         // 缓存命中（同一 ref）：复用既有页签，不重复建。
-        auto it = m_open.find(ref.uri);
+        auto it = m_open.find(ref.resource);
         if (it != m_open.end() && !it.value().isNull())
             return it.value().data();
 
         auto *panel = new nextpilot::plotscope::workbench::PlotWorkspace(m_app, m_executor, parent);
-        m_open.insert(ref.uri, QPointer<QWidget>(panel));
-        QObject::connect(panel, &QObject::destroyed, panel, [this, uri = ref.uri]() { m_open.remove(uri); });
+        m_open.insert(ref.resource, QPointer<QWidget>(panel));
+        QObject::connect(panel, &QObject::destroyed, panel, [this, uri = ref.resource]() { m_open.remove(uri); });
         return panel;
     }
 
@@ -74,7 +74,7 @@ public:
 
 // ---- plot.instrument editor provider ----
 //
-// ResourceRef 构成：
+// IResourceEditorInput 构成：
 //   scheme  : plot://
 //   uri     : plot://instrument/<kind>（kind=仪表视图种类；不同 kind 各一页签）
 //   mime    : application/x-plot-instrument
@@ -91,28 +91,28 @@ public:
     {
     }
 
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const override
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override
     {
-        return ref.uri.startsWith(QLatin1String("plot://instrument/"));
+        return ref.resource.startsWith(QLatin1String("plot://instrument/"));
     }
 
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override
     {
         // 缓存命中（同一 kind）：复用既有页签，不重复建。
-        auto it = m_open.find(ref.uri);
+        auto it = m_open.find(ref.resource);
         if (it != m_open.end() && !it.value().isNull())
             return it.value().data();
 
         // 解析 uri（owner 语义：plot://instrument/<kind>）。
-        const QString kind = ref.uri.mid(QLatin1String("plot://instrument/").size());
+        const QString kind = ref.resource.mid(QLatin1String("plot://instrument/").size());
         if (kind.isEmpty())
             return nullptr; // 无 kind 的仪表面板无意义，明确拒开（不静默吞页签）
 
         // 经工厂创建：setKind viewAction 处理器 / 活动通道联动都在工厂里接好
         // （createInstrumentPanel），provider 不重复布线。
         QWidget *panel = nextpilot::plotscope::workbench::createInstrumentPanel(m_app, m_executor, parent);
-        m_open.insert(ref.uri, QPointer<QWidget>(panel));
-        QObject::connect(panel, &QObject::destroyed, panel, [this, uri = ref.uri]() { m_open.remove(uri); });
+        m_open.insert(ref.resource, QPointer<QWidget>(panel));
+        QObject::connect(panel, &QObject::destroyed, panel, [this, uri = ref.resource]() { m_open.remove(uri); });
 
         // 面板创建时已登记 plot.instrument.setKind 处理器（createInstrumentPanel），
         // 这里按 ref.kind 切到对应图型——openEditor 的资源语义一次到位。

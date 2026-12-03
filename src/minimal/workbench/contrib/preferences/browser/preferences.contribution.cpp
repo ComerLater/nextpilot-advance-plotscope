@@ -129,7 +129,8 @@ SettingsContribution::SettingsContribution(const instantiation::ServicesAccessor
             if (!editors)
                 return Result<QVariant>(nextpilot::plotscope::foundation::Error{QStringLiteral("NoEditorService"),
                                                                                 QStringLiteral("编辑器服务未就绪")});
-            ResourceRef ref{QStringLiteral("settings:"), QStringLiteral("application/json"), QStringLiteral("设置")};
+            IResourceEditorInput ref{QStringLiteral("settings:"), QStringLiteral("application/json"),
+                                     QStringLiteral("设置")};
             QWidget *page = editors->openEditor(SettingsEditorProvider::viewType(), ref);
             if (!page)
                 return nextpilot::plotscope::foundation::Result<QVariant>(nextpilot::plotscope::foundation::Error{

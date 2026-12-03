@@ -81,7 +81,7 @@ int main(int argc, char *argv[])
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
 
-    using nextpilot::plotscope::workbench::ResourceRef;
+    using nextpilot::plotscope::workbench::IResourceEditorInput;
     using nextpilot::plotscope::workbench::files::SyntaxHighlighter;
     using nextpilot::plotscope::workbench::files::TextFileEditor;
 
@@ -101,10 +101,10 @@ int main(int argc, char *argv[])
     const QString samplePath = dir.filePath(QStringLiteral("sample.cpp"));
     CHECK(writeFile(samplePath, QStringLiteral("int main()\n{\n    return 0;\n}\n")));
 
-    ResourceRef ref;
-    ref.uri = samplePath;
+    IResourceEditorInput ref;
+    ref.resource = samplePath;
     ref.mime = QStringLiteral("text/x-c++src");
-    ref.title = QStringLiteral("sample.cpp");
+    ref.label = QStringLiteral("sample.cpp");
 
     auto *editor = new TextFileEditor(ref);
     editor->resize(640, 480);
@@ -216,8 +216,8 @@ int main(int argc, char *argv[])
     CHECK(editor->toPlainText() == QStringLiteral("alphabeta X"));
 
     // --- 只读页不参与编辑辅助 ---
-    ResourceRef missing;
-    missing.uri = dir.filePath(QStringLiteral("not-there.cpp"));
+    IResourceEditorInput missing;
+    missing.resource = dir.filePath(QStringLiteral("not-there.cpp"));
     missing.mime = QStringLiteral("text/x-c++src");
     auto *readonly = new TextFileEditor(missing);
     readonly->resize(480, 320);
@@ -230,9 +230,9 @@ int main(int argc, char *argv[])
 
     // --- 主题切换刷新 token 色：构造时取一次不再有效 ---
     FakeThemeService theme;
-    ResourceRef themed = ref;
-    themed.uri = dir.filePath(QStringLiteral("themed.cpp"));
-    CHECK(writeFile(themed.uri, QStringLiteral("int value = 1;\n")));
+    IResourceEditorInput themed = ref;
+    themed.resource = dir.filePath(QStringLiteral("themed.cpp"));
+    CHECK(writeFile(themed.resource, QStringLiteral("int value = 1;\n")));
     auto *themedEditor = new TextFileEditor(themed, nullptr, &theme);
     themedEditor->resize(480, 320);
     CHECK(themedEditor->load());

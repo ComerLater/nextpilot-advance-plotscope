@@ -13,7 +13,7 @@
 namespace nextpilot::plotscope::script {
 
 LuaEditorWidget::LuaEditorWidget(nextpilot::plotscope::commands::ICommandService &commands,
-                                 const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent)
+                                 const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent)
     : QWidget(parent), m_ref(ref), m_engine(commands)
 {
     auto *layout = new QVBoxLayout(this);
@@ -41,7 +41,7 @@ LuaEditorWidget::LuaEditorWidget(nextpilot::plotscope::commands::ICommandService
     // print / app.log 输出到编辑器面板；运行期间追加而不是覆盖。
     m_engine.setOutputSink([this](const QString &text) { appendOutput(text); });
 
-    QFile file(m_ref.uri);
+    QFile file(m_ref.resource);
     if (file.open(QIODevice::ReadOnly | QIODevice::Text))
         m_source->setPlainText(QString::fromUtf8(file.readAll()));
 
@@ -63,7 +63,7 @@ LuaEditorWidget::LuaEditorWidget(nextpilot::plotscope::commands::ICommandService
 
 bool LuaEditorWidget::save()
 {
-    QFile file(m_ref.uri);
+    QFile file(m_ref.resource);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
         return false;
     file.write(m_source->toPlainText().toUtf8());
@@ -81,7 +81,7 @@ void LuaEditorWidget::run()
         return;
     m_output->clear();
     setDebugButtons(false);
-    const auto result = m_engine.runString(m_source->toPlainText().toUtf8(), QStringLiteral("=%1").arg(m_ref.title));
+    const auto result = m_engine.runString(m_source->toPlainText().toUtf8(), QStringLiteral("=%1").arg(m_ref.label));
     if (!result)
         appendOutput(QStringLiteral("%1: %2").arg(result.error().code, result.error().message));
     else
@@ -95,7 +95,7 @@ void LuaEditorWidget::runDebug()
     m_output->clear();
     setDebugButtons(false);
     const auto result = m_engine.runStringDebug(
-        m_source->toPlainText().toUtf8(), QStringLiteral("=%1").arg(m_ref.title), m_breakpoints,
+        m_source->toPlainText().toUtf8(), QStringLiteral("=%1").arg(m_ref.label), m_breakpoints,
         [this](const LuaEngine::DebugPause &pause) {
             appendOutput(QStringLiteral("暂停 line=%1 reason=%2").arg(pause.line).arg(pause.reason));
             for (auto it = pause.locals.begin(); it != pause.locals.end(); ++it)

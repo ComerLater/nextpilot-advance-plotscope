@@ -31,14 +31,14 @@ public:
 
     // 资源 → viewType 匹配（selector 的 mime / filenamePattern，priority 降序；
     // 须有运行层 provider 才算命中）。未命中返回空串。
-    virtual QString editorViewTypeFor(const workbench::ResourceRef &ref) const = 0;
+    virtual QString editorViewTypeFor(const workbench::IResourceEditorInput &ref) const = 0;
 
     // 按 viewType 取 provider（未注册返回 nullptr；借用指针）。
     virtual nextpilot::plotscope::workbench::IEditorProvider *providerFor(const QString &viewType) const = 0;
 
     // 打开编辑器内容（VSCode 对位 `IEditorService.openEditor`）：工作台侧实现负责
     // createEditor 转发与中央区摆放；viewType 未注册或 provider 拒开返回 nullptr。
-    virtual QWidget *openEditor(const QString &viewType, const workbench::ResourceRef &ref) = 0;
+    virtual QWidget *openEditor(const QString &viewType, const workbench::IResourceEditorInput &ref) = 0;
 };
 
 // 纯接口（无 QObject 基类）：registerSingleton 存接口地址，getService static_cast 恒安全。

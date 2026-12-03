@@ -13,8 +13,8 @@ namespace {
 constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
 } // namespace
 
-TextFileEditor::TextFileEditor(const ResourceRef &ref, QWidget *parent, IThemeService *theme)
-    : AbstractTextEditor(parent, theme), m_ref(ref), m_path(ref.uri)
+TextFileEditor::TextFileEditor(const IResourceEditorInput &ref, QWidget *parent, IThemeService *theme)
+    : AbstractTextEditor(parent, theme), m_ref(ref), m_path(ref.resource)
 {
     connect(this, &QPlainTextEdit::textChanged, this, [this]() { markDirtyFromEdit(); });
 
@@ -23,7 +23,7 @@ TextFileEditor::TextFileEditor(const ResourceRef &ref, QWidget *parent, IThemeSe
     saveShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(saveShortcut, &QShortcut::activated, this, [this]() { save(); });
 
-    setLanguageFromPath(ref.uri);
+    setLanguageFromPath(ref.resource);
 }
 
 bool TextFileEditor::load()

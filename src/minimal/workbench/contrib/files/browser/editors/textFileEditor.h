@@ -16,11 +16,11 @@ namespace nextpilot::plotscope::workbench::files {
 class TextFileEditor final : public AbstractTextEditor
 {
 public:
-    explicit TextFileEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent = nullptr,
+    explicit TextFileEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
                             IThemeService *theme = nullptr);
 
     QString filePath() const { return m_path; }
-    nextpilot::plotscope::workbench::ResourceRef resourceRef() const { return m_ref; }
+    nextpilot::plotscope::workbench::IResourceEditorInput resource() const { return m_ref; }
     bool isDirty() const { return m_dirty; }
     bool load();
     bool save();
@@ -41,7 +41,7 @@ private:
     void markDirtyFromEdit();
     void showUnavailable(const QString &message);
 
-    nextpilot::plotscope::workbench::ResourceRef m_ref;
+    nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     QString m_path;
     bool m_dirty = false;
     bool m_loading = false;

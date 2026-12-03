@@ -111,7 +111,7 @@ IEditorProvider *EditorResolverService::providerFor(const QString &viewType) con
     return it == m_providers.constEnd() ? nullptr : it.value().provider;
 }
 
-QString EditorResolverService::resolveEditor(const ResourceRef &ref) const
+QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref) const
 {
     // priority 降序取第一个「有声明、运行层 provider 在位且 canOpen」的 viewType。
     // 只看 selector 会让 settings 这类声明抢走普通 JSON 文件：它的 selector 是
@@ -131,7 +131,7 @@ QString EditorResolverService::resolveEditor(const ResourceRef &ref) const
                 hit = true;
                 break;
             }
-            if (!sel.filenamePattern.isEmpty() && globMatch(sel.filenamePattern, ref.uri))
+            if (!sel.filenamePattern.isEmpty() && globMatch(sel.filenamePattern, ref.resource))
             {
                 hit = true;
                 break;

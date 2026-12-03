@@ -731,8 +731,8 @@ ContributesDoc PlotModule::contributes() const
     // 经 openEditor 透传（ref owner 构造，工作台不解析）。
     plotActivity.panelTypes = {QStringLiteral("plot.properties")};
     plotActivity.centralEditor = QStringLiteral("plot.workspace");
-    plotActivity.centralRef = nextpilot::plotscope::workbench::ResourceRef{QStringLiteral("plot://workspace"),
-                                                                           QString(), QStringLiteral("绘图工作区")};
+    plotActivity.centralRef = nextpilot::plotscope::workbench::IResourceEditorInput{
+        QStringLiteral("plot://workspace"), QString(), QStringLiteral("绘图工作区")};
     c.viewContainers.append(plotActivity);
 
     c.ribbonPages.append(RibbonPageDescriptor{QStringLiteral("ribbon.page.plot"), QStringLiteral("绘图"), 3});
@@ -863,15 +863,15 @@ void PlotModule::onAttach(nextpilot::plotscope::workbench::IViewsService *views,
     Q_UNUSED(views);
     Q_UNUSED(statusbar);
     // 声明灌回后的运行时入口：中央画布工作区需要编辑器服务，headless 恒空。
-    // A2c：中央画布工作区 editor 化——openEditor + ResourceRef（uri 语义归 plot：
+    // A2c：中央画布工作区 editor 化——openEditor + IResourceEditorInput（uri 语义归 plot：
     // plot://workspace 单例，同 ref 复用同一页签；声明/注册见 PlotViewFactories）。
     m_editor = editor;
     if (!m_editor)
         return;
-    nextpilot::plotscope::workbench::ResourceRef wsRef;
-    wsRef.uri = QStringLiteral("plot://workspace");
+    nextpilot::plotscope::workbench::IResourceEditorInput wsRef;
+    wsRef.resource = QStringLiteral("plot://workspace");
     wsRef.mime = QStringLiteral("application/x-plot-workspace");
-    wsRef.title = QStringLiteral("绘图工作区");
+    wsRef.label = QStringLiteral("绘图工作区");
     m_editor->openEditor(QStringLiteral("plot.workspace"), wsRef);
 
     // plot.instrument.open：Ribbon 图库（plot.type.<kind>）切到专用仪表视图的
@@ -899,10 +899,10 @@ void PlotModule::onAttach(nextpilot::plotscope::workbench::IViewsService *views,
                                         return fail(err::Unsupported, QStringLiteral("图型待接入"));
                                     if (!m_editor)
                                         return fail(err::Unsupported, QStringLiteral("仪表视图需要 GUI 环境"));
-                                    nextpilot::plotscope::workbench::ResourceRef ref;
-                                    ref.uri = QStringLiteral("plot://instrument/") + instrKind;
+                                    nextpilot::plotscope::workbench::IResourceEditorInput ref;
+                                    ref.resource = QStringLiteral("plot://instrument/") + instrKind;
                                     ref.mime = QStringLiteral("application/x-plot-instrument");
-                                    ref.title = QStringLiteral("#") + instrKind;
+                                    ref.label = QStringLiteral("#") + instrKind;
                                     QWidget *w = m_editor->openEditor(QStringLiteral("plot.instrument"), ref);
                                     return Result<QVariant>(QVariant(w != nullptr));
                                 });

@@ -171,11 +171,11 @@ void ScriptModule::initialize(InstantiationService &services)
                 return fail(err::Unsupported, QStringLiteral("批量处理不可用"));
             if (!m_editor)
                 return fail(err::Unsupported, QStringLiteral("批量汇总需要 GUI 环境"));
-            if (!m_editor->openEditor(
-                    QStringLiteral("script.batchSummary"),
-                    nextpilot::plotscope::workbench::ResourceRef{QStringLiteral("script://batch/summary"),
-                                                                 QStringLiteral("application/x-script-batch-summary"),
-                                                                 QStringLiteral("批量汇总")}))
+            if (!m_editor->openEditor(QStringLiteral("script.batchSummary"),
+                                      nextpilot::plotscope::workbench::IResourceEditorInput{
+                                          QStringLiteral("script://batch/summary"),
+                                          QStringLiteral("application/x-script-batch-summary"),
+                                          QStringLiteral("批量汇总")}))
                 return fail(err::Unsupported, QStringLiteral("批量汇总面板不可用"));
             QVariantMap picked = params;
             if (!picked.contains(QStringLiteral("dir")))
@@ -407,8 +407,9 @@ void ScriptModule::registerWorkbenchActions(nextpilot::plotscope::uischema::IScr
             out = fail(err::Unsupported, QStringLiteral("脚本编辑器需要 GUI 环境"));
             return false;
         }
-        return m_editor->openEditor(QStringLiteral("script.editor"), nextpilot::plotscope::workbench::ResourceRef{
-                                                                         QStringLiteral("script://editor"),
+        return m_editor->openEditor(
+                   QStringLiteral("script.editor"),
+                   nextpilot::plotscope::workbench::IResourceEditorInput{QStringLiteral("script://editor"),
                                                                          QStringLiteral("application/x-script-editor"),
                                                                          QStringLiteral("脚本编辑器")}) != nullptr;
     };
@@ -591,8 +592,8 @@ ContributesDoc ScriptModule::contributes() const
     scriptActivity.ribbonPage = QStringLiteral("ribbon.page.script");
     scriptActivity.panelTypes = {QStringLiteral("script.files")};   // A2c：script-files 归位 view id
     scriptActivity.centralEditor = QStringLiteral("script.editor"); // A2c：script-editor editor 化
-    scriptActivity.centralRef = nextpilot::plotscope::workbench::ResourceRef{QStringLiteral("script://editor"),
-                                                                             QString(), QStringLiteral("脚本编辑器")};
+    scriptActivity.centralRef = nextpilot::plotscope::workbench::IResourceEditorInput{
+        QStringLiteral("script://editor"), QString(), QStringLiteral("脚本编辑器")};
     c.viewContainers.append(scriptActivity);
 
     using nextpilot::plotscope::workbench::UiAction;

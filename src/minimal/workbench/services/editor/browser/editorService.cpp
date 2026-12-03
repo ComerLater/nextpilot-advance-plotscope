@@ -16,11 +16,14 @@ EditorService::EditorService(IEditorResolverService &resolver, Layout *layout, E
 
 QList<ContributedCustomEditor> EditorService::customEditors() const { return m_resolver.allCustomEditors(); }
 
-QString EditorService::editorViewTypeFor(const ResourceRef &ref) const { return m_resolver.resolveEditor(ref); }
+QString EditorService::editorViewTypeFor(const IResourceEditorInput &ref) const
+{
+    return m_resolver.resolveEditor(ref);
+}
 
 IEditorProvider *EditorService::providerFor(const QString &viewType) const { return m_resolver.providerFor(viewType); }
 
-QWidget *EditorService::openEditor(const QString &viewType, const ResourceRef &ref)
+QWidget *EditorService::openEditor(const QString &viewType, const IResourceEditorInput &ref)
 {
     if (viewType.isEmpty())
         return nullptr;
@@ -31,7 +34,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const ResourceRef &r
         return nullptr;
 
     // 键带 viewType：输入归 provider，同一资源换 provider 不复用上一家的模型。
-    const QString refKey = viewType + QLatin1Char('\n') + ref.uri + QLatin1Char('\n') + ref.mime;
+    const QString refKey = viewType + QLatin1Char('\n') + ref.resource + QLatin1Char('\n') + ref.mime;
     const int activeGroup = m_editor ? m_editor->activeGroupIndex() : 0;
 
     pruneViews(refKey);
@@ -115,11 +118,11 @@ bool EditorService::viewIsOpen(QWidget *view) const
     return m_editor != nullptr && m_editor->groupIndexOfContent(view) >= 0;
 }
 
-QString EditorService::titleFor(const ResourceRef &ref, const QString &viewType) const
+QString EditorService::titleFor(const IResourceEditorInput &ref, const QString &viewType) const
 {
-    // 页签标题：ref.title（资源名）优先，空则回退声明里的 displayName。
-    if (!ref.title.isEmpty())
-        return ref.title;
+    // 页签标题：ref.label（资源名）优先，空则回退声明里的 displayName。
+    if (!ref.label.isEmpty())
+        return ref.label;
     for (const ContributedCustomEditor &editor : m_resolver.allCustomEditors())
         if (editor.viewType == viewType)
             return editor.displayName;

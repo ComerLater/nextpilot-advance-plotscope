@@ -53,15 +53,21 @@ void waitForSync(int timeoutMs = 800)
 class RejectingProvider final : public nextpilot::plotscope::workbench::IEditorProvider
 {
 public:
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &) const override { return false; }
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &, QWidget *) override { return nullptr; }
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return false; }
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &, QWidget *) override
+    {
+        return nullptr;
+    }
 };
 
 class AcceptingProvider final : public nextpilot::plotscope::workbench::IEditorProvider
 {
 public:
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &) const override { return true; }
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &, QWidget *) override { return nullptr; }
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &, QWidget *) override
+    {
+        return nullptr;
+    }
 };
 
 // 壳侧多实例契约用的桩 provider：不走任何业务，只数调用次数并给出可区分视图。
@@ -70,27 +76,30 @@ public:
 class StubSharedInput final : public nextpilot::plotscope::workbench::IEditorInput
 {
 public:
-    explicit StubSharedInput(const nextpilot::plotscope::workbench::ResourceRef &ref) : m_ref(ref) {}
-    nextpilot::plotscope::workbench::ResourceRef resource() const override { return m_ref; }
+    explicit StubSharedInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) : m_ref(ref) {}
+    nextpilot::plotscope::workbench::IResourceEditorInput resource() const override { return m_ref; }
 
 private:
-    nextpilot::plotscope::workbench::ResourceRef m_ref;
+    nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
 };
 
 class SharedStubProvider final : public nextpilot::plotscope::workbench::IEditorProvider
 {
 public:
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &) const override { return true; }
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &, QWidget *) override { return nullptr; }
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &, QWidget *) override
+    {
+        return nullptr;
+    }
 
     std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput>
-    createInput(const nextpilot::plotscope::workbench::ResourceRef &ref) override
+    createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override
     {
         ++inputCalls;
         return std::make_shared<StubSharedInput>(ref);
     }
     QWidget *createView(const std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> &input,
-                        const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override
+                        const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override
     {
         Q_UNUSED(ref);
         ++viewCalls;
@@ -163,27 +172,27 @@ int main(int argc, char **argv)
         CHECK(resolver.registerEditor(editor.viewType, &rejecting, doc.owner) != nullptr);
         CHECK(resolver.registerEditor(fallback.viewType, &low, doc.owner) != nullptr);
         CHECK(resolver.registerEditor(custom.viewType, &high, doc.owner) != nullptr);
-        ResourceRef text{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("a.txt")};
+        IResourceEditorInput text{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("a.txt")};
         CHECK(resolver.resolveEditor(text) == custom.viewType);
     }
 
     // provider 选型：文件必须存在且是普通文件；扩展名可判定的纯文本直接接。
     {
         nextpilot::plotscope::workbench::files::TextEditorProvider provider;
-        CHECK(!provider.canOpen(nextpilot::plotscope::workbench::ResourceRef{missingPath, QStringLiteral("text/plain"),
-                                                                             QStringLiteral("missing.txt")}));
-        CHECK(provider.canOpen(nextpilot::plotscope::workbench::ResourceRef{textPath, QStringLiteral("text/plain"),
-                                                                            QStringLiteral("hello.txt")}));
+        CHECK(!provider.canOpen(nextpilot::plotscope::workbench::IResourceEditorInput{
+            missingPath, QStringLiteral("text/plain"), QStringLiteral("missing.txt")}));
+        CHECK(provider.canOpen(nextpilot::plotscope::workbench::IResourceEditorInput{
+            textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")}));
 
         QWidget host;
-        auto *first =
-            provider.createEditor(nextpilot::plotscope::workbench::ResourceRef{textPath, QStringLiteral("text/plain"),
-                                                                               QStringLiteral("hello.txt")},
-                                  &host);
-        auto *second =
-            provider.createEditor(nextpilot::plotscope::workbench::ResourceRef{textPath, QStringLiteral("text/plain"),
-                                                                               QStringLiteral("hello.txt")},
-                                  &host);
+        auto *first = provider.createEditor(
+            nextpilot::plotscope::workbench::IResourceEditorInput{textPath, QStringLiteral("text/plain"),
+                                                                  QStringLiteral("hello.txt")},
+            &host);
+        auto *second = provider.createEditor(
+            nextpilot::plotscope::workbench::IResourceEditorInput{textPath, QStringLiteral("text/plain"),
+                                                                  QStringLiteral("hello.txt")},
+            &host);
         // 新契约：同一资源的第二次打开是共享模型的另一个视图，不再是同一个控件。
         CHECK(first != nullptr);
         CHECK(second != nullptr);
@@ -195,16 +204,16 @@ int main(int argc, char **argv)
         class ForeignInput final : public nextpilot::plotscope::workbench::IEditorInput
         {
         public:
-            explicit ForeignInput(const nextpilot::plotscope::workbench::ResourceRef &ref) : m_ref(ref) {}
-            nextpilot::plotscope::workbench::ResourceRef resource() const override { return m_ref; }
+            explicit ForeignInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) : m_ref(ref) {}
+            nextpilot::plotscope::workbench::IResourceEditorInput resource() const override { return m_ref; }
 
         private:
-            nextpilot::plotscope::workbench::ResourceRef m_ref;
+            nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
         };
         nextpilot::plotscope::workbench::files::TextEditorProvider provider;
         QWidget host;
-        const nextpilot::plotscope::workbench::ResourceRef ref{textPath, QStringLiteral("text/plain"),
-                                                               QStringLiteral("hello.txt")};
+        const nextpilot::plotscope::workbench::IResourceEditorInput ref{textPath, QStringLiteral("text/plain"),
+                                                                        QStringLiteral("hello.txt")};
         const auto own = provider.createInput(ref);
         CHECK(own != nullptr);
         CHECK(provider.createView(own, ref, &host) != nullptr);
@@ -216,14 +225,14 @@ int main(int argc, char **argv)
     {
         nextpilot::plotscope::workbench::files::TextEditorProvider provider;
         QWidget host;
-        auto *first = dynamic_cast<nextpilot::plotscope::workbench::files::TextFileEditor *>(
-            provider.createEditor(nextpilot::plotscope::workbench::ResourceRef{dirtyAPath, QStringLiteral("text/plain"),
-                                                                               QStringLiteral("dirty-a.txt")},
-                                  &host));
-        auto *second = dynamic_cast<nextpilot::plotscope::workbench::files::TextFileEditor *>(
-            provider.createEditor(nextpilot::plotscope::workbench::ResourceRef{dirtyBPath, QStringLiteral("text/plain"),
-                                                                               QStringLiteral("dirty-b.txt")},
-                                  &host));
+        auto *first = dynamic_cast<nextpilot::plotscope::workbench::files::TextFileEditor *>(provider.createEditor(
+            nextpilot::plotscope::workbench::IResourceEditorInput{dirtyAPath, QStringLiteral("text/plain"),
+                                                                  QStringLiteral("dirty-a.txt")},
+            &host));
+        auto *second = dynamic_cast<nextpilot::plotscope::workbench::files::TextFileEditor *>(provider.createEditor(
+            nextpilot::plotscope::workbench::IResourceEditorInput{dirtyBPath, QStringLiteral("text/plain"),
+                                                                  QStringLiteral("dirty-b.txt")},
+            &host));
         CHECK(first != nullptr);
         CHECK(second != nullptr);
 
@@ -360,11 +369,11 @@ int main(int argc, char **argv)
     // 同文档多视图：同一文件在两组各开一份，模型共享（编辑互见、保存一次落盘、关一个留一个）。
     if (auto *part = workbench->editorPart())
     {
-        using nextpilot::plotscope::workbench::ResourceRef;
-        const ResourceRef ref{textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")};
+        using nextpilot::plotscope::workbench::IResourceEditorInput;
+        const IResourceEditorInput ref{textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")};
         const QString viewType = nextpilot::plotscope::workbench::files::textEditorViewType();
         // 同一性只认 uri+mime：同资源换标题仍视为同一个输入。
-        CHECK(ref == (ResourceRef{textPath, QStringLiteral("text/plain"), QStringLiteral("另一个标题")}));
+        CHECK(ref == (IResourceEditorInput{textPath, QStringLiteral("text/plain"), QStringLiteral("另一个标题")}));
 
         CHECK(part->setActiveGroup(0));
         QWidget *firstView = workbench->editorService()->openEditor(viewType, ref);
@@ -452,8 +461,8 @@ int main(int argc, char **argv)
         auto *stubProvider = new SharedStubProvider;
         CHECK(resolver->registerEditor(stub.viewType, stubProvider, stubDoc.owner) != nullptr);
 
-        const ResourceRef stubRef{QStringLiteral("test://shared-doc"), QStringLiteral("application/x-test-stub"),
-                                  QStringLiteral("共享文档")};
+        const IResourceEditorInput stubRef{QStringLiteral("test://shared-doc"),
+                                           QStringLiteral("application/x-test-stub"), QStringLiteral("共享文档")};
         CHECK(part->setActiveGroup(0));
         QWidget *viewA = workbench->editorService()->openEditor(stub.viewType, stubRef);
         CHECK(viewA != nullptr);
@@ -507,7 +516,7 @@ int main(int argc, char **argv)
         auto *secondProvider = new nextpilot::plotscope::workbench::files::TextEditorProvider;
         CHECK(resolver->registerEditor(second.viewType, secondProvider, doc.owner) != nullptr);
 
-        const ResourceRef shared{textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")};
+        const IResourceEditorInput shared{textPath, QStringLiteral("text/plain"), QStringLiteral("hello.txt")};
         CHECK(part->setActiveGroup(0));
         QWidget *first = workbench->editorService()->openEditor(
             nextpilot::plotscope::workbench::files::textEditorViewType(), shared);

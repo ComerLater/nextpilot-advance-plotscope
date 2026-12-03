@@ -18,9 +18,9 @@ class LuaEditorProvider final : public nextpilot::plotscope::workbench::IEditorP
 public:
     explicit LuaEditorProvider(nextpilot::plotscope::commands::ICommandService &commands);
 
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const override;
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override;
-    bool save(const nextpilot::plotscope::workbench::ResourceRef &ref) override;
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
+    bool save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool isDirty() const override;
     void setDirtyCallback(std::function<void(bool)> callback) override;
 

@@ -8,25 +8,26 @@ LuaEditorProvider::LuaEditorProvider(nextpilot::plotscope::commands::ICommandSer
 {
 }
 
-bool LuaEditorProvider::canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const
+bool LuaEditorProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
 {
-    return ref.uri.endsWith(QStringLiteral(".lua"), Qt::CaseInsensitive);
+    return ref.resource.endsWith(QStringLiteral(".lua"), Qt::CaseInsensitive);
 }
 
-QWidget *LuaEditorProvider::createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent)
+QWidget *LuaEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                                         QWidget *parent)
 {
     auto *editor = new LuaEditorWidget(m_commands, ref, parent);
     editor->setDirtyCallback([this](bool dirty) {
         if (m_dirtyCallback)
             m_dirtyCallback(dirty);
     });
-    m_editors.insert(ref.uri, editor);
+    m_editors.insert(ref.resource, editor);
     return editor;
 }
 
-bool LuaEditorProvider::save(const nextpilot::plotscope::workbench::ResourceRef &ref)
+bool LuaEditorProvider::save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    LuaEditorWidget *editor = m_editors.value(ref.uri).data();
+    LuaEditorWidget *editor = m_editors.value(ref.resource).data();
     return editor && editor->save();
 }
 

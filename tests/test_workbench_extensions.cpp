@@ -262,8 +262,8 @@ int main(int argc, char *argv[])
     // Settings 贡献：命令、provider、编辑器页签与配置写回必须闭环。
     CHECK(window->editorService() != nullptr);
     CHECK(window->invokeCommand(QStringLiteral("workbench.action.openSettings"), &error));
-    const ResourceRef settingsRef{QStringLiteral("settings:"), QStringLiteral("application/json"),
-                                  QStringLiteral("设置")};
+    const IResourceEditorInput settingsRef{QStringLiteral("settings:"), QStringLiteral("application/json"),
+                                           QStringLiteral("设置")};
     auto *settingsPage = window->editorService()->openEditor(QStringLiteral("workbench.editor.settings2"), settingsRef);
     CHECK(settingsPage != nullptr);
     settings::SettingsEditorWidget *settingsWidget = nullptr;

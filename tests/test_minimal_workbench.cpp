@@ -132,12 +132,13 @@ int main(int argc, char *argv[])
         QString error;
         CHECK(window->invokeCommand(QStringLiteral("workbench.action.openSettings"), &error));
 
-        ResourceRef ref{QStringLiteral("settings:"), QStringLiteral("application/json"), QStringLiteral("设置")};
+        IResourceEditorInput ref{QStringLiteral("settings:"), QStringLiteral("application/json"),
+                                 QStringLiteral("设置")};
         auto *page = window->editorService()->openEditor(QStringLiteral("workbench.editor.settings2"), ref);
         CHECK(page != nullptr);
         CHECK(page == gearPage);
         auto *pageAgain = window->editorService()->openEditor(QStringLiteral("workbench.editor.settings2"), ref);
-        CHECK(pageAgain == page); // 同一 ResourceRef 必须复用页签，不新建
+        CHECK(pageAgain == page); // 同一 IResourceEditorInput 必须复用页签，不新建
 
         settings::SettingsEditorWidget *editor = nullptr;
         editor = qobject_cast<settings::SettingsEditorWidget *>(page);
@@ -233,8 +234,8 @@ int main(int argc, char *argv[])
 
         // A0-M7j 新数据源：把带符号的真实文本编辑器放进中央区，验证 @ 符号 / : 跳转 / % 文件搜索。
         window->layout()->dockHost(window, window->editorPart());
-        nextpilot::plotscope::workbench::ResourceRef ref{symbolsPath, QStringLiteral("text/plain"),
-                                                         QStringLiteral("sample.cpp")};
+        nextpilot::plotscope::workbench::IResourceEditorInput ref{symbolsPath, QStringLiteral("text/plain"),
+                                                                  QStringLiteral("sample.cpp")};
         auto *textEditor = new nextpilot::plotscope::workbench::files::TextFileEditor(ref, window);
         CHECK(textEditor->load());
         CHECK(window->editorPart()->setContent(textEditor, QStringLiteral("sample.cpp"), QIcon()) != nullptr);

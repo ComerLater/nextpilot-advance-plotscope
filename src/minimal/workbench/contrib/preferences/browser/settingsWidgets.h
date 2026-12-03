@@ -40,7 +40,7 @@ class SettingsEditorWidget : public QWidget
     Q_OBJECT
 public:
     explicit SettingsEditorWidget(IConfigurationService &svc, QWidget *parent = nullptr);
-    void setResourceRef(const ResourceRef &ref) { m_ref = ref; }
+    void setResource(const IResourceEditorInput &ref) { m_ref = ref; }
 
     // ---- 测试驱动面 ----
     void setSearch(const QString &text);
@@ -59,8 +59,8 @@ public:
     bool focusSection(const QString &section);
     // 最近一次聚焦的状态（空 = 未聚焦；否则为诊断串，命中和未命中都有可读反馈）。
     QString focusDiagnostic() const { return m_focusDiagnostic; }
-    // 本页签对应的资源（§3.0.12：中央区页签必须能回答"打开的是哪个 ResourceRef"）。
-    ResourceRef resourceRef() const { return m_ref; }
+    // 本页签对应的资源（§3.0.12：中央区页签必须能回答"打开的是哪个 IResourceEditorInput"）。
+    IResourceEditorInput resource() const { return m_ref; }
     // 层级提示：默认 / user / workspace / document。
     QString layerHintOf(const QString &key) const;
 
@@ -93,10 +93,10 @@ private:
     };
     QList<Row> m_rows;
     bool m_jsonMode = false;
-    ResourceRef m_ref;         // createEditor 传入的资源
-    QString m_focusCategory;   // 非空 = 按 spec.id 聚焦命中后的 category（只显示该组）
-    QStringList m_focusKeys;   // 聚焦命中组的属性 key；组内无 category 时也按 key 精确过滤
-    QString m_focusDiagnostic; // 最近一次 focusSection 的反馈
+    IResourceEditorInput m_ref; // createEditor 传入的资源
+    QString m_focusCategory;    // 非空 = 按 spec.id 聚焦命中后的 category（只显示该组）
+    QStringList m_focusKeys;    // 聚焦命中组的属性 key；组内无 category 时也按 key 精确过滤
+    QString m_focusDiagnostic;  // 最近一次 focusSection 的反馈
 };
 
 } // namespace nextpilot::plotscope::workbench::settings

@@ -182,10 +182,10 @@ struct ContributedViewContainer
     // Activity Bar 入口（area=activitybar）的归属字段；普通 sidebar/bottom/auxiliary/ribbon
     // 容器留空。A0-M6b 前挂在 ActivityItem 上，现由容器承载：ActivityItem 只描述入口外观，
     // 归属绑定归容器声明，工作台/装配期只消费不解析业务语义。
-    QStringList panelTypes; // 属于本 activity 的面板类型 id
-    QString centralEditor;  // 点击后打开的中央编辑器 viewType（空=不动中央）
-    ResourceRef centralRef; // 中央编辑器资源引用（owner 构造，工作台只消费不解析）
-    QString ribbonPage;     // 点击后切到的 ribbon 页 id
+    QStringList panelTypes;          // 属于本 activity 的面板类型 id
+    QString centralEditor;           // 点击后打开的中央编辑器 viewType（空=不动中央）
+    IResourceEditorInput centralRef; // 中央编辑器资源引用（owner 构造，工作台只消费不解析）
+    QString ribbonPage;              // 点击后切到的 ribbon 页 id
 };
 
 // contributes.views[] —— 视图（面板），container 指向 viewsContainers[].id。

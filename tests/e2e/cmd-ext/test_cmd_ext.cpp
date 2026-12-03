@@ -51,11 +51,11 @@ int g_failed = 0;
 class FakeWebProvider final : public nextpilot::plotscope::registry::IEditorProvider
 {
 public:
-    bool canOpen(const nextpilot::plotscope::registry::ResourceRef &ref) const override
+    bool canOpen(const nextpilot::plotscope::registry::IResourceEditorInput &ref) const override
     {
         return ref.mime == QLatin1String("text/html");
     }
-    QWidget *createEditor(const nextpilot::plotscope::registry::ResourceRef &, QWidget *parent) override
+    QWidget *createEditor(const nextpilot::plotscope::registry::IResourceEditorInput &, QWidget *parent) override
     {
         return new QWidget(parent);
     }
@@ -231,7 +231,7 @@ int main(int argc, char *argv[])
     }
 
     // ---- A8b-M3-a 第 2 笔 e2e：customEditors + registerEditorProvider + 四语义链路 ----
-    using nextpilot::plotscope::registry::ResourceRef;
+    using nextpilot::plotscope::registry::IResourceEditorInput;
     using nextpilot::plotscope::workbench::IEditorService;
     // 表里还挂着内置声明（core.text / core.settings），按 owner 过滤后判本扩展那一条。
     int mineEditors = 0;
@@ -325,8 +325,9 @@ int main(int argc, char *argv[])
                 settingsDeclared = true;
         CHECK(settingsDeclared);
     }
-    ResourceRef html{QStringLiteral("https://example.com"), QStringLiteral("text/html"), QStringLiteral("示例页")};
-    ResourceRef txt{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("备注")};
+    IResourceEditorInput html{QStringLiteral("https://example.com"), QStringLiteral("text/html"),
+                              QStringLiteral("示例页")};
+    IResourceEditorInput txt{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("备注")};
     if (editorSvc && viewsReg)
     {
         // 声明随 bind 灌进同一张 ViewRegistry；读回含扩展 web + 内置 text（core.text）
@@ -369,7 +370,7 @@ int main(int argc, char *argv[])
             srcFile.close();
             auto *textProv = viewsReg->editorProvider(QStringLiteral("text"));
             CHECK(textProv != nullptr);
-            ResourceRef target{dstPath, QStringLiteral("text/plain"), srcPath};
+            IResourceEditorInput target{dstPath, QStringLiteral("text/plain"), srcPath};
             CHECK(textProv->saveAs(target));
             QFile dstFile(dstPath);
             CHECK(dstFile.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -387,8 +388,8 @@ int main(int argc, char *argv[])
     // ---- e2e：内置 settings 编辑器（owner core.settings）----
     {
         // headless 判据：editorViewTypeFor(settings: application/json) 命中 settings2。
-        ResourceRef settingsRef{QStringLiteral("settings:"), QStringLiteral("application/json"),
-                                QStringLiteral("设置")};
+        IResourceEditorInput settingsRef{QStringLiteral("settings:"), QStringLiteral("application/json"),
+                                         QStringLiteral("设置")};
         CHECK(viewsReg->editorViewTypeFor(settingsRef) == QLatin1String("workbench.editor.settings2"));
         // 打开页与页内交互都是工作台读面能力（editorService 由主窗口装配登记）；headless 无工作台则跳过，
         // 缺席不判红——asar 前的断言已由 ViewRegistry 真源给出等价证据。
@@ -486,7 +487,7 @@ int main(int argc, char *argv[])
         CHECK(static_cast<bool>(opened));
         // 扩展 handler 让出 workbench.* 前缀：触发计数必须归零（不会被扩展 handler 抢）。
         CHECK(activation.triggeredCount(QStringLiteral("workbench.action.openSettings")) == 0);
-        // 命令执行后"页签"（编辑器页）能回答自己的 ResourceRef（headless 断言，§3.0.12）。
+        // 命令执行后"页签"（编辑器页）能回答自己的 IResourceEditorInput（headless 断言，§3.0.12）。
         auto *wbHandler = services->getService<assembly::WorkbenchCommandHandler>(QStringLiteral("workbench.commands"));
         CHECK(wbHandler != nullptr);
         if (wbHandler)
@@ -497,10 +498,10 @@ int main(int argc, char *argv[])
             CHECK(settingsPage != nullptr);
             if (settingsPage)
             {
-                const auto ref = settingsPage->resourceRef();
-                CHECK(ref.uri == QLatin1String("settings:"));
+                const auto ref = settingsPage->resource();
+                CHECK(ref.resource == QLatin1String("settings:"));
                 CHECK(ref.mime == QLatin1String("application/json"));
-                CHECK(ref.title == QStringLiteral("设置"));
+                CHECK(ref.label == QStringLiteral("设置"));
             }
         }
     }

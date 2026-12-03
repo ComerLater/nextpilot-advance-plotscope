@@ -20,12 +20,12 @@ class LuaEditorWidget final : public QWidget
 {
 public:
     LuaEditorWidget(nextpilot::plotscope::commands::ICommandService &commands,
-                    const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent = nullptr);
+                    const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr);
 
     bool save();
     bool dirty() const;
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
-    const nextpilot::plotscope::workbench::ResourceRef &resource() const { return m_ref; }
+    const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
 private:
     void run();
@@ -34,7 +34,7 @@ private:
     void appendOutput(const QString &text);
     void setDebugButtons(bool paused);
 
-    nextpilot::plotscope::workbench::ResourceRef m_ref;
+    nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     LuaEngine m_engine;
     QPlainTextEdit *m_source = nullptr;
     QLabel *m_output = nullptr;

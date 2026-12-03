@@ -1464,9 +1464,9 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
             const QFileInfo fileInfo(path);
             if (!fileInfo.isFile() || !m_editorService)
                 return;
-            const ResourceRef ref{fileInfo.absoluteFilePath(),
-                                  QMimeDatabase().mimeTypeForFile(fileInfo, QMimeDatabase::MatchDefault).name(),
-                                  fileInfo.fileName()};
+            const IResourceEditorInput ref{
+                fileInfo.absoluteFilePath(),
+                QMimeDatabase().mimeTypeForFile(fileInfo, QMimeDatabase::MatchDefault).name(), fileInfo.fileName()};
             QString viewType = m_editorService->editorViewTypeFor(ref);
             if (viewType.isEmpty() && nextpilot::plotscope::workbench::files::TextEditorProvider::isTextMime(ref.mime))
                 viewType = nextpilot::plotscope::workbench::files::textEditorViewType();

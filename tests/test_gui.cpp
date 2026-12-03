@@ -24,11 +24,11 @@
 #include "BatchPanel.h"
 #include "workbench/services/views/browser/viewsService.h"
 #include "MainWindow.h"
-#include "ReportExporter.h"        // 装配层：测试不走 gui_main，须显式注册 report.export viewAction
-#include "BuiltinViewProviders.h"  // gui 侧：工作台内置工作台视图 provider 注册半（复审必修 2）
-#include "DataViewFactories.h"     // data 模块视图装配（③）：datasetTree view + data.table editor
-#include "PlotViewFactories.h"     // plot 模块视图装配（A2c）：plot.properties view + instrument/workspace editor
-#include "ScriptViewFactories.h"   // script 模块视图装配（A2c）：files/console/debug view + editor/batchSummary editor
+#include "ReportExporter.h"       // 装配层：测试不走 gui_main，须显式注册 report.export viewAction
+#include "BuiltinViewProviders.h" // gui 侧：工作台内置工作台视图 provider 注册半（复审必修 2）
+#include "DataViewFactories.h"    // data 模块视图装配（③）：datasetTree view + data.table editor
+#include "PlotViewFactories.h"    // plot 模块视图装配（A2c）：plot.properties view + instrument/workspace editor
+#include "ScriptViewFactories.h"  // script 模块视图装配（A2c）：files/console/debug view + editor/batchSummary editor
 #include "AutomotiveViewFactories.h" // automotive 领域视图装配（A2c）：canBrowser view
 #include "PropertyPanel.h"           // A2c：PropertyPanel 归位 modules/plot/gui（PUBLIC include 随库可达）
 #include "workbenchThemeService.h"
@@ -377,7 +377,7 @@ int main(int argc, char *argv[])
         for (QWidget *w : QApplication::topLevelWidgets())
         {
             auto *se = qobject_cast<nextpilot::plotscope::assembly::SettingsEditorWidget *>(w);
-            if (se && se->resourceRef().uri == QLatin1String("settings:"))
+            if (se && se->resource().resource == QLatin1String("settings:"))
             {
                 settingsTab = se;
                 break;
@@ -404,12 +404,15 @@ int main(int argc, char *argv[])
         {
         public:
             QList<nextpilot::plotscope::registry::ContributedCustomEditor> customEditors() const override { return {}; }
-            QString editorViewTypeFor(const nextpilot::plotscope::registry::ResourceRef &) const override { return {}; }
+            QString editorViewTypeFor(const nextpilot::plotscope::registry::IResourceEditorInput &) const override
+            {
+                return {};
+            }
             nextpilot::plotscope::registry::IEditorProvider *providerFor(const QString &) const override
             {
                 return nullptr;
             }
-            QWidget *openEditor(const QString &, const nextpilot::plotscope::registry::ResourceRef &,
+            QWidget *openEditor(const QString &, const nextpilot::plotscope::registry::IResourceEditorInput &,
                                 nextpilot::plotscope::context::AppContext &,
                                 nextpilot::plotscope::intent::IIntentExecutor &, QWidget *) override
             {
@@ -450,7 +453,7 @@ int main(int argc, char *argv[])
         for (QWidget *w : QApplication::topLevelWidgets())
         {
             auto *se = qobject_cast<nextpilot::plotscope::assembly::SettingsEditorWidget *>(w);
-            if (se && !before.contains(se) && se->resourceRef().uri == QLatin1String("settings:"))
+            if (se && !before.contains(se) && se->resource().resource == QLatin1String("settings:"))
             {
                 sectionTab = se;
                 break;
@@ -495,7 +498,7 @@ int main(int argc, char *argv[])
         for (QWidget *w : QApplication::topLevelWidgets())
         {
             auto *se = qobject_cast<nextpilot::plotscope::assembly::SettingsEditorWidget *>(w);
-            if (se && !before.contains(se) && se->resourceRef().uri == QLatin1String("settings:"))
+            if (se && !before.contains(se) && se->resource().resource == QLatin1String("settings:"))
             {
                 missTab = se;
                 break;
@@ -1210,15 +1213,15 @@ int main(int argc, char *argv[])
         OK("Activity Bar：四入口 + 点击切 section/Ribbon + 折叠 + Ctrl+B + badge + 顺序配置");
     }
 
-    // --- 4b+) 必修C（editor 部分）：openEditor 进中央页签、标题取 ref.title ---
+    // --- 4b+) 必修C（editor 部分）：openEditor 进中央页签、标题取 ref.label ---
     // 后置原因：openEditor 会留下中央页签，本段之前的中央区绝对计数断言
     // （4b "画布仍是首签" 1→2）必须先跑完；之后的断言均为相对计数，不受影响。
     {
         auto *ctx = window.context();
         CHECK(ctx != nullptr);
         namespace reg_ns2 = nextpilot::plotscope::registry;
-        reg_ns2::ResourceRef editorRef;
-        editorRef.uri = QStringLiteral("untitled:probe.txt");
+        reg_ns2::IResourceEditorInput editorRef;
+        editorRef.resource = QStringLiteral("untitled:probe.txt");
         editorRef.mime = QStringLiteral("text/plain");
         editorRef.title = QStringLiteral("必修C编辑器");
         QWidget *ed = ctx->openEditor(QStringLiteral("text"), editorRef);
@@ -1226,11 +1229,11 @@ int main(int argc, char *argv[])
         CHECK(binder->centralWidgets().contains(ed));
         CHECK(binder->centralTitles().contains(QStringLiteral("必修C编辑器")));
         // 同一 viewType + 不同资源：不复用（按 ref 区分，不走 view 缓存）。
-        reg_ns2::ResourceRef editorRef2 = editorRef;
+        reg_ns2::IResourceEditorInput editorRef2 = editorRef;
         editorRef2.title = QStringLiteral("必修C编辑器2");
         QWidget *ed2 = ctx->openEditor(QStringLiteral("text"), editorRef2);
         CHECK(ed2 != nullptr && ed2 != ed);
-        OK("必修C（editor 部分）：openEditor 进中央页签且标题取 ref.title");
+        OK("必修C（editor 部分）：openEditor 进中央页签且标题取 ref.label");
     }
 
     // --- 5) 数据源面板：源列表 + 详情树（源 → 数据集 → 表 → 列）---

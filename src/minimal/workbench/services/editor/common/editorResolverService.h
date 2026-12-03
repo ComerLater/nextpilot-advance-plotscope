@@ -51,7 +51,7 @@ public:
     // 对位 `getEditors(resource)` 的注册面：按 viewType 取 provider（未注册返回 nullptr）。
     virtual IEditorProvider *providerFor(const QString &viewType) const = 0;
     // 对位 `resolveEditor`：按 selector（mime / filenamePattern）与 priority 取 viewType。
-    virtual QString resolveEditor(const ResourceRef &ref) const = 0;
+    virtual QString resolveEditor(const IResourceEditorInput &ref) const = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

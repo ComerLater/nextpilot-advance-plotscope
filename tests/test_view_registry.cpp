@@ -24,13 +24,13 @@ int g_failed = 0;
 class FakeEditorProvider final : public IEditorProvider
 {
 public:
-    bool canOpen(const ResourceRef &) const override { return true; }
-    QWidget *createEditor(const ResourceRef &, QWidget *) override { return nullptr; }
+    bool canOpen(const IResourceEditorInput &) const override { return true; }
+    QWidget *createEditor(const IResourceEditorInput &, QWidget *) override { return nullptr; }
     // 3a-4：readonly 语义——置位后工作台据此渲染只读页签、禁保存（headless 验契约面）。
     bool ro = false;
     bool readonly() const override { return ro; }
     int saveCalls = 0;
-    bool save(const ResourceRef &) override
+    bool save(const IResourceEditorInput &) override
     {
         ++saveCalls;
         return !ro; // readonly 提供者自身保存失败（工作台本不该调）
@@ -208,9 +208,9 @@ int main(int argc, char **argv)
         // 重复注册同一 viewType → 先到者为准，后到者拒。
         CHECK(!eds.registerEditorProvider(QStringLiteral("web"), &text, QStringLiteral("ext.a")));
         // selector 匹配：mime 精确；filenamePattern glob（*.psx）大小写不敏感。
-        ResourceRef html{QStringLiteral("https://e.com"), QStringLiteral("text/html"), QString()};
-        ResourceRef docx{QStringLiteral("a.PSX"), QString(), QString()}; // pattern 命中 text
-        ResourceRef bin{QStringLiteral("a.bin"), QStringLiteral("application/octet"), QString()};
+        IResourceEditorInput html{QStringLiteral("https://e.com"), QStringLiteral("text/html"), QString()};
+        IResourceEditorInput docx{QStringLiteral("a.PSX"), QString(), QString()}; // pattern 命中 text
+        IResourceEditorInput bin{QStringLiteral("a.bin"), QStringLiteral("application/octet"), QString()};
         CHECK(eds.editorViewTypeFor(html) == QLatin1String("web"));
         CHECK(eds.editorViewTypeFor(docx) == QLatin1String("text"));
         CHECK(eds.editorViewTypeFor(bin).isEmpty());
@@ -218,13 +218,13 @@ int main(int argc, char **argv)
         // application/octet 资源即使 provider canOpen 全放行，也因 selector 不中而空匹配；
         // 回退到内置/默认编辑器是工作台的打开策略，声明层只回答「有没有 customEditor 命中」。
         CHECK(eds.editorProvider(QStringLiteral("web")) == &web); // provider 在位也不误配
-        ResourceRef oct{QStringLiteral("a.bin"), QStringLiteral("application/octet"), QString()};
+        IResourceEditorInput oct{QStringLiteral("a.bin"), QStringLiteral("application/octet"), QString()};
         CHECK(eds.editorViewTypeFor(oct).isEmpty());
         // readonly 语义（3a-4）：readonly 提供者 readonly() 传播契约面；工作台据此禁保存。
         FakeEditorProvider roProv;
         roProv.ro = true;
         CHECK(roProv.readonly());
-        CHECK(!roProv.save(ResourceRef{})); // readonly 提供者自身保存失败
+        CHECK(!roProv.save(IResourceEditorInput{})); // readonly 提供者自身保存失败
         CHECK(roProv.saveCalls == 1);
         CHECK(eds.editorProvider(QStringLiteral("web")) == &web);
         // dispose 撤销该条注册；provider 借用指针不悬空（表项直接移除）。

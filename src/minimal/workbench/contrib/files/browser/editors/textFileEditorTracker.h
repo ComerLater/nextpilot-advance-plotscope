@@ -26,13 +26,13 @@ public:
     explicit TextEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme = nullptr);
     ~TextEditorProvider() override;
 
-    bool canOpen(const nextpilot::plotscope::workbench::ResourceRef &ref) const override;
-    QWidget *createEditor(const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override;
+    bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
+    QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
     std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput>
-    createInput(const nextpilot::plotscope::workbench::ResourceRef &ref) override;
+    createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     QWidget *createView(const std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> &input,
-                        const nextpilot::plotscope::workbench::ResourceRef &ref, QWidget *parent) override;
-    bool save(const nextpilot::plotscope::workbench::ResourceRef &ref) override;
+                        const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
+    bool save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool isDirty() const override;
     void setDirtyCallback(std::function<void(bool)> callback) override;
     bool readonly() const override { return false; }
@@ -49,7 +49,7 @@ private:
     // 清掉已销毁的视图；某资源的最后一个视图也没了就释放它的共享输入，下次打开重新读盘。
     void pruneWidgets(const QString &key, bool releaseInput);
     void emitDirty();
-    TextFileInput *inputFor(const nextpilot::plotscope::workbench::ResourceRef &ref);
+    TextFileInput *inputFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     // 资源键（uri + mime）→ 共享模型；不支持共享的 provider 不产生输入。

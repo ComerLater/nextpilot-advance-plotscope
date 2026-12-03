@@ -267,7 +267,7 @@ bool dialogSettings(App &application, const QString &path)
     for (QWidget *w : QApplication::topLevelWidgets())
     {
         auto *se = qobject_cast<SettingsEditorWidget *>(w);
-        if (se && se->resourceRef().uri == QLatin1String("settings:"))
+        if (se && se->resource().resource == QLatin1String("settings:"))
         {
             tab = se;
             break;

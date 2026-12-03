@@ -82,13 +82,13 @@ bool FileExplorerView::openFile(const QString &path)
         return false;
 
     const QMimeType mime = QMimeDatabase().mimeTypeForFile(info, QMimeDatabase::MatchDefault);
-    const ResourceRef ref{info.absoluteFilePath(), mime.name(), info.fileName()};
+    const IResourceEditorInput ref{info.absoluteFilePath(), mime.name(), info.fileName()};
 
     auto *editors = m_workbench.editorService();
     if (!editors)
     {
         m_workbench.appendMessage(QStringLiteral("warn"), QStringLiteral("file-explorer"),
-                                  QStringLiteral("编辑器服务不可用，无法打开：%1").arg(ref.uri), ref.uri);
+                                  QStringLiteral("编辑器服务不可用，无法打开：%1").arg(ref.resource), ref.resource);
         return false;
     }
 
@@ -99,14 +99,16 @@ bool FileExplorerView::openFile(const QString &path)
     if (viewType.isEmpty())
     {
         m_workbench.appendMessage(QStringLiteral("warn"), QStringLiteral("file-explorer"),
-                                  QStringLiteral("没有可用的编辑器（mime=%1）：%2").arg(ref.mime, ref.uri), ref.uri);
+                                  QStringLiteral("没有可用的编辑器（mime=%1）：%2").arg(ref.mime, ref.resource),
+                                  ref.resource);
         return false;
     }
 
     if (!editors->openEditor(viewType, ref))
     {
         m_workbench.appendMessage(QStringLiteral("warn"), QStringLiteral("file-explorer"),
-                                  QStringLiteral("编辑器打开失败（viewType=%1）：%2").arg(viewType, ref.uri), ref.uri);
+                                  QStringLiteral("编辑器打开失败（viewType=%1）：%2").arg(viewType, ref.resource),
+                                  ref.resource);
         return false;
     }
     return true;

@@ -1,7 +1,7 @@
 #pragma once
 
 // 对位 vscode.workbench/common/editor/editorInput.ts：编辑器契约集合。
-// ResourceRef / IEditorInput / IEditorProvider 三个契约在基准同属 editorInput 主题，
+// IResourceEditorInput / IEditorInput / IEditorProvider 三个契约在基准同属 editorInput 主题，
 // 按 1:1 归并到同一文件（基准 editorInput.ts 含多个契约类）；类名保持 PascalCase，语义/签名不变。
 
 #include <QString>
@@ -12,18 +12,23 @@ class QWidget;
 
 namespace nextpilot::plotscope::workbench {
 
-// A8b-M3-a 第 2 笔（registry 层，对位 ContributedView）：编辑器打开目标的纯数据引用（IKXXJ2 正文 §IEditorProvider）。
-// 无业务类型：工作台据此回答"中央区页签打开的是哪个资源"，不解释 uri 语义。
-struct ResourceRef
+// 对位基准 IResourceEditorInput（vs/platform/editor/common/editor.ts:94）：编辑器打开目标
+// 的纯数据引用。基准字段 resource（URI）/ label（显示名）——Qt 以 QString 承载（C++ 语言
+// 形式差异）；mime 是本仓 customEditors.selector.mime 的运行层匹配键（基准 selector 用
+// filenamePattern，属轮10声明层议题），保留但注明非基准字段。
+struct IResourceEditorInput
 {
-    QString uri;   // 资源标识（文件路径 / 自定义 scheme），语义归 owner
-    QString mime;  // 如 "text/plain"；与 customEditors.selector.mime 对位
-    QString title; // 页签显示名
+    QString resource; // 对位基准 resource:URI（文件路径 / 自定义 scheme），语义归 owner
+    QString mime;     // 本仓 selector.mime 匹配键（非基准字段，见上）
+    QString label;    // 对位基准 label:显示名
 };
 
-// 同一性只认资源身份（uri + mime），title 只是显示名：
+// 同一性只认资源身份（resource + mime），label 只是显示名：
 // 同一个文件换标题仍是同一个输入，不能被判成另一个资源。
-inline bool operator==(const ResourceRef &a, const ResourceRef &b) { return a.uri == b.uri && a.mime == b.mime; }
+inline bool operator==(const IResourceEditorInput &a, const IResourceEditorInput &b)
+{
+    return a.resource == b.resource && a.mime == b.mime;
+}
 
 // 对位 vscode.IEditorInput：一个资源的身份与共享模型。
 // 同一资源在多个组各开一份视图时，视图共享同一个输入；模型归输入，视图只管页面。
@@ -32,8 +37,8 @@ class IEditorInput
 public:
     virtual ~IEditorInput() = default;
 
-    // 资源身份（uri + mime）；title 只用于页签显示，不参与同一性。
-    virtual ResourceRef resource() const = 0;
+    // 资源身份（resource + mime）；label 只用于页签显示，不参与同一性。
+    virtual IResourceEditorInput resource() const = 0;
 
     // 模型脏态；工作台按它渲染页签脏角标。
     virtual bool isDirty() const { return false; }
@@ -53,28 +58,29 @@ public:
     virtual ~IEditorProvider() = default;
 
     // 能否打开该资源（selector 声明匹配之外的运行层裁决，扩展自定）。
-    virtual bool canOpen(const ResourceRef &ref) const = 0;
+    virtual bool canOpen(const IResourceEditorInput &ref) const = 0;
     // 创建编辑器控件；工作台只拿不透明 QWidget*（只对内置扩展有效，外置扩展归 A5b）。
-    virtual QWidget *createEditor(const ResourceRef &ref, QWidget *parent) = 0;
+    virtual QWidget *createEditor(const IResourceEditorInput &ref, QWidget *parent) = 0;
 
     // ---- 模型 / 视图分离（对位 vscode `IEditorProvider.createEditorInput` / `createEditor`）----
     // 资源 → 共享输入（模型）：同一资源在多个组各开一页时共用一份。默认 nullptr = 不支持共享，
     // 工作台退化为「一资源一视图」（再次打开聚焦已有页签）。
     // 实现了本口的 provider：同一 ref 只在第一份视图时调一次；第二个组再开走 createView。
     // 该资源的视图全部关掉后输入由工作台丢弃，再打开重新调本口（模型不常驻）。
-    virtual std::shared_ptr<IEditorInput> createInput(const ResourceRef &ref)
+    virtual std::shared_ptr<IEditorInput> createInput(const IResourceEditorInput &ref)
     {
         Q_UNUSED(ref);
         return nullptr;
     }
     // 由共享输入建一页视图。默认委托 createEditor，既有 provider 不改也能编译。
-    virtual QWidget *createView(const std::shared_ptr<IEditorInput> &input, const ResourceRef &ref, QWidget *parent)
+    virtual QWidget *createView(const std::shared_ptr<IEditorInput> &input, const IResourceEditorInput &ref,
+                                QWidget *parent)
     {
         Q_UNUSED(input);
         return createEditor(ref, parent);
     }
     // 保存；返回 false 表示失败（工作台提示，不吞）。
-    virtual bool save(const ResourceRef &ref) { return true; }
+    virtual bool save(const IResourceEditorInput &ref) { return true; }
 
     // ---- 四语义 ----
     // 脏标记查询：工作台渲染页签脏角标。
@@ -82,7 +88,7 @@ public:
     // 注册脏态回调：编辑器内容变化时以 dirty 布尔回调工作台（供页签刷新）。
     virtual void setDirtyCallback(std::function<void(bool)> cb) { Q_UNUSED(cb); }
     // 另存为：ref 为工作台给出的新目标；返回 false 表示失败或该编辑器不支持。
-    virtual bool saveAs(const ResourceRef &ref) { return true; }
+    virtual bool saveAs(const IResourceEditorInput &ref) { return true; }
     // 只读：工作台据此渲染只读页签、禁保存。
     virtual bool readonly() const { return false; }
 };

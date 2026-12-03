@@ -16,7 +16,7 @@ namespace {
 // 文本页只接有界文件；超出上限不读入内存，避免打开大文件时卡住 UI 线程。
 constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
 
-QString refKeyOf(const ResourceRef &ref) { return ref.uri + QLatin1Char('\n') + ref.mime; }
+QString refKeyOf(const IResourceEditorInput &ref) { return ref.resource + QLatin1Char('\n') + ref.mime; }
 } // namespace
 
 // 对位 vscode 的 text file input：一个文件一份模型（文本 + 脏态 + 保存），
@@ -24,9 +24,9 @@ QString refKeyOf(const ResourceRef &ref) { return ref.uri + QLatin1Char('\n') + 
 class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::IEditorInput
 {
 public:
-    explicit TextFileInput(const ResourceRef &ref) : m_ref(ref) {}
+    explicit TextFileInput(const IResourceEditorInput &ref) : m_ref(ref) {}
 
-    ResourceRef resource() const override { return m_ref; }
+    IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
     void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
 
@@ -46,14 +46,14 @@ public:
 
     bool load()
     {
-        const QFileInfo info(m_ref.uri);
+        const QFileInfo info(m_ref.resource);
         if (!info.isFile())
-            return fail(QStringLiteral("文件不存在：%1").arg(m_ref.uri));
+            return fail(QStringLiteral("文件不存在：%1").arg(m_ref.resource));
         if (info.size() > kMaxTextFileBytes)
-            return fail(QStringLiteral("文件过大，未打开（上限 5 MiB）：%1").arg(m_ref.uri));
-        QFile file(m_ref.uri);
+            return fail(QStringLiteral("文件过大，未打开（上限 5 MiB）：%1").arg(m_ref.resource));
+        QFile file(m_ref.resource);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-            return fail(QStringLiteral("无法读取文件：%1").arg(m_ref.uri));
+            return fail(QStringLiteral("无法读取文件：%1").arg(m_ref.resource));
         m_text = QString::fromUtf8(file.readAll());
         m_dirty = false;
         return true;
@@ -61,9 +61,9 @@ public:
 
     bool save()
     {
-        if (m_ref.uri.isEmpty() || !isAvailable())
+        if (m_ref.resource.isEmpty() || !isAvailable())
             return false;
-        QSaveFile file(m_ref.uri);
+        QSaveFile file(m_ref.resource);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
             return false;
         file.write(m_text.toUtf8());
@@ -81,18 +81,18 @@ private:
         return false;
     }
 
-    ResourceRef m_ref;
+    IResourceEditorInput m_ref;
     QString m_text;
     QString m_unavailable;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
 };
 
-bool TextEditorProvider::canOpen(const ResourceRef &ref) const
+bool TextEditorProvider::canOpen(const IResourceEditorInput &ref) const
 {
-    if (ref.uri.isEmpty())
+    if (ref.resource.isEmpty())
         return false;
-    const QFileInfo info(ref.uri);
+    const QFileInfo info(ref.resource);
     if (!info.exists() || !info.isFile())
         return false;
     if (isTextMime(ref.mime))
@@ -125,12 +125,13 @@ TextEditorProvider::~TextEditorProvider()
             input->setDirtyCallback({});
 }
 
-TextEditorProvider::TextFileInput *TextEditorProvider::inputFor(const ResourceRef &ref)
+TextEditorProvider::TextFileInput *TextEditorProvider::inputFor(const IResourceEditorInput &ref)
 {
     return static_cast<TextFileInput *>(m_inputs.value(refKeyOf(ref)).get());
 }
 
-std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> TextEditorProvider::createInput(const ResourceRef &ref)
+std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput>
+TextEditorProvider::createInput(const IResourceEditorInput &ref)
 {
     const QString key = refKeyOf(ref);
     pruneWidgets(key, true);
@@ -148,12 +149,12 @@ std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> TextEditorProvide
 }
 
 QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> &in,
-                                        const ResourceRef &ref, QWidget *parent)
+                                        const IResourceEditorInput &ref, QWidget *parent)
 {
     const QString key = refKeyOf(ref);
     pruneWidgets(key, false);
     // 输入必须属于本 provider；不是本 provider 的输入说明调用方串了线，拒绝建视图。
-    if (!in || in->resource().uri != ref.uri || in->resource().mime != ref.mime)
+    if (!in || in->resource().resource != ref.resource || in->resource().mime != ref.mime)
         return nullptr;
     // 输入类型必须是本 provider 的输入类：服务层键已按 viewType 隔离，这里再兜一层类型校验。
     TextFileInput *input = dynamic_cast<TextFileInput *>(in.get());
@@ -168,15 +169,15 @@ QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotsco
     wireDirtyCallback(editor);
     // 视图 Ctrl+S 落盘后：共享模型与同资源的其它视图一起清脏（保存的唯一通知口）。
     editor->setSavedCallback([this, editor]() {
-        TextFileInput *input = inputFor(editor->resourceRef());
+        TextFileInput *input = inputFor(editor->resource());
         if (input == nullptr)
             return;
         input->setText(editor->toPlainText());
         input->setDirty(false);
         // 刚编辑就保存时防抖可能还没到点，先补一次对齐，其它视图才会拿到落盘内容。
-        if (m_pendingKey == refKeyOf(editor->resourceRef()))
+        if (m_pendingKey == refKeyOf(editor->resource()))
             flushSync();
-        for (const auto &widget : m_widgets.value(refKeyOf(editor->resourceRef())))
+        for (const auto &widget : m_widgets.value(refKeyOf(editor->resource())))
             if (!widget.isNull() && widget != editor)
                 widget->markSaved();
         // 脏态广播由 input->setDirty 一处发出，这里不再重复 emit。
@@ -186,7 +187,7 @@ QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotsco
     return editor;
 }
 
-QWidget *TextEditorProvider::createEditor(const ResourceRef &ref, QWidget *parent)
+QWidget *TextEditorProvider::createEditor(const IResourceEditorInput &ref, QWidget *parent)
 {
     auto input = createInput(ref);
     return createView(input, ref, parent);
@@ -209,7 +210,7 @@ void TextEditorProvider::pruneWidgets(const QString &key, bool releaseInput)
         m_inputs.remove(key);
 }
 
-bool TextEditorProvider::save(const ResourceRef &ref)
+bool TextEditorProvider::save(const IResourceEditorInput &ref)
 {
     TextFileInput *input = inputFor(ref);
     if (input == nullptr)
@@ -255,7 +256,7 @@ void TextEditorProvider::wireDirtyCallback(TextFileEditor *editor)
     editor->setDirtyCallback([this, editor](bool dirty) {
         if (m_syncing)
             return;
-        TextFileInput *input = inputFor(editor->resourceRef());
+        TextFileInput *input = inputFor(editor->resource());
         if (input == nullptr)
             return;
         input->setText(editor->toPlainText());
@@ -269,13 +270,13 @@ void TextEditorProvider::syncViews(TextFileEditor *source)
 {
     if (m_syncing || source == nullptr)
         return;
-    if (inputFor(source->resourceRef()) == nullptr)
+    if (inputFor(source->resource()) == nullptr)
         return;
     // 模型已即时更新；视图间对齐按 150ms 防抖，连续输入只同步一次。
     // 换资源编辑时先把上一份待同步的视图对齐，单槽位不会把前一个资源漏掉。
-    if (!m_pendingKey.isEmpty() && m_pendingKey != refKeyOf(source->resourceRef()))
+    if (!m_pendingKey.isEmpty() && m_pendingKey != refKeyOf(source->resource()))
         flushSync();
-    m_pendingKey = refKeyOf(source->resourceRef());
+    m_pendingKey = refKeyOf(source->resource());
     m_pendingSource = source;
     m_syncTimer.start();
 }

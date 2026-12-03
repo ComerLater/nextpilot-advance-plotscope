@@ -66,7 +66,8 @@ int main(int argc, char *argv[])
         CHECK(f.open(QIODevice::WriteOnly | QIODevice::Text));
         f.write("print('smoke')\n");
     }
-    nextpilot::plotscope::workbench::ResourceRef ref{path, QStringLiteral("text/x-lua"), QStringLiteral("smoke.lua")};
+    nextpilot::plotscope::workbench::IResourceEditorInput ref{path, QStringLiteral("text/x-lua"),
+                                                              QStringLiteral("smoke.lua")};
     nextpilot::plotscope::script::LuaEditorProvider provider(commands);
     CHECK(provider.canOpen(ref));
     QWidget *editor = provider.createEditor(ref, nullptr);

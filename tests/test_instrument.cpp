@@ -74,8 +74,7 @@ static int buildInstrumentDataset(DatasetRegistry &repo)
         c[i] = std::sin(i * 0.04 + 2.0);
     }
 
-    auto table = [&](const QString &name, const QVector<QVector<double> *> &cols,
-                     const QStringList &names) {
+    auto table = [&](const QString &name, const QVector<QVector<double> *> &cols, const QStringList &names) {
         if (ds.addTable(name, t) < 0)
             return false;
         for (int k = 0; k < cols.size(); ++k)
@@ -91,11 +90,9 @@ static int buildInstrumentDataset(DatasetRegistry &repo)
         return -1;
     if (!table(QStringLiteral("gps"), {&lon, &lat}, {QStringLiteral("lon"), QStringLiteral("lat")}))
         return -1;
-    if (!table(QStringLiteral("pos"), {&x, &y, &z},
-               {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("z")}))
+    if (!table(QStringLiteral("pos"), {&x, &y, &z}, {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("z")}))
         return -1;
-    if (!table(QStringLiteral("trace"), {&a, &b, &c},
-               {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}))
+    if (!table(QStringLiteral("trace"), {&a, &b, &c}, {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}))
         return -1;
 
     ds.refreshSchema();
@@ -153,8 +150,8 @@ int main(int argc, char *argv[])
         CHECK(scalars.contains(QStringLiteral("pitch")));
         CHECK(!seriesOf(result.value(), QStringLiteral("roll")).isEmpty());
 
-        view.renderInstrument(dsId, QStringLiteral("attitude"),
-                              intent.params.value(QStringLiteral("roles")).toMap(), {}, {});
+        view.renderInstrument(dsId, QStringLiteral("attitude"), intent.params.value(QStringLiteral("roles")).toMap(),
+                              {}, {});
         CHECK(view.currentKind() == QStringLiteral("attitude"));
         CHECK(inkPixels(view.grabInstrument()) > 300);
         OK("姿态仪：roll/pitch 角色取数 + 出图");
@@ -319,13 +316,13 @@ int main(int argc, char *argv[])
         CHECK(inkPixels(specView.grabInstrument()) > 100);
         specView.renderInstrument(dsId, QStringLiteral("fft"), valueRole, {}, {});
         CHECK(inkPixels(specView.grabInstrument()) > 20);
-        specView.renderInstrument(dsId, QStringLiteral("bar"), {},
-                                  b.params.value(QStringLiteral("channels")).toList(), {});
+        specView.renderInstrument(dsId, QStringLiteral("bar"), {}, b.params.value(QStringLiteral("channels")).toList(),
+                                  {});
         CHECK(inkPixels(specView.grabInstrument()) > 100);
         OK("柱状/直方/频谱：意图取数 + 专用 widget 出图（真实算法非折线）");
     }
 
-    // --- 8) editor provider：plot.instrument editor 化（A2c），经 ResourceRef 打开 ---
+    // --- 8) editor provider：plot.instrument editor 化（A2c），经 IResourceEditorInput 打开 ---
     // 工厂表自注册已删；装配 plot 的 views/editor 声明 + provider 后走 IEditorService。
     CHECK(nextpilot::plotscope::plot::installPlotViewFactories(&application.services(), &application.context(),
                                                                &application.commands()));
@@ -334,8 +331,8 @@ int main(int argc, char *argv[])
                                     QStringLiteral("editorService"))
                               : nullptr;
     CHECK(plotEditorSvc != nullptr);
-    nextpilot::plotscope::registry::ResourceRef inkRef;
-    inkRef.uri = QStringLiteral("plot://instrument/gauge");
+    nextpilot::plotscope::registry::IResourceEditorInput inkRef;
+    inkRef.resource = QStringLiteral("plot://instrument/gauge");
     inkRef.mime = QStringLiteral("application/x-plot-instrument");
     inkRef.title = QStringLiteral("#gauge");
     QWidget *panel = plotEditorSvc->openEditor(QStringLiteral("plot.instrument"), inkRef);
@@ -344,21 +341,20 @@ int main(int argc, char *argv[])
     // 复用语义（§7 判据）：同 ref 复用同一实例；不同 ref（kind 不同）各开一页签。
     QWidget *panelAgain = plotEditorSvc->openEditor(QStringLiteral("plot.instrument"), inkRef);
     CHECK(panelAgain == panel);
-    nextpilot::plotscope::registry::ResourceRef inkRef2;
-    inkRef2.uri = QStringLiteral("plot://instrument/compass");
+    nextpilot::plotscope::registry::IResourceEditorInput inkRef2;
+    inkRef2.resource = QStringLiteral("plot://instrument/compass");
     inkRef2.mime = QStringLiteral("application/x-plot-instrument");
     inkRef2.title = QStringLiteral("#compass");
     QWidget *panel2 = plotEditorSvc->openEditor(QStringLiteral("plot.instrument"), inkRef2);
     CHECK(panel2 != nullptr && panel2 != panel);
-    OK("editor 化：plot.instrument 经 ResourceRef 打开，同 ref 复用 / 异 ref 各开");
+    OK("editor 化：plot.instrument 经 IResourceEditorInput 打开，同 ref 复用 / 异 ref 各开");
 
     // --- 8b) gallery 切换数据绑定：setKind view action 自动从活动通道喂数据 ---
     // 这是"点仪表盘 gallery 项后不应留空表盘"的回归钉子。
     {
         // 复用前面构建的数据集（dsId 仍有效）：设活动通道到 attitude.roll，
         // 再经工厂注册的 view action 切到 gauge，断言表盘出图（非空格）。
-        application.context().setActiveChannel(dsId, QStringLiteral("attitude"),
-                                               QStringLiteral("roll"));
+        application.context().setActiveChannel(dsId, QStringLiteral("attitude"), QStringLiteral("roll"));
         QVariantMap params{{QStringLiteral("kind"), QStringLiteral("gauge")}};
         QVariant outValue;
         Result<QVariant> out(outValue);

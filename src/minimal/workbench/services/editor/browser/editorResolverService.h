@@ -27,7 +27,7 @@ public:
     std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, IEditorProvider *provider,
                                                       const QString &owner) override;
     IEditorProvider *providerFor(const QString &viewType) const override;
-    QString resolveEditor(const ResourceRef &ref) const override;
+    QString resolveEditor(const IResourceEditorInput &ref) const override;
 
 private:
     struct ProviderEntry

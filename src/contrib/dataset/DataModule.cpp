@@ -110,12 +110,12 @@ void DataModule::initialize(InstantiationService &services)
                              [this, caps](const QVariantMap &params) -> Result<QVariant> {
                                  if (!m_editor)
                                      return fail(err::Unsupported, QStringLiteral("数据表格需要 GUI 环境"));
-                                 nextpilot::plotscope::workbench::ResourceRef ref;
+                                 nextpilot::plotscope::workbench::IResourceEditorInput ref;
                                  const int dsId = params.value(QStringLiteral("datasetId")).toInt();
                                  const QString table = params.value(QStringLiteral("table")).toString();
-                                 ref.uri = QStringLiteral("dataset://%1/%2").arg(dsId).arg(table);
+                                 ref.resource = QStringLiteral("dataset://%1/%2").arg(dsId).arg(table);
                                  ref.mime = QStringLiteral("application/x-dataset-table");
-                                 ref.title = QStringLiteral("#%1/%2").arg(dsId).arg(table);
+                                 ref.label = QStringLiteral("#%1/%2").arg(dsId).arg(table);
                                  if (!m_editor->openEditor(QStringLiteral("data.table"), ref))
                                      return fail(err::Unsupported, QStringLiteral("数据表格编辑器不可用"));
                                  Result<QVariant> out{QVariant()};
