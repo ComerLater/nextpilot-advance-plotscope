@@ -126,14 +126,18 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/keybindings/browser/KeybindingDialog.h
     # 业务对话框/面板都已迁出外壳，归各自的 contributions 声明；外壳只通过命令/意图触发。
     # 设置入口（preferences.open）：只转派到工作台内置 Settings editor，不提供界面。
-    # 工作台只留骨架自有视图：输出（workbench.panel.output）。
-    # 「问题（诊断）」「调试控制台」按 VSCode 内置 contrib 归位到 script 模块
-    # 呈现层（workbench.panel.markers / workbench.panel.repl），外壳不代声明。
-    # 自造 DiagnosticsPanel 已删，诊断沿用 VSCode problems 机制。
+    # 工作台自有三个底部视图（对位 VSCode 内置 contrib output / markers / debug）：
+    # 输出、问题（warn/error 清单）、调试控制台（debug 事件）。三者数据源同为
+    # Workbench 的 LogService，零业务依赖；自造 DiagnosticsPanel 已删。
     # --- 底部页签（dock.bottom，VS Code 语义）：输出 ---
-    # 从工作台 LogService 的消息流取数据，不自行维护缓冲。
     ../contrib/output/browser/OutputPanel.cpp
     ../contrib/output/browser/OutputPanel.h
+    # --- 问题面板（workbench.panel.markers，对位 markersView.ts）---
+    ../contrib/markers/browser/ProblemsView.cpp
+    ../contrib/markers/browser/ProblemsView.h
+    # --- 调试控制台（workbench.panel.repl，对位 debug console）---
+    ../contrib/debug/browser/DebugConsole.cpp
+    ../contrib/debug/browser/DebugConsole.h
     # --- 资源 ---
     resources/icons.qrc
 )

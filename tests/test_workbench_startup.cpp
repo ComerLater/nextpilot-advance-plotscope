@@ -57,10 +57,11 @@ int main(int argc, char *argv[])
     CHECK(window->viewRegistry()->editorProvider(QStringLiteral("workbench.editor.settings2")) != nullptr);
     // files 是标准内置 contribution：Activity Bar 有且只有 File Explorer 一个入口。
     CHECK(window->viewsService()->containersIn(QStringLiteral("activitybar")).size() == 1);
-    // 壳视图声明：panel 一个容器、output 一个视图。
-    // problems/诊断沿用 VSCode workbench.panel.markers（script contrib），不在工作台壳声明。
+    // 壳视图声明：panel 一个容器、output/markers/repl 三个内置视图（对位 VSCode contrib）。
     CHECK(window->viewRegistry()->containersOf(QStringLiteral("core.workbench")).size() == 1);
-    CHECK(window->viewRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 1);
+    CHECK(window->viewRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 3);
+    CHECK(window->viewRegistry()->provider(QStringLiteral("workbench.panel.markers")) != nullptr);
+    CHECK(window->viewRegistry()->provider(QStringLiteral("workbench.panel.repl")) != nullptr);
     // 壳 Ribbon：3 页、8 组；来自内置扩展 contributes，不是工作台硬编码。
     const auto extensions = window->extensionService()->getExtensions();
     CHECK(nextpilot::plotscope::workbench::ribbonPagesOf(extensions).size() == 3);

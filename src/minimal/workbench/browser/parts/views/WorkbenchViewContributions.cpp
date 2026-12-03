@@ -1,17 +1,18 @@
 #include "WorkbenchViewContributions.h"
 
 #include "OutputPanel.h"
+#include "workbench/contrib/markers/browser/ProblemsView.h"
+#include "workbench/contrib/debug/browser/DebugConsole.h"
 
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/instantiation/common/instantiationService.h"
 
-// 注册半（复审必修 2）：工厂实现留 gui/views、经头文件导出，本 TU 在 gui 层
-// 经 IViewsService 装配口登记（A2d 第⑤步：工作台不再直查 ViewRegistry）；
-// 骨架自有：输出 panel（workbench.panel.output）。
-// workbench.panel.markers（问题/诊断）/ workbench.panel.repl 的声明与 provider 归
-// 内置呈现模块（script gui），对位 VSCode 内置 contrib（markers / debug），
-// 工作台不代声明也不代注册；自造的 DiagnosticsPanel 已删，诊断沿用 VSCode problems 机制。
+// 注册半：工厂实现留在各自 contrib（output / markers / debug），经头文件导出，
+// 本 TU 在 gui 层经 IViewsService 装配口登记（工作台不再直查 ViewRegistry）。
+// 骨架自有三个底部面板：输出（workbench.panel.output）、问题（workbench.panel.markers）、
+// 调试控制台（workbench.panel.repl）——对位 VSCode 内置 contrib（output / markers / debug）。
+// 数据源同为 Workbench 的 LogService，零业务依赖。自造 DiagnosticsPanel 已删。
 
 namespace nextpilot::plotscope::workbench {
 
@@ -33,6 +34,8 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
     const QString owner = QStringLiteral("core.workbench");
     bool ok = true;
     ok &= views->registerViewProvider(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner);
+    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.markers"), &createProblemsView, owner);
+    ok &= views->registerViewProvider(QStringLiteral("workbench.panel.repl"), &createDebugConsole, owner);
     return ok;
 }
 
@@ -60,8 +63,19 @@ ContributesDoc builtinWorkbenchViewContributes()
     view.order = 0;
     doc.views.append(view);
 
-    // 问题/诊断视图（workbench.panel.markers）由 VSCode 内置 contrib（script gui）
-    // 声明与装配；工作台不声明自造的 diagnostics 视图。
+    // 问题面板（对位 VSCode markersView.ts）：只收 warn/error 的消息清单。
+    view.id = QStringLiteral("workbench.panel.markers");
+    view.name = QStringLiteral("问题");
+    view.icon = QStringLiteral("problems");
+    view.order = 1;
+    doc.views.append(view);
+
+    // 调试控制台（对位 VSCode debug console）：只收 debug 级别事件。
+    view.id = QStringLiteral("workbench.panel.repl");
+    view.name = QStringLiteral("调试控制台");
+    view.icon = QStringLiteral("debug_console");
+    view.order = 2;
+    doc.views.append(view);
 
     return doc;
 }

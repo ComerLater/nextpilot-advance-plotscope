@@ -242,3 +242,21 @@
 保留的合法功能：`ProductPanelPlacement`/`defaultPanels`/`setPanelReferenceContext`（默认布局，非校验器）、`ContributesDoc` 声明族（对位 `IExtensionContributions`，落位表 §5 有对位，不算自创）。
 
 **验收**：残留计数（自创符号）0；架构守卫扫描 166→163 文件、四层契约全过；Release+Debug 双配置 `cmake --build -j4` 绿、ctest 32/32 双绿；commit/push preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：批次2 problems/debug 归入 minimal 核心（用户纠正：VSCode 基本功能）
+
+用户纠正：problems/debug 是 VSCode 基本功能，应属 minimal 工作台核心；`src/contrib` 是自研定制、不动。原把面板放在 `src/contrib/scripting` 是把基本功能塞进业务区，属错误落位。
+
+**实现**（对位 VSCode `workbench/contrib/markers|debug`，数据源零业务依赖）：
+
+- `workbench/contrib/markers/browser/ProblemsView.h/.cpp`：问题面板（`workbench.panel.markers`），对位 `markersView.ts`。引入 `MarkerSeverity`（1/2/4/8 位值，对位 `platform/markers/common/markers.ts:62`）+ level→severity 映射；只收 warn/error 清单，severity 着色走主题 token。
+- `workbench/contrib/debug/browser/DebugConsole.h/.cpp`：调试控制台（`workbench.panel.repl`），对位 VSCode debug console；只收 debug 级别事件。
+- 两者数据源均为 `Workbench::log()` + `messageAppended` 信号（与 OutputPanel 同一条消息流，零业务依赖）；空壳无求值后端，面板为只读事件视图，不自造跳转/求值接口。
+- 装配：provider 注册 + view 声明并入 `WorkbenchViewContributions.cpp`，owner `core.workbench`；CMake 纳入两个新目录。
+- 测试：panel 视图计数 1→3（`workbench.panel` = output/markers/repl），两处断言同步更新。
+
+**架构合法性**：`MINIMAL_ALLOWED_INCLUDE_REGEX = ^(workbench|editor)/contrib/` 放行 `workbench/contrib/`，架构守卫零业务 include 通过。
+
+**验收**：架构守卫 minimal 扫描 167 文件、四层契约全过；Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；commit preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。
