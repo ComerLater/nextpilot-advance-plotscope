@@ -262,9 +262,12 @@ void TitlebarPart::rebuild()
                 if (!whenVisible(when))
                     continue;
 
-                QIcon ico = workbench::IconRegistry::instance().icon(item.icon.isEmpty() ? meta->icon : item.icon);
+                const QString iconId = item.icon.isEmpty() ? meta->icon : item.icon;
+                QIcon ico;
+                if (auto contribution = workbench::IconRegistry::instance().getIcon(iconId))
+                    ico = contribution->defaults;
                 if (ico.isNull() && !meta->icon.isEmpty())
-                    ico = iconFor(item.icon.isEmpty() ? meta->icon : item.icon);
+                    ico = iconFor(iconId);
 
                 const bool checkable = item.checkable || meta->checkable;
                 const QString actionId = nextpilot::plotscope::workbench::menuItemActionId(item);

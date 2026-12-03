@@ -266,7 +266,9 @@ struct ConfigurationPropertySchema
 // 一组设置（VSCode contributes.configuration 的一个条目）：设置目录按 (order, title) 排。
 struct ConfigurationNode
 {
-    QString id; // 稳定分组 id（如 core.data），供 openSettings(section) 精确聚焦；无 VSCode 对位
+    // 对位基准 IConfigurationNode.id?（configurationRegistry.ts:368）；基准 TOC 以
+    // g.id === anchorId 定位分组（settingsEditor2.ts:1666），本仓 openSettings(section) 沿用同一语义。
+    QString id;
     QString title;
     QString iconId;
     int order = 0;

@@ -161,7 +161,7 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
     const QString owner = QStringLiteral("plot");
 
     // ---- 呈现侧三件（A2c）：缩略图 QIcon 注册进 IconRegistry ----
-    // 对位 VSCode "扩展激活时注册图标"；工作台只 iconRegistry.icon(id)，不持有绘制器。
+    // 对位 VSCode "扩展激活时注册图标"；工作台只 getIconRegistry().getIcon(id)，不持有绘制器。
     // 幂等（IconRegistry 先到者为准），装配重入安全。
     nextpilot::plotscope::workbench::PlotThumbnails::registerIcons(
         appCtx->hasWorkspace() ? appCtx->workspace().sourceDriverMetas() : QVector<QPair<QString, QString>>{});

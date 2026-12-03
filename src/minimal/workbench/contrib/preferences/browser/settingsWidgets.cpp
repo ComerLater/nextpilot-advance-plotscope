@@ -158,8 +158,8 @@ bool SettingsEditorWidget::focusSection(const QString &section)
         return false;
     }
 
-    // section 是 ConfigurationNode.id（稳定分组 id，如 core.data），不是 category
-    // 显示标题——按 id 精确匹配 spec，命中后聚焦该组（用其属性 category 过滤行）。
+    // section 是 ConfigurationNode.id（对位基准 IConfigurationNode.id / TOC anchorId），
+    // 不是 category 显示标题——按 id 精确匹配 spec，命中后聚焦该组（用其属性 category 过滤行）。
     bool hit = false;
     QString matchedCategory;
     QString matchedTitle;

@@ -39,7 +39,7 @@
 #include <QHBoxLayout>
 #include "platform/actions/common/actions.h"
 #include "platform/actions/common/actions.h"
-#include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
+#include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只按 id 查 IconRegistry
 #include "workbenchThemeService.h"
 
 #include "workbench/services/commands/common/commandService.h"

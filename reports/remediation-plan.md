@@ -101,7 +101,7 @@
 ## 轮 5：已登记自造清零（无豁免，用户新指令核心）
 
 - `ResourceRef`（editorInput.h:17，18 文件引用）：改用基准 `URI`/`QString` 形态——Qt 用 `QUrl`/`QString` 承载 uri（C++ 语言形式差异，功能一致），逐点替换，保持 `IEditorInput::resource()` 语义；不得因"已登记"保留自造名。
-- `ConfigurationNode.id`（contributions.h:283）：按基准 `contributes.configuration` 形态改写或删除；`settingsWidgets.cpp:161` 的 focusSection 定位方式同步调整。
+- `ConfigurationNode.id`（contributions.h:283）：**取证修正（轮5执行时）——基准 `IConfigurationNode.id?` 真实存在**（`configurationRegistry.ts:368`），基准 TOC 以 `g.id === anchorId` 定位分组（`settingsEditor2.ts:1666`），查询用 `@id:`（`settingsEditor2.ts:1025`）。故 `ConfigurationNode.id` 并非"无 VSCode 对位"的自造，删除反而破坏 1:1；`focusSection` 按 id 聚焦即为此机制的 C++ 形态。处置改为：保留字段与定位逻辑，仅更正三处错误注释口径（原注释误称"无 VSCode 对位"/"@category 定位"）。
 - `Subscription`（event.h:13）：C++ 语言差异别名（基准订阅返回 IDisposable，Qt 用 QMetaObject::Connection 是等价实现形式），保留实现但**不得借它造基准没有的机制**；逐项核对使用点是否都在基准订阅语义内。
 - `IconRegistry`：基准 `vs/platform/theme/common/iconRegistry.ts:104` 真实存在——保留，但**目录/命名空间对位基准**（本仓有 base/browser/ui 与 platform/theme/common 两份，需核实并归并到基准落位）；基准 `registerIcon(id, defaults, description): ThemeIcon` 与本仓 `registerIcon(id, QIcon)` 签名不同，按基准补齐质。
 - `ContributionParser`/`IThemeTokensService`：已删无需动。

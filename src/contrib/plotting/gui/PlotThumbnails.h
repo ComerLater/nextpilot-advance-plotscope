@@ -11,7 +11,7 @@
 // A2c 呈现侧三件之一：本文件从 gui/theme 归位 modules/plot/gui（owner "plot"——
 // 缩略图是绘图呈现语义，工作台不再持有绘制器）；kind 值域统一 "plot/<kind>"（如
 // "plot/timeseries"、"plot/layout.2x1"），装配时把 QIcon 注册进 IconRegistry，
-// 工作台只 `IconRegistry::instance().icon(id)`，不 include 本文件。
+// 工作台只 `IconRegistry::instance().getIcon(id)`，不 include 本文件。
 //
 // 这些绘制逻辑抄自老 PlottingRibbon::plotThumb 的 UI 体验（12 种图型一眼可辨），
 // 只依赖 Qt 的 QPainter 与 WorkbenchThemeService 配色，是纯展示工具。

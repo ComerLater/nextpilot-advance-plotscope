@@ -61,8 +61,4 @@ private:
     nextpilot::plotscope::workbench::IStatusbarService *m_status = nullptr;
     nextpilot::plotscope::uischema::IScriptCapabilities *m_caps = nullptr; // initialize 留存，onDetach 用
     QVector<QPair<QString, QString>> m_driverMetas; // initialize 缓存的格式驱动 {id, displayName}
-    // 数据集增删订阅（contextService 的 onDidAddDocument/onDidRemoveDocument），
-    // 取代原先直连 DatasetRegistry 的 Qt 信号。
-    nextpilot::plotscope::foundation::Subscription m_datasetCountSub;
-    nextpilot::plotscope::foundation::Subscription m_datasetCountSub2;
 };

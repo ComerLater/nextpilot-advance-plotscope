@@ -1,35 +1,81 @@
 #pragma once
 
+// 对位 VSCode `vs/platform/theme/common/iconRegistry.ts`（IIconRegistry / IconRegistry /
+// IconContribution）。图标注册表：扩展与业务在装配期按 id 注册图标，工作台只按 id 取。
+//
+// 与基准的形态差异（C++ / Qt 语言差异，AGENTS §可豁免 6；仅豁免实现形式，功能结果一致）：
+//  - 基准 `defaults` 为 `ThemeIcon | IconDefinition`（codicon 字体字符），本仓以 `QIcon`
+//    承载图标图像；
+//  - 基准的图标字体注册（registerIconFont 等）与 JSON schema 发布无 Qt 对应机制、且本仓
+//    无消费者，按 AGENTS §结构.2「文件内容按本仓需要可裁剪」不实现。
+// 其余契约——registerIcon 签名与「先到者为准 + 补 description」语义、deregisterIcon、
+// getIcons、getIcon、onDidChange 触发时机——逐条对位基准 iconRegistry.ts:94-147/191-240。
+
 #include <QHash>
 #include <QIcon>
 #include <QString>
 
-// 图标注册表（A2c 呈现侧三件之一）：**纯数据表**，谁声明谁注册，工作台只查。
-//
-// 对位 VSCode：扩展在激活时把图标注册进 icon registry（`ThemeIcon` 的 id → 图标），
-// 工作台/ ribbon 只按 id 取 QIcon。差异登记 docs/develop/vscode-alignment.md §3（⚠️
-// 仓内是静态单例表，不是 VSCode 的 IconContribution 全链）。
-//
-// 刻意**不造 IIconService**：工作台与模块之间已经有 IViewsService / IEditorService 等
-// 服务面，图标是纯呈现数据、无生命周期语义（注册即进程存续），平行入口只会
-// 复制一份 service 样板（A2c 打回线 5）。图型缩略图等绘制器在装配时把
-// "plot/<kind>" 的 QIcon 注册进来；工作台只 `IconRegistry::instance().icon(id)`。
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "base/common/lifecycle.h"
+
 namespace nextpilot::plotscope::workbench {
 
+// 对位基准 vs/base/common/themables.ts:27 `ThemeIcon`（本仓只需 id 承载）。
+struct ThemeIcon
+{
+    QString id;
+};
+
+// 对位基准 iconRegistry.ts:35 `IconContribution`。
+struct IconContribution
+{
+    QString id;
+    std::optional<QString> description; // description: string | undefined
+    QIcon defaults;                     // 基准 defaults（Qt 形态：QIcon 承载图标图像）
+};
+
+// 对位基准 iconRegistry.ts:94 `IIconRegistry`。进程级唯一实例由 instance() 提供，
+// 对位基准 iconRegistry.ts:302 的模块级 `iconRegistry` 常量。
 class IconRegistry
 {
 public:
     static IconRegistry &instance();
 
-    // 注册图标（幂等：先到者为准——重复注册同名 id 不覆盖，装配重入安全）。
-    void registerIcon(const QString &id, const QIcon &icon);
+    // 对位基准 iconRegistry.ts:104/191 `registerIcon(id, defaults, description?): ThemeIcon`。
+    // 先到者为准：已有 id 不覆盖 defaults；仅当新到 description 非空而旧值为空时补写并 fire。
+    ThemeIcon registerIcon(const QString &id, const QIcon &defaults, const QString &description = QString());
 
-    // 按 id 取图标；未注册返回空 QIcon（调用方自行回退主题图标）。
-    QIcon icon(const QString &id) const;
+    // 对位基准 iconRegistry.ts:109/223 `deregisterIcon(id): void`。
+    void deregisterIcon(const QString &id);
+
+    // 对位基准 iconRegistry.ts:114/234 `getIcons(): IconContribution[]`。
+    QList<IconContribution> getIcons() const;
+
+    // 对位基准 iconRegistry.ts:119/238 `getIcon(id): IconContribution | undefined`。
+    std::optional<IconContribution> getIcon(const QString &id) const;
+
+    // 对位基准 iconRegistry.ts:96 `onDidChange: Event<void>`；返回 IDisposable 句柄
+    // （对位基准订阅返回 IDisposable），dispose 即撤销本次订阅。
+    std::unique_ptr<base::IDisposable> onDidChange(std::function<void()> listener);
+
+    IconRegistry(const IconRegistry &) = delete;
+    IconRegistry &operator=(const IconRegistry &) = delete;
 
 private:
     IconRegistry() = default;
-    QHash<QString, QIcon> m_icons;
+
+    // 对位基准 iconRegistry.ts:162/218 的 Emitter.fire()：通知所有订阅者。
+    void fireDidChange();
+
+    QHash<QString, IconContribution> m_icons;
+    std::vector<std::pair<std::size_t, std::function<void()>>> m_listeners; // key 用于撤销
+    std::size_t m_nextListenerId = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench
