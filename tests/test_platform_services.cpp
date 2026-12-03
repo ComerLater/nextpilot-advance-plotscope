@@ -7,6 +7,7 @@
 
 #include <memory>
 #include "platform/workspace/common/workspace.h"
+#include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/environment/common/environment.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"

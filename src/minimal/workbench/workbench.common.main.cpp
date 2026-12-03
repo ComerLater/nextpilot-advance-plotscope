@@ -25,6 +25,7 @@
 #include "platform/storage/common/storage.h"
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/workspace/common/workspace.h"
+#include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/actions/common/MenuRegistry.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "workbench/common/contributions.h"

@@ -8,7 +8,7 @@
 //
 // 只读的工作区上下文：根文件夹列表、单/多根判定、根路径。
 // 官方同名接口没有 setter——切换工作区属 workbench 层编辑服务职责；
-// 本服务只读，文件夹在组合根构造时注入（见 WorkspaceService）。
+// 本服务只读，文件夹在组合根构造时注入（见 workbench/services/configuration/browser/configurationService.h 的 WorkspaceService）。
 // 纯接口，无 QObject；platform 层无 QWidget、无上层依赖，headless 可测。
 
 #include "platform/instantiation/common/instantiation.h"
@@ -37,25 +37,6 @@ public:
 
     // folder 在列表中的下标；未命中返回 -1。
     virtual int indexOf(const QString &folder) const = 0;
-};
-
-// IWorkspaceContextService 的默认实现。文件夹在构造时注入并规范化（去尾斜杠、去重），
-// 之后只读；因此 rootPath/indexOf 的比较口径稳定。实例归组合根，非全局单例。
-class WorkspaceService final : public QObject, public IWorkspaceContextService
-{
-    Q_OBJECT
-public:
-    // folders 由组合根从启动参数注入；构造后工作区面只读。
-    explicit WorkspaceService(const QStringList &folders = {}, QObject *parent = nullptr);
-
-    QStringList workspaceFolders() const override;
-    QString rootPath() const override;
-    bool isMultiRoot() const override;
-    bool isEmpty() const override;
-    int indexOf(const QString &folder) const override;
-
-private:
-    const QStringList m_folders;
 };
 
 } // namespace nextpilot::plotscope::workspace

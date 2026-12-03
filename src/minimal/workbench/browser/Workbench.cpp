@@ -61,6 +61,7 @@
 #include "workbench/common/contributions/Contribution.h"
 #include "platform/environment/common/environment.h"
 #include "platform/workspace/common/workspace.h"
+#include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/storage/common/storage.h"
 #include "platform/notification/common/notification.h"
 #include "platform/dialogs/common/dialogs.h"

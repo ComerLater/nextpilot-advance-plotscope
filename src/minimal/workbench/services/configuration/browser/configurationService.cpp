@@ -1,4 +1,4 @@
-#include "platform/workspace/common/workspace.h"
+#include "workbench/services/configuration/browser/configurationService.h"
 
 #include <QDir>
 
@@ -26,13 +26,9 @@ WorkspaceService::WorkspaceService(const QStringList &folders, QObject *parent)
 }
 
 QStringList WorkspaceService::workspaceFolders() const { return m_folders; }
-
 QString WorkspaceService::rootPath() const { return m_folders.size() == 1 ? m_folders.first() : QString(); }
-
 bool WorkspaceService::isMultiRoot() const { return m_folders.size() > 1; }
-
 bool WorkspaceService::isEmpty() const { return m_folders.isEmpty(); }
-
 int WorkspaceService::indexOf(const QString &folder) const { return m_folders.indexOf(QDir::cleanPath(folder)); }
 
 } // namespace nextpilot::plotscope::workspace

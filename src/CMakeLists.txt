@@ -193,6 +193,7 @@ add_subdirectory(minimal/platform/storage)
 add_subdirectory(minimal/platform/notification)
 add_subdirectory(minimal/platform/dialogs)
 add_subdirectory(minimal/platform/telemetry)
+add_subdirectory(minimal/workbench/services/configuration)
 add_subdirectory(minimal/workbench/services/notification)
 add_subdirectory(minimal/workbench/services/dialogs)
 
