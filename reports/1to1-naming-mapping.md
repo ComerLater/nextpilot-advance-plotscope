@@ -270,3 +270,14 @@
 **实现**：`Workbench::build()` 中 statusbar 就绪后，把 `NotificationService::didNotify` 接到 `StatusbarPart::showMessage`——每条通知投影到状态栏消息，Error/Warning 带 `[错误]/[警告]` 级别前缀。零新增文件、零业务依赖；服务只发信号、UI 只订阅渲染，职责分离（对位官方 onDidAddNotification → NotificationsModel/Status）。
 
 **验收**：Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；ccache 命中生效；commit preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：批次4 低风险解耦准备（可注入化收尾 + 命名空间立卡）
+
+用户拍板"先做低风险解耦准备，命名空间全局迁移先立卡后续专项做"。
+
+1. **可注入化收尾**：`ProductConfiguration` 结构体本身已是可注入的产品描述（工作台从构造参数 spec 取身份、零产品常量分支，gui_main 自行填 minimal 身份）。本轮删除死代码 `plotScopeProductConfiguration()`（定义+声明，全仓零调用）——各产品身份归用方 registry（如完整产品 `registry::plotScopeProductSpec`），本 libs 层只留值语义结构。
+2. **命名空间立卡**：新建 `reports/namespace-decoupling-card.md`，记录 165 文件 `nextpilot::plotscope::*` 中性化迁移计划（分批 platform→base→editor→workbench、过渡别名、每批双配置验证），本轮不改代码。
+
+**验收**：Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；commit/push preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。
