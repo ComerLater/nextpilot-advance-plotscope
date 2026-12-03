@@ -6,25 +6,26 @@
 
 ## 总原则
 
+0. **形一致，质也要相同**（用户 2026-12-03 20:54 定调，最高原则）：改名只是形；方法签名、参数语义、返回值、注册/取用/dispose 时序、重复登记行为、错误分支都要与基准一致——即 AGENTS §6 原话"只豁免实现形式，功能与结果必须一致；用一个输入跑一遍基准语义来判定，结果不同就不是形式差异，是没对齐"。**不许拿"形式差异可接受"当挡箭牌**：此前形式差异台账登记的两处（registerAction2 重名抛错、快捷键 `ContextKeyExpr.and` 合并）从"留档不修"改为"必须补齐"（纳入轮 4/轮 7）。登记例外仅限 AGENTS 允许的 6 类，超出即为违规，不得以"登记"代替对齐。
 1. **单轮单主题**：每轮只动一类自造，改完即全量验证、提交、推送、回填 issue。
-2. **先名后实、先小后大**：字符串/标识符改名（机械、可回滚）在前，机制/契约重构（伤筋动骨）在后。
-3. **每轮可独立验证、可回滚**：双配置 `build-ccache` + `build-debug`、ctest 32/32、commit/push preflight 全绿；任一环红即停，不积压。
+2. **先名后实、先小后大**：字符串/标识符改名（机械、可回滚）在前，机制/契约重构（伤筋动骨）在后；但**不得因"先改名"就把质不同留在后续轮次不管**——每轮收尾都要核对该轮改动相关的语义是否与基准一致。
+3. **每轮可独立验证、可回滚**：双配置 `build-ccache` + `build-debug`、ctest 32/32、commit/push preflight 全绿；任一环红即停，不积压。语义验证用"一个输入跑基准语义"判定，不只是编译通过。
 4. **基准先行**：每处改动注释写 `vs/<path>:<line>`，提交信息写同一路径；指不出基准行号的不动。
 5. **交叉项一次做对**：同一样东西不在两轮反复改（例：Registry 的 id 在轮3连服务一起删，不在轮1先改名）。
 
 ## 轮次总览
 
-| 轮  | 主题              | 消除的自造                                                                          | 基准锚点                                                      | 改动面   | 风险 |
-| --- | ----------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------- | ---- |
-| 0   | 修正根因前提      | 例外表 §9 错误前提                                                                  | 基准 `createDecorator` 裸名 / `Extensions` 只存 Registry 常量 | 文档     | 无   |
-| 1   | DI 服务 id 回归   | 15 个 `vscode.*` / 点分 id                                                          | 各服务 `createDecorator<T>('裸名')`                           | ~30 文件 | 中   |
-| 2   | 命令 id 回归      | 13 个自造命令 id                                                                    | `workbench.action.*` 原名                                     | ~20 文件 | 中   |
-| 3   | Registry 机制回归 | 3 个 Registry-as-service                                                            | 模块级单例 / `Registry.as`                                    | ~15 文件 | 高   |
-| 4   | 契约机制回归      | `IWorkbenchContribution` 钩子、`CommandsRegistry` when 职责、`ICommandService` 混入 | marker 接口 / `ContextKeyExpr`                                | ~12 文件 | 高   |
-| 5   | 已登记自造删除    | `ResourceRef`、`ConfigurationNode.id`                                               | `URI`/`QString`、无                                           | ~25 文件 | 高   |
-| 6   | 落位/命名自造     | `SyntaxHighlighter`、`fuzzyScorer`、`LogService`                                    | `tokenization.ts`/`fuzzyScore`/`ILogService`                  | ~10 文件 | 中   |
-| 7   | 形式空壳清理      | 7 处空壳 + 1 半接上                                                                 | 基准边界                                                      | ~15 文件 | 中   |
-| 8   | 契约边界补齐/登记 | `IEditorService` 等 7 处裁剪                                                        | 基准方法清单                                                  | ~20 文件 | 高   |
+| 轮  | 主题              | 消除的自造                                                                          | 基准锚点                                                      | 质对齐点（形之外的行为语义）                                                        | 改动面   | 风险 |
+| --- | ----------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------- | ---- |
+| 0   | 修正根因前提      | 例外表 §9 错误前提                                                                  | 基准 `createDecorator` 裸名 / `Extensions` 只存 Registry 常量 | 区分 DI 服务 id 与 Registry 常量两套体系                                            | 文档     | 无   |
+| 1   | DI 服务 id 回归   | 15 个 `vscode.*` / 点分 id                                                          | 各服务 `createDecorator<T>('裸名')`                           | 改名后 `getService<T>` 取用仍命中同一实例                                           | ~30 文件 | 中   |
+| 2   | 命令 id 回归      | 13 个自造命令 id                                                                    | `workbench.action.*` 原名                                     | 命令执行语义不变、旧配置键位平滑迁移                                                | ~20 文件 | 中   |
+| 3   | Registry 机制回归 | 3 个 Registry-as-service                                                            | 模块级单例 / `Registry.as`                                    | 单例生命周期、注册/撤销时序同基准                                                   | ~15 文件 | 高   |
+| 4   | 契约机制回归      | `IWorkbenchContribution` 钩子、`CommandsRegistry` when 职责、`ICommandService` 混入 | marker 接口 / `ContextKeyExpr`                                | **重名抛错 + `ContextKeyExpr.and` 合并补上**（原台账留档项）；初始化/撤销时机同基准 | ~12 文件 | 高   |
+| 5   | 已登记自造删除    | `ResourceRef`、`ConfigurationNode.id`                                               | `URI`/`QString`、无                                           | 编辑器同一性判定（uri+mime）、配置聚焦语义不变                                      | ~25 文件 | 高   |
+| 6   | 落位/命名自造     | `SyntaxHighlighter`、`fuzzyScorer`、`LogService`                                    | `tokenization.ts`/`fuzzyScore`/`ILogService`                  | 日志级别语义、高亮/打分算法与基准一致                                               | ~10 文件 | 中   |
+| 7   | 形式空壳清理      | 7 处空壳 + 1 半接上                                                                 | 基准边界                                                      | 空壳接真实功能（dialog 真弹窗、themeTokens 真触发）或按基准删除                     | ~15 文件 | 中   |
+| 8   | 契约边界补齐      | `IEditorService` 等 7 处裁剪                                                        | 基准方法清单                                                  | 方法签名/返回值/事件时机/错误分支全对齐，补基准语义测试                             | ~20 文件 | 高   |
 
 ---
 
@@ -88,7 +89,10 @@
 - `IWorkbenchContribution`（contributions.h:32）：删 `initialize`/`dispose` 钩子，回归 marker 接口；由 registry 构造器签名实例化，生命周期归 contributions 的 phase 机制。
 - `CommandsRegistry`（commands.h:115-179）：移出 when 求值/上下文值/编译缓存，归位 `ContextKeyExpr` + `IContextKeyService`。
 - `ICommandService`（commands.h:45）：删混入的 register/metadata 方法，只留 `executeCommand`；注册归 CommandsRegistry。
-- **验收**：双配置 + ctest + preflight 全绿。
+- **质对齐（原台账两处，从留档改为必做）**：
+  - `registerAction2` 重名保护：基准 `actions.ts:827-829` `if (getCommand(id)) throw`；本仓补 `hasHandler` 预检，重复 id 拒绝注册（C++ 侧返回 nullptr 对应 throw），并补"重名注册被拒绝"的语义测试。
+  - `CommandsRegistry` when 职责归位后，快捷键 `when` 合并按基准 `actions.ts:855-865` 的 `ContextKeyExpr.and(precondition, keybinding.when)` 实现，不再把 shortcut 塞 metadata 了事；补 `and` 合并的语义测试。
+- **验收**：双配置 + ctest + preflight 全绿；上述两处用基准输入跑语义验证通过。
 
 ## 轮 5：已登记自造删除（用户新指令核心）
 
@@ -121,17 +125,18 @@
 ## 轮 8：契约边界补齐/登记
 
 - `IEditorService`（20+ → 4）、`IEditorResolverService`、`IStatusbarService`、`IViewsService`、`IConfigurationService`、`IThemeService`、`ConfigurationScope`（3→6 值）、`IDialogService::confirm`（bool→Promise 语义）。
-- 按基准补方法/签名，或对确属本仓简化的能力**显式登记例外**（写明基准为何有、本仓为何裁剪、被否方案）。
-- **验收**：双配置 + ctest + preflight 全绿；例外表同步更新。
+- **默认按基准补齐方法/签名/返回值/事件时机，做到质相同**——不是只把名字对齐。每个接口补完后用基准语义输入跑一遍（如 `IEditorService.openEditor` 的入参形态、返回语义、关闭事件时机）。
+- **仅当**裁剪确属 AGENTS 允许的 6 类豁免（且主要是"基准无对应机制且 Qt 形态无法照搬"）时，才可登记例外；登记内容必须写明：基准为何有、本仓为何无法照搬、被否的替代方案、为何属于允许豁免类。**不得以"登记例外"回避质不同**——超出 6 类的裁剪一律按基准补齐。
+- **验收**：双配置 + ctest + preflight 全绿；每个补齐接口有基准语义验证；例外表仅新增符合 6 类的条目。
 
 ---
 
 ## 全局验收标准（每轮）
 
-- `CI=1 cmake --build build-ccache -j4` + `build-debug` 全绿。
-- `ctest -j4` 32/32 全绿（新增改动补对应断言）。
-- `--stage commit` + `--stage push` preflight FAIL=0（带 `PS_CLANG_FORMAT=/tmp/cf23/x/...` 环境变量，否则 hook 误判历史格式）。
-- 提交信息写基准 `vs/<path>:<line>`；推送 Gitee 分支 `refactor/1to1-layout-include-ikzx9p`；issue IKZX9P 回填。
+- **形**：`CI=1 cmake --build build-ccache -j4` + `build-debug` 全绿。
+- **质**：`ctest -j4` 32/32 全绿，且每轮对改动项用**基准语义输入跑一遍**验证行为一致（AGENTS §6 判定法）——编译通过不等于质对齐；重复登记/错误分支/时序都要测到。
+- **门禁**：`--stage commit` + `--stage push` preflight FAIL=0（带 `PS_CLANG_FORMAT=/tmp/cf23/x/...` 环境变量，否则 hook 误判历史格式）。
+- **留痕**：提交信息写基准 `vs/<path>:<line>`；推送 Gitee 分支 `refactor/1to1-layout-include-ikzx9p`；issue IKZX9P 回填。
 
 ## 风险与回滚
 
