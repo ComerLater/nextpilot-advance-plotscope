@@ -202,6 +202,8 @@
   - `StatusbarEntry`→`IStatusbarEntry`（statusbar.ts:142，数据 spec 纯改名 45 处）：`StatusBarItem`（QWidget 控件）保留（审计把两者都映射 IStatusbarEntry 有误）。
   - **IStatusbarEntry 形质差距（用户 2026-12-04 质疑后如实标注）**：名字有双重依据——基准 `statusbar.ts:142 export interface IStatusbarEntry` + 审计表 `audit-313-strict-1to1.md:57`。但只做到形对齐、质未完全相同：本仓是 `contributes.statusbar` 声明 spec（id/side/priority/when/icon/tooltip/commandId/provider/text），基准是运行时条目内容（name/text/ariaLabel/role/tooltip/color/backgroundColor/command）；且审计把 StatusBarItem(QWidget 控件) 与 StatusbarEntry(数据 spec) 两个不同类型都映射到 IStatusbarEntry，本轮拆开处理（只改数据 spec）——此拆分为 owner 判断，非审计原文。属"内容可裁剪"范畴，但按用户"形质一致"铁律仍需后续专项核对（是否把本仓声明 spec 改名为更贴切的本仓类型名、或补齐基准字段语义）。
   - 其余保持"给依据/登记"：workbenchActions 合并体（SARibbon 对接豁免）、MarkerSeverity/CommandPalette 目录差异（形式）、QuickAccessProvider（不属此类）、ThemeTokens+TokenTheme 深合并（转后续专项）、74 无同名类型多数已处理。
+  - **Theme→ITheme 取证错误（轮10收尾核查）**：审计第三节说"theme.h/workbenchThemeService.h 的 Theme→ITheme"，但基准 `vs/platform/theme/common/theme.ts` **根本没有 ITheme 接口**（只有 `ColorScheme`/`ThemeTypeSelector` 枚举，theme.ts:9/16）。本仓 `Theme` 是 Light/Dark **枚举**（ThemeTokens::Theme + WorkbenchThemeService::Theme，约 20 处引用），语义对位基准 `ColorScheme`（4 值，含高对比度）。审计把枚举映射成接口是类型类别错误。处置：名字偏离真实存在（`Theme` 基准无同名），但改名 `ColorScheme` 涉及 20 处 + 补 2 个高对比度值会成为无色表支撑的空壳（违反轮7）；按审计"内容可裁剪"保留 Light/Dark 2 值实现，枚举改名 `ColorScheme` 留作后续专项（需用户裁定是否值得为名字偏离动 20 处）。
+  - **三条机械判据实测**：① 大写文件名残留 = 0 ✓；② 基准无同路径文件 = 5，正好是登记项（workbenchActions.h/.cpp、syntaxHighlighter.h/.cpp、ps_native_abi.h）✓；③ 类型名集合逐文件映射见上。结构/目录/文件名维已全对齐。
 
 **轮次顺序调整**：轮 9/10 排在轮 8 之后（类型名改名依赖前面机制/id 稳定），但其中"类型放错文件"可与对应轮次合并做；不跨轮积压。
 
