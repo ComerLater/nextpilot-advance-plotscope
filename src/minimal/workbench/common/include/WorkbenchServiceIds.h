@@ -10,7 +10,7 @@
 #include "platform/configuration/common/configuration.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
-#include "IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "platform/theme/common/IThemeService.h"

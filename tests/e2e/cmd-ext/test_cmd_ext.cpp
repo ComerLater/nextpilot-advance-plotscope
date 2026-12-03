@@ -11,7 +11,7 @@
 #include "ContributionParser.h"
 #include "ContributionsFormat.h"
 #include "ViewRegistry.h"
-#include "IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "IEditorProvider.h"
 #include "ResourceRef.h"

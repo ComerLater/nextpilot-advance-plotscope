@@ -3,7 +3,7 @@
 #include "DiagnosticsPanel.h"
 #include "OutputPanel.h"
 
-#include "IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/instantiation/common/instantiationService.h"
 

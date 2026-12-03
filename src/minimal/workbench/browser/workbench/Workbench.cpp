@@ -6,7 +6,7 @@
 
 #include "workbench/services/editor/browser/editorService.h"
 #include "workbench/services/statusbar/browser/statusbarService.h"
-#include "ViewsService.h"
+#include "workbench/services/views/browser/viewsService.h"
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
 #include "workbench/contrib/files/browser/AbstractTextEditor.h"

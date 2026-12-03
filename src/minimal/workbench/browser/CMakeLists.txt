@@ -71,8 +71,9 @@ add_library(ps_workbench_browser OBJECT
     ../workbench.common.main.h
     parts/activitybar/ActivityBar.cpp
     parts/activitybar/ActivityBar.h
-    parts/views/ViewsService.cpp
-    parts/views/ViewsService.h
+    ../services/views/browser/viewsService.cpp
+    ../services/views/browser/viewsService.h
+    ../services/views/common/viewsService.h
     # --- 内置 Settings 贡献（VSCode workbench/contrib/settings 对位）---
     ../contrib/settings/browser/ConfigurationService.cpp
     ../contrib/settings/browser/ConfigurationService.h

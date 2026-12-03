@@ -6,7 +6,7 @@
 #include "ProductConfiguration.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
-#include "IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"

@@ -9,7 +9,7 @@
 // VSCode 没有单独的 "view provider registry" 类，本类名是本仓适配，不属 VSCode 原名。
 
 #include "platform/commands/common/commands.h"
-#include "workbench/common/include/IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 
 #include <QHash>
 #include <QString>

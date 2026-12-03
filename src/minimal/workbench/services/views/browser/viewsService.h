@@ -5,7 +5,7 @@
 // 创建走 ViewRegistry 的工厂，摆放走 `Layout`，复用的 widget 簿记在本类内部。
 // 模块只见接口，不见 workbench:: 类型。
 
-#include "IViewsService.h"
+#include "workbench/services/views/common/viewsService.h"
 #include "platform/commands/common/commands.h"
 
 #include <QHash>

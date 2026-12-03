@@ -23,7 +23,7 @@
 
 #include "ScriptPanels.h"
 #include "BatchPanel.h"
-#include "ViewsService.h"
+#include "workbench/services/views/browser/viewsService.h"
 #include "MainWindow.h"
 #include "ReportExporter.h"        // 装配层：测试不走 gui_main，须显式注册 report.export viewAction
 #include "BuiltinWorkbenchViews.h" // 装配层：测试不走 gui_main，须显式装配工作台内置工作台视图

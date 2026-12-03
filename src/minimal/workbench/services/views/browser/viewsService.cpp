@@ -1,4 +1,4 @@
-#include "ViewsService.h"
+#include "viewsService.h"
 
 #include "Workbench.h"
 #include "parts/activitybar/ActivitybarPart.h"
