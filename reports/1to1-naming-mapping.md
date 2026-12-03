@@ -483,3 +483,23 @@
 **口径说明**：本仓无 webview/tree 之分，合为一个 QWidget factory service，故取中性名 `ViewProviderService` / `workbench.viewProviderService`，但**命名体系与基准一致**（*Service + service 风格 id），不再是自造的 registry id。类名/服务 id 语义对齐基准，功能零变化。
 
 **验收**：双配置 build + ctest 32/32 绿，架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。
+
+---
+
+## 形式差异台账（用户 2026-12-03 要求记录：功能不受影响，机制不同）
+
+用户核对后明确指出两处实现偏离基准，均"功能不受影响"，但要作为**形式差异**留档（非缺陷、不阻塞，本期不改代码）。逐条取证如下。
+
+### 差异1：registerAction2 重名保护
+
+- **基准**（`vs/platform/actions/common/actions.ts:827-829`）：`if (CommandsRegistry.getCommand(command.id)) throw new Error(\`Cannot register two commands with the same id: ${command.id}\`)` —— 重名 id 直接抛错。
+- **本仓**：`registerAction2`（`actions.cpp`）只校验 `desc.id.isEmpty()`，未查重名；底层 `CommandsRegistry::registerCommand` 对重名是"先到者为准"静默返回 false（`commands.cpp`，与 VSCode `CommandsRegistry.registerCommand` 同口径），不抛错。
+- **影响评估**：本仓当前所有 action id 唯一（layout/panel/auxiliaryBar 三条 + 地基），未触发重名；即便重名也只是后者注册失败、不影响已注册命令执行。功能不受影响。
+- **定性**：形式差异——基准抛错（fail-fast）vs 本仓静默忽略。差异源于本仓 `registerAction2` 未加命令存在性预检。若要严格对齐，可在 `registerAction2` 开头加 `if (commands.hasHandler(desc.id)) return nullptr;`（对应基准的 throw，C++ 侧以返回空表示注册失败）。暂不修改，留档。
+
+### 差异2：快捷键注册机制（when/precondition 合并）
+
+- **基准**（`actions.ts:855-865`）：`KeybindingsRegistry.registerKeybindingRule({ ..., when: command.precondition ? ContextKeyExpr.and(command.precondition, keybinding.when) : keybinding.when })` —— 快捷键的 `when` 由描述符的 `precondition` 与该 keybinding 自身的 `when` 经 `ContextKeyExpr.and` 合并。
+- **本仓**：`registerAction2` 把 `shortcut` 存进 `CommandMetadata.shortcut`（`actions.cpp:226`），实际的快捷键绑定在 `Workbench` 装配期走 `kDefaults` 表 + `m_keybindings->setDefault(id, sequence, when)`（`workbench.cpp:908-934`）+ `applyKeybindingConfig()`；每条绑定的 `when` 是 kDefaults 里自带的单一表达式（如 `editor.next`→`editor.multiTab`），**无 precondition/when 的 AND 合并**（本仓 ContextKeyExpr 无 `and` 组合能力）。`CommandMetadata.shortcut` 仅供快捷键编辑器/命令面板读取展示，不是注册源。
+- **影响评估**：结果上都能出快捷键（kDefaults 接真已验证 Ctrl+B/Ctrl+Alt+B/Ctrl+J 生效，ctest 全链路通过），功能不受影响。
+- **定性**：形式差异——基准用 `KeybindingsRegistry.registerKeybindingRule` + `ContextKeyExpr.and` 合并条件；本仓用 `kDefaults` 表 + `setDefault` 单一 when + metadata 展示。与第4轮"Action2 对位取证"中登记的 f1/keybinding 由 CommandMetadata 统一驱动属同一条差异，本条进一步精确到 `when` 合并方式的差异。
