@@ -172,7 +172,7 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     // 这里建完立刻补应用，保证第一帧就是统一外观。
     if (!m_dockQss.isEmpty())
         m_dock->setStyleSheet(m_adsBaseQss + m_dockQss);
-    // 停靠容器刚建好：交给 Workbench 拼装（ActivityBar | dock 通栏）。
+    // 停靠容器刚建好：交给 Workbench 拼装（ActivityBarCompositeBar | dock 通栏）。
     if (m_dockCreated)
         m_dockCreated();
 }

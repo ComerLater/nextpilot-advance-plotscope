@@ -222,3 +222,37 @@
 - 轮 1/2 是机械改名，风险最低、收益最大（消掉 28 处 id 自造），先行建立信心。
 - 轮 3/4/5 是架构级改动，单轮内如出现连锁失败，立即回退到该轮起点，回读基准整体机制后再动手（AGENTS §施工纪律"同一类改多次仍红，停手回读基准整体机制"）。
 - 每轮提交后 HEAD 即该轮回滚点；不跨轮积压未验证改动。
+
+## 轮 13：审计第三节剩余类型名——按基准原文逐项处置（2026-12-04）
+
+用户重申铁律（六维 1:1、基准没有即自造删除、形质一致、照抄减少漂移）。本轮把审计第三节剩余项按**基准原文**（非审计表）逐项核对后处置：
+
+### 批1（已提交 b522f983）——基准明确存在、无冲突，直接改名
+
+- `ExtensionDescription`→`IExtensionDescription`（extensions.ts:580，95 处）
+- `ProductConfiguration`→`IProductConfiguration`（product.ts:99，14 处）
+- `NullTelemetryService`→`NullTelemetryServiceShape`（telemetryUtils.ts:29 类；const 实例对位见下）
+- 基准 `NullTelemetryService = new NullTelemetryServiceShape()`（telemetryUtils.ts:46）const 实例在本仓无对位物：本仓走 DI 注册 `new Shape()`（等价 C++ 形态），不造无消费者全局 const（避免空壳，违轮7）。
+
+### 批2（已提交 99745d69）——审计两处取证错误已按真实基准对位物纠正
+
+- `FileExplorerContribution`→`ExplorerViewletViewsContribution`：本仓注释自证对位 files.contribution.ts:108 的 explorer 视图注册 contribution；审计误写 `ExplorerFileContributionRegistry`（那是 explorerFileContrib.ts:39 的文件贡献注册表，职责不同）。
+- `SettingsContribution`→`PreferencesActionsContribution`：对位 preferences.contribution.ts:203/1519 的 BlockStartup 设置 contribution；审计误写 `SettingsEditorContribution`（preferences.contribution.ts:1469，编辑器内贡献，职责不同）。
+- `FileExplorerView`→`ExplorerViewPaneContainer`（explorerViewlet.ts:156）
+- `OutputPanel`→`OutputViewPane`（outputView.ts:63）
+
+### 批3（无可改项，两项审计取证错误给依据保留）
+
+- `IDescriptor`→`SyncDescriptor`：**取证错误**。基准 descriptors.ts 只有 `SyncDescriptor`（class）/`SyncDescriptor0`（interface），**无 IDescriptor**。本仓 `IDescriptor` 是 C++ 类型擦除必需的抽象基类（`SyncDescriptor<T>` 派生自它，容器持 `shared_ptr<const IDescriptor>`）；基准用 `any`+结构化类型消解、C++ 必须靠虚基类。改名会与派生类同名直接编译冲突。属 C++ 纯语言形式差异（豁免），给依据保留。本仓 `SyncDescriptor` 类名已对位基准。
+- `SingletonServiceDescriptor`→`SyncDescriptor0`：**取证错误**。本仓 `SingletonServiceDescriptor`（extensions.h:17）存 `std::function<void(ServiceCollection&)>` 注册闭包，对位基准 extensions.ts 的 `[ServiceIdentifier, SyncDescriptor]` 对；基准 `SyncDescriptor0`（descriptors.ts:19）是"无参构造标记接口"，二者语义完全不同。给依据保留。
+
+### 批4（深水区，待整体处理）
+
+- `MenuSpec`/`MenuGroupSpec`/`Action2MenuItem`→`IMenuItem`/`IMenuGroup`：本仓 `IMenuItem`（actions.h:55）是含呈现扩展的"大菜单项"（command/group/when/value/order/owner/label/icon/actionId/checkable/large/galleryGroup），基准 `IMenuItem`（actions.ts:18）只有 command/alt/when/group/order/isHiddenByDefault；三个 Spec 是声明层不同结构（MenuSpec 带 menuId/title、MenuGroupSpec 带 group、Action2MenuItem 带 menuId/label）。字段语义不同，不能孤立改名，须随声明层（审计第五节 5.1）整体处理。
+- `ThemeTokens`→`TokenTheme` 并入 tokenization.h：本仓已有 `TokenTheme`（tokenization.h:11，对位基准），ThemeTokens（theme.h）是独立主题 token 声明结构，需深度合并。
+- `ActivityBar`→并入 `ActivitybarPart`：风险高，单独处理。
+
+### 批4（2026-12-04 执行）
+
+- `ActivityBar`→`ActivityBarCompositeBar`：**审计取证错误已纠正**。基准 activitybarPart.ts 有**两个类**：`ActivitybarPart`（:46，编排）与 `ActivityBarCompositeBar`（:423，竖条控件本体）。审计说"ActivityBar 合并进 ActivitybarPart"是错的——基准两类并存，本仓拆成两类正是对位。改名为 `ActivityBarCompositeBar` 后，本仓两类与基准同文件两类完全对位，形质一致；不合并（合并会破坏 ADS 通栏装配，用户豁免项）。31 处引用已改，注释同步标注基准行号。**已提交**。
+- `ThemeTokens`→`TokenTheme` 并入 tokenization.h：**取证错误，给依据保留**。本仓 `ThemeTokens`（theme.h）是色表查询类（color/seriesColor/adaptColor/table，按 ColorScheme 取 QColor），`TokenTheme`（tokenization.h:11）是语法高亮 scope→token名+字形静态映射（不持有颜色），二者职责完全不同；本仓 `TokenTheme` 已对位基准同名类（tokenization.ts:194）。强行合并会同名冲突。基准无 `ThemeTokens` 同名类，其对应物是分散的 ColorMap + ITheme.getColor；本仓色表是 C++/Qt 主题实现的必需数据层，无单一同名类可照抄，属声明层自造（审计 5.1），给依据保留。

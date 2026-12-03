@@ -441,7 +441,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
                        static_cast<Part *>(m_parts.sidebar.get()), static_cast<Part *>(m_parts.panel.get()),
                        static_cast<Part *>(m_parts.editor.get()), static_cast<Part *>(m_parts.statusbar.get())})
         m_layout->registerPart(part);
-    // ADS 建好后的通栏拼装（ActivityBar | dock 容器）归 Workbench（本窗口）。
+    // ADS 建好后的通栏拼装（ActivityBarCompositeBar | dock 容器）归 Workbench（本窗口）。
     m_layout->setDockCreatedHandler([this]() { ensureActivityShell(); });
     // 视图标题栏动作由 ViewPane 读 MenuRegistry 的 view/title 条目（Layout 摆页签时取用）。
     m_layout->setTitleActionsProvider(
@@ -570,7 +570,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         m_extensionService->activateByEvent(QStringLiteral("onStartupFinished"), QStringList());
 
     // 扩展 contributes 由装配层在 activate 时灌入，工作台只读。
-    // 灌回后由工作台重建一次 ribbon 与 ActivityBar——原声明灌回尾部的
+    // 灌回后由工作台重建一次 ribbon 与 ActivityBarCompositeBar——原声明灌回尾部的
     // rebuild 调用随之搬家，工作台在装配完成点统一重建（幂等）。
     declareViewToggleCommands(); // 视图页开关动作：按已声明视图动态注册（无业务字面量）
     m_parts.ribbon->refresh();
@@ -1821,7 +1821,7 @@ void Workbench::ensureActivityShell()
         takeCentralWidget();
 
     // ADS 构造时会把自身设为 QMainWindow 的 centralWidget。Activity Bar 要
-    // 占据左侧全高，必须把 ADS 放进一个普通横向布局：ActivityBar | DockManager。
+    // 占据左侧全高，必须把 ADS 放进一个普通横向布局：ActivityBarCompositeBar | DockManager。
     // 状态栏仍由 QMainWindow 管，所以在状态栏之上、ribbon 之下的通栏布局。
     auto *shellFrame = new QWidget(this);
     shellFrame->setObjectName(QStringLiteral("ps.shellFrame"));
@@ -1830,20 +1830,20 @@ void Workbench::ensureActivityShell()
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(0);
 
-    auto *activityBar = new ActivityBar(shellFrame);
+    auto *activityBar = new ActivityBarCompositeBar(shellFrame);
     m_parts.activitybar->attach(activityBar);
     activityBar->setVisible(m_parts.activitybar->barVisible());
     row->addWidget(activityBar, 0);
     row->addWidget(m_layout->dock(), 1);
     setCentralWidget(shellFrame);
 
-    QObject::connect(activityBar, &ActivityBar::activityActivated, activityBar,
+    QObject::connect(activityBar, &ActivityBarCompositeBar::activityActivated, activityBar,
                      [this](const QString &id) { m_parts.activitybar->activate(id); });
-    QObject::connect(activityBar, &ActivityBar::settingsRequested, activityBar, [this]() {
+    QObject::connect(activityBar, &ActivityBarCompositeBar::settingsRequested, activityBar, [this]() {
         (void)m_commandService->executeCommand(QStringLiteral("workbench.action.openSettings"), {});
     });
     QObject::connect(
-        activityBar, &ActivityBar::dockDropped, activityBar,
+        activityBar, &ActivityBarCompositeBar::dockDropped, activityBar,
         [this](ads::CDockWidget *dock, const QString &activityId) { m_parts.activitybar->pinView(dock, activityId); });
 
     m_parts.activitybar->rebuild();

@@ -3,7 +3,7 @@
 // 工作台级 Ribbon 贡献声明（契约 D13）。
 //
 // 分工：
-//   - 区域（ActivityBar / PrimarySidebar / SecondarySidebar / Panel / Editor）
+//   - 区域（ActivityBarCompositeBar / PrimarySidebar / SecondarySidebar / Panel / Editor）
 //     是工作台的代码常量，见 `workbench::ViewContainerLocation`，**不进** slot 注册表；
 //   - 页签与分组只是 contributes 数据（ribbonPages/ribbonGroups），不再另立槽位表；
 //   - 工作台保留自己的页与分组：开始（产品级聚合页，暂留工作台，等出现独立 home 模块再迁）、

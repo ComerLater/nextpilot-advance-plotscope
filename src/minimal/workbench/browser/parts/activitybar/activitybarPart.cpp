@@ -38,9 +38,9 @@ QIcon activityIcon(const QString &name)
 
 namespace nextpilot::plotscope::workbench {
 
-// ---- ActivityBar：竖条控件本体（基准 activitybarPart.ts 内的 composite bar 宿主）----
+// ---- ActivityBarCompositeBar：竖条控件本体（基准 activitybarPart.ts 内的 composite bar 宿主）----
 
-ActivityBar::ActivityBar(QWidget *parent) : QWidget(parent)
+ActivityBarCompositeBar::ActivityBarCompositeBar(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("ps.activityBar"));
     setFixedWidth(48);
@@ -68,7 +68,7 @@ ActivityBar::ActivityBar(QWidget *parent) : QWidget(parent)
     qApp->installEventFilter(this);
 }
 
-bool ActivityBar::eventFilter(QObject *watched, QEvent *event)
+bool ActivityBarCompositeBar::eventFilter(QObject *watched, QEvent *event)
 {
     if (event->type() == QEvent::MouseButtonPress)
     {
@@ -129,7 +129,7 @@ bool ActivityBar::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
-void ActivityBar::paintEvent(QPaintEvent *event)
+void ActivityBarCompositeBar::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
@@ -137,7 +137,7 @@ void ActivityBar::paintEvent(QPaintEvent *event)
     painter.fillRect(QRect(width() - 1, 0, 1, height()), palette().color(QPalette::Mid));
 }
 
-void ActivityBar::setActivities(const QList<ActivityItem> &activities)
+void ActivityBarCompositeBar::setActivities(const QList<ActivityItem> &activities)
 {
     // 重建前记住徽标：模块重声明不该把未读数清零。
     QHash<QString, int> badges;
@@ -166,7 +166,7 @@ void ActivityBar::setActivities(const QList<ActivityItem> &activities)
     m_settings->setIconSize(QSize(24, 24));
     m_settings->setFixedSize(40, 40);
     m_settings->setAutoRaise(true);
-    connect(m_settings, &QToolButton::clicked, this, &ActivityBar::settingsRequested);
+    connect(m_settings, &QToolButton::clicked, this, &ActivityBarCompositeBar::settingsRequested);
     m_layout->addWidget(m_settings, 0, Qt::AlignHCenter);
 
     QStringList ids = m_bar->itemIds();
@@ -176,7 +176,7 @@ void ActivityBar::setActivities(const QList<ActivityItem> &activities)
         setActiveActivity(ids.first());
 }
 
-void ActivityBar::setActiveActivity(const QString &id)
+void ActivityBarCompositeBar::setActiveActivity(const QString &id)
 {
     if (!m_bar->itemIds().contains(id))
         return;
@@ -184,13 +184,13 @@ void ActivityBar::setActiveActivity(const QString &id)
     m_bar->setActiveId(id);
 }
 
-QStringList ActivityBar::activityIds() const { return m_bar->itemIds(); }
+QStringList ActivityBarCompositeBar::activityIds() const { return m_bar->itemIds(); }
 
-void ActivityBar::setBadge(const QString &id, int count) { m_bar->setBadge(id, count); }
+void ActivityBarCompositeBar::setBadge(const QString &id, int count) { m_bar->setBadge(id, count); }
 
-int ActivityBar::badge(const QString &id) const { return m_bar->badge(id); }
+int ActivityBarCompositeBar::badge(const QString &id) const { return m_bar->badge(id); }
 
-QString ActivityBar::activityAt(const QPoint &globalPos) const { return m_bar->itemAt(globalPos); }
+QString ActivityBarCompositeBar::activityAt(const QPoint &globalPos) const { return m_bar->itemAt(globalPos); }
 
 // ---- ActivitybarPart：编排部件（基准 activitybarPart.ts 的 ActivitybarPart）----
 
@@ -419,7 +419,7 @@ void ActivitybarPart::notifyActivated(const nextpilot::plotscope::workbench::Act
         m_activatedHandler(spec);
 }
 
-void ActivitybarPart::attach(ActivityBar *bar)
+void ActivitybarPart::attach(ActivityBarCompositeBar *bar)
 {
     if (bar)
         m_bar = bar;

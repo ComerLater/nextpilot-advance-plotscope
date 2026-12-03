@@ -3,8 +3,9 @@
 // Activity Bar 部件（VSCode `src/vs/workbench/browser/parts/activitybar/activitybarPart.ts`）。
 //
 // 基准该目录只有 activitybarPart.ts + menuActivityBar.ts，没有 activityBar.ts：
-// 主 activity bar 的编排（ActivitybarPart）与竖条控件本体（ActivityBar）在基准
-// 同处 activitybarPart.ts。本仓把两者合并在本文件，逐字符对位基准词干。
+// 主 activity bar 的编排（ActivitybarPart，基准 activitybarPart.ts:46）与竖条控件本体
+// （ActivityBarCompositeBar，基准 activitybarPart.ts:423）在基准同处 activitybarPart.ts。
+// 本仓两类同置本文件，逐字符对位基准类名与词干。
 // menuActivityBar 服务 secondary side bar（需 menuId 驱动），本仓无此区域，不自造。
 //
 // ActivitybarPart 持 Activity Bar 控件、工作台框架、可见/顺序/徽标读数，以及
@@ -46,11 +47,11 @@ using nextpilot::plotscope::base::CompositeBar;
 //
 // 条目容器归 CompositeBar（VSCode `compositebar.ts`）：本类只负责竖条外形、
 // 设置入口与"把 dock 页签拖到图标上"的落点判定；切换侧栏/ribbon 由 ActivitybarPart 编排。
-class ActivityBar final : public QWidget
+class ActivityBarCompositeBar final : public QWidget
 {
     Q_OBJECT
 public:
-    explicit ActivityBar(QWidget *parent = nullptr);
+    explicit ActivityBarCompositeBar(QWidget *parent = nullptr);
 
     void setActivities(const QList<nextpilot::plotscope::workbench::ActivityItem> &activities);
     void setActiveActivity(const QString &id);
@@ -90,11 +91,11 @@ public:
 
     ActivitybarPart();
 
-    // 接管宿主的 ActivityBar（借用，由工作台层创建与销毁）。
-    void attach(ActivityBar *bar);
-    ActivityBar *bar() const { return m_bar; }
+    // 接管宿主的 ActivityBarCompositeBar（借用，由工作台层创建与销毁）。
+    void attach(ActivityBarCompositeBar *bar);
+    ActivityBarCompositeBar *bar() const { return m_bar; }
 
-    // 工作台框架：ActivityBar | DockManager 的横向容器（借用，归属 QMainWindow）。
+    // 工作台框架：ActivityBarCompositeBar | DockManager 的横向容器（借用，归属 QMainWindow）。
     void setShellFrame(QWidget *frame) { m_shellFrame = frame; }
     QWidget *shellFrame() const { return m_shellFrame; }
 
@@ -158,7 +159,7 @@ protected:
 private:
     QString pageKeyOf(ads::CDockWidget *dock) const;
 
-    ActivityBar *m_bar = nullptr;
+    ActivityBarCompositeBar *m_bar = nullptr;
     Layout *m_layout = nullptr;              // 借用
     SidebarPart *m_sidebar = nullptr;        // 借用
     BrowserTitlebarPart *m_ribbon = nullptr; // 借用

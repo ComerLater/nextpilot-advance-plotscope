@@ -261,7 +261,7 @@ public:
 
 private:
     void declareViewToggleCommands();
-    // 停靠体系建立后的通栏拼装：ActivityBar | dock 容器（Workbench 装配）。
+    // 停靠体系建立后的通栏拼装：ActivityBarCompositeBar | dock 容器（Workbench 装配）。
     void ensureActivityShell();
     // 页签显隐（视图页逐页开关；联动 Activity 归本层）。
     bool setDockPageVisible(const QString &pageKey, bool visible);

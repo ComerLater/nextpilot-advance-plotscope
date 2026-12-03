@@ -69,7 +69,7 @@ public:
     // 页签标题栏动作来源（ViewPane 提供，工作台注入；空则不加标题动作）。
     using TitleActionsProvider = std::function<QList<QAction *>(QWidget *, const QString &)>;
     void setTitleActionsProvider(TitleActionsProvider provider) { m_titleActions = std::move(provider); }
-    // dock 建好后的工作台装配钩子（Workbench 把 ActivityBar 与停靠容器拼成通栏）。
+    // dock 建好后的工作台装配钩子（Workbench 把 ActivityBarCompositeBar 与停靠容器拼成通栏）。
     void setDockCreatedHandler(std::function<void()> handler) { m_dockCreated = std::move(handler); }
 
     // 区域 -> ADS 停靠方位。
