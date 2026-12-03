@@ -11,7 +11,7 @@
 
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
-#include "platform/configuration/common/ConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 #include "log/common/LogService.h"
 #include "StatusbarService.h"
 #include "ProductConfiguration.h"

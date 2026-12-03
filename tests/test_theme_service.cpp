@@ -3,7 +3,7 @@
 
 #include "WorkbenchThemeService.h"
 #include "platform/theme/common/IThemeService.h"
-#include "platform/configuration/common/ConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 
 #include <QApplication>
 #include <QColor>

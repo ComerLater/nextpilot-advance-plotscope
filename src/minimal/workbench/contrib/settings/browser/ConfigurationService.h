@@ -4,11 +4,10 @@
 // 持久化直接走 ConfigurationService 的完整键；不引入 ExtensionRegistry / SettingsStore。
 // 对位 VSCode workbench/contrib/settings 的轻量配置宿主，够 minimal 自用即可。
 
-#include "IConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 
 #include <QHash>
 #include <QList>
-#include "platform/configuration/common/ConfigurationService.h"
 
 namespace nextpilot::plotscope::workbench::settings {
 

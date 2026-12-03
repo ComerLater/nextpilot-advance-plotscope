@@ -4,7 +4,7 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 
-#include "platform/configuration/common/ConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 #include "platform/commands/common/CommandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/dialogs/common/dialogs.h"

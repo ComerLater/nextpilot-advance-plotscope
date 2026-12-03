@@ -15,7 +15,7 @@
 // 测试驱动面（GUI e2e 用公开 API，不做合成鼠标事件）：setSearch / setModifiedFilter /
 // setJsonView / jsonText / visibleSettingCount / setSettingValue / layerHintOf。
 
-#include "IConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 #include "workbench/common/editor/ResourceRef.h"
 
 #include <QHash>

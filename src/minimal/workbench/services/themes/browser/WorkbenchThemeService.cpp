@@ -1,7 +1,7 @@
 #include "WorkbenchThemeService.h"
 #include "platform/theme/common/ThemeTokens.h"
 
-#include "platform/configuration/common/ConfigurationService.h"
+#include "platform/configuration/common/configuration.h"
 
 #include <QApplication>
 #include <QDebug>
