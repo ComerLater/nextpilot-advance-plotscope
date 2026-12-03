@@ -7,7 +7,7 @@
 #include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/common/telemetry.h"
 
-#include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
+#include "workbench/common/contributions/contributions.h"
 
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
@@ -18,7 +18,6 @@
 #include "parts/statusbar/StatusbarPart.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/keybinding/common/KeybindingsRegistry.h"
-#include "workbench/common/contributions/IWorkbenchContribution.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include <QJsonObject>
 #include <QHash>

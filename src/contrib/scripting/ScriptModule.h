@@ -3,7 +3,7 @@
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/views/common/viewsService.h"
-#include "IWorkbenchContribution.h"
+#include "workbench/common/contributions/contributions.h"
 #include "LuaScriptLibrary.h"
 #include "FilterCatalogue.h"
 #include "ScriptFacade.h"

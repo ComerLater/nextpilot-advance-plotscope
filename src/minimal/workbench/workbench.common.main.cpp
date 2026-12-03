@@ -25,7 +25,7 @@
 #include "platform/workspace/common/workspace.h"
 #include "platform/actions/common/MenuRegistry.h"
 #include "workbench/common/views/ViewRegistry.h"
-#include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
+#include "workbench/common/contributions/contributions.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/statusbar/browser/statusbarService.h"

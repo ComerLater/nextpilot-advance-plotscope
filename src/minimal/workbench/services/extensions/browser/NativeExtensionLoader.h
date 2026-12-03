@@ -15,7 +15,7 @@
 
 #include "ExtensionScanner.h"
 #include "ps_native_abi.h"
-#include "workbench/common/contributions/IWorkbenchContribution.h"
+#include "workbench/common/contributions/contributions.h"
 
 #include <QString>
 

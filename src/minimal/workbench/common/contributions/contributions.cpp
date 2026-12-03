@@ -1,4 +1,4 @@
-#include "WorkbenchContributionsRegistry.h"
+#include "contributions.h"
 
 #include <QDebug>
 #include <QString>
