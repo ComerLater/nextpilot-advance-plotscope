@@ -1,6 +1,6 @@
 #include "base/common/Subscription.h"
 #include "IWorkspace.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "IWindow.h"
 #include "IIngest.h"
 #include "NullWindow.h"

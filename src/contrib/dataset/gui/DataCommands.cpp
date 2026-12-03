@@ -1,7 +1,7 @@
 #include "DataCommands.h"
 
 #include "AppContext.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "IFormatHints.h"
 #include "IIntentExecutor.h"
 #include "IStatusbarService.h"

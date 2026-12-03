@@ -9,7 +9,7 @@
 #include "ChannelTransformConfig.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "IScriptCapabilities.h"
 #include "CommandAdapter.h"
 #include "DatasetRegistry.h"

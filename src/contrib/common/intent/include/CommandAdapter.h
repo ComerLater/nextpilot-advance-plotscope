@@ -12,7 +12,7 @@
 //   Intent.params = args   （正文/评论写 Intent.payload，代码实际字段是 params）
 //   execute 成功 → Result<QVariant>(IntentResult.payload)；失败 → 透传 Error。
 
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "Intent.h"
 
 #include <QString>

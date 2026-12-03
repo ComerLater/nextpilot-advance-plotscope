@@ -10,7 +10,7 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "IScriptCapabilities.h"
 #include "IWorkspace.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "CommandAdapter.h"
 #include "Intent.h"
 #include "JobRecorder.h"

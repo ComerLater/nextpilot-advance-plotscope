@@ -12,7 +12,7 @@
 #include "NullContributionSink.h"
 #include "ServiceLocator.h"
 #include "IWorkbenchContribution.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "CommandAdapter.h"
 #include "DecodedFrame.h"

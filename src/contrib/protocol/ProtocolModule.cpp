@@ -6,7 +6,7 @@
 #include "workbench/common/contributions/Contribution.h"
 #include "IWorkbenchContribution.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "CommandAdapter.h"
 
 using nextpilot::plotscope::instantiation::InstantiationService;

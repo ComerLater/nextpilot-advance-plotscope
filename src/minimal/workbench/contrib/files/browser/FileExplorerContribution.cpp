@@ -3,7 +3,7 @@
 #include "FileExplorerView.h"
 #include "TextEditorProvider.h"
 
-#include "platform/commands/common/ICommandService.h"
+#include "platform/commands/common/commands.h"
 #include "WorkbenchServiceIds.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"

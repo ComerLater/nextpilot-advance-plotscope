@@ -1,7 +1,7 @@
 #include "PlotCommands.h"
 
 #include "AppContext.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "IIntentExecutor.h"
 #include "IStatusbarService.h"
 #include "platform/instantiation/common/instantiationService.h"

@@ -13,7 +13,7 @@
 // 命名全部对齐 VSCode：命令＝处理器（registerCommand），没有独立的意图处理器池。
 
 #include "platform/commands/common/CommandsRegistry.h"
-#include "platform/commands/common/ICommandService.h"
+#include "platform/commands/common/commands.h"
 
 #include <QHash>
 #include <QList>

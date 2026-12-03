@@ -11,7 +11,7 @@ add_library(ps_commands STATIC
     common/CommandService.cpp
     common/CommandsRegistry.h
     common/CommandService.h
-    common/ICommandService.h
+    common/commands.h
 )
 target_include_directories(ps_commands PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 # CommandService 实现 commands::ICommandService；平台层不认识 workbench。

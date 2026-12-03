@@ -1,7 +1,7 @@
 #include "ScriptingContribution.h"
 
 #include "LuaEditorProvider.h"
-#include "platform/commands/common/ICommandService.h"
+#include "platform/commands/common/commands.h"
 #include "workbench/common/contributions/ContributionParser.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"

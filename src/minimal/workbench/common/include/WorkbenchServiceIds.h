@@ -8,7 +8,7 @@
 #include "platform/instantiation/common/ServiceIdentifier.h"
 #include "platform/log/common/LogService.h"
 #include "platform/configuration/common/ConfigurationService.h"
-#include "platform/commands/common/ICommandService.h"
+#include "platform/commands/common/commands.h"
 #include "IStatusbarService.h"
 #include "IViewsService.h"
 #include "IExtensionService.h"

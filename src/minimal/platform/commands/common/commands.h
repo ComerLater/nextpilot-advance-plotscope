@@ -55,3 +55,10 @@ public:
 };
 
 } // namespace nextpilot::plotscope::commands
+
+// workbench 侧命令面别名（对位 VSCode commands.ts 的 ICommandService：
+// 基准无独立 ICommands 类型，本仓历史保留此别名供工作台部件与模块引用，
+// 与 commands::ICommandService 是同一接口，不另立第二张命令表）。
+namespace nextpilot::plotscope::workbench {
+using ICommands = ::nextpilot::plotscope::commands::ICommandService;
+} // namespace nextpilot::plotscope::workbench

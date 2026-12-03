@@ -11,7 +11,7 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "IWorkspace.h"
 #include "IWindow.h"
-#include "ICommands.h"
+#include "platform/commands/common/commands.h"
 #include "CommandAdapter.h"
 #include "Intent.h"
 #include "base/common/Result.h"
