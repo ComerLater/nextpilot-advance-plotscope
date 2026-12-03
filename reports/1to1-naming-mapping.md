@@ -260,3 +260,13 @@
 **架构合法性**：`MINIMAL_ALLOWED_INCLUDE_REGEX = ^(workbench|editor)/contrib/` 放行 `workbench/contrib/`，架构守卫零业务 include 通过。
 
 **验收**：架构守卫 minimal 扫描 167 文件、四层契约全过；Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；commit preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：批次3 notification 补可见 UI 消费者（用户要求最小工作台提供 notification）
+
+通知服务（`INotificationService`/`NotificationService` + `didNotify` 信号，对位 VSCode `notificationService.ts`）已存在但无 UI 消费者。本批补最小可见消费者，对位 VSCode `notificationsStatus.ts`。
+
+**实现**：`Workbench::build()` 中 statusbar 就绪后，把 `NotificationService::didNotify` 接到 `StatusbarPart::showMessage`——每条通知投影到状态栏消息，Error/Warning 带 `[错误]/[警告]` 级别前缀。零新增文件、零业务依赖；服务只发信号、UI 只订阅渲染，职责分离（对位官方 onDidAddNotification → NotificationsModel/Status）。
+
+**验收**：Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；ccache 命中生效；commit preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。

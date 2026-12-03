@@ -62,6 +62,7 @@
 #include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/storage/common/storage.h"
 #include "platform/notification/common/notification.h"
+#include "workbench/services/notification/common/notificationService.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/configuration/common/configurationService.h"
@@ -438,6 +439,19 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     if (m_menuRegistry)
         QObject::connect(m_menuRegistry, &workbench::MenuRegistry::menuChanged, this,
                          [this]() { m_parts.ribbon->refresh(); });
+
+    // 通知 UI 消费者（对位 VSCode `notificationsStatus.ts`）：通知服务只发 didNotify，
+    // 这里把每条通知投影到状态栏消息——空壳的最小可见通知中心。Error/Warning 带级别前缀。
+    if (auto *notifyService = dynamic_cast<notification::NotificationService *>(m_notificationService))
+        QObject::connect(notifyService, &notification::NotificationService::didNotify, this,
+                         [this](const notification::Notification &n) {
+                             QString prefix;
+                             if (n.severity == notification::Severity::Error)
+                                 prefix = QStringLiteral("[错误] ");
+                             else if (n.severity == notification::Severity::Warning)
+                                 prefix = QStringLiteral("[警告] ");
+                             m_parts.statusbar->showMessage(prefix + n.message);
+                         });
 
     // 状态栏写入面归 StatusbarPart（`IStatusbarService` 工作台内实现）。
     m_parts.statusbar->showMessage(QStringLiteral("就绪"));
