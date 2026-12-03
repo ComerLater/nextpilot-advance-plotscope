@@ -4,7 +4,7 @@
 #include "TextEditorProvider.h"
 #include "TextFileEditor.h"
 #include "Workbench.h"
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "parts/editor/EditorPart.h"
 #include "workbench/common/contributions/ContributionParser.h"
 #include "workbench/common/editor/IEditorInput.h"

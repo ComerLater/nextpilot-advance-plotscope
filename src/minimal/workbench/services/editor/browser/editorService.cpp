@@ -1,4 +1,4 @@
-#include "EditorService.h"
+#include "editorService.h"
 
 #include "parts/editor/EditorPart.h"
 #include "parts/Layout.h"

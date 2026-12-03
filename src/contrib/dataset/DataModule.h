@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ISubscriptions.h"
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "IStatusbarService.h"
 #include "IViewsService.h"
 #include "IWorkbenchContribution.h"

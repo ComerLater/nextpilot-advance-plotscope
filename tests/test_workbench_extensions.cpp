@@ -9,7 +9,7 @@
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include "workbench/services/extensions/browser/ExtensionService.h"
 #include "workbench/services/extensions/common/ExtensionScanner.h"
-#include "workbench/common/include/IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "workbench/contrib/settings/browser/SettingsEditorProvider.h"
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
 #include "HelloExtension.h"

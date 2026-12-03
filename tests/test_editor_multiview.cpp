@@ -5,7 +5,7 @@
 
 #include "doctest/doctest.h"
 
-#include "EditorService.h"
+#include "workbench/services/editor/browser/editorService.h"
 #include "Layout.h"
 #include "TextEditorProvider.h"
 #include "TextFileEditor.h"

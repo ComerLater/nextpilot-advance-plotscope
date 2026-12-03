@@ -12,7 +12,7 @@
 #include "IStatusbarService.h"
 #include "IViewsService.h"
 #include "IExtensionService.h"
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "platform/theme/common/IThemeService.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/actions/common/MenuRegistry.h"

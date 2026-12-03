@@ -3,7 +3,7 @@
 // 编辑器服务（VSCode 对位 workbench 侧 `EditorService`）：声明读回 + createEditor
 // 转发 + 中央区页签摆放（摆放经 `Layout`），复用的 widget 簿记在本类内部。
 
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 
 #include "workbench/common/editor/IEditorInput.h"
 

@@ -6,7 +6,7 @@
 #include "parts/titlebar/TitlebarPart.h"
 #include "parts/Layout.h"
 #include "ActivityBar.h"
-#include "workbench/common/include/IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"

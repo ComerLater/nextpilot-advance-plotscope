@@ -105,8 +105,8 @@ add_library(ps_workbench_browser OBJECT
     parts/views/BuiltinWorkbenchViews.cpp
     workbench/BuiltinExtensions.cpp
     workbench/BuiltinExtensions.h
-    ../services/editor/browser/EditorService.cpp
-    ../services/editor/browser/EditorService.h
+    ../services/editor/browser/editorService.cpp
+    ../services/editor/browser/editorService.h
     ../services/extensions/browser/ExtensionService.cpp
     ../services/extensions/browser/ExtensionService.h
     # A0-M7d：外部扩展扫描 + 原生库加载（ps.native.v1，仅 QLibrary）。
@@ -149,6 +149,7 @@ target_include_directories(ps_workbench_browser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/activitybar
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/views
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/editor/browser
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/editor/common
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/extensions/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/extensions/common
     ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/settings/browser

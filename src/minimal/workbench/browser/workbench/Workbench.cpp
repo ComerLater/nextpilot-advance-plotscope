@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-#include "EditorService.h"
+#include "workbench/services/editor/browser/editorService.h"
 #include "StatusbarService.h"
 #include "ViewsService.h"
 #include "CommandPalette.h"

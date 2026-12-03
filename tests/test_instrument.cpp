@@ -8,7 +8,7 @@
 #include "MainWindow.h"
 #include "InstrumentView.h"
 #include "PlotViewFactories.h"
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 
 #include "DatasetRegistry.h"
 #include "Dataset.h"

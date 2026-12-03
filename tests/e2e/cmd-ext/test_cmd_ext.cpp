@@ -12,7 +12,7 @@
 #include "ContributionsFormat.h"
 #include "ViewRegistry.h"
 #include "IViewsService.h"
-#include "IEditorService.h"
+#include "workbench/services/editor/common/editorService.h"
 #include "IEditorProvider.h"
 #include "ResourceRef.h"
 #include "IActionProvider.h"
