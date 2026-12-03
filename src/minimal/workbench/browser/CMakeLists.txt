@@ -5,7 +5,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 # 目录对位：
 #   workbench/Workbench      窗口骨架（SARibbonMainWindow 宿主）
 #   parts/                   Part 基类 / Layout / 各区域 Part
-#     activitybar/           ActivitybarPart + ActivityBar
+#     activitybar/           activitybarPart（ActivitybarPart 编排 + ActivityBar 控件本体）
 #     editor/                EditorPart
 #     panel/                 PanelPart
 #     sidebar/               SidebarPart
@@ -51,8 +51,8 @@ add_library(ps_workbench_browser OBJECT
     layout.h
     parts/titlebar/titlebarPart.cpp
     parts/titlebar/titlebarPart.h
-    parts/activitybar/ActivitybarPart.cpp
-    parts/activitybar/ActivitybarPart.h
+    parts/activitybar/activitybarPart.cpp
+    parts/activitybar/activitybarPart.h
     parts/sidebar/sidebarPart.cpp
     parts/sidebar/sidebarPart.h
     parts/panel/panelPart.cpp
@@ -69,8 +69,6 @@ add_library(ps_workbench_browser OBJECT
     workbench.h
     ../workbench.common.main.cpp
     ../workbench.common.main.h
-    parts/activitybar/ActivityBar.cpp
-    parts/activitybar/ActivityBar.h
     ../services/views/browser/viewsService.cpp
     ../services/views/browser/viewsService.h
     ../services/views/common/viewsService.h
@@ -133,11 +131,11 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/output/browser/OutputPanel.cpp
     ../contrib/output/browser/OutputPanel.h
     # --- 问题面板（workbench.panel.markers，对位 markersView.ts / MarkersView）---
-    ../contrib/markers/browser/MarkersView.cpp
-    ../contrib/markers/browser/MarkersView.h
+    ../contrib/markers/browser/markersView.cpp
+    ../contrib/markers/browser/markersView.h
     # --- 调试控制台（workbench.panel.repl，对位 repl.ts / Repl）---
-    ../contrib/debug/browser/Repl.cpp
-    ../contrib/debug/browser/Repl.h
+    ../contrib/debug/browser/repl.cpp
+    ../contrib/debug/browser/repl.h
     # --- 资源 ---
     resources/icons.qrc
 )

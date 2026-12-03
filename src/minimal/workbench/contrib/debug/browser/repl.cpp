@@ -1,4 +1,4 @@
-#include "Repl.h"
+#include "repl.h"
 
 #include "workbench.h"
 #include "log/common/logService.h"

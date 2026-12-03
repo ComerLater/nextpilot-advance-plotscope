@@ -1,7 +1,7 @@
 #include "viewsService.h"
 
 #include "workbench.h"
-#include "parts/activitybar/ActivitybarPart.h"
+#include "parts/activitybar/activitybarPart.h"
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
 #include "parts/sidebar/sidebarPart.h"

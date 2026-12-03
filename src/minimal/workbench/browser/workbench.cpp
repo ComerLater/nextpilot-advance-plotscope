@@ -25,11 +25,9 @@
 #include "platform/contextkey/common/contextkey.h"
 #include "base/browser/ui/actionbar/actionbar.h"
 
-#include "ActivityBar.h"
-
 #include <DockManager.h>
 #include "SARibbonBar.h"
-#include "parts/activitybar/ActivitybarPart.h"
+#include "parts/activitybar/activitybarPart.h"
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
 #include "parts/panel/panelPart.h"

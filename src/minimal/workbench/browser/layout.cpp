@@ -2,7 +2,7 @@
 
 #include "workbench/browser/part.h"
 
-#include "parts/activitybar/ActivitybarPart.h"
+#include "parts/activitybar/activitybarPart.h"
 #include "parts/editor/editorPart.h"
 #include "parts/panel/panelPart.h"
 #include "parts/statusbar/statusbarPart.h"

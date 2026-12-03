@@ -45,7 +45,7 @@
 #include "WorkbenchAdapters.h" // settings 场景：SettingsEditorWidget / BuiltinSettingsEditorProvider
 #include "MainWindow.h"
 #include "workbench/browser/layout.h"
-#include "parts/ActivitybarPart.h"
+#include "parts/activitybar/activitybarPart.h"
 #include "parts/panelPart.h"
 #include "parts/editorPart.h"
 #include "DataManagerPanel.h"

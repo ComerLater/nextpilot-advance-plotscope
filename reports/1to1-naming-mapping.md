@@ -291,3 +291,25 @@
 2. **命名空间立卡**：新建 `reports/namespace-decoupling-card.md`，记录 165 文件 `nextpilot::plotscope::*` 中性化迁移计划（分批 platform→base→editor→workbench、过渡别名、每批双配置验证），本轮不改代码。
 
 **验收**：Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；commit/push preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：第 3 步（命名归并 49→41，管理员修单 §415 + 用户"1:1 抄"）
+
+管理员第 3 步清单：剩余 49 个命名文件（含上批新造 4 个）+ `ActivityBar.*`/`ActivitybarPart.*` 合并。本轮先完成用户两次点名、落位明确的两项：
+
+**1）activitybar 合并 + 小写化**（基准 `workbench/browser/parts/activitybar/activitybarPart.ts` 901 行，本身含 `ActivitybarPart` + `ActivityBarCompositeBar` 两类；目录只有 `activitybarPart.ts` + `menuActivityBar.ts`，无 `activityBar.ts`）：
+
+- `ActivityBar.h/.cpp`（竖条控件本体）+ `ActivitybarPart.h/.cpp`（编排 Part）→ 合并为单一 `activitybarPart.h/.cpp`，两类都在其中，类名 PascalCase 不变；文件名逐字符照基准词干 `activitybarPart`。
+- 设置齿轮（`settingsRequested`）留在 `activitybarPart`——基准里设置入口也归 `activitybarPart.ts`（MenuRegistry/MenuSettings），不属 menuActivityBar。
+- **不造 `menuActivityBar.*`**：基准该文件是 `MenuActivityBar extends Disposable`，服务 secondary side bar（需 menuId/contextMenuId 驱动）；本仓五个区域无 secondary side bar，造它即"为对齐文件名而自创"，违背 1:1 不自创原则。
+- `git mv` 两步法（Windows 大小写坑）保留历史；同步 viewsService.cpp / layout.cpp / workbench.cpp / 4 个测试的 include、`browser/CMakeLists.txt`。
+
+**2）新造 4 个文件名小写化**（上批补 1:1 时用了大写文件名，本批补齐——"补出来的文件又违反 1:1 等于白补"）：
+
+- `markersView.h/.cpp`（类 `MarkersView`，工厂 `createMarkersView`）、`repl.h/.cpp`（类 `Repl`，工厂 `createReplView`），类名 PascalCase 不变，逐字符照基准词干。
+- 同步自包含头、WorkbenchViewContributions.cpp include、CMake 路径。
+
+**残留计数**：大写开头 49 → **41**（合并净减 2 + ActivitybarPart 小写减 2 + 新造 4 个小写减 4）。剩余 41 个多为基准无同名类型的本仓自造类，按管理员 §5.5"按类名/职责归并并登记"分批推进（含硬理由保留项 ViewRegistry→IKZVUT、IEditorProvider/ResourceRef A0 卡、SyntaxHighlighter/ps_native_abi 用户新增）。
+
+**验收**：Release+Debug 双配置 cmake --build -j4 绿、ctest 32/32 双绿；架构守卫通过；commit/push preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。

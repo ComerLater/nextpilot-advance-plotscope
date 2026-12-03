@@ -1,14 +1,30 @@
 #pragma once
 
+// Activity Bar 部件（VSCode `src/vs/workbench/browser/parts/activitybar/activitybarPart.ts`）。
+//
+// 基准该目录只有 activitybarPart.ts + menuActivityBar.ts，没有 activityBar.ts：
+// 主 activity bar 的编排（ActivitybarPart）与竖条控件本体（ActivityBar）在基准
+// 同处 activitybarPart.ts。本仓把两者合并在本文件，逐字符对位基准词干。
+// menuActivityBar 服务 secondary side bar（需 menuId 驱动），本仓无此区域，不自造。
+//
+// ActivitybarPart 持 Activity Bar 控件、工作台框架、可见/顺序/徽标读数，以及
+// 视图归属与激活态；dock 同步仍由 Layout 完成——本部件不认识 dock 体系。
+
 #include "workbench/browser/part.h"
 #include "workbench/common/contributions.h"
+#include "workbench/browser/parts/compositeBar.h"
+
+#include "editor/browser/services/contribution.h"
 
 #include <QHash>
+#include <QPointer>
 #include <QStringList>
+#include <QWidget>
 
 #include <functional>
 
-class QWidget;
+class QVBoxLayout;
+class QToolButton;
 
 namespace ads {
 class CDockWidget;
@@ -16,23 +32,57 @@ class CDockWidget;
 
 namespace nextpilot::plotscope::workbench {
 struct ActivityItem;
-}
-
-namespace nextpilot::plotscope::workbench {
 class IViewsService;
-}
-
-namespace nextpilot::plotscope::workbench {
-
-class ActivityBar;
 class Layout;
 class TitlebarPart;
 class SidebarPart;
+} // namespace nextpilot::plotscope::workbench
 
-// Activitybar 部件（VSCode `src/vs/workbench/browser/parts/activitybar/activitybarPart.ts`）。
+namespace nextpilot::plotscope::workbench {
+
+using nextpilot::plotscope::base::CompositeBar;
+
+// VS Code 式 Activity Bar 控件本体（基准 activitybarPart.ts 内的竖条与条目容器）。
 //
-// 持 Activity Bar 控件、工作台框架、可见/顺序/徽标读数，以及视图归属与激活态；
-// dock 同步仍由 Layout 完成——本部件不认识 dock 体系。
+// 条目容器归 CompositeBar（VSCode `compositebar.ts`）：本类只负责竖条外形、
+// 设置入口与"把 dock 页签拖到图标上"的落点判定；切换侧栏/ribbon 由 ActivitybarPart 编排。
+class ActivityBar final : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit ActivityBar(QWidget *parent = nullptr);
+
+    void setActivities(const QList<nextpilot::plotscope::workbench::ActivityItem> &activities);
+    void setActiveActivity(const QString &id);
+    QString activeActivity() const { return m_activeId; }
+    QStringList activityIds() const;
+
+    void setBadge(const QString &id, int count);
+    int badge(const QString &id) const;
+    QString activityAt(const QPoint &globalPos) const;
+
+signals:
+    void activityActivated(const QString &id);
+    void settingsRequested();
+    // 用户把视图页签拖到 Activity Bar：activityId 为空表示落在空白处，
+    // 由外壳新建一个 Activity Bar 图标。
+    void dockDropped(ads::CDockWidget *dock, const QString &activityId);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    QVBoxLayout *m_layout = nullptr;
+    CompositeBar *m_bar = nullptr; // 条目容器（本类拥有）
+    QToolButton *m_settings = nullptr;
+    QString m_activeId;
+    QPointer<ads::CDockWidget> m_dragDock;
+    QPoint m_pressPos;
+    bool m_dragging = false;
+};
+
+// Activitybar 编排部件（VSCode `activitybarPart.ts` 的 `ActivitybarPart extends Part`）。
 class ActivitybarPart : public Part
 {
 public:

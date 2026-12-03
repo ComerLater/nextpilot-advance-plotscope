@@ -11,7 +11,7 @@
 #include "AppContext.h"
 #include "MainWindow.h"
 #include "workbench/browser/layout.h"
-#include "parts/ActivitybarPart.h"
+#include "parts/activitybar/activitybarPart.h"
 #include "parts/editorPart.h"
 #include "BuiltinViewProviders.h"
 #include "IRibbonService.h"

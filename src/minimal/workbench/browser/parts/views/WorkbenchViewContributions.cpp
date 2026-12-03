@@ -1,8 +1,8 @@
 #include "WorkbenchViewContributions.h"
 
 #include "OutputPanel.h"
-#include "workbench/contrib/markers/browser/MarkersView.h"
-#include "workbench/contrib/debug/browser/Repl.h"
+#include "workbench/contrib/markers/browser/markersView.h"
+#include "workbench/contrib/debug/browser/repl.h"
 
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/common/views/ViewRegistry.h"
