@@ -1,8 +1,13 @@
 #pragma once
 
 #include "Part.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
+#include "platform/instantiation/common/instantiation.h"
+#include "workbench/common/contributions/Contribution.h"
 
 #include <QHash>
+#include <QList>
+#include <QObject>
 #include <QRect>
 #include <QString>
 
@@ -12,12 +17,103 @@ class QLabel;
 class QStatusBar;
 class QWidget;
 
-namespace nextpilot::plotscope::statusbar {
-class StatusbarService;
-}
 namespace nextpilot::plotscope::workbench {
 struct StatusbarEntry;
 }
+
+// === StatusbarService 实现（基准 statusbarPart.ts 同文件的 StatusbarService 类）===
+namespace nextpilot::plotscope::statusbar {
+
+class StatusbarService;
+
+// A8b-M3-a 3a-3：运行层动态条目（vscode.StatusBarItem 对位）。
+// 模块/扩展不直接碰 StatusbarEntry 声明表，经 StatusbarService::createStatusBarItem 拿句柄：
+// show() = 以 id/name/alignment/priority 登记声明 + 推文案；hide() = 撤显示（可再 show）；
+// dispose() = 撤显示并作废（幂等，作废后 show 拒）。文案变更 setText → updateStatus。
+class StatusBarItem : public QObject
+{
+    Q_OBJECT
+public:
+    const QString id; // 动态生成（"dynamic.N"），不与声明键冲突
+    QString name;     // 悬浮名（vscode.StatusBarItem.name）
+    QString text;     // 当前文案
+    QString tooltip;
+    QString command; // 点击触发的命令 id
+    workbench::StatusSide alignment = workbench::StatusSide::Right;
+    int priority = 0;
+
+    bool visible() const { return m_visible; }
+    bool disposed() const { return m_disposed; }
+
+    void show();
+    void hide();
+    void dispose();                      // 幂等
+    void setText(const QString &t);      // 显示中直接 updateStatus
+    void setTooltip(const QString &tip); // 声明期字段：显示中变更需 hide/show 生效
+    void setCommand(const QString &cmd); // 同上
+
+private:
+    friend class StatusbarService;
+    StatusBarItem(const QString &itemId, StatusbarService *service);
+    StatusbarService *m_service = nullptr;
+    bool m_visible = false;
+    bool m_disposed = false;
+};
+
+class StatusbarService : public QObject, public nextpilot::plotscope::workbench::IStatusbarService
+{
+    Q_OBJECT
+public:
+    explicit StatusbarService(QObject *parent = nullptr);
+
+    // 登记一个状态栏槽位。同 id 先声明者优先（与 contributes 数据面同口径）。
+    void registerSpec(const workbench::StatusbarEntry &spec);
+
+    // A8b-M3-a 3a-3：vscode.window.createStatusBarItem(alignment, priority) 对位。
+    // 句柄由本服务拥有（dispose 后失效），id 自动生成保证唯一；owner 语义归调用方记录。
+    StatusBarItem *createStatusBarItem(workbench::StatusSide alignment, int priority = 0);
+
+    // 撤销声明（hide/dispose 的底层）：未声明静默；文案一并撤。
+    void unregisterSpec(const QString &id);
+    // 按声明者整批撤（扩展卸载路径）。
+    int unregisterSpecsByProvider(const QString &provider);
+
+    // 已登记槽位；side 为空返回全部。同侧按 priority 升序、再按 id 稳定排序。
+    QList<workbench::StatusbarEntry> specs() const;
+    QList<workbench::StatusbarEntry> specsOf(workbench::StatusSide side) const;
+    // 注意：返回内部存储指针，**同一次 registerSpec 之后即失效**（QHash 可能重排）。
+    // 需要跨调用持有时用 specs()/specsOf() 拷值。
+    const workbench::StatusbarEntry *spec(const QString &id) const;
+
+    // 推送常驻文案：未声明的 id 忽略（避免模块推野键污染状态栏）；文本未变不发信号。
+    void updateStatus(const QString &id, const QString &text);
+
+    // 当前常驻文案（未声明返回空串）。
+    QString text(const QString &id) const;
+
+    // 瞬时消息（原 QStatusBar::showMessage 的契约化入口）：工作台体按 durationMs 自行淡出。
+    void flash(const QString &text, int durationMs = 3000);
+
+    void clear();
+
+    // --- workbench::IStatusbarService ---
+    void updateEntry(const QString &id, const QString &text) override { updateStatus(id, text); }
+    void flash(const QString &text) override { flash(text, 3000); }
+
+Q_SIGNALS:
+    void statusChanged(const QString &id, const QString &text);
+    void statusSpecDeclared(const nextpilot::plotscope::workbench::StatusbarEntry &spec);
+    void statusSpecRemoved(const QString &id);
+    void statusFlashed(const QString &text);
+
+private:
+    QHash<QString, workbench::StatusbarEntry> m_specs;
+    QHash<QString, QString> m_text;
+    QList<StatusBarItem *> m_dynamicItems; // 本服务拥有，clear/dispose 释放
+    int m_dynamicCounter = 0;
+};
+
+} // namespace nextpilot::plotscope::statusbar
 
 namespace nextpilot::plotscope::workbench {
 
@@ -66,4 +162,12 @@ private:
     WhenEvaluator m_whenEvaluator;                                          // 空 = 不评估，全部显示
 };
 
+} // namespace nextpilot::plotscope::workbench
+
+// 服务标识（对位 VSCode 各服务文件内 Extensions 常量；去 k 前缀）。
+namespace nextpilot::plotscope::workbench {
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::statusbar::StatusbarService>
+    StatusbarSpecs{"statusbar.specs"};
+} // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

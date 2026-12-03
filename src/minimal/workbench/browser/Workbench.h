@@ -13,7 +13,7 @@
 #include "QuickAccessProvider.h"
 #include "platform/configuration/common/configuration.h"
 #include "log/common/LogService.h"
-#include "workbench/services/statusbar/browser/statusbarService.h"
+#include "workbench/browser/parts/statusbar/StatusbarPart.h"
 #include "ProductConfiguration.h"
 #include "parts/statusbar/StatusbarPart.h"
 #include "platform/commands/common/CommandsRegistry.h"

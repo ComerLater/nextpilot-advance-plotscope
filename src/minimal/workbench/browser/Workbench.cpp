@@ -11,7 +11,7 @@
 #include <cstdio>
 
 #include "workbench/services/editor/browser/editorService.h"
-#include "workbench/services/statusbar/browser/statusbarService.h"
+#include "workbench/browser/parts/statusbar/StatusbarPart.h"
 #include "workbench/services/views/browser/viewsService.h"
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"

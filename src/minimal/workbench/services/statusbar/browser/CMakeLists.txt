@@ -2,8 +2,6 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 
 # ps_statusbar：VSCode workbench/services/statusbar/browser 的 IStatusbarService 实现。
 add_library(ps_statusbar STATIC
-    statusbarService.cpp
-    statusbarService.h
     statusbar.h
 )
 target_include_directories(ps_statusbar PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

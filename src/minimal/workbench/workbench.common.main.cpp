@@ -30,7 +30,7 @@
 #include "workbench/common/contributions.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
-#include "workbench/services/statusbar/browser/statusbarService.h"
+#include "workbench/browser/parts/statusbar/StatusbarPart.h"
 #include "workbench/services/themes/browser/WorkbenchThemeService.h"
 
 #include <QString>
