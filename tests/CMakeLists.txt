@@ -312,12 +312,6 @@ target_link_libraries(ps_test_subscriptions PRIVATE ps_workbench_common Qt6::Cor
 set_target_properties(ps_test_subscriptions PROPERTIES AUTOMOC ON)
 add_test(NAME ps_subscriptions COMMAND ps_test_subscriptions)
 
-# 意图契约独立验收：只链 ps_intent + foundation + Qt Core，不链 ps_context。
-add_executable(ps_test_intent_standalone test_intent_standalone.cpp)
-target_link_libraries(ps_test_intent_standalone PRIVATE ps_intent ps_foundation Qt6::Core)
-set_target_properties(ps_test_intent_standalone PROPERTIES AUTOMOC ON)
-add_test(NAME ps_intent_standalone COMMAND ps_test_intent_standalone)
-
 # schema 契约独立验收：只链 ps_uischema + foundation + Qt Core（headless，不拉 Widgets）。
 add_executable(ps_test_uischema_standalone test_uischema_standalone.cpp)
 target_link_libraries(ps_test_uischema_standalone PRIVATE ps_uischema ps_foundation Qt6::Core)

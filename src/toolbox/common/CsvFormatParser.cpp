@@ -29,12 +29,12 @@ bool CsvFormatParser::acceptsFormat(const QString &format) const
     return format.isEmpty() || format == QStringLiteral("csv") || format == QStringLiteral(".csv");
 }
 
-QString CsvFormatParser::preferredTableName(const Intent &intent, const QString &sourcePath) const
+QString CsvFormatParser::preferredTableName(const QVariantMap &args, const QString &sourcePath) const
 {
     // 表名策略（声明，非执行）：
     //   intent 显式指定 table -> 用它；否则用文件名（去扩展名）。
     // 与旧 driver 路径的行为保持一致。
-    const QString explicitName = intent.params.value(QStringLiteral("table")).toString();
+    const QString explicitName = args.value(QStringLiteral("table")).toString();
     if (!explicitName.isEmpty())
         return explicitName;
     return QFileInfo(sourcePath).completeBaseName();

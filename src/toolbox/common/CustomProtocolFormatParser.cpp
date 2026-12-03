@@ -36,9 +36,9 @@ bool CustomProtocolFormatParser::acceptsFormat(const QString &format) const
     return format == QStringLiteral("custom-protocol");
 }
 
-QString CustomProtocolFormatParser::preferredTableName(const Intent &intent, const QString &sourcePath) const
+QString CustomProtocolFormatParser::preferredTableName(const QVariantMap &args, const QString &sourcePath) const
 {
-    const QString explicitName = intent.params.value(QStringLiteral("table")).toString();
+    const QString explicitName = args.value(QStringLiteral("table")).toString();
     if (!explicitName.isEmpty())
         return explicitName;
     return QFileInfo(sourcePath).completeBaseName();
@@ -64,13 +64,13 @@ QJsonObject CustomProtocolFormatParser::configSchema() const
     return s;
 }
 
-QByteArray CustomProtocolFormatParser::prepareParserOptions(const Intent &intent, const QByteArray &options) const
+QByteArray CustomProtocolFormatParser::prepareParserOptions(const QVariantMap &args, const QByteArray &options) const
 {
     QJsonObject o = QJsonDocument::fromJson(options).object();
     // 也允许 intent 参数直接给 templatePath（脚本场景，跳过对话框）。
     QString path = o.value(QStringLiteral("templatePath")).toString();
     if (path.isEmpty())
-        path = intent.params.value(QStringLiteral("templatePath")).toString();
+        path = args.value(QStringLiteral("templatePath")).toString();
     if (!path.isEmpty())
     {
         QFile f(path);

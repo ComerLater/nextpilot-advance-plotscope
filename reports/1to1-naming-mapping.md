@@ -638,3 +638,21 @@
 **改动**：6 文件。`preferences.open` 在 minimal + 参与构建测试内 0 消费残留（仅迁移表保留旧 id 键用于平滑迁移）。
 
 **验收**：build-ccache + ctest 32/32 绿；build-debug（CI 模式跳过本地 env 门禁，因 Qt 检测瞬时缺 aqt）+ ctest 32/32 绿；clang-format 6 文件全 OK。既有 warning（electron-browser/workbench.cpp:125 printf `%d`/qsizetype）与本轮无关。
+
+## 执行回执：老架构清理批1 —— 删除 Intent 通信契约 + parser 底座去 Intent（用户新指令）
+
+用户新指令："Intent 那一套是老架构，VSCode 能实现相关功能的就抛弃；用 VSCode 架构接入口，删除老架构文件"。用户纠正：**contrib 里的 fcsplot/dataset/kernel/transform/uischema/recording/context 是业务底座，必须保留，不全删**。批1只动最确定的 Intent 通信契约，业务底座全保留。
+
+**勘查结论**：`src/contrib/common/intent/` 9 文件是 Intent 通信契约库（Intent{op,params}/IIntentExecutor/OpDispatch/CommandAdapter/ServiceLocator/JobRecorder/ErrorCodes/Intent.cpp）。当前所有构建 `PS_WORKBENCH_ONLY=ON`，contrib 整包除 scripting(6 Lua 文件)/examples/hello 外不参与构建；`ps_intent` 不在当前构建链内。装配层 `src/product` 已在 911944fd 删除，老架构是死代码。
+
+**替换机制（Intent → VSCode 命令 args）**：VSCode 命令就是 `{id, args: QVariantMap}`，对位 `Intent{op, params}`。`IMessageParser::preferredTableName/prepareParserOptions(const Intent&, ...)` → `const QVariantMap &args`；调用点 `intent.params` 透传。涉及 IMessageParser.h + CsvFormatParser.h/.cpp + CustomProtocolFormatParser.h/.cpp + DataLoadHandler.cpp，共 6 文件静态一致（签名/调用/实现同步）。
+
+**ErrorCodes.h 归属修正**：它不是 Intent 专属（36 个 contrib 文件依赖，含参与构建的 scripting；namespace `foundation::err` 是通用结构化错误码），被错放在 intent 目录。恢复到 `src/contrib/common/include/ErrorCodes.h`，scripting include 路径同步。这是编译验证发现的——首轮删除后 LuaEngine.cpp 报 `ErrorCodes.h: No such file`，随即修正。
+
+**删除**：`src/contrib/common/intent/` 9 文件 + `tests/test_intent_standalone.cpp`；清理 CMake 对 ps_intent 的引用（tests/uischema/parser/protocol-gui/common/CMakeLists）+ scripting 的 intent include 路径。
+
+**保留（业务底座，未动）**：dataset/kernel(Rust+C)、fcsplot/chart、transform、uischema、registry、recording、context、scripting 干净部分。
+
+**已知边界（批2债务）**：~94 个不参与构建的老 GUI/模块壳文件仍 include 已删的 Intent 头或用 intent::（plotting/gui、scripting/gui、dataset/gui、tests 等）。它们当前不编译、不影响验证，属批2分批迁移/删除范围。用户选择"先执行批1（最确定）"，GUI 死壳暂留。
+
+**验收**：build-ccache + build-debug 双配置 ctest 32/32 绿；clang-format-23 6 文件 OK；preflight commit FAIL=0。既有 printf warning 与本轮无关。

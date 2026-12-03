@@ -18,7 +18,7 @@ add_library(ps_contrib_scripting OBJECT
 )
 target_include_directories(ps_contrib_scripting PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/src/contrib/common/intent/include
+    ${CMAKE_SOURCE_DIR}/src/contrib/common/include
 )
 target_link_libraries(ps_contrib_scripting PUBLIC ps_minimal lua::lua Qt6::Widgets Qt6::Core)
 set_target_properties(ps_contrib_scripting PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)

@@ -119,7 +119,7 @@ Result<IntentResult> DataLoadHandler::execute(const Intent &intent)
 
         // 表名：驱动的 preferredTableName 给出目标表名（单表格式才声明）。
         // ULog 这类多表格式返回空串 —— 表名由 topic 决定，宿主不插手。
-        options.tableName = driver->preferredTableName(intent, path);
+        options.tableName = driver->preferredTableName(intent.params, path);
 
         // 缓存：默认开启（与旧 driver 行为一致），nocache=true 时关闭。
         options.useCache = !intent.params.value(QStringLiteral("nocache"), false).toBool();
@@ -141,7 +141,7 @@ Result<IntentResult> DataLoadHandler::execute(const Intent &intent)
         // （如自定义协议 templatePath → template 文本；解析器不读文件）。
         // 展开结果只喂本次解析；申请单仍记**原始** options（templatePath），
         // 于是重放时重新读模板文件，而不是把整篇 JSON 塞进 settings。
-        const QByteArray prepared = driver->prepareParserOptions(intent, parserOptions);
+        const QByteArray prepared = driver->prepareParserOptions(intent.params, parserOptions);
         options.parserOptions = prepared;
 
         IngestOrchestrator orchestrator(m_repo, m_sources, *m_pipeline);

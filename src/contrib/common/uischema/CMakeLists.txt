@@ -13,7 +13,7 @@ add_library(ps_uischema STATIC
     include/PropertySchema.h
 )
 target_include_directories(ps_uischema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(ps_uischema PUBLIC Qt6::Core Qt6::Gui ps_foundation ps_actions ps_contributions ps_views ps_intent)
+target_link_libraries(ps_uischema PUBLIC Qt6::Core Qt6::Gui ps_foundation ps_actions ps_contributions ps_views)
 set_target_properties(ps_uischema PROPERTIES AUTOMOC ON)
 
 add_library(ps_uischema_widgets STATIC

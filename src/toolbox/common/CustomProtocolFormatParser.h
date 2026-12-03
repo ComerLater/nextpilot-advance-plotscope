@@ -14,8 +14,7 @@ public:
     bool acceptsFormat(const QString &format) const override;
 
     QString parserId() const override { return QStringLiteral("custom-protocol"); }
-    QString preferredTableName(const nextpilot::plotscope::intent::Intent &intent,
-                               const QString &sourcePath) const override;
+    QString preferredTableName(const QVariantMap &args, const QString &sourcePath) const override;
 
     QList<nextpilot::plotscope::parser::ParseOutput> outputs() const override
     {
@@ -23,6 +22,5 @@ public:
     }
 
     QJsonObject configSchema() const override;
-    QByteArray prepareParserOptions(const nextpilot::plotscope::intent::Intent &intent,
-                                    const QByteArray &options) const override;
+    QByteArray prepareParserOptions(const QVariantMap &args, const QByteArray &options) const override;
 };

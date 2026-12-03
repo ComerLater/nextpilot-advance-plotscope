@@ -14,8 +14,7 @@ public:
     bool acceptsFormat(const QString &format) const override;
 
     QString parserId() const override { return QStringLiteral("csv"); }
-    QString preferredTableName(const nextpilot::plotscope::intent::Intent &intent,
-                               const QString &sourcePath) const override;
+    QString preferredTableName(const QVariantMap &args, const QString &sourcePath) const override;
 
     QList<nextpilot::plotscope::parser::ParseOutput> outputs() const override
     {

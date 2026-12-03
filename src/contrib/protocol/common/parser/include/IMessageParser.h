@@ -17,7 +17,7 @@
  * prepareParserOptions 是宿主侧的编排步骤（把 templatePath 展开成内嵌文本），不属于解析器实例。
  */
 
-#include "Intent.h"
+#include <QVariantMap>
 #include "DecodedFrame.h"
 #include "Domain.h"
 #include "ParamSpec.h"
@@ -35,7 +35,6 @@ namespace nextpilot::plotscope::workbench {
 
 namespace nextpilot::plotscope::parser {
 
-using nextpilot::plotscope::intent::Intent;
 using nextpilot::plotscope::parser::Domain;
 using nextpilot::plotscope::uischema::ParamSpec;
 
@@ -83,9 +82,9 @@ public:
         return false;
     }
     // 单表格式声明目标表名；空串表示沿用解析器给出的表名。
-    virtual QString preferredTableName(const Intent &intent, const QString &sourcePath) const
+    virtual QString preferredTableName(const QVariantMap &args, const QString &sourcePath) const
     {
-        Q_UNUSED(intent);
+        Q_UNUSED(args);
         Q_UNUSED(sourcePath);
         return QString();
     }
@@ -116,9 +115,9 @@ public:
         Q_UNUSED(path);
         return QByteArray();
     }
-    virtual QByteArray prepareParserOptions(const Intent &intent, const QByteArray &options) const
+    virtual QByteArray prepareParserOptions(const QVariantMap &args, const QByteArray &options) const
     {
-        Q_UNUSED(intent);
+        Q_UNUSED(args);
         return options;
     }
 
