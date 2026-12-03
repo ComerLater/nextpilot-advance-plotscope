@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LifecyclePhase.h"
+#include "workbench/services/lifecycle/common/lifecycle.h"
 #include "IWorkbenchContribution.h"
 #include "platform/instantiation/common/instantiationService.h"
 
