@@ -101,6 +101,8 @@ L4_TARGET_PREFIXES = {
 MINIMAL_REQUIRED_LINKS = ("ads::ads", "SARibbonBar::SARibbonBar")
 MINIMAL_FORBIDDEN_LINK_PATTERNS = (r"^node", r"^electron")
 MINIMAL_FORBIDDEN_INCLUDE_REGEX = r'#[ \t]*include[ \t]*["<][^">]*(contrib|toolbox|plugin)/'
+# editor/contrib/ 是基准编辑器内建贡献目录（find/suggest…），非业务目录；
+# 业务只认 src/contrib，仍由 MINIMAL_FORBIDDEN_INCLUDE_REGEX 拦截。
 MINIMAL_ALLOWED_INCLUDE_REGEX = r"^(workbench|editor)/contrib/"
 MINIMAL_BUSINESS_HEADER_REGEX = r"^(Plot|Data|Script|Protocol|Report|Analysis|Automotive)"
 MINIMAL_NODE_INCLUDE_REGEX = r'#[ \t]*include[ \t]*[<"](node|electron)[^">]*[">]'
