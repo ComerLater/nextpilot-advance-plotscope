@@ -389,3 +389,26 @@
 **为何是"地基轮"**：本仓 14 个 shell action handler 深度依赖 Workbench 的 QWidget 私有状态（`grab()`/`m_parts.*`/`saveState()`），完整内聚需先造 `IWorkbenchLayoutService`/`IWindowService`/`IProductService` 等服务层（后续轮次）。本轮先把机制地基立住并用测试锁住基准语义，避免一次性大爆炸。
 
 **验收**：build-ccache + build-debug 双配置绿，ctest 32/32 双绿（含新增 Action2 语义验证），架构守卫 + libs/层契约全过（158 条跨 target 依赖无倒挂）。commit/push preflight 见下一条回填。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：阶段3-第2轮 IWorkbenchLayoutService + 首个 Action2 动作（渐进迁移样板）
+
+承接第1轮地基，本轮造服务层并迁移第一个真实 shell 动作，验证完整 1:1 闭环（Action2 descriptor → accessor → 服务 → Part 显隐）。
+
+**对位基准**：
+
+- `vs/workbench/services/layout/browser/layoutService.ts`：`IWorkbenchLayoutService`（服务 id `layoutService`）+ `Parts` 枚举（字符串值），action 经 `accessor.get(IWorkbenchLayoutService).isVisible/setPartHidden` 访问区域显隐，不持有 Part。
+- `vs/workbench/browser/actions/layoutActions.ts:343` `ToggleSidebarVisibilityAction`：id `workbench.action.toggleSidebarVisibility`、title/category.View/f1/keybinding Ctrl+B、`run` 用 isVisible+setPartHidden 翻转侧栏。
+
+**本轮改动**：
+
+- 新增 `workbench/services/layout/browser/layoutService.h`：`LayoutPart` 枚举（避开本仓 `Part` 类名冲突，值照抄基准 `workbench.parts.*`）、`IWorkbenchLayoutService`（isVisible/setPartHidden/togglePart）、`Extensions::LayoutService` 服务标识（id `layoutService`）。header-only。
+- `Workbench` 实现 `IWorkbenchLayoutService`：isVisible/setPartHidden/togglePart 映射 m_parts.sidebar/panel/auxZone（Activitybar/Editor/Statusbar 本仓无独立显隐开关，诚实返回 false）；构造时把 `this` 作为服务 set 进 ServiceCollection（对位 VSCode workbench.ts 把 WorkbenchLayout set 进 collection）。
+- 新增 `workbench/browser/actions/layoutActions.h/.cpp`：`ToggleSidebarVisibilityAction`（IAction2），descriptor 照抄基准 id/title/category/f1/快捷键，菜单位置落本仓视图页（Ribbon 由 SARibbon 承载，AGENTS 豁免）；run 经 accessor 拿 LayoutService 翻转侧栏。`registerLayoutActions` 注册。
+- actions/CMakeLists 纳入 layoutActions；workbench.cpp startup 装配调用 registerLayoutActions。
+- `test_workbench_startup.cpp` 加全链路验证：新命令 id 已注册 + 经 invokeCommand 执行成功（验证 accessor provider 注入 + LayoutService 注册 + Action2.run 全链路）。
+
+**渐进口径**：旧命令 `view.toggleSideBar`（Ctrl+B）兼容路径并存，本轮不删；Action2 的 shortcut 暂只入元数据（本仓 keybinding 注入走 keybindings.contribution，与基准 registerKeybindingRule 不同，留后续轮次对齐）。其余 13 个 shell 动作按本轮模式逐批迁移。
+
+**验收**：build-ccache + build-debug 双配置绿，ctest 32/32 双绿（含 Action2 全链路验证），架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。

@@ -19,6 +19,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
+#include "workbench/services/layout/browser/layoutService.h"
 #include <QJsonObject>
 #include <QHash>
 #include <QStringList>
@@ -142,7 +143,7 @@ class WorkbenchThemeService;
 //
 // 装配顺序：
 //   骨架 -> 声明标准插槽 -> 装模块（模块可自带界面）-> 绑定 ribbon -> 恢复上次状态。
-class Workbench : public SARibbonMainWindow
+class Workbench : public SARibbonMainWindow, public IWorkbenchLayoutService
 {
     Q_OBJECT
 public:
@@ -217,6 +218,12 @@ public:
     void saveState();
     void restoreState();
     bool hasSavedState() const;
+
+    // IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）：
+    // 供 Action2 的 run(accessor) 经 accessor.get(Extensions::LayoutService) 调用。
+    bool isVisible(LayoutPart part) const override;
+    bool setPartHidden(bool hidden, LayoutPart part) override;
+    bool togglePart(LayoutPart part) override;
 
     // 诊断/测试用：工作台布局与各部件（VSCode Workbench 持 Part 的形状）。
     Layout *layout() const { return m_layout.get(); }

@@ -5,6 +5,9 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 add_library(ps_workbench_actions STATIC
     workbenchActions.cpp
     workbenchActions.h
+    # 阶段3：按 VSCode browser/actions/ 基准文件归位，Action2 风格（逐批迁移）。
+    layoutActions.cpp
+    layoutActions.h
 )
 target_include_directories(ps_workbench_actions PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ps_workbench_actions PUBLIC ps_workbench_common ps_actions ps_contributions ps_views Qt6::Core)

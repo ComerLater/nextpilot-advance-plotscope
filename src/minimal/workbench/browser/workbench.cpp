@@ -50,6 +50,7 @@
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/browser/actions/workbenchActions.h"
+#include "workbench/browser/actions/layoutActions.h"
 #include "workbench/workbench.common.main.h"
 #include "parts/views/viewsViewlet.h"
 #include "platform/instantiation/common/extensions.h"
@@ -207,6 +208,9 @@ void Workbench::startup()
     // 进程级单例（Registry.as / INSTANCE）只借指针，容器不拥有。
     collection.set(kWorkbenchContributionsRegistryId,
                    static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
+    // Workbench 自身实现 IWorkbenchLayoutService（对位 VSCode workbench.ts 把
+    // WorkbenchLayout set 进 serviceCollection）；Action2 的 run(accessor) 经它访问各 Part 显隐。
+    collection.set(Extensions::LayoutService, static_cast<IWorkbenchLayoutService *>(this));
 
     m_rootServices = std::make_unique<instantiation::InstantiationService>(m_serviceCollection);
 
@@ -252,6 +256,8 @@ void Workbench::startup()
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
     m_extensionService->initialize();
     registerWorkbenchActions(*m_menuRegistry, commands::commandsRegistry());
+    // 阶段3：按 VSCode browser/actions 归位的 Action2 布局动作（渐进迁移，旧 id 兼容路径并存）。
+    registerLayoutActions(commands::commandsRegistry(), *m_menuRegistry);
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
     build(m_rootServices.get(), *m_commandService, m_extensionService, *m_menuRegistry);
@@ -778,6 +784,51 @@ void Workbench::toggleSideBar()
     const bool visible = m_parts.sidebar->toggle();
     m_parts.statusbar->showMessage(visible ? QStringLiteral("侧栏已显示") : QStringLiteral("侧栏已隐藏"));
 }
+
+// ---- IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）----
+// 各 Part 的可见性真源在 Part 自身（ADS dock 由 Layout 管）；这里做 Part → 服务面的映射。
+bool Workbench::isVisible(LayoutPart part) const
+{
+    switch (part)
+    {
+        case LayoutPart::Sidebar: return m_parts.sidebar ? m_parts.sidebar->visible() : false;
+        case LayoutPart::Panel: return m_parts.panel ? m_parts.panel->bottomPanelVisible() : false;
+        case LayoutPart::AuxiliaryBar: return m_parts.panel ? m_parts.panel->auxZoneVisible() : false;
+        case LayoutPart::Activitybar:
+        case LayoutPart::Editor:
+        case LayoutPart::Statusbar:
+            // 本仓这些 Part 暂无独立显隐开关（VSCode 有，属未实现能力，不谎报）。
+            return false;
+    }
+    return false;
+}
+
+bool Workbench::setPartHidden(bool hidden, LayoutPart part)
+{
+    const bool before = isVisible(part);
+    const bool target = !hidden;
+    if (before == target)
+        return false;
+    switch (part)
+    {
+        case LayoutPart::Sidebar:
+            if (m_parts.sidebar)
+                m_parts.sidebar->setVisible(target);
+            break;
+        case LayoutPart::Panel:
+            if (m_parts.panel)
+                m_parts.panel->toggleBottomPanel();
+            break;
+        case LayoutPart::AuxiliaryBar:
+            if (m_parts.panel)
+                m_parts.panel->toggleAuxZone();
+            break;
+        default: return false;
+    }
+    return isVisible(part) != before;
+}
+
+bool Workbench::togglePart(LayoutPart part) { return setPartHidden(isVisible(part), part); }
 
 void Workbench::buildCommandLayer()
 {

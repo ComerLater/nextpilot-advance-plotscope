@@ -93,6 +93,17 @@ int main(int argc, char *argv[])
         fprintf(stderr, "[FAIL] invokeCommand theme.toggle: %s\n", qPrintable(commandError));
     CHECK(commandOk);
 
+    // 阶段3（对位 VSCode layoutActions.ts:343 ToggleSidebarVisibilityAction）：
+    // Action2 用 registerAction2 注册，run(accessor) 经 accessor.get(LayoutService) 访问
+    // 各 Part 显隐。执行它验证 accessor provider 注入 + LayoutService 注册 + run 全链路。
+    CHECK(window->commandRegistry()->hasHandler(QStringLiteral("workbench.action.toggleSidebarVisibility")));
+    QString actionError;
+    const bool actionOk =
+        window->invokeCommand(QStringLiteral("workbench.action.toggleSidebarVisibility"), &actionError);
+    if (!actionOk)
+        fprintf(stderr, "[FAIL] Action2 toggleSidebarVisibility: %s\n", qPrintable(actionError));
+    CHECK(actionOk);
+
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");
     return 0;
 }
