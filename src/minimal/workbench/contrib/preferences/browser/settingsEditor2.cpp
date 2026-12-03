@@ -1,6 +1,6 @@
-#include "SettingsEditorProvider.h"
+#include "workbench/contrib/preferences/browser/settingsEditor2.h"
 
-#include "SettingsEditorWidget.h"
+#include "workbench/contrib/preferences/browser/settingsWidgets.h"
 
 namespace nextpilot::plotscope::workbench::settings {
 

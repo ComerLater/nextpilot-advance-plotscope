@@ -8,13 +8,13 @@
 #include "product.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "workbench/contrib/settings/browser/SettingsEditorProvider.h"
-#include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
+#include "workbench/contrib/preferences/browser/settingsEditor2.h"
+#include "workbench/contrib/preferences/browser/settingsWidgets.h"
 #include "HelloExtension.h"
 
 #include <QApplication>

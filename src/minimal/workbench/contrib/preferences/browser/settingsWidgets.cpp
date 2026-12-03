@@ -3,7 +3,7 @@
 // 注册（M3-a 通道，无第二注册面）；控件只依赖 IConfigurationService（职责边界：
 // owner 不读写配置文件，持久化归壳的 ConfigurationService）。
 
-#include "SettingsEditorWidget.h"
+#include "workbench/contrib/preferences/browser/settingsWidgets.h"
 
 #include <QCheckBox>
 #include <QComboBox>

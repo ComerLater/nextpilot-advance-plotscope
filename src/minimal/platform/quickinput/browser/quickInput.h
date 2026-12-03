@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CommandPalette.h"
+#include "platform/quickinput/browser/commandsQuickAccess.h"
 
 #include <functional>
 

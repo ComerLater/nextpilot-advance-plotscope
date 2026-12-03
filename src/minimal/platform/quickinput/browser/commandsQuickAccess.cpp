@@ -1,6 +1,6 @@
-#include "CommandPalette.h"
+#include "platform/quickinput/browser/commandsQuickAccess.h"
 #include "base/common/fuzzyScorer.h"
-#include "QuickAccessProvider.h"
+#include "platform/quickinput/browser/quickInput.h"
 
 #include <QApplication>
 #include <QDebug>

@@ -9,7 +9,7 @@
 #include "PlotThumbnails.h"
 #include "PlotWorkspace.h"
 #include "PropertyPanel.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include "AppContext.h"
 #include "IWorkspace.h"

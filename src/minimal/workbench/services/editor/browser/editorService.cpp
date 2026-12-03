@@ -2,7 +2,7 @@
 
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include <QMainWindow>
 

@@ -1,4 +1,4 @@
-#include "WorkbenchActions.h"
+#include "workbench/browser/actions/workbenchActions.h"
 
 #include "platform/commands/common/commands.h"
 

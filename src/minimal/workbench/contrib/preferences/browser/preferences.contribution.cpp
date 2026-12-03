@@ -1,14 +1,14 @@
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "SettingsContribution.h"
+#include "workbench/contrib/preferences/browser/preferences.contribution.h"
 
 #include "platform/configuration/common/configurationService.h"
-#include "SettingsEditorProvider.h"
-#include "SettingsEditorWidget.h"
+#include "workbench/contrib/preferences/browser/settingsEditor2.h"
+#include "workbench/contrib/preferences/browser/settingsWidgets.h"
 #include "base/common/errors.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "platform/commands/common/commands.h"
 
 #include <QDebug>

@@ -5,7 +5,7 @@
 #include "workbench/contrib/debug/browser/repl.h"
 
 #include "workbench/services/views/common/viewsService.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "platform/instantiation/common/instantiationService.h"
 
 // 注册半：工厂实现留在各自 contrib（output / markers / debug），经头文件导出，

@@ -4,8 +4,8 @@
 #include "workbench/browser/layout.h"
 #include "parts/activitybar/activitybarPart.h"
 #include "parts/editor/editorPart.h"
-#include "workbench/contrib/quickaccess/browser/CommandPalette.h"
-#include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
+#include "platform/quickinput/browser/commandsQuickAccess.h"
+#include "workbench/contrib/preferences/browser/settingsWidgets.h"
 
 #include <QApplication>
 #include <QLineEdit>

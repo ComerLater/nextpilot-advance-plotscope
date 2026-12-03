@@ -9,8 +9,8 @@
 
 #include "workbench/common/contributions.h"
 
-#include "CommandPalette.h"
-#include "QuickAccessProvider.h"
+#include "platform/quickinput/browser/commandsQuickAccess.h"
+#include "platform/quickinput/browser/quickInput.h"
 #include "platform/configuration/common/configuration.h"
 #include "log/common/logService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"

@@ -6,15 +6,15 @@
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取 ViewRegistry 需要完整类型。
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include <cstdio>
 
 #include "workbench/services/editor/browser/editorService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/views/browser/viewsService.h"
-#include "CommandPalette.h"
-#include "QuickAccessProvider.h"
+#include "platform/quickinput/browser/commandsQuickAccess.h"
+#include "platform/quickinput/browser/quickInput.h"
 #include "workbench/browser/parts/editor/textEditor.h"
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
@@ -48,7 +48,7 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "platform/theme/common/themeService.h"
-#include "WorkbenchActions.h"
+#include "workbench/browser/actions/workbenchActions.h"
 #include "workbench/workbench.common.main.h"
 #include "parts/views/viewsViewlet.h"
 #include "platform/instantiation/common/extensions.h"

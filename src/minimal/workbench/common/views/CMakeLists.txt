@@ -1,8 +1,8 @@
-# ps_views —— ViewRegistry / ViewsRegistry / EditorResolverService / ViewContainerLocation
+# ps_views —— viewRegistry / ViewsRegistry / EditorResolverService / ViewContainerLocation
 # 本目录对位 VSCode workbench/common/views.ts 模块；C++ 一类一对 .h/.cpp，
 # 故落在同名目录，属合理拆分，不代表 VSCode 存在同名子目录。
 add_library(ps_views STATIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/ViewRegistry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/viewRegistry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../views.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../views.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/editor/browser/editorResolverService.cpp

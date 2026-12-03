@@ -7,7 +7,7 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "platform/workspace/common/workspace.h"
 

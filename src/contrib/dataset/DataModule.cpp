@@ -15,7 +15,7 @@
 #include "IScriptCapabilities.h"
 #include "workbench/common/editor/editorInput.h"
 #include "base/common/errors.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "IMessageParser.h"
 
 #include <QList>

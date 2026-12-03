@@ -7,7 +7,7 @@
 #include "ProblemsPanel.h"     // 内置「问题」视图（workbench.panel.markers）
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include "AppContext.h"
 

@@ -1,5 +1,5 @@
 #include "platform/actions/common/actions.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"

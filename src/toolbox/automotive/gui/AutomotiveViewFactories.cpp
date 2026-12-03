@@ -3,7 +3,7 @@
 #include "workbench/common/contributions.h"
 #include "IIntentExecutor.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include "AppContext.h"
 #include "CanBrowserPanel.h"

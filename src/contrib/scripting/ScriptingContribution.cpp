@@ -4,7 +4,7 @@
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include <QDebug>
 

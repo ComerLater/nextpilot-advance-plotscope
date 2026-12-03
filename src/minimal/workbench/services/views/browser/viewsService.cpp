@@ -5,7 +5,7 @@
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
 #include "parts/sidebar/sidebarPart.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 
 #include <algorithm>
 

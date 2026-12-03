@@ -12,7 +12,7 @@
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/extensions/common/extensions.h"
-#include "workbench/common/views/ViewRegistry.h"
+#include "workbench/common/views/viewRegistry.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "platform/configuration/common/configuration.h"
 

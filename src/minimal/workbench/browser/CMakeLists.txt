@@ -12,7 +12,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 #     statusbar/             StatusbarPart
 #     views/                 ViewPane / ViewContainerModel
 #     TitlebarPart             顶部 chrome（SARibbon 选型；VSCode TitlebarPart 对位）
-#   actions/                 WorkbenchActions
+#   actions/                 workbenchActions
 #   ../services/themes/      WorkbenchThemeService（VSCode workbench/services/themes）
 #
 # 约束：不设 DockManager / RibbonManager 这类零价值转发层；ADS 与 SARibbon 的能力
@@ -72,13 +72,13 @@ add_library(ps_workbench_browser OBJECT
     ../services/views/browser/viewsService.cpp
     ../services/views/browser/viewsService.h
     ../services/views/common/viewsService.h
-    # --- 内置 Settings 贡献（VSCode workbench/contrib/settings 对位）---
-    ../contrib/settings/browser/SettingsEditorWidget.cpp
-    ../contrib/settings/browser/SettingsEditorWidget.h
-    ../contrib/settings/browser/SettingsEditorProvider.cpp
-    ../contrib/settings/browser/SettingsEditorProvider.h
-    ../contrib/settings/browser/SettingsContribution.cpp
-    ../contrib/settings/browser/SettingsContribution.h
+    # --- 内置 Settings 贡献（VSCode workbench/contrib/preferences 对位）---
+    ../contrib/preferences/browser/settingsWidgets.cpp
+    ../contrib/preferences/browser/settingsWidgets.h
+    ../contrib/preferences/browser/settingsEditor2.cpp
+    ../contrib/preferences/browser/settingsEditor2.h
+    ../contrib/preferences/browser/preferences.contribution.cpp
+    ../contrib/preferences/browser/preferences.contribution.h
     # --- 内置 File Explorer（VSCode workbench/contrib/files 对位）---
     ../contrib/files/browser/explorerFileContrib.cpp
     ../contrib/files/browser/explorerFileContrib.h
@@ -115,11 +115,11 @@ add_library(ps_workbench_browser OBJECT
     # 工作台内置视图声明/注册半：minimal 组合根启动时先声明容器与视图，再装 provider。
     parts/views/viewsViewlet.cpp
     parts/views/viewsViewlet.h
-    ../contrib/quickaccess/browser/CommandPalette.cpp
-    ../contrib/quickaccess/browser/CommandPalette.h
+    ../../platform/quickinput/browser/commandsQuickAccess.cpp
+    ../../platform/quickinput/browser/commandsQuickAccess.h
     ../../base/common/fuzzyScorer.cpp
     ../../base/common/fuzzyScorer.h
-    ../contrib/quickaccess/browser/QuickAccessProvider.h
+    ../../platform/quickinput/browser/quickInput.h
     ../contrib/keybindings/browser/keybindings.contribution.cpp
     ../contrib/keybindings/browser/keybindings.contribution.h
     # 业务对话框/面板都已迁出外壳，归各自的 contributions 声明；外壳只通过命令/意图触发。
@@ -149,10 +149,10 @@ target_include_directories(ps_workbench_browser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/editor/common
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/extensions/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/extensions/common
-    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/settings/browser
+    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/preferences/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/files/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/statusbar/browser
-    ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/quickaccess/browser
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/quickinput/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../contrib/keybindings/browser
     ${CMAKE_CURRENT_SOURCE_DIR}/../parts/views
     ${CMAKE_CURRENT_SOURCE_DIR}/theme

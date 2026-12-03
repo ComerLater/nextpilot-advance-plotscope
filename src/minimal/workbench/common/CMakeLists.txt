@@ -1,6 +1,6 @@
 # workbench/common 按实现把契约库拆成独立 target，目录名对齐模块名：
 #   contributions/ —— ps_contributions（contributes 解析 + 注册表）
-#   views/         —— ps_views（ViewRegistry / ViewContainerLocation）
+#   views/         —— ps_views（viewRegistry / ViewContainerLocation）
 # 注意：VSCode 的 workbench/common 是平铺 .ts + editor/，这里的子目录只是 C++ 一类一对
 # .h/.cpp 的合理拆分，不是 VSCode 的“四桶”结构；不要把它写成对位 VSCode 目录。
 # ps_actions（MenuId / MenuRegistry）的源与构建定义都在 platform/actions/common，不在此处。
