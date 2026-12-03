@@ -65,10 +65,6 @@ void registerWorkbenchServices()
                           return new commands::CommandService(commands::commandsRegistry());
                       }));
 
-    // 对位基准 `Registry.as(...)`：进程级单例，容器只借指针、不拥有。
-    registerSingleton(kMenuRegistryServiceId, &menuRegistry());
-    registerSingleton(kViewRegistryServiceId, &viewRegistry());
-
     registerSingleton(kStatusbarSpecServiceId,
                       SyncDescriptor<nextpilot::plotscope::statusbar::StatusbarService>([](const ServicesAccessor &) {
                           return new nextpilot::plotscope::statusbar::StatusbarService();
@@ -87,9 +83,6 @@ void registerWorkbenchServices()
                           return new ExtensionService(static_cast<instantiation::InstantiationService &>(
                               *a.get(instantiation::kInstantiationServiceId)));
                       }));
-
-    registerSingleton(kWorkbenchContributionsRegistryId,
-                      static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
 
     registerSingleton(kWorkspaceServiceId,
                       SyncDescriptor<workspace::IWorkspaceContextService>(

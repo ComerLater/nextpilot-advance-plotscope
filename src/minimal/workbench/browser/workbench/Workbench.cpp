@@ -39,11 +39,9 @@
 #include "IconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
 #include "WorkbenchThemeService.h"
 
-#include "Workbench.h"
 #include "platform/commands/common/CommandService.h"
 #include "IExtensionService.h"
 #include "InstantiationService.h"
-#include "platform/actions/common/MenuRegistry.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
 #include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
@@ -208,6 +206,12 @@ void Workbench::startup()
                     m_spec.workspaceFolder.isEmpty() ? QStringList{} : QStringList{m_spec.workspaceFolder});
             });
     collection.set(kWorkspaceServiceId, workspaceDescriptor);
+    // 现成实例在集合上 set（对位基准 `workbench.ts` 的 `serviceCollection.set(...)`）：
+    // 进程级单例（Registry.as / INSTANCE）只借指针，容器不拥有。
+    collection.set(kMenuRegistryServiceId, &menuRegistry());
+    collection.set(kViewRegistryServiceId, &viewRegistry());
+    collection.set(kWorkbenchContributionsRegistryId,
+                   static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
 
     m_rootServices = std::make_unique<instantiation::InstantiationService>(m_serviceCollection);
 
