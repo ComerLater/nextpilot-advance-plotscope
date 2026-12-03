@@ -8,7 +8,7 @@
 #include "platform/commands/common/CommandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "platform/contextkey/browser/contextKeyService.h"
-#include "platform/keybinding/common/KeybindingsRegistry.h"
+#include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
 
 #include <QString>

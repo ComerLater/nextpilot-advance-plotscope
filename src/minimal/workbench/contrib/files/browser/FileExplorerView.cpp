@@ -3,7 +3,7 @@
 #include "FileExplorerContribution.h"
 #include "TextEditorProvider.h"
 
-#include "Workbench.h"
+#include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/common/editor/ResourceRef.h"
 

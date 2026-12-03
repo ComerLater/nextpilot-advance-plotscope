@@ -4,7 +4,7 @@
 
 #include "LiveConnectDialog.h"
 
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "ChannelMime.h"
 
 #include "AppContext.h"

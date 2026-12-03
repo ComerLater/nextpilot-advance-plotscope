@@ -28,8 +28,8 @@ option(PS_BUILD_MINIMAL_CLI "构建 minimal headless CLI plotscope-minimal-cli" 
 if(PS_BUILD_MINIMAL_CLI)
     add_executable(plotscope-minimal-cli
         node/cli_main.cpp
-        node/CliArgs.cpp
-        node/CliProcessMain.cpp
+        node/cliArgs.cpp
+        node/cliProcessMain.cpp
     )
     target_include_directories(plotscope-minimal-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/node)
     target_link_libraries(plotscope-minimal-cli PRIVATE Qt6::Core)

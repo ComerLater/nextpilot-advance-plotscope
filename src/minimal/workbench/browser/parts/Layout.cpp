@@ -3,9 +3,9 @@
 #include "Part.h"
 
 #include "parts/activitybar/ActivitybarPart.h"
-#include "parts/editor/EditorPart.h"
-#include "parts/panel/PanelPart.h"
-#include "parts/statusbar/StatusbarPart.h"
+#include "parts/editor/editorPart.h"
+#include "parts/panel/panelPart.h"
+#include "parts/statusbar/statusbarPart.h"
 
 #include "workbench/common/views.h"
 #include "platform/theme/common/IThemeService.h"

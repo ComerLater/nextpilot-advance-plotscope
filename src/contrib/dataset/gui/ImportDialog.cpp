@@ -1,5 +1,5 @@
 #include "ImportDialog.h"
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 
 #include "IMessageParser.h"
 #include "QtFieldRenderer.h"

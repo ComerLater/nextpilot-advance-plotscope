@@ -1,4 +1,4 @@
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 
 // ADS（vendored）：用相对路径引入，避开与工作台目录同名文件的歧义。
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"

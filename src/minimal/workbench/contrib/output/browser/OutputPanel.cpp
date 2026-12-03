@@ -1,8 +1,8 @@
 #include "OutputPanel.h"
 
-#include "Workbench.h"
-#include "log/common/LogService.h"
-#include "WorkbenchThemeService.h"
+#include "workbench.h"
+#include "log/common/logService.h"
+#include "workbenchThemeService.h"
 
 #include <QDateTime>
 #include <QFont>

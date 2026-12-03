@@ -1,6 +1,6 @@
 #include "ProtocolEditorDialog.h"
 
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "TransformEditorDialog.h"
 #include "AppContext.h"
 #include "Transform.h"

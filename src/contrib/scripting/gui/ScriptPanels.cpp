@@ -3,7 +3,7 @@
 #include "AppContext.h"
 #include "IIntentExecutor.h"
 #include "ViewActionService.h"
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "base/common/Result.h"
 #include "ErrorCodes.h"
 

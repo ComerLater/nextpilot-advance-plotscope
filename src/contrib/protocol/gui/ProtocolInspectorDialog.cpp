@@ -1,6 +1,6 @@
 #include "ProtocolInspectorDialog.h"
 
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "AppContext.h"
 #include "IWorkspace.h"
 #include "DialogService.h"

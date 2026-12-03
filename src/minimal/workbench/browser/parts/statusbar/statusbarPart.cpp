@@ -1,4 +1,4 @@
-#include "parts/statusbar/StatusbarPart.h"
+#include "parts/statusbar/statusbarPart.h"
 
 #include "workbench/common/contributions/Contribution.h"
 

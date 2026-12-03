@@ -7,7 +7,7 @@
 
 #include "App.h"
 #include "MainWindow.h"
-#include "parts/EditorPart.h"
+#include "parts/editorPart.h"
 #include "PlotViewFactories.h"
 #include "AxesView.h"
 #include "PlotWorkspace.h"

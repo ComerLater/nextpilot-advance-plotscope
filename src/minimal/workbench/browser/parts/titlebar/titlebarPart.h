@@ -123,7 +123,7 @@ private:
     QStringList m_lastVisiblePages;
     std::function<bool(const QString &)> m_whenEval;
     // 借用
-    nextpilot::plotscope::workbench::MenuRegistry *m_menus = nullptr; // 借用
+    nextpilot::plotscope::workbench::MenuRegistry *m_menus = nullptr;       // 借用
     nextpilot::plotscope::commands::CommandsRegistry *m_commands = nullptr; // 借用：命令元数据
     CommandDispatcher m_dispatch;
     QHash<QString, QAction *> m_actionById;  // actionId -> 已建动作

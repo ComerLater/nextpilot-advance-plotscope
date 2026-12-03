@@ -1,6 +1,6 @@
 #include "PlotThumbnails.h"
 #include "IconRegistry.h"
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 
 #include <QPainter>
 #include <QPainterPath>

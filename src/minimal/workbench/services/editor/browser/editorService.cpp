@@ -1,6 +1,6 @@
 #include "editorService.h"
 
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 #include "parts/Layout.h"
 #include "workbench/common/views/ViewRegistry.h"
 

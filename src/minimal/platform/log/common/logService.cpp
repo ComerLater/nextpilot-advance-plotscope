@@ -1,4 +1,4 @@
-#include "log/common/LogService.h"
+#include "log/common/logService.h"
 
 #include <QDateTime>
 

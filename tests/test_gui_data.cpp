@@ -9,7 +9,7 @@
 
 #include "App.h"
 #include "MainWindow.h"
-#include "parts/PanelPart.h"
+#include "parts/panelPart.h"
 #include "BuiltinWorkbenchViews.h" // 装配层：工作台内置工作台视图声明半
 #include "BuiltinViewProviders.h"  // gui 侧：工作台内置工作台视图 provider 注册半
 #include "DataViewFactories.h"     // data 模块视图装配：datasetTree view + data.table editor

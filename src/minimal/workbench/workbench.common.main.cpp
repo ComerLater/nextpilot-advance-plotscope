@@ -1,5 +1,5 @@
 #include "workbench/services/extensions/common/extensions.h"
-#include "workbench/browser/Workbench.h"
+#include "workbench/browser/workbench.h"
 #include "workbench/browser/actions/WorkbenchActions.h"
 #include "workbench/browser/parts/views/WorkbenchViewContributions.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
@@ -19,7 +19,7 @@
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/environment/common/environment.h"
-#include "platform/log/common/LogService.h"
+#include "platform/log/common/logService.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
 #include "platform/storage/common/storage.h"
@@ -33,8 +33,8 @@
 #include "workbench/common/contributions.h"
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
-#include "workbench/browser/parts/statusbar/StatusbarPart.h"
-#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+#include "workbench/browser/parts/statusbar/statusbarPart.h"
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 
 #include <QString>
 

@@ -1,17 +1,17 @@
 #include "platform/configuration/common/configuration.h"
-#include "platform/log/common/LogService.h"
+#include "platform/log/common/logService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
-#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 #include "workbench/services/views/common/viewsService.h"
-#include "Workbench.h"
+#include "workbench.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取 ViewRegistry 需要完整类型。
 #include "workbench/common/views/ViewRegistry.h"
 
 #include <cstdio>
 
 #include "workbench/services/editor/browser/editorService.h"
-#include "workbench/browser/parts/statusbar/StatusbarPart.h"
+#include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/views/browser/viewsService.h"
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
@@ -21,7 +21,7 @@
 #include "workbench/common/editor/ResourceRef.h"
 #include "platform/commands/common/CommandsRegistry.h"
 #include "KeybindingDialog.h"
-#include "platform/keybinding/common/KeybindingsRegistry.h"
+#include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
 #include "ActionBar.h"
 
@@ -30,12 +30,12 @@
 #include <DockManager.h>
 #include "SARibbonBar.h"
 #include "parts/activitybar/ActivitybarPart.h"
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 #include "parts/Layout.h"
-#include "parts/panel/PanelPart.h"
-#include "parts/titlebar/TitlebarPart.h"
-#include "parts/sidebar/SidebarPart.h"
-#include "parts/views/ViewPane.h"
+#include "parts/panel/panelPart.h"
+#include "parts/titlebar/titlebarPart.h"
+#include "parts/sidebar/sidebarPart.h"
+#include "parts/views/viewPane.h"
 
 #include "PanelReferenceValidator.h"
 
@@ -43,7 +43,7 @@
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"
 #include "IconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只查 base 的 IconRegistry
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 
 #include "platform/commands/common/CommandService.h"
 #include "workbench/services/extensions/common/extensions.h"

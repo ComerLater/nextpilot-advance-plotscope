@@ -10,7 +10,7 @@
 #include "TextEditorProvider.h"
 #include "TextFileEditor.h"
 #include "workbench/common/views/ViewRegistry.h"
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 
 #include <DockManager.h>
 

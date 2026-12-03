@@ -1,4 +1,4 @@
-#include "titlebar/TitlebarPart.h"
+#include "titlebar/titlebarPart.h"
 
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"

@@ -2,8 +2,8 @@
 // 对位 VSCode `src/vs/code/node/cli.ts`：入口解析参数并处理 --help/--version，
 // 其余进程内命令交给 CliProcessMain（对位 cliProcessMain.ts 的 CliMain）。
 
-#include "CliArgs.h"
-#include "CliProcessMain.h"
+#include "cliArgs.h"
+#include "cliProcessMain.h"
 
 #include <QCoreApplication>
 #include <QTextStream>

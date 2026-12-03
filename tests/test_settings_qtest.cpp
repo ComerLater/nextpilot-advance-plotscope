@@ -1,10 +1,10 @@
 // settings 入口 QTest 最小试点：真实鼠标/键盘事件，不替代现有 test_minimal_workbench。
 #include "ActivityBar.h"
 #include "ProductConfiguration.h"
-#include "Workbench.h"
+#include "workbench.h"
 #include "parts/Layout.h"
 #include "parts/activitybar/ActivitybarPart.h"
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 #include "workbench/contrib/quickaccess/browser/CommandPalette.h"
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
 

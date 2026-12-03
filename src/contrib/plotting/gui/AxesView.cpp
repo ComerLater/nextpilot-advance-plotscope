@@ -10,7 +10,7 @@
 #include <fastplot/Picker.h>
 #include <fastplot/Axes.h>
 #include <fastplot/SemanticColors.h>
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include <fastplot/Zoomer.h>
 
 #include <QContextMenuEvent>

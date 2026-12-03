@@ -3,7 +3,7 @@
 // minimal CLI 的进程执行器：对位 VSCode `cliProcessMain.ts` 的 `CliMain`。
 // 入口只负责解析参数和处理 help/version；扩展列表、状态等进程内命令在这里执行。
 
-#include "CliArgs.h"
+#include "cliArgs.h"
 
 namespace nextpilot::plotscope::code::cli {
 

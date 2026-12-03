@@ -1,4 +1,4 @@
-#include "parts/views/ViewPane.h"
+#include "parts/views/viewPane.h"
 
 #include "platform/actions/common/MenuId.h"
 #include "platform/actions/common/MenuRegistry.h"

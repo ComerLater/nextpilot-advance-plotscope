@@ -12,7 +12,7 @@
 #include "MainWindow.h"
 #include "parts/Layout.h"
 #include "parts/ActivitybarPart.h"
-#include "parts/EditorPart.h"
+#include "parts/editorPart.h"
 #include "BuiltinWorkbenchViews.h"
 #include "BuiltinViewProviders.h"
 #include "IRibbonService.h"

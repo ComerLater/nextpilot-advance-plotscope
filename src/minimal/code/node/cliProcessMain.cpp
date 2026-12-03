@@ -1,4 +1,4 @@
-#include "CliProcessMain.h"
+#include "cliProcessMain.h"
 
 #include <QCoreApplication>
 #include <QStandardPaths>

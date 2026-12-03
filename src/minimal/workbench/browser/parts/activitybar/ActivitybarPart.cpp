@@ -3,8 +3,8 @@
 #include "ActivityBar.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "Layout.h"
-#include "titlebar/TitlebarPart.h"
-#include "parts/sidebar/SidebarPart.h"
+#include "titlebar/titlebarPart.h"
+#include "parts/sidebar/sidebarPart.h"
 
 // ADS（vendored）：pin 时需要 dock 类型与区域枚举。
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"

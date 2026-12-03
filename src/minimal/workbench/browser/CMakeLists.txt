@@ -28,8 +28,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 # 那些视图就得链接整个外壳库（且 OBJECT 库重复链接会撞符号）。
 # 拆出来后：谁需要谁链 ps_workbench_theme，依赖关系是显式的。
 add_library(ps_workbench_theme OBJECT
-    ../services/themes/browser/WorkbenchThemeService.cpp
-    ../services/themes/browser/WorkbenchThemeService.h
+    ../services/themes/browser/workbenchThemeService.cpp
+    ../services/themes/browser/workbenchThemeService.h
 )
 target_include_directories(ps_workbench_theme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser)
 target_link_libraries(ps_workbench_theme PUBLIC ps_base_browser)
@@ -49,24 +49,24 @@ add_library(ps_workbench_browser OBJECT
     parts/Part.h
     parts/Layout.cpp
     parts/Layout.h
-    parts/titlebar/TitlebarPart.cpp
-    parts/titlebar/TitlebarPart.h
+    parts/titlebar/titlebarPart.cpp
+    parts/titlebar/titlebarPart.h
     parts/activitybar/ActivitybarPart.cpp
     parts/activitybar/ActivitybarPart.h
-    parts/sidebar/SidebarPart.cpp
-    parts/sidebar/SidebarPart.h
-    parts/panel/PanelPart.cpp
-    parts/panel/PanelPart.h
-    parts/editor/EditorPart.cpp
-    parts/editor/EditorPart.h
-    parts/statusbar/StatusbarPart.cpp
-    parts/statusbar/StatusbarPart.h
-    parts/views/ViewPane.cpp
-    parts/views/ViewPane.h
+    parts/sidebar/sidebarPart.cpp
+    parts/sidebar/sidebarPart.h
+    parts/panel/panelPart.cpp
+    parts/panel/panelPart.h
+    parts/editor/editorPart.cpp
+    parts/editor/editorPart.h
+    parts/statusbar/statusbarPart.cpp
+    parts/statusbar/statusbarPart.h
+    parts/views/viewPane.cpp
+    parts/views/viewPane.h
     parts/views/ViewContainerModel.cpp
     parts/views/ViewContainerModel.h
-    Workbench.cpp
-    Workbench.h
+    workbench.cpp
+    workbench.h
     ../workbench.common.main.cpp
     ../workbench.common.main.h
     parts/activitybar/ActivityBar.cpp

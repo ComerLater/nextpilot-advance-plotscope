@@ -86,7 +86,7 @@ public:
     virtual nextpilot::plotscope::intent::JobRecorder *recorder() = 0;
 
     // BatchHandler/PythonHandler 的构造仍收具体 Hub 指针（B 组冻结、逻辑不动）。
-    // 这里按名给出这些实例的引用，模块 TU 不必写 host.app()、也不 include Workbench.h。
+    // 这里按名给出这些实例的引用，模块 TU 不必写 host.app()、也不 include workbench.h。
     virtual nextpilot::plotscope::dataset::DatasetRegistry &dataHub() = 0;
     virtual nextpilot::plotscope::dataset::SourceRegistry &sourcesHub() = 0;
     virtual nextpilot::plotscope::context::ViewActionService &interactionsHub() = 0;

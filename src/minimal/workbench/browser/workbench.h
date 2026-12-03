@@ -12,12 +12,12 @@
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"
 #include "platform/configuration/common/configuration.h"
-#include "log/common/LogService.h"
-#include "workbench/browser/parts/statusbar/StatusbarPart.h"
+#include "log/common/logService.h"
+#include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "ProductConfiguration.h"
-#include "parts/statusbar/StatusbarPart.h"
+#include "parts/statusbar/statusbarPart.h"
 #include "platform/commands/common/CommandsRegistry.h"
-#include "platform/keybinding/common/KeybindingsRegistry.h"
+#include "platform/keybinding/common/keybindingsRegistry.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include <QJsonObject>
 #include <QHash>

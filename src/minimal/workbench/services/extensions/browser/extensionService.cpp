@@ -1,8 +1,8 @@
 #include "platform/actions/common/MenuRegistry.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/configuration/common/configurationService.h"
-#include "workbench/browser/parts/statusbar/StatusbarPart.h"
-#include "workbench/services/themes/browser/WorkbenchThemeService.h"
+#include "workbench/browser/parts/statusbar/statusbarPart.h"
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "extensionService.h"
 

@@ -33,7 +33,7 @@
 #include "ScriptViewFactories.h"   // script 模块视图装配（A2c）：files/console/debug view + editor/batchSummary editor
 #include "AutomotiveViewFactories.h" // automotive 领域视图装配（A2c）：canBrowser view
 #include "PropertyPanel.h"           // A2c：PropertyPanel 归位 modules/plot/gui（PUBLIC include 随库可达）
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "ExtensionRegistry.h"
 #include "Contribution.h"
 #include "DialogLauncherHub.h"
@@ -49,7 +49,7 @@
 #include "DockWidget.h"
 #include "parts/Layout.h"
 #include "command/CommandsRegistry.h"
-#include "command/KeybindingsRegistry.h"
+#include "command/keybindingsRegistry.h"
 #include "FilterEditorDialog.h"
 
 #include "AppContext.h"

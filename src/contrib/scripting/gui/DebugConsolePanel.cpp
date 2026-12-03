@@ -2,9 +2,9 @@
 
 #include "AppContext.h"
 #include "ViewActionService.h"
-#include "LogService.h"
+#include "logService.h"
 #include "base/common/Result.h"
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 
 #include <QDateTime>
 #include <QFont>

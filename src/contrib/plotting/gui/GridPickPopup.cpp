@@ -1,6 +1,6 @@
 #include "GridPickPopup.h"
 
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 
 #include <QApplication>
 #include <QEventLoop>

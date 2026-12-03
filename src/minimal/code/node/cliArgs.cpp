@@ -1,4 +1,4 @@
-#include "CliArgs.h"
+#include "cliArgs.h"
 
 #include <QCoreApplication>
 

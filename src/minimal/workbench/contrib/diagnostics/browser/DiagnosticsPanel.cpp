@@ -1,6 +1,6 @@
 #include "DiagnosticsPanel.h"
 
-#include "Workbench.h"
+#include "workbench.h"
 #include "base/common/Result.h"
 
 #include <QPushButton>

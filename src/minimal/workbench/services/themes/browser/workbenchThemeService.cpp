@@ -1,4 +1,4 @@
-#include "WorkbenchThemeService.h"
+#include "workbenchThemeService.h"
 #include "platform/theme/common/ThemeTokens.h"
 
 #include "platform/configuration/common/configuration.h"

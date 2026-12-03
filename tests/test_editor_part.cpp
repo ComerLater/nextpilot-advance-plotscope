@@ -1,7 +1,7 @@
 // A0-M6c 回归：中央区第二页签（脚本编辑器）里的内层页签必须被识别为多页签。
 // 旧实现只看 EditorPart::content()（首个中央内容画布）的祖先链，脚本页签恒被判 false。
 
-#include "parts/editor/EditorPart.h"
+#include "parts/editor/editorPart.h"
 
 #include <DockManager.h>
 
