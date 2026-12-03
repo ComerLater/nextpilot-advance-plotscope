@@ -1,9 +1,11 @@
 #pragma once
 
 // 对位 VSCode workbench/common/views.ts：ViewContainerLocation + ViewsRegistry 单文件。
-// ViewRegistry / ViewProviderRegistry / EditorResolverService 保持独立（IKZVUT 等另案）。
+// ViewRegistry / EditorResolverService 保持独立（IKZVUT 等另案）；ViewProviderRegistry 已并入本文件。
 
 #include "workbench/common/contributions/ContributionParser.h"
+#include "platform/commands/common/commands.h"
+#include "workbench/services/views/common/viewsService.h"
 
 #include <QHash>
 #include <QList>
@@ -53,6 +55,33 @@ QString viewContainerLocationName(ViewContainerLocation location);
 //   canvas.center / canvas.tool → 已退役（编辑区不是视图容器位置），兜底 Sidebar
 //   activitybar / editor → 已退役（见文件头），兜底 Sidebar
 ViewContainerLocation toViewContainerLocation(const QString &name);
+
+} // namespace nextpilot::plotscope::workbench
+
+// view provider 表（对位 IWebviewViewService.add / ITreeViewService.registerTreeDataProvider；基准无独立 registry 类）。
+namespace nextpilot::plotscope::workbench {
+
+class ViewProviderRegistry
+{
+public:
+    using ViewFactory = nextpilot::plotscope::workbench::ViewFactory;
+
+    struct ProviderEntry
+    {
+        ViewFactory factory;
+        QString owner; // 注册者，卸载时按它整批撤
+        bool valid() const { return factory != nullptr; }
+    };
+
+    bool add(const QString &viewId, ViewFactory factory, const QString &owner);
+    int unregisterOwner(const QString &owner);
+    const ProviderEntry *provider(const QString &viewId) const;
+    QWidget *create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,
+                    nextpilot::plotscope::workbench::ICommands &executor, QWidget *parent) const;
+
+private:
+    QHash<QString, ProviderEntry> m_providers;
+};
 
 } // namespace nextpilot::plotscope::workbench
 

@@ -19,7 +19,6 @@
 #include "base/common/lifecycle/IDisposable.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/common/views/EditorResolverService.h"
-#include "workbench/common/views/ViewProviderRegistry.h"
 #include "workbench/common/views.h"
 
 #include <QString>
