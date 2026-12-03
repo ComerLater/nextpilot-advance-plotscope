@@ -44,14 +44,23 @@ using namespace nextpilot::plotscope;
 struct PhaseProbe final : workbench::IWorkbenchContribution
 {
     int starts = 0;
-    int readies = 0;
     bool sawViewsAtStart = false;
+    // 对位基准 contribution 由 registry 按 ctor 每次实例化：探针把观测结果外传，
+    // 不依赖"factory 反复返回同一指针"这种基准不存在的语义。
+    int *startsOut = nullptr;
+    bool *sawViewsOut = nullptr;
+
+    PhaseProbe() = default;
+    PhaseProbe(int *startsOut, bool *sawViewsOut) : startsOut(startsOut), sawViewsOut(sawViewsOut) {}
 
     void initialize(instantiation::InstantiationService &services) override
     {
-        if (services.accessor().get(nextpilot::plotscope::workbench::kViewsReadbackId))
-            sawViewsAtStart = true;
+        sawViewsAtStart = services.accessor().get(nextpilot::plotscope::workbench::kViewsReadbackId) != nullptr;
         ++starts;
+        if (startsOut)
+            ++(*startsOut);
+        if (sawViewsOut)
+            *sawViewsOut = sawViewsAtStart;
     }
 };
 
@@ -123,23 +132,29 @@ int main(int argc, char *argv[])
     auto *contributions = workbench.contributions();
     CHECK(contributions != nullptr);
 
-    auto *starting = new PhaseProbe();
-    auto *ready = new ReadyProbe();
+    int startingStarts = 0;
+    bool startingSawViews = false;
+    int readyCount = 0;
+    bool readySawViews = false;
     CHECK(contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([starting]() { return starting; }), LifecyclePhase::Starting));
+        SyncDescriptor<IWorkbenchContribution>([&] { return new PhaseProbe(&startingStarts, &startingSawViews); }),
+        LifecyclePhase::Starting));
     CHECK(!contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([starting]() { return starting; }), LifecyclePhase::Starting));
-    CHECK(!contributions->registerWorkbenchContribution(
-        QString(), SyncDescriptor<IWorkbenchContribution>([starting]() { return starting; }),
+        SyncDescriptor<IWorkbenchContribution>([&] { return new PhaseProbe(&startingStarts, &startingSawViews); }),
         LifecyclePhase::Starting));
+    CHECK(!contributions->registerWorkbenchContribution(QString(), SyncDescriptor<IWorkbenchContribution>([&] {
+                                                            return new PhaseProbe(&startingStarts, &startingSawViews);
+                                                        }),
+                                                        LifecyclePhase::Starting));
     const auto diagnostics = static_cast<WorkbenchContributionsRegistry *>(contributions)->diagnostics();
     CHECK(diagnostics.join(QStringLiteral("\n"))
               .contains(QStringLiteral("duplicate contribution id test.phase.starting")));
     CHECK(diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("contribution id is empty")));
     CHECK(contributions->registerWorkbenchContribution(
-        QStringLiteral("test.phase.ready"), SyncDescriptor<IWorkbenchContribution>([ready]() { return ready; }),
+        QStringLiteral("test.phase.ready"),
+        SyncDescriptor<IWorkbenchContribution>([&] { return new ReadyProbe(&readyCount, &readySawViews); }),
         LifecyclePhase::Ready));
 
     // 外部扩展不允许借用 core/app 命名空间；入口在 startup 前就拒绝。
@@ -190,10 +205,10 @@ int main(int argc, char *argv[])
         QStringLiteral("test.view"),
         [](Workbench &, ICommands &, QWidget *parent) { return new QLabel(QStringLiteral("test"), parent); },
         QStringLiteral("test.views")));
-    CHECK(starting->starts == 1);
-    CHECK(!starting->sawViewsAtStart);
-    CHECK(ready->ready == 1);
-    CHECK(ready->sawViews);
+    CHECK(startingStarts == 1);
+    CHECK(!startingSawViews);
+    CHECK(readyCount == 1);
+    CHECK(readySawViews);
     CHECK(window->extensionService() != nullptr);
     CHECK(window->extensionService()->isActivated(QStringLiteral("example.hello")));
     CHECK(window->extensionService()->isActivated(QStringLiteral("core.workbench.shell")));
