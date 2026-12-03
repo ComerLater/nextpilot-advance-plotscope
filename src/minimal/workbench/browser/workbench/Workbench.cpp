@@ -16,7 +16,7 @@
 #include "platform/commands/common/CommandsRegistry.h"
 #include "KeybindingDialog.h"
 #include "platform/keybinding/common/KeybindingsRegistry.h"
-#include "contextkey/RawContextKey.h"
+#include "platform/contextkey/common/contextkey.h"
 #include "ActionBar.h"
 
 #include "ActivityBar.h"

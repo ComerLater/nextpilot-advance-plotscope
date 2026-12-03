@@ -25,6 +25,8 @@
 #include <QVariant>
 #include <memory>
 
+#include "contextKeyService.h"
+
 namespace nextpilot::plotscope::commands {
 
 class ContextKeyService;
@@ -50,6 +52,42 @@ private:
     QString m_source;
     bool empty_ = true; // 源串为空：恒真
     bool valid_ = true; // 解析成功
+};
+
+// RawContextKey<T>（对位 contextkey.ts 的 RawContextKey<T>，与 ContextKeyExpr 同文件）
+template <typename T> class RawContextKey
+{
+public:
+    RawContextKey(QString key, T defaultValue) : m_key(std::move(key)), m_defaultValue(std::move(defaultValue)) {}
+
+    const QString &key() const { return m_key; }
+
+    // 未写入时返回默认值（VSCode 的 `get()` 同样带默认值语义）。
+    T getValue(const ContextKeyService &service) const
+    {
+        const QVariant value = service.getValue(m_key);
+        return value.isValid() ? value.value<T>() : m_defaultValue;
+    }
+
+    void setValue(ContextKeyService &service, const T &value) const
+    {
+        service.set(ContextKeyScope::Global, m_key, QVariant::fromValue(value));
+    }
+
+    void setValue(ContextKeyService &service, ContextKeyScope scope, const T &value) const
+    {
+        service.set(scope, m_key, QVariant::fromValue(value));
+    }
+
+    // 清除本键（回到默认值）。
+    void reset(ContextKeyService &service, ContextKeyScope scope = ContextKeyScope::Global) const
+    {
+        service.reset(scope, m_key);
+    }
+
+private:
+    QString m_key;
+    T m_defaultValue;
 };
 
 } // namespace nextpilot::plotscope::commands

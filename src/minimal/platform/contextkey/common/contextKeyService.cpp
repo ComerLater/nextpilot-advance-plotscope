@@ -1,4 +1,4 @@
-#include "contextkey/ContextKeyService.h"
+#include "contextKeyService.h"
 
 namespace nextpilot::plotscope::commands {
 
