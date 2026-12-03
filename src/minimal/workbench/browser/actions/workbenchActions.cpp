@@ -98,12 +98,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+Shift+P"), QString());
     declareShell(QStringLiteral("quick.switch"), QStringLiteral("快速切换"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+P"), QString());
-    declareShell(QStringLiteral("view.toggleSideBar"), QStringLiteral("显示/隐藏左栏"), QStringLiteral("视图"),
-                 QStringLiteral("Ctrl+B"), QString());
-    declareShell(QStringLiteral("view.toggleAuxZone"), QStringLiteral("显示/隐藏辅助栏"), QStringLiteral("视图"),
-                 QStringLiteral("Ctrl+Alt+B"), QString());
-    declareShell(QStringLiteral("view.togglePanel"), QStringLiteral("显示/隐藏底部面板"), QStringLiteral("视图"),
-                 QStringLiteral("Ctrl+J"), QString());
+    // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
+    // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel，
+    // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。
     declareShell(QStringLiteral("editor.next"), QStringLiteral("下一个编辑器"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+Tab"), QStringLiteral("editor.multiTab"));
     declareShell(QStringLiteral("editor.close"), QStringLiteral("关闭当前编辑器"), QStringLiteral("视图"),
@@ -160,16 +157,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("preferences.keybindings"), QStringLiteral("settings"), QString(), 2,
         QStringLiteral("app.shell"));
 
-    // 视图页 · 面板组：左栏/辅助栏/底部面板显隐（原先只有快捷键）。
-    add(QStringLiteral("view.sideBarAction"), QStringLiteral("显示/隐藏左栏"),
-        QStringLiteral("ribbon.group.view.panels"), QStringLiteral("view.toggleSideBar"), QStringLiteral("view_panel"),
-        QStringLiteral("Ctrl+B"), 0, QStringLiteral("app.shell"));
-    add(QStringLiteral("view.auxZoneAction"), QStringLiteral("显示/隐藏辅助栏"),
-        QStringLiteral("ribbon.group.view.panels"), QStringLiteral("view.toggleAuxZone"), QStringLiteral("panel"),
-        QStringLiteral("Ctrl+Alt+B"), 1, QStringLiteral("app.shell"));
-    add(QStringLiteral("view.panelAction"), QStringLiteral("显示/隐藏底部面板"),
-        QStringLiteral("ribbon.group.view.panels"), QStringLiteral("view.togglePanel"), QStringLiteral("panel"),
-        QStringLiteral("Ctrl+J"), 2, QStringLiteral("app.shell"));
+    // 视图页 · 面板组：左栏/辅助栏/底部面板显隐的菜单项由各 Action2 descriptor
+    // （layoutActions/panelActions/auxiliaryBarActions）经 registerAction2 挂入，此处不再重复登记。
 
     // 视图页 · 编辑器组：页签切换/关闭（原先只有快捷键）。
     add(QStringLiteral("view.editorNext"), QStringLiteral("下一个编辑器"), QStringLiteral("ribbon.group.view.editor"),

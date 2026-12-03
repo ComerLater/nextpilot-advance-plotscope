@@ -783,12 +783,6 @@ void Workbench::saveWorkspaceUiConfig()
     saveKeybindingConfig();
 }
 
-void Workbench::toggleSideBar()
-{
-    const bool visible = m_parts.sidebar->toggle();
-    m_parts.statusbar->showMessage(visible ? QStringLiteral("侧栏已显示") : QStringLiteral("侧栏已隐藏"));
-}
-
 // ---- IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）----
 // 各 Part 的可见性真源在 Part 自身（ADS dock 由 Layout 管）；这里做 Part → 服务面的映射。
 bool Workbench::isVisible(LayoutPart part) const
@@ -825,7 +819,8 @@ bool Workbench::setPartHidden(bool hidden, LayoutPart part)
             // 让 Action2 的 run 保持基准语义（accessor.get(layout).isVisible/setPartHidden）。
             if (target && m_layout && !m_layout->pageDock(QStringLiteral("workbench.panel.output")) && m_viewsService)
                 m_viewsService->openView(QStringLiteral("workbench.panel.output"));
-            if (m_parts.panel)
+            // addDock 可能已让底部容器可见；只有仍与目标不一致时才 toggle，避免首次 Ctrl+J 反向隐藏。
+            if (m_parts.panel && isVisible(LayoutPart::Panel) != target)
                 m_parts.panel->toggleBottomPanel();
             break;
         }
@@ -954,37 +949,9 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         showQuickSwitch();
         return true;
     }
-    if (op == QStringLiteral("view.toggleSideBar"))
-    {
-        toggleSideBar();
-        return true;
-    }
-    if (op == QStringLiteral("view.toggleAuxZone"))
-    {
-        if (m_parts.panel->toggleAuxZone())
-            m_parts.statusbar->showMessage(m_parts.panel->auxZoneVisible() ? QStringLiteral("辅助栏已显示")
-                                                                           : QStringLiteral("辅助栏已隐藏"));
-        return true;
-    }
-    if (op == QStringLiteral("view.togglePanel"))
-    {
-        // 空壳首次 Ctrl+J：底部还没任何页签时，先把 Output 建出来再显示，
-        // 否则 toggleBottomPanel 找不到 dock，快捷键表现为"没反应"。
-        // Problems/诊断走 VSCode 机制（workbench.panel.markers，由 contrib 提供），
-        // 空工作台不内置该视图，故这里不再特判创建自造的 diagnostics 面板。
-        if (!m_layout->pageDock(QStringLiteral("workbench.panel.output")))
-        {
-            if (!m_viewsService)
-                return false;
-            m_viewsService->openView(QStringLiteral("workbench.panel.output"));
-            m_parts.statusbar->showMessage(QStringLiteral("底部面板已显示"));
-            return true;
-        }
-        if (m_parts.panel->toggleBottomPanel())
-            m_parts.statusbar->showMessage(m_parts.panel->bottomPanelVisible() ? QStringLiteral("底部面板已显示")
-                                                                               : QStringLiteral("底部面板已隐藏"));
-        return true;
-    }
+    // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
+    // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel），
+    // handler 在其 run(accessor) 内经 IWorkbenchLayoutService 完成，此处不再重复分派。
     if (op == QStringLiteral("editor.next"))
     {
         const int count = m_parts.editor->widgets().size();

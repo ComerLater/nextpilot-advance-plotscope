@@ -300,7 +300,6 @@ private:
     // Workspace 里的工作台 UI 配置（Activity 顺序/显隐、侧栏显隐/宽度）。
     void applyWorkspaceUiConfig();
     void saveWorkspaceUiConfig();
-    void toggleSideBar();
     // 退出钩子：把窗口态与工作台布局落进运行态 storage（同一键只一条真相）。
     // 落盘失败只提示不阻断——退出路径不该因为磁盘问题卡住用户。
     void closeEvent(QCloseEvent *event) override;

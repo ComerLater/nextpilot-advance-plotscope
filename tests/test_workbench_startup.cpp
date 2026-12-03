@@ -16,6 +16,7 @@
 #include "workbench/common/views.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "platform/configuration/common/configuration.h"
+#include "platform/actions/common/actions.h"
 
 #include <QApplication>
 
@@ -110,6 +111,26 @@ int main(int argc, char *argv[])
         if (!actionOk)
             fprintf(stderr, "[FAIL] Action2 %s: %s\n", qPrintable(actionId), qPrintable(actionError));
         CHECK(actionOk);
+    }
+
+    // Ribbon 是 Command 背后 UI 的展示面：删掉旧 workbenchActions 的手工菜单项后，
+    // 三条显隐动作仍须由各自 Action2 descriptor 经 MenuRegistry 挂进视图页面板组。
+    auto *menus = window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::MenuRegistry);
+    CHECK(menus != nullptr);
+    if (menus)
+    {
+        const auto viewItems =
+            menus->getMenuItems(nextpilot::plotscope::workbench::MenuId::menubar(QStringLiteral("ribbon.page.view")));
+        for (const QString &actionId : layoutActions)
+        {
+            bool shown = false;
+            for (const auto &item : viewItems)
+                if (item.command == actionId && item.group == QStringLiteral("ribbon.group.view.panels"))
+                    shown = true;
+            if (!shown)
+                fprintf(stderr, "[FAIL] Ribbon 视图页缺少命令展示项: %s\n", qPrintable(actionId));
+            CHECK(shown);
+        }
     }
 
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");

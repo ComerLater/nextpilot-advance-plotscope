@@ -436,3 +436,26 @@
 **渐进口径**：旧 `view.toggle*` 命令分支保留兜底（命令面板/外部直发仍可用），待其余动作迁移完统一收口删除；Action2 shortcut 暂入元数据 + kDefaults，本仓 keybinding 注入与基准 registerKeybindingRule 的差异留后续对齐。
 
 **验收**：双配置 build+ctest 32/32 绿（含三条动作全链路验证），架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：阶段3-第4轮 旧 view.toggle* 收口 + Action2 对位取证
+
+### Action2 对位取证（回应"是否自创"质疑）
+
+**Action2 非自创**，取自基准 `vs/platform/actions/common/actions.ts:816 abstract class Action2`（`desc` + `run(accessor,args)`）与 `:821 registerAction2`（拆 command/menu/keybinding/f1 四处登记 + disposable 撤销），基准内 393 个文件真实使用。本仓实现照抄该语义：
+
+- `Action2Descriptor`/`Action2MenuItem`/`IAction2`/`registerAction2` 一一对应 `IAction2Options`/menu 配置/`Action2`/`registerAction2`。
+- **登记四处的本仓等价**：基准 command→本仓 `registerCommand(accessor handler)`；基准 metadata→本仓 `addCommandMetadata`；基准 menu→本仓 `MenuRegistry.appendMenuItem`；基准 f1+keybinding→本仓**由 CommandMetadata 统一驱动**（本仓命令面板 `buildCommandItems` 直接读 `commandMetadata()`，快捷键 `applyKeybindingConfig` 读 `metadata.shortcut`+kDefaults，无 `MenuId.CommandPalette`/`KeybindingsRegistry.registerKeybindingRule` 机制）。故本仓 registerAction2 做 3 处登记即等价基准 4 处——是机制差异下的对位，非删减。
+- 早期轮次回执中"shortcut 暂入元数据、keybinding 对齐留后续"的表述不准确：本仓 keybinding 本就走 metadata，已闭环，无需再补。
+
+### 本轮收口
+
+前 3 轮新 Action2 已接管命令/菜单/快捷键，本轮删除旧 `view.toggle*` 实现，消除双份：
+
+- `workbenchActions.cpp`：删三条 `declareShell` + 三个 Ribbon 菜单项 add（旧手工登记）。
+- `workbench.cpp`：删 runShellAction 三个旧分支 + 死代码 `toggleSideBar()`；`setPartHidden(Panel)` 修首次建 Output 后 addDock 已可见时反向 toggle 的 bug（加 `isVisible(Panel) != target` 守卫）。
+- `kDefaults` 三条 + `kLegacyCommandIds` 三条映射保留：旧 id 配置键位平滑迁到新 id，用户旧配置不失效。
+- `test_workbench_startup.cpp`：新增 Ribbon 展示层验证——经 `Extensions::MenuRegistry` 查 `ribbon.page.view`，确认三条命令仍由各自 Action2 descriptor 挂在面板组（回应"Ribbon 是 Command 背后 UI 展示"：展示由 Command 驱动，删旧手工菜单项后展示层完整）。
+
+**验收**：双配置 build+ctest 32/32 绿（含 Ribbon 展示验证）。commit/push preflight 见回填。未合并/未关 issue/未推 main。
