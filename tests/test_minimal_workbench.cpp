@@ -8,7 +8,6 @@
 #include "parts/Layout.h"
 #include "ActivityBar.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
 #include "workbench/contrib/quickaccess/browser/FuzzyScore.h"

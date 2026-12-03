@@ -7,7 +7,6 @@
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/workspace/common/workspace.h"
 #include "Workbench.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "ProductConfiguration.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"

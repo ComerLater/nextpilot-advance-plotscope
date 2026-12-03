@@ -50,7 +50,6 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
 #include "platform/commands/common/commands.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "platform/theme/common/IThemeService.h"

@@ -1,7 +1,5 @@
 #include "BuiltinExtensions.h"
 
-#include "workbench/common/include/WorkbenchServiceIds.h"
-
 #include "Workbench.h"
 #include "WorkbenchActions.h"
 #include "WorkbenchViewContributions.h"

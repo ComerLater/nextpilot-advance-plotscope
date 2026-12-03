@@ -6,7 +6,6 @@
 #include "SettingsEditorProvider.h"
 #include "SettingsEditorWidget.h"
 #include "base/common/Result.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "workbench/common/contributions/IWorkbenchContributionsRegistry.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/common/contributions/LifecyclePhase.h"

@@ -1,10 +1,10 @@
 // minimal 可扩展闭环验收：Workbench 组合根自建容器、贡献阶段顺序、内置扩展激活。
+#include "workbench/services/themes/browser/WorkbenchThemeService.h"
 #include "platform/actions/common/MenuRegistry.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "Workbench.h"
 #include "parts/views/ViewPane.h"
-#include "workbench/common/include/WorkbenchServiceIds.h"
 #include "ProductConfiguration.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
