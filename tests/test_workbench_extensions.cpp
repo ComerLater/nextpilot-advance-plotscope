@@ -68,11 +68,21 @@ struct ReadyProbe final : workbench::IWorkbenchContribution
 {
     int ready = 0;
     bool sawViews = false;
+    // 与 PhaseProbe 同理：registry 按 ctor 每轮实例化，观测值外传而非复用同一指针。
+    int *readyOut = nullptr;
+    bool *sawViewsOut = nullptr;
+
+    ReadyProbe() = default;
+    ReadyProbe(int *readyOut, bool *sawViewsOut) : readyOut(readyOut), sawViewsOut(sawViewsOut) {}
 
     void initialize(instantiation::InstantiationService &services) override
     {
         sawViews = services.accessor().get(nextpilot::plotscope::workbench::kViewsReadbackId) != nullptr;
         ++ready;
+        if (readyOut)
+            ++(*readyOut);
+        if (sawViewsOut)
+            *sawViewsOut = sawViews;
     }
 };
 
