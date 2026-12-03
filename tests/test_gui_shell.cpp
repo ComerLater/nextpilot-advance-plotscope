@@ -13,7 +13,6 @@
 #include "workbench/browser/layout.h"
 #include "parts/ActivitybarPart.h"
 #include "parts/editorPart.h"
-#include "BuiltinWorkbenchViews.h"
 #include "BuiltinViewProviders.h"
 #include "IRibbonService.h"
 #include "ProductSpec.h"
@@ -52,8 +51,7 @@ int main(int argc, char *argv[])
     App application;
     MainWindow window(application.context(), plotScopeProductSpec());
 
-    // 工作台内置工作台视图（装配层声明半 + gui 侧 provider 注册半），与 gui_main 同序。
-    CHECK(nextpilot::plotscope::assembly::declareBuiltinWorkbenchViews(&application.services()));
+    // 工作台内置视图声明由 core.workbench 扩展登记（gui_main 已走），gui 侧注册 provider。
     CHECK(nextpilot::plotscope::gui::installBuiltinWorkbenchViewProviders(&application.services()));
 
     window.build(&application.services(), application.commands(), &application.extensions(),

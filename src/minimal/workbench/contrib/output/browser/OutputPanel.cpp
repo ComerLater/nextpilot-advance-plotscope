@@ -49,8 +49,8 @@ QString renderLine(const WorkbenchThemeService &theme, const QString &level, con
 
 } // namespace
 
-// 视图工厂（导出，见 OutputPanel.h）：装配层（BuiltinWorkbenchViews）经它注册进
-// ViewRegistry（registerViewProvider，owner core.workbench）；旧工厂表注册已删。
+// 视图工厂（导出，见 OutputPanel.h）：工作台装配经它注册进 ViewRegistry
+// （registerViewProvider，owner core.workbench，见 WorkbenchViewContributions.cpp）。
 QWidget *createOutputPanel(Workbench &workbench, nextpilot::plotscope::workbench::ICommands &, QWidget *parent)
 {
     return new OutputPanel(workbench, parent);

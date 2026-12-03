@@ -3,8 +3,6 @@
 add_library(ps_product STATIC
     ProductConfiguration.cpp
     ProductConfiguration.h
-    PanelReferenceValidator.cpp
-    PanelReferenceValidator.h
 )
 # 产品描述只依赖纯数据与 Qt Core：不链接 contributions/views 注册表实现，也不反向 include workbench。
 target_include_directories(ps_product PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

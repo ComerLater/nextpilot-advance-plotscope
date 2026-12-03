@@ -36,4 +36,34 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
     return ok;
 }
 
+// 声明半：panel 容器与 output 视图。对位 VSCode `output.contribution.ts` 的
+// registerViewContainer + registerViews（各 contrib 自包含声明与装配）；本仓把
+// 声明集中在此 TU，作为 core.workbench 内置扩展登记。原独立文件
+// BuiltinWorkbenchViews.cpp 因基准无此概念而并入本 TU（落位表 §5 归并去向）。
+ContributesDoc builtinWorkbenchViewContributes()
+{
+    ContributesDoc doc;
+    doc.owner = QStringLiteral("core.workbench");
+
+    ContributedViewContainer panel;
+    panel.id = QStringLiteral("workbench.panel");
+    panel.title = QStringLiteral("面板");
+    panel.area = QStringLiteral("panel");
+    panel.order = 0;
+    doc.viewContainers.append(panel);
+
+    ContributedView view;
+    view.container = QStringLiteral("workbench.panel");
+    view.id = QStringLiteral("workbench.panel.output");
+    view.name = QStringLiteral("输出");
+    view.icon = QStringLiteral("output");
+    view.order = 0;
+    doc.views.append(view);
+
+    // 问题/诊断视图（workbench.panel.markers）由 VSCode 内置 contrib（script gui）
+    // 声明与装配；工作台不声明自造的 diagnostics 视图。
+
+    return doc;
+}
+
 } // namespace nextpilot::plotscope::workbench

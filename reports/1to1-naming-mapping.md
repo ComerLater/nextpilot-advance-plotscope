@@ -227,3 +227,18 @@
 **删除面**：workbench.cpp（kThemeTokensId / m_themeTokensService / 3 处 refreshThemeTokens 调用 / 函数体 / togglePanel 特判）、workbench.h（前向声明/方法/成员）、BuiltinWorkbenchViews.cpp、WorkbenchViewContributions.cpp/.h、CMakeLists.txt（源+include 根）、ProductConfiguration.cpp（默认面板）、icons.qrc、workbenchThemeService.cpp（注释）、tests（test_gui / test_gui_shell / test_workbench_startup / test_workbench_extensions 计数与断言）。`diag.registries` 命令动作未删。
 
 **验收**：残留计数 **50 → 48**（降 2，对应删 `DiagnosticsPanel.h/.cpp`）；`IThemeTokensService`/`theme.tokens.readback`/`createDiagnosticsPanel` 源码残留 0（仅剩删除说明注释）；架构守卫 13 条 include 规则全有覆盖、扫描 486 文件；Release+Debug 双配置 `cmake --build ... -j4` 绿、ctest 32/32 双绿；ccache 命中 1698→1792（缓存生效）。未合并、未关 issue、未推 main。
+
+---
+
+## 执行回执：批次1 清理无约束自创概念（用户 1:1 指令）
+
+按用户最新指令（"能改的全部改了，不允许有自创，除非有硬的理由"）：本批删除两项经核对**基准无对应、无卡号、非用户保留项**的自创概念；有硬理由项（SyntaxHighlighter/ps_native_abi/IKZ621、ViewRegistry IKZVUT 冲突锁、IEditorProvider/ResourceRef A0 壳模型卡）一律保留。
+
+| 删除项                                                    | 基准核对                                                                                                                                                                 | 处置                                                                                                                                                                                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workbench/browser/parts/views/BuiltinWorkbenchViews.cpp` | VSCode 无此集中声明概念（内置视图靠各 contrib 的 `output.contribution.ts:73-103` registerViewContainer+registerViews 自注册）；落位表 §5 归 `parts/views/viewPane.ts 等` | 删独立文件；`builtinWorkbenchViewContributes()` 实现并入 `WorkbenchViewContributions.cpp`（同 owner `core.workbench`、行为等价）；删 CMake 源；清 stale 测试悬空引用（`declareBuiltinWorkbenchViews`/`BuiltinWorkbenchViews.h` 从未存在） |
+| `platform/product/common/PanelReferenceValidator.h/.cpp`  | `productService.ts` 无此校验类型；纯本仓自造的启动期 fail-closed 诊断；无卡号                                                                                            | 删文件；删 `Workbench::missingPanelTypes()` + `panelReferenceIssues()` getter + `m_panelReferenceIssues` 成员 + build() 内诊断输出；删 `ps_test_panel_ref` 目标/注册与 `test_gui.cpp` 断言                                                |
+
+保留的合法功能：`ProductPanelPlacement`/`defaultPanels`/`setPanelReferenceContext`（默认布局，非校验器）、`ContributesDoc` 声明族（对位 `IExtensionContributions`，落位表 §5 有对位，不算自创）。
+
+**验收**：残留计数（自创符号）0；架构守卫扫描 166→163 文件、四层契约全过；Release+Debug 双配置 `cmake --build -j4` 绿、ctest 32/32 双绿；commit/push preflight（pinned clang-format 23.1.5）FAIL=0。未合并/未关 issue/未推 main。

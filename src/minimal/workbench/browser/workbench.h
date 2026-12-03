@@ -246,9 +246,6 @@ public:
     CommandsRegistry *commandRegistry() const { return m_commands; }
     KeybindingsRegistry *keybindingRegistry() const { return m_keybindings.get(); }
     CommandPalette *commandPalette() const { return m_commandPalette; }
-    // 诊断/测试：启动期面板引用校验未命中清单（空 = 全部命中工厂表）。
-    // 两源（A2d 第②步：旧包声明面退场）：Activity panelTypes+centralPanel / 产品默认布局。
-    QStringList panelReferenceIssues() const { return m_panelReferenceIssues; }
 
     // 命令面板/快捷键（测试与 UI 驱动共用）。
     void showCommandPalette();
@@ -260,8 +257,6 @@ private:
     void declareViewToggleCommands();
     // 停靠体系建立后的通栏拼装：ActivityBar | dock 容器（Workbench 装配）。
     void ensureActivityShell();
-    // 启动期校验：声明侧引用的视图 id 必须命中声明面。
-    QStringList missingPanelTypes() const;
     // 页签显隐（视图页逐页开关；联动 Activity 归本层）。
     bool setDockPageVisible(const QString &pageKey, bool visible);
     // 声明式窗口状态快照（几何 + ADS 布局 + ribbon 页签）。
@@ -375,8 +370,6 @@ private:
     ViewsService *m_views = nullptr;
     EditorService *m_editor = nullptr;
     // 状态栏项控件（验收 7）：id → QLabel，按 StatusbarEntry.side/priority 排布。
-    // 启动期面板引用校验未命中清单（诊断/测试回读；空 = 全部命中工厂表）。
-    QStringList m_panelReferenceIssues;
 
     // 对话框启动器（组合根注入；见 setDialogLauncher）。
     std::function<bool(const QString &)> m_dialogLauncher;

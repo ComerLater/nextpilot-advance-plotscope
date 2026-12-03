@@ -25,7 +25,6 @@
 #include "workbench/services/views/browser/viewsService.h"
 #include "MainWindow.h"
 #include "ReportExporter.h"        // 装配层：测试不走 gui_main，须显式注册 report.export viewAction
-#include "BuiltinWorkbenchViews.h" // 装配层：测试不走 gui_main，须显式装配工作台内置工作台视图
 #include "BuiltinViewProviders.h"  // gui 侧：工作台内置工作台视图 provider 注册半（复审必修 2）
 #include "DataViewFactories.h"     // data 模块视图装配（③）：datasetTree view + data.table editor
 #include "PlotViewFactories.h"     // plot 模块视图装配（A2c）：plot.properties view + instrument/workspace editor
@@ -182,10 +181,9 @@ int main(int argc, char *argv[])
     // 故必须用 application 之前声明、之后的持久变量，不能捕获块内栈变量（悬空引用→堆损坏）。
     int g_derivedCount = 0, g_filterCount = 0, g_scriptFilterCount = 0;
     QString g_derivedName;
-    // A2b 笔2b 第②步返工（复审必修 2）：先声明（assembly）、后注册 provider
-    // （gui 侧）——两半都先于 build，build 内 defaultPanels 走 views 声明与 provider。
+    // A2b 笔2b 第②步返工（复审必修 2）：内置视图声明由 workbench.common.main 的
+    // core.workbench 扩展登记（gui_main 已走），provider 由 gui 侧注册——均先于 build。
     // 第③步：data 两点装配 + 任一注册失败出诊断（必带，不许静默）。
-    CHECK(nextpilot::plotscope::assembly::declareBuiltinWorkbenchViews(&application.services()));
     CHECK(nextpilot::plotscope::gui::installBuiltinWorkbenchViewProviders(&application.services()));
     CHECK(nextpilot::plotscope::data::installDataViewFactories(&application.services(), &application.context(),
                                                                &application.commands()));
@@ -301,13 +299,6 @@ int main(int argc, char *argv[])
             }
         }
         OK("死插槽零消费者检查：每个 Ribbon 页有分组、每个分组有动作");
-
-        // 启动期 panelTypes 声明命中（验收 4）：装配完成后不得有未命中声明面的视图 id。
-        const QStringList missing = window.panelReferenceIssues();
-        if (!missing.isEmpty())
-            fprintf(stderr, "[panelTypes] 未命中: %s\n", qPrintable(missing.join(QLatin1Char(','))));
-        CHECK(missing.isEmpty());
-        OK("panelTypes 启动期校验：所有 activity 面板类型均命中 views/customEditors 声明面");
 
         // 模块贡献语义 token（验收 8）：≥3 模块各声明 ≥1 个 ThemeTokenSpec。
         const auto &moduleTokens = window.context()->moduleThemeTokens();

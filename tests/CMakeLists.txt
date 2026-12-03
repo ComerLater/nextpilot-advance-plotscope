@@ -312,13 +312,6 @@ target_link_libraries(ps_test_subscriptions PRIVATE ps_workbench_common Qt6::Cor
 set_target_properties(ps_test_subscriptions PROPERTIES AUTOMOC ON)
 add_test(NAME ps_subscriptions COMMAND ps_test_subscriptions)
 
-# 验收 4：面板引用启动期校验（A2d 第②步后两源：Activity panelTypes+centralPanel /
-# 产品 defaultPanels）；负向用例故意声明不存在的面板类型，断言校验器真的报错。
-add_executable(ps_test_panel_ref test_panel_ref.cpp)
-target_link_libraries(ps_test_panel_ref PRIVATE ps_product Qt6::Core)
-set_target_properties(ps_test_panel_ref PROPERTIES AUTOMOC ON)
-add_test(NAME ps_panel_ref COMMAND ps_test_panel_ref)
-
 # 意图契约独立验收：只链 ps_intent + foundation + Qt Core，不链 ps_context。
 add_executable(ps_test_intent_standalone test_intent_standalone.cpp)
 target_link_libraries(ps_test_intent_standalone PRIVATE ps_intent ps_foundation Qt6::Core)

@@ -36,9 +36,8 @@ private:
     QPlainTextEdit *m_view = nullptr;
 };
 
-// 视图工厂（A2b 笔2b 第②步导出）：装配层（BuiltinWorkbenchViews）经它把本视图
-// 注册进 ViewRegistry（registerViewProvider，owner core.workbench）——旧
-// 旧工厂表注册已随之删除（A2d 连宏本体一并退场）。
+// 视图工厂（导出）：工作台装配经它把本视图注册进 ViewRegistry
+// （registerViewProvider，owner core.workbench，见 WorkbenchViewContributions.cpp）。
 QWidget *createOutputPanel(nextpilot::plotscope::workbench::Workbench &workbench,
                            nextpilot::plotscope::workbench::ICommands &exec, QWidget *parent);
 

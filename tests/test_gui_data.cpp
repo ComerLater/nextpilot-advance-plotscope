@@ -10,7 +10,6 @@
 #include "App.h"
 #include "MainWindow.h"
 #include "parts/panelPart.h"
-#include "BuiltinWorkbenchViews.h" // 装配层：工作台内置工作台视图声明半
 #include "BuiltinViewProviders.h"  // gui 侧：工作台内置工作台视图 provider 注册半
 #include "DataViewFactories.h"     // data 模块视图装配：datasetTree view + data.table editor
 #include "DataManagerPanel.h"
@@ -53,8 +52,8 @@ int main(int argc, char *argv[])
     App application;
     MainWindow window(application.context(), plotScopeProductSpec());
 
-    // 与 gui_main 同序：工作台内置视图（声明半 + provider 半）→ data 模块视图装配 → build。
-    CHECK(nextpilot::plotscope::assembly::declareBuiltinWorkbenchViews(&application.services()));
+    // 与 gui_main 同序：工作台内置视图声明由 core.workbench 扩展登记（gui_main 已走）→
+    // provider 半（gui）→ data 模块视图装配 → build。
     CHECK(nextpilot::plotscope::gui::installBuiltinWorkbenchViewProviders(&application.services()));
     CHECK(nextpilot::plotscope::data::installDataViewFactories(&application.services(), &application.context(),
                                                                &application.commands()));

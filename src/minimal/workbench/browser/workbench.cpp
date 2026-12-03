@@ -37,8 +37,6 @@
 #include "parts/sidebar/sidebarPart.h"
 #include "parts/views/viewPane.h"
 
-#include "PanelReferenceValidator.h"
-
 #include <QHBoxLayout>
 #include "platform/actions/common/actions.h"
 #include "platform/actions/common/actions.h"
@@ -553,20 +551,6 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     declareViewToggleCommands(); // 视图页开关动作：按已声明视图动态注册（无业务字面量）
     m_parts.ribbon->refresh();
     m_parts.activitybar->rebuild();
-
-    // 3.0a) 面板引用启动期校验（验收 4）：两源（A2d 第②步后：Activity panelTypes、
-    // centralPanel / 产品 defaultPanels）必须命中声明面——views 声明
-    // （viewsContainers/views，IViewsService 读回）∪ customEditors 声明
-    // （IEditorService::customEditors() 读回；A2d 第⑤步起这是全部命中面）。
-    // binder 只收集，这里统一进 Workbench error 诊断 + stderr，同一问题不打两遍；
-    // 不 abort。缺失列表由 test_gui 断言为空。
-    m_panelReferenceIssues = missingPanelTypes();
-    for (const QString &entry : m_panelReferenceIssues)
-    {
-        appendMessage(QStringLiteral("error"), QStringLiteral("panel-ref"),
-                      QStringLiteral("[panelTypes] 未命中声明面: %1").arg(entry));
-        fprintf(stderr, "[panelTypes] 未命中声明面: %s\n", entry.toUtf8().constData());
-    }
 
     // 3.0-) 模块 onAttach 声明的扩展色/token 已在 extensionService 激活时经
     // WorkbenchThemeService::registerExtensionTokens/Colors 灌入（VSCode contributes 路径）。
@@ -1830,54 +1814,6 @@ void Workbench::setPanelReferenceContext(const QList<product::ProductPanelPlacem
     m_layout->setPlacements(placements);
     m_viewsService = viewsService;
     m_editorService = editorService;
-}
-
-QStringList Workbench::missingPanelTypes() const
-{
-    using namespace nextpilot::plotscope::workbench;
-    using namespace nextpilot::plotscope::product;
-    QStringList missing;
-    if (!m_viewsService)
-        return missing;
-
-    // 命中面（A2d）：views 声明 ∪ customEditors 声明——工作台只查接口，不直连注册表。
-    // 面板引用带容器级来源：诊断能定位到具体 activity 的 panelTypes/centralEditor。
-    QList<PanelReference> panelRefs;
-    for (const ContributedViewContainer &container : m_viewsService->containersIn(QStringLiteral("activitybar")))
-    {
-        const QString base = QStringLiteral("Activity \"%1\"").arg(container.id);
-        for (const QString &panelId : container.panelTypes)
-            if (!panelId.isEmpty())
-                panelRefs.append(PanelReference{base + QStringLiteral(" panelTypes"), panelId});
-        if (!container.centralEditor.isEmpty())
-            panelRefs.append(PanelReference{base + QStringLiteral(" centralEditor"), container.centralEditor});
-    }
-    QStringList knownViewIds;
-    for (const ProductPanelPlacement &placement : m_layout->placements())
-    {
-        if (placement.viewId.isEmpty())
-            continue;
-        if (!m_viewsService->viewForId(placement.viewId).owner.isEmpty())
-            knownViewIds << placement.viewId;
-    }
-    for (const PanelReference &ref : panelRefs)
-        if (!knownViewIds.contains(ref.viewId) && !m_viewsService->viewForId(ref.viewId).owner.isEmpty())
-            knownViewIds << ref.viewId;
-    QStringList customEditorViewTypes;
-    if (m_editorService)
-        for (const ContributedCustomEditor &ce : m_editorService->customEditors())
-            if (!ce.viewType.isEmpty())
-                customEditorViewTypes << ce.viewType;
-    for (const char *area : {"sidebar", "auxiliaryBar", "panel"})
-        for (const ContributedViewContainer &c : m_viewsService->containersIn(QLatin1String(area)))
-            for (const ContributedView &v : m_viewsService->viewsInContainer(c.id))
-                if (!v.id.isEmpty())
-                    knownViewIds << v.id;
-
-    const auto issues = validatePanelReferences(panelRefs, m_layout->placements(), knownViewIds, customEditorViewTypes);
-    for (const PanelReferenceIssue &issue : issues)
-        missing << QStringLiteral("%1:%2").arg(issue.source, issue.type);
-    return missing;
 }
 
 bool Workbench::setDockPageVisible(const QString &pageKey, bool visible)
