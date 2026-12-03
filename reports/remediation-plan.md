@@ -2,11 +2,15 @@
 
 > 依据：`src/minimal/AGENTS.md` 铁律 + 全量审计（`1to1-naming-mapping.md` 末尾审计报告）。
 > 用户裁定（2026-12-03）：**不允许自造，除对接 ADS / SARibbon 外**。所有自造项必须消除或改成基准形态。
-> 基线 HEAD：`1594c97f`（审计报告已推送）。
+> 用户最终定调（2026-12-03 20:58）：**结构、契约、命名、目录、功能、机制六维全部 1:1，没有自造豁免**。即 AGENTS §3「无 VSCode 对位」登记的自造（ResourceRef/Subscription/ConfigurationNode.id/ContributionParser/IconRegistry）与 §9 的 IThemeTokensService 一律不再作为豁免理由，必须消除或改成基准形态；ADS/SARibbon 对接是唯一剩余的例外（第三方基座，非自造）。
+> 基线 HEAD：`1fa8364d`（计划初版已推送）。
 
 ## 总原则
 
-0. **形一致，质也要相同**（用户 2026-12-03 20:54 定调，最高原则）：改名只是形；方法签名、参数语义、返回值、注册/取用/dispose 时序、重复登记行为、错误分支都要与基准一致——即 AGENTS §6 原话"只豁免实现形式，功能与结果必须一致；用一个输入跑一遍基准语义来判定，结果不同就不是形式差异，是没对齐"。**不许拿"形式差异可接受"当挡箭牌**：此前形式差异台账登记的两处（registerAction2 重名抛错、快捷键 `ContextKeyExpr.and` 合并）从"留档不修"改为"必须补齐"（纳入轮 4/轮 7）。登记例外仅限 AGENTS 允许的 6 类，超出即为违规，不得以"登记"代替对齐。
+0. **六维全对齐、无自造豁免，形一致质也要相同**（用户 2026-12-03 20:54/20:58 定调，最高原则）：
+   - **六维**：结构（分层/依赖方向）、契约（接口签名/返回值/事件）、命名（类/服务/id/命令/配置键）、目录（路径/文件名按基准原路径）、功能（基准有的能力按形态边界实现）、机制（服务注入/注册表/贡献点/生命周期按基准原机制）——每一维都 1:1，缺一不可。
+   - **无自造豁免**：AGENTS §3「无 VSCode 对位」与 §9 例外登记的自造项不再作挡箭牌；能改成基准形态的改（ResourceRef→URI/QString、ConfigurationNode.id→基准配置键形态等），基准确无对应物的删除。唯一例外是 ADS/SARibbon 这类第三方基座对接（非自造）。此前以"已登记"为由保留的 Subscription/IconRegistry 等逐项重审：IconRegistry 基准真实存在（保留但对位落位），Subscription 是 C++ 语言差异别名（保留但不得借它造基准没有的机制）。
+   - **形质一致**：改名只是形；方法签名、参数语义、返回值、注册/取用/dispose 时序、重复登记行为、错误分支都要与基准一致——AGENTS §6"只豁免实现形式，功能与结果必须一致；用一个输入跑一遍基准语义来判定，结果不同就不是形式差异，是没对齐"。此前形式差异台账两处（registerAction2 重名抛错、快捷键 `ContextKeyExpr.and` 合并）从"留档不修"改为"必须补齐"（纳入轮 4/轮 7）。**不得以"登记例外"代替对齐**——例外仅限第三方基座对接与 C++ 纯语言形式差异（IDisposable→unique_ptr、Map→QHash 等），且功能结果必须一致。
 1. **单轮单主题**：每轮只动一类自造，改完即全量验证、提交、推送、回填 issue。
 2. **先名后实、先小后大**：字符串/标识符改名（机械、可回滚）在前，机制/契约重构（伤筋动骨）在后；但**不得因"先改名"就把质不同留在后续轮次不管**——每轮收尾都要核对该轮改动相关的语义是否与基准一致。
 3. **每轮可独立验证、可回滚**：双配置 `build-ccache` + `build-debug`、ctest 32/32、commit/push preflight 全绿；任一环红即停，不积压。语义验证用"一个输入跑基准语义"判定，不只是编译通过。
@@ -94,16 +98,18 @@
   - `CommandsRegistry` when 职责归位后，快捷键 `when` 合并按基准 `actions.ts:855-865` 的 `ContextKeyExpr.and(precondition, keybinding.when)` 实现，不再把 shortcut 塞 metadata 了事；补 `and` 合并的语义测试。
 - **验收**：双配置 + ctest + preflight 全绿；上述两处用基准输入跑语义验证通过。
 
-## 轮 5：已登记自造删除（用户新指令核心）
+## 轮 5：已登记自造清零（无豁免，用户新指令核心）
 
-- `ResourceRef`（editorInput.h:17，18 文件引用）：改用基准 `URI`/`QString` 形态——需设计 C++ 等价（Qt 用 `QUrl`/`QString` 承载 uri，豁免6语言差异），逐点替换，保持 `IEditorInput::resource()` 语义。
-- `ConfigurationNode.id`（contributions.h:283）：删除或按基准 `contributes.configuration` 只有 title 的形态改写；`settingsWidgets.cpp:161` 的 focusSection 定位方式需同步调整。
-- **保留**：`IconRegistry`（基准 `vs/platform/theme/common/iconRegistry.ts:104` 真实存在）；`Subscription`（C++ 语言差异别名）；`ContributionParser`/`IThemeTokensService` 已删无需动。
-- **验收**：双配置 + ctest + preflight 全绿。
+- `ResourceRef`（editorInput.h:17，18 文件引用）：改用基准 `URI`/`QString` 形态——Qt 用 `QUrl`/`QString` 承载 uri（C++ 语言形式差异，功能一致），逐点替换，保持 `IEditorInput::resource()` 语义；不得因"已登记"保留自造名。
+- `ConfigurationNode.id`（contributions.h:283）：按基准 `contributes.configuration` 形态改写或删除；`settingsWidgets.cpp:161` 的 focusSection 定位方式同步调整。
+- `Subscription`（event.h:13）：C++ 语言差异别名（基准订阅返回 IDisposable，Qt 用 QMetaObject::Connection 是等价实现形式），保留实现但**不得借它造基准没有的机制**；逐项核对使用点是否都在基准订阅语义内。
+- `IconRegistry`：基准 `vs/platform/theme/common/iconRegistry.ts:104` 真实存在——保留，但**目录/命名空间对位基准**（本仓有 base/browser/ui 与 platform/theme/common 两份，需核实并归并到基准落位）；基准 `registerIcon(id, defaults, description): ThemeIcon` 与本仓 `registerIcon(id, QIcon)` 签名不同，按基准补齐质。
+- `ContributionParser`/`IThemeTokensService`：已删无需动。
+- **验收**：六维核对（结构/契约/命名/目录/功能/机制）无自造残留；双配置 + ctest + preflight 全绿。
 
 ## 轮 6：落位/命名自造
 
-- `SyntaxHighlighter.h/.cpp`（workbench/contrib/files/browser）：基准无同名，高亮归 `vs/editor/common/languages/supports/tokenization.ts`；按 Qt `QSyntaxHighlighter` 豁免登记或迁移落位。
+- `SyntaxHighlighter.h/.cpp`（workbench/contrib/files/browser）：基准无同名，高亮归 `vs/editor/common/languages/supports/tokenization.ts`；**不借"Qt 豁免"保留自造文件**——Qt `QSyntaxHighlighter` 只是实现形式（允许），但文件名/落位/契约要按基准迁移或删除自造文件、并入基准对位文件。
 - `fuzzyScorer.h`：`scoreFuzzy` → 基准 `fuzzyScore`，命名空间从 workbench 归 base。
 - `LogService` → `ILogService`（基准 `trace/debug/info/warn/error/getLevel/onDidChangeLogLevel`）；环形缓冲语义归 `IOutputService` 或对位实现。
 - **验收**：双配置 + ctest + preflight 全绿。
@@ -122,12 +128,12 @@
 
 - **验收**：每个空壳要么有真实消费者 + UI 入口，要么按基准删除；ctest 加对应断言；双配置 + preflight 全绿。
 
-## 轮 8：契约边界补齐/登记
+## 轮 8：契约边界补齐（无豁免，全部按基准）
 
 - `IEditorService`（20+ → 4）、`IEditorResolverService`、`IStatusbarService`、`IViewsService`、`IConfigurationService`、`IThemeService`、`ConfigurationScope`（3→6 值）、`IDialogService::confirm`（bool→Promise 语义）。
-- **默认按基准补齐方法/签名/返回值/事件时机，做到质相同**——不是只把名字对齐。每个接口补完后用基准语义输入跑一遍（如 `IEditorService.openEditor` 的入参形态、返回语义、关闭事件时机）。
-- **仅当**裁剪确属 AGENTS 允许的 6 类豁免（且主要是"基准无对应机制且 Qt 形态无法照搬"）时，才可登记例外；登记内容必须写明：基准为何有、本仓为何无法照搬、被否的替代方案、为何属于允许豁免类。**不得以"登记例外"回避质不同**——超出 6 类的裁剪一律按基准补齐。
-- **验收**：双配置 + ctest + preflight 全绿；每个补齐接口有基准语义验证；例外表仅新增符合 6 类的条目。
+- **全部按基准补齐方法/签名/返回值/事件时机，做到六维一致**——不是只把名字对齐。每个接口补完后用基准语义输入跑一遍（如 `IEditorService.openEditor` 的入参形态、返回语义、关闭事件时机；`IDialogService.confirm` 的 Promise 结果语义）。
+- **无自造豁免**：用户裁定六维全部 1:1、没有自造豁免。裁剪的能力一律按基准补齐；基准确无对应物的（本仓特有命令如 `theme.toggle`/`file.screenshot`）删除或改成基准机制实现，不新增自造契约。**不得以"登记例外"回避对齐**——例外只剩 ADS/SARibbon 第三方基座对接与 C++ 纯语言形式差异（且功能结果必须一致），不因"AGENTS §3/§9 已登记"就保留自造。
+- **验收**：六维核对无自造残留；双配置 + ctest + preflight 全绿；每个补齐接口有基准语义验证。
 
 ---
 
