@@ -6,7 +6,7 @@
 #include "ExtensionScanner.h"
 #include "NativeExtensionLoader.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/services/extensions/browser/ExtensionService.h"
+#include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 
 #include <QCoreApplication>

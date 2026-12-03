@@ -11,7 +11,7 @@
 #include "platform/commands/common/commands.h"
 #include "IStatusbarService.h"
 #include "IViewsService.h"
-#include "IExtensionService.h"
+#include "workbench/services/extensions/common/extensions.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "platform/theme/common/IThemeService.h"
 #include "workbench/common/views/ViewRegistry.h"

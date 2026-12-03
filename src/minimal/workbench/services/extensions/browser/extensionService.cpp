@@ -1,4 +1,4 @@
-#include "ExtensionService.h"
+#include "extensionService.h"
 
 #include "WorkbenchServiceIds.h"
 #include "platform/commands/common/commands.h"

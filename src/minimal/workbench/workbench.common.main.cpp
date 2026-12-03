@@ -18,7 +18,7 @@
 #include "workbench/common/views/ViewRegistry.h"
 #include "workbench/common/contributions/WorkbenchContributionsRegistry.h"
 #include "workbench/contrib/settings/browser/ConfigurationService.h"
-#include "workbench/services/extensions/browser/ExtensionService.h"
+#include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/statusbar/browser/StatusbarService.h"
 #include "workbench/services/themes/browser/WorkbenchThemeService.h"
 

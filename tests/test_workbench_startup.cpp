@@ -7,7 +7,7 @@
 #include "platform/instantiation/common/instantiationService.h"
 #include "IStatusbarService.h"
 #include "IViewsService.h"
-#include "IExtensionService.h"
+#include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include "platform/configuration/common/configuration.h"

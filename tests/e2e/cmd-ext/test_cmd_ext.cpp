@@ -6,7 +6,7 @@
 
 #include "App.h"
 #include "AppContext.h"
-#include "ExtensionService.h"
+#include "workbench/services/extensions/browser/extensionService.h"
 #include "command/CommandsRegistry.h"
 #include "ContributionParser.h"
 #include "ContributionsFormat.h"

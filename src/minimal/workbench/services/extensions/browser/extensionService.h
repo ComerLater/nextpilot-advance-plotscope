@@ -1,6 +1,6 @@
 #pragma once
 
-#include "IExtensionService.h"
+#include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/contributions/IWorkbenchContribution.h"
 
 #include <QSet>
