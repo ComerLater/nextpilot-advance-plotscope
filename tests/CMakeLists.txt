@@ -62,8 +62,8 @@ if(PS_WORKBENCH_ONLY)
     add_executable(ps_test_platform_services test_platform_services.cpp)
     target_link_libraries(ps_test_platform_services PRIVATE
         ps_instantiation ps_workspace ps_environment ps_notification
-        ps_dialogs ps_telemetry Qt6::Core)
-    set_target_properties(ps_test_platform_services PROPERTIES AUTOMOC OFF)
+        ps_dialogs ps_telemetry ps_notification_service ps_dialog_service Qt6::Core)
+    set_target_properties(ps_test_platform_services PROPERTIES AUTOMOC ON)
     add_test(NAME ps_platform_services COMMAND ps_test_platform_services)
     # A0-M7p：IStorageService 契约验收（运行态键值与 settings 分家；自检式同上）。
     add_executable(ps_test_storage_service test_storage_service.cpp)

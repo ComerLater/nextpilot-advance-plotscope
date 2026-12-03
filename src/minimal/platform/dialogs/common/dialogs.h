@@ -2,7 +2,7 @@
 
 // VSCode `IDialogService`（platform/dialogs/common/dialogs.ts）的最小对位。
 // 基准把接口（IDialogService）与 decorator 放在同一文件；本仓按 C++ 头源分离，
-// 接口与 headless 默认实现（DialogService）都声明在此，实现见 dialogs.cpp。
+// 接口在此；headless 默认实现 DialogService 在 workbench/services/dialogs/common/dialogService.h（基准分两文件）。
 //
 // 请求-响应接缝：platform 层只定义"要问什么、拿回什么"，不含任何 QWidget。
 // 默认实现是 headless 的（confirm 返回安全默认 false，其余 no-op），保证 core /
@@ -45,16 +45,6 @@ public:
     {
         show(message, DialogSeverity::Error, title);
     }
-};
-
-// headless 默认实现：confirm 恒返回安全默认 false，show/info/warn/error 均为 no-op；
-// 不发信号、不碰 UI、不记录请求历史。需要真实弹窗时，在组合阶段注册另一个 IDialogService
-// 实现替换默认行为（官方通过 DI 换实现，而非给默认实现加 handler setter）。
-class DialogService final : public IDialogService
-{
-public:
-    bool confirm(const QString &message, const QString &title = QString()) override;
-    void show(const QString &message, DialogSeverity severity, const QString &title = QString()) override;
 };
 
 } // namespace nextpilot::plotscope::dialogs

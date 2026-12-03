@@ -1,8 +1,8 @@
-#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "platform/configuration/common/configurationService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "SettingsContribution.h"
 
-#include "ConfigurationService.h"
+#include "platform/configuration/common/configurationService.h"
 #include "SettingsEditorProvider.h"
 #include "SettingsEditorWidget.h"
 #include "base/common/Result.h"

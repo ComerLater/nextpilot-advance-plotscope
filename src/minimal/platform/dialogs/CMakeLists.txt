@@ -1,6 +1,5 @@
 # ps_dialogs（VSCode platform/dialogs 对位）：headless 对话框接缝。
 add_library(ps_dialogs STATIC
-    common/dialogs.cpp
     common/dialogs.h
 )
 target_include_directories(ps_dialogs PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)

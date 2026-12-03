@@ -65,7 +65,7 @@
 #include "platform/notification/common/notification.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/common/telemetry.h"
-#include "workbench/contrib/settings/browser/ConfigurationService.h"
+#include "platform/configuration/common/configurationService.h"
 
 #include "SARibbonMainWindow.h"
 

@@ -1,4 +1,4 @@
-#include "ConfigurationService.h"
+#include "platform/configuration/common/configurationService.h"
 
 namespace nextpilot::plotscope::workbench::settings {
 

@@ -3,6 +3,8 @@
 add_library(ps_configuration STATIC
     common/configuration.cpp
     common/configuration.h
+    common/configurationService.cpp
+    common/configurationService.h
 )
 target_include_directories(ps_configuration PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 target_link_libraries(ps_configuration PUBLIC Qt6::Core ps_foundation)
