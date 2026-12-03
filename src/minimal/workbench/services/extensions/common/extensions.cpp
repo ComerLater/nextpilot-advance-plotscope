@@ -1,4 +1,4 @@
-#include "ExtensionScanner.h"
+#include "workbench/services/extensions/common/extensions.h"
 
 #include <QDir>
 #include <QFile>

@@ -1,7 +1,7 @@
 // A8b-M1 ExtensionScanner 单测：扫目录读 manifest.json，只登记 contributes。
 // 用 QTemporaryDir 造样例，不依赖构建产物目录。
 
-#include "ExtensionScanner.h"
+#include "extensions.h"
 #include "ExtensionRegistry.h"
 #include "RegistryTree.h"
 

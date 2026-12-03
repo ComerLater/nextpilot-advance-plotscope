@@ -3,7 +3,7 @@
 //   空目录、坏 manifest、严格 SemVer、路径越界、矩阵外 token、
 //   重复 id（先到者保留）、abi 不匹配、未知角色、provider id 冲突、
 //   缺失工厂符号、providers 与 vtable 链不匹配、无工厂纯声明扩展激活。
-#include "ExtensionScanner.h"
+#include "extensions.h"
 #include "extensionsScannerService.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"

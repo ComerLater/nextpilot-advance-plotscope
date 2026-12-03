@@ -1,6 +1,6 @@
 #include "platform/extensionManagement/common/extensionManagementCLI.h"
 
-#include "ExtensionScanner.h"
+#include "extensions.h"
 #include "extensionsScannerService.h"
 
 #include <cstdio>

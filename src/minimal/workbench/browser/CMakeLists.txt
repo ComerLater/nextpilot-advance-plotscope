@@ -104,8 +104,8 @@ add_library(ps_workbench_browser OBJECT
     ../services/extensions/browser/extensionService.cpp
     ../services/extensions/browser/extensionService.h
     # A0-M7d：外部扩展扫描 + 原生库加载（ps.native.v1，仅 QLibrary）。
-    ../services/extensions/common/ExtensionScanner.cpp
-    ../services/extensions/common/ExtensionScanner.h
+    ../services/extensions/common/extensions.cpp
+    ../services/extensions/common/extensions.h
     ../services/extensions/common/ps_native_abi.h
     ../services/extensions/browser/extensionsScannerService.cpp
     ../services/extensions/browser/extensionsScannerService.h

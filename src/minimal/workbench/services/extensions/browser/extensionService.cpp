@@ -8,7 +8,7 @@
 
 #include "platform/commands/common/commands.h"
 #include "platform/environment/common/environment.h"
-#include "workbench/services/extensions/common/ExtensionScanner.h"
+#include "workbench/services/extensions/common/extensions.h"
 #include "extensionsScannerService.h"
 
 #include <QDebug>
