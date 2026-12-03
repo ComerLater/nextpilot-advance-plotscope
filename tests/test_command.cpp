@@ -163,6 +163,10 @@ static void testCache()
 {
     CommandsRegistry registry;
     int hits = 0;
+    // when 求值归 ContextKeyService（对位基准 IContextKeyService），进程级单例；
+    // 测试前清空上下文与缓存，保证计数从 0 起、与其他用例隔离。
+    auto &keys = nextpilot::plotscope::commands::contextKeyService();
+    keys.clearAll();
 
     const QString when = QStringLiteral("selection.kind == \"series\" && dataset.count > 0");
     // 同一 when 串连续取 5 次：只应解析一次。
@@ -174,31 +178,31 @@ static void testCache()
             return nextpilot::plotscope::foundation::Result<QVariant>(QVariant(true));
         }));
         QString error;
-        CHECK(registry.whenExpr(when, &error).isValid());
+        CHECK(keys.whenExpr(when, &error).isValid());
         CHECK(error.isEmpty());
     }
-    CHECK(registry.whenParseCount() == 1);
-    CHECK(registry.whenCacheSize() == 1);
+    CHECK(keys.whenParseCount() == 1);
+    CHECK(keys.whenCacheSize() == 1);
 
-    registry.setContextValue(QStringLiteral("selection.kind"), QStringLiteral("series"));
-    registry.setContextValue(QStringLiteral("dataset.count"), 3);
-    CHECK(registry.whenExpr(when).evaluate(registry.contextKeyService()));
+    keys.set(ContextKeyScope::Global, QStringLiteral("selection.kind"), QStringLiteral("series"));
+    keys.set(ContextKeyScope::Global, QStringLiteral("dataset.count"), 3);
+    CHECK(keys.whenExpr(when).evaluate(keys));
 
-    const quint64 before = registry.whenParseCount();
+    const quint64 before = keys.whenParseCount();
     for (int i = 0; i < 100; ++i)
         CHECK(registry.execute(QStringLiteral("plot.cursor.0")));
     CHECK(hits == 100);
-    CHECK(registry.whenParseCount() == before); // 执行不再解析
+    CHECK(keys.whenParseCount() == before); // 执行不再解析
 
     // 上下文变化即生效，不需要重新解析
-    registry.setContextValue(ContextKeyScope::View, QStringLiteral("selection.kind"), QStringLiteral("axes"));
-    CHECK(!registry.whenExpr(when).evaluate(registry.contextKeyService()));
-    CHECK(registry.whenParseCount() == before);
+    keys.set(ContextKeyScope::View, QStringLiteral("selection.kind"), QStringLiteral("axes"));
+    CHECK(!keys.whenExpr(when).evaluate(keys));
+    CHECK(keys.whenParseCount() == before);
 
     // 不同串各解析一次
     QString error;
-    CHECK(registry.whenExpr(QStringLiteral("document.kind == \"script\""), &error).isValid());
-    CHECK(registry.whenParseCount() == before + 1);
+    CHECK(keys.whenExpr(QStringLiteral("document.kind == \"script\""), &error).isValid());
+    CHECK(keys.whenParseCount() == before + 1);
 }
 
 static void testKeybindings()

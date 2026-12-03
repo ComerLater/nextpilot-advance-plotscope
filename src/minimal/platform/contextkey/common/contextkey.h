@@ -25,12 +25,19 @@
 #include <QVariant>
 #include <memory>
 
-#include "platform/contextkey/browser/contextKeyService.h"
-
 namespace nextpilot::plotscope::commands {
 
 class ContextKeyService;
 struct ContextKeyNode;
+
+// 上下文键的三层作用域（对位 VSCode ContextKeyService 的 scoped 树，本仓简化为固定三层）。
+// 归 common 层，browser 的 ContextKeyService 与 when 表达式共用，避免 common→browser 反向 include。
+enum class ContextKeyScope
+{
+    Global = 0,
+    Panel = 1,
+    View = 2,
+};
 
 class ContextKeyExpr
 {

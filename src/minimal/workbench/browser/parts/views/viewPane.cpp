@@ -34,7 +34,8 @@ QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
         if (when.isEmpty())
             continue;
         const QHash<QString, QVariant> overlay{{QStringLiteral("view"), viewId}};
-        if (!m_commands->whenExpr(when).evaluate(m_commands->contextKeyService().createOverlay(overlay)))
+        if (!commands::contextKeyService().whenExpr(when).evaluate(
+                commands::contextKeyService().createOverlay(overlay)))
             continue;
 
         auto *action = base::ActionBar::create(parent, base::IAction{});

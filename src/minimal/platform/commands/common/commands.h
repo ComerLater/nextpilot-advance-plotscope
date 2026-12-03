@@ -138,38 +138,15 @@ public:
     const CommandMetadata *getCommandMetadata(const QString &id) const;
     QList<CommandMetadata> commandMetadata() const { return m_metadata; }
 
-    // 上下文：默认写 Global 层；需要分层时显式给 scope。
-    void setContextValue(const QString &key, const QVariant &value);
-    void setContextValue(ContextKeyScope scope, const QString &key, const QVariant &value);
-    QVariant contextValue(const QString &key) const;
-    QHash<QString, QVariant> contextValues() const { return m_context.merged(); }
-    // VSCode 对位：命令表不拥有上下文键服务，这里只读回工作台共享的那一份；
-    // RawContextKey 的 set/reset 需要可写引用，故另给非常量入口。
-    const ContextKeyService &contextKeyService() const { return m_context; }
-    ContextKeyService &contextKeyService() { return m_context; }
-    void clearContext();
-
-    // 只执行 handler；可见性/条件由 MenuRegistry 的命令元数据在工作台入口求值。
+    // 只执行 handler（对位基准：命令表不求值 when、不持有上下文）。
+    // 可见性/条件由命令元数据在工作台入口经 contextKeyService() 求值。
     bool execute(const QString &id, QString *error = nullptr);
-
-    // 缓存证据：累计解析次数 / 缓存条目数。相同 when 串只解析一次。
-    quint64 whenParseCount() const { return m_parseCount; }
-    int whenCacheSize() const { return m_whenCache.size(); }
-
-    // 菜单/视图的 when 仍是字符串（MenuRegistry 存数据），工作台侧按串取同一份编译结果；
-    // 求值一律走 `ContextKeyExpr::evaluate`，局部键用 `ContextKeyService::createOverlay`
-    // 叠加——VSCode 没有"表达式 + 键值表"的静态求值入口。
-    ContextKeyExpr whenExpr(const QString &source, QString *error = nullptr);
 
 private:
     QHash<QString, CommandHandler> m_handlers;
     QHash<QString, AccessorCommandHandler> m_accessorHandlers;
     AccessorProvider m_accessorProvider;
     QList<CommandMetadata> m_metadata;
-    ContextKeyService m_context;
-    ContextKeyExpr compileCached(const QString &source, QString *error);
-    QHash<QString, ContextKeyExpr> m_whenCache;
-    quint64 m_parseCount = 0;
 };
 
 // 对位 VSCode `export const CommandsRegistry`：模块级单例，不是服务。

@@ -471,7 +471,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_parts.ribbon->setWhenEvaluator([this](const QString &when) {
         if (!m_commands)
             return true;
-        return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService());
+        return commands::contextKeyService().whenExpr(when).evaluate(commands::contextKeyService());
     });
     // 视图标题栏动作由 ViewPane 直接读 MenuRegistry 的 view/title 条目；
     // when 作用域注入 `view`=当前 viewId，标题/图标/执行路径归命令层。
@@ -488,7 +488,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             m_views->setWhenEvaluator([this](const QString &when) {
                 if (!m_commands || when.isEmpty())
                     return true;
-                return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService());
+                return commands::contextKeyService().whenExpr(when).evaluate(commands::contextKeyService());
             });
             m_editor = new EditorService(*resolver, m_layout.get(), m_parts.editor.get(), this);
             m_viewsService = m_views;
@@ -871,7 +871,8 @@ void Workbench::buildCommandLayer()
         [this](const QString &when, const QHash<QString, QVariant> &extra) {
             if (!m_commands)
                 return false;
-            return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService().createOverlay(extra));
+            return commands::contextKeyService().whenExpr(when).evaluate(
+                commands::contextKeyService().createOverlay(extra));
         });
     // startup 已为 Action2 键位注册提前建表；这里只兜底未走 startup 的装配路径。
     if (!m_keybindings)
@@ -1077,7 +1078,7 @@ void Workbench::setupStatusBar()
     m_parts.statusbar->setWhenEvaluator([this](const QString &when) {
         if (!m_commands || when.isEmpty())
             return true;
-        return m_commands->whenExpr(when).evaluate(m_commands->contextKeyService());
+        return commands::contextKeyService().whenExpr(when).evaluate(commands::contextKeyService());
     });
     m_parts.statusbar->watch(&statusbarService());
 }
@@ -1166,7 +1167,7 @@ void Workbench::updateEditorMultiTabContext()
 {
     if (!m_commands || !m_parts.editor)
         return;
-    commands::ContextKeyService &keys = m_commands->contextKeyService();
+    commands::ContextKeyService &keys = commands::contextKeyService();
     const bool multiTab = hasFocusedMultiTabEditor();
     const bool closable = m_parts.editor->hasClosableTab();
     if (kEditorMultiTab.getValue(keys) != multiTab)
@@ -1180,7 +1181,7 @@ void Workbench::updateCommandContext()
     if (!m_commands)
         return;
     // 键由 owner 声明（RawContextKey），写入工作台共享的上下文键服务。
-    commands::ContextKeyService &keys = m_commands->contextKeyService();
+    commands::ContextKeyService &keys = commands::contextKeyService();
     kActivityActive.setValue(keys, m_parts.activitybar->activeActivity());
     kEditorActive.setValue(keys, m_parts.editor->currentTitle());
     updateEditorMultiTabContext();
@@ -1231,8 +1232,8 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
 
         if (!command.when.isEmpty())
         {
-            const commands::ContextKeyExpr when = m_commands->whenExpr(command.when);
-            if (!when.evaluate(m_commands->contextKeyService()))
+            const commands::ContextKeyExpr when = commands::contextKeyService().whenExpr(command.when);
+            if (!when.evaluate(commands::contextKeyService()))
                 item.reason = QStringLiteral("条件不满足：%1").arg(command.when);
         }
         if (item.reason.isEmpty() && command.disabledReason)
@@ -1505,7 +1506,7 @@ bool Workbench::executeCommand(const QString &id, QString *error)
     {
         const CommandMetadata *meta = m_commands->getCommandMetadata(id);
         if (meta && !meta->when.isEmpty() &&
-            !m_commands->whenExpr(meta->when).evaluate(m_commands->contextKeyService()))
+            !commands::contextKeyService().whenExpr(meta->when).evaluate(commands::contextKeyService()))
             reason = QStringLiteral("命令当前不可用: %1").arg(meta->when);
         if (reason.isEmpty() && meta && meta->disabledReason)
             reason = meta->disabledReason();

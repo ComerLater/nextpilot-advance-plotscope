@@ -66,4 +66,27 @@ QHash<QString, QVariant> ContextKeyService::merged() const
     return out;
 }
 
+ContextKeyExpr ContextKeyService::compileCached(const QString &source, QString *error)
+{
+    const auto it = m_whenCache.constFind(source);
+    if (it != m_whenCache.constEnd())
+        return it.value();
+    const ContextKeyExpr compiled = ContextKeyExpr::compile(source, error);
+    m_whenCache.insert(source, compiled);
+    ++m_parseCount;
+    return compiled;
+}
+
+ContextKeyExpr ContextKeyService::whenExpr(const QString &source, QString *error)
+{
+    return compileCached(source, error);
+}
+
+ContextKeyService &contextKeyService()
+{
+    // 对位 VSCode `IContextKeyService`：进程级单例，when 求值职责归它，命令注册表不持有上下文。
+    static ContextKeyService instance;
+    return instance;
+}
+
 } // namespace nextpilot::plotscope::commands

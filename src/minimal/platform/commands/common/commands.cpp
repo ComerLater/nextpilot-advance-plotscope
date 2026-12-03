@@ -4,18 +4,6 @@
 
 namespace nextpilot::plotscope::commands {
 
-ContextKeyExpr CommandsRegistry::compileCached(const QString &source, QString *error)
-{
-    const auto it = m_whenCache.constFind(source);
-    if (it != m_whenCache.constEnd())
-        return it.value();
-
-    const ContextKeyExpr compiled = ContextKeyExpr::compile(source, error);
-    m_whenCache.insert(source, compiled);
-    ++m_parseCount;
-    return compiled;
-}
-
 bool CommandsRegistry::registerCommand(const QString &id, CommandHandler handler)
 {
     if (id.isEmpty() || !handler || m_handlers.contains(id) || m_accessorHandlers.contains(id))
@@ -116,30 +104,11 @@ const CommandMetadata *CommandsRegistry::getCommandMetadata(const QString &id) c
     return nullptr;
 }
 
-void CommandsRegistry::setContextValue(const QString &key, const QVariant &value)
-{
-    m_context.set(ContextKeyScope::Global, key, value);
-}
-
-void CommandsRegistry::setContextValue(ContextKeyScope scope, const QString &key, const QVariant &value)
-{
-    m_context.set(scope, key, value);
-}
-
-QVariant CommandsRegistry::contextValue(const QString &key) const { return m_context.getValue(key); }
-
-void CommandsRegistry::clearContext() { m_context.clearAll(); }
-
 bool CommandsRegistry::execute(const QString &id, QString *error)
 {
     // VSCode 口径：命令的可执行面就是它的 handler；条件由菜单元数据在入口求值。
     nextpilot::plotscope::foundation::Result<QVariant> out{QVariant()};
     return executeById(id, {}, &out, error);
-}
-
-ContextKeyExpr CommandsRegistry::whenExpr(const QString &source, QString *error)
-{
-    return compileCached(source, error);
 }
 
 CommandsRegistry &commandsRegistry()

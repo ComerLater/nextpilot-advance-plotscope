@@ -14,18 +14,13 @@
 // 规则：键由使用它的 owner 用 `RawContextKey`（见 RawContextKey.h）声明，模块只写自己域内的键；
 // 未定义键在 when 中求值为假。
 
+#include "platform/contextkey/common/contextkey.h"
+
 #include <QHash>
 #include <QString>
 #include <QVariant>
 
 namespace nextpilot::plotscope::commands {
-
-enum class ContextKeyScope
-{
-    Global = 0,
-    Panel = 1,
-    View = 2,
-};
 
 class ContextKeyService
 {
@@ -48,10 +43,25 @@ public:
     // 仅本次求值可见，读不到时回落到本服务；不写进本服务，也不影响宿主快照。
     ContextKeyService createOverlay(const QHash<QString, QVariant> &overlay) const;
 
+    // ---- when 求值职责（对位 VSCode `IContextKeyService.contextMatchesRules`）----
+    // when 字符串的编译缓存与求值归上下文服务，不在命令注册表（基准命令表不求值 when）。
+    // 装载期只 compile 一次，运行期 evaluate 走已建好的表达式树。
+    ContextKeyExpr whenExpr(const QString &source, QString *error = nullptr);
+    quint64 whenParseCount() const { return m_parseCount; }
+    int whenCacheSize() const { return m_whenCache.size(); }
+
 private:
+    ContextKeyExpr compileCached(const QString &source, QString *error);
+
     QHash<QString, QVariant> m_layers[3];
     QHash<QString, QVariant> m_overlay;
     const ContextKeyService *m_parent = nullptr;
+    QHash<QString, ContextKeyExpr> m_whenCache;
+    quint64 m_parseCount = 0;
 };
+
+// 对位 VSCode `IContextKeyService`（createDecorator 服务）：本仓进程级单例访问器，
+// 与 `commandsRegistry()` 并列。when 求值统一经此实例，命令注册表不再持有上下文。
+ContextKeyService &contextKeyService();
 
 } // namespace nextpilot::plotscope::commands
