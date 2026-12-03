@@ -1,7 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions/Contribution.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "statusbar.h"
 
 #include <QHash>

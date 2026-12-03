@@ -25,7 +25,7 @@
 #include <QVariant>
 #include <memory>
 
-#include "contextKeyService.h"
+#include "platform/contextkey/browser/contextKeyService.h"
 
 namespace nextpilot::plotscope::commands {
 

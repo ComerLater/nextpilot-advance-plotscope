@@ -1,7 +1,7 @@
 #pragma once
 
 #include "platform/configuration/common/configuration.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/themes/common/IWorkbenchThemeService.h"
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"

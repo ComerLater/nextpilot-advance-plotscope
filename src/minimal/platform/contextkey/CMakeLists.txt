@@ -5,9 +5,9 @@
 # 命令库只消费它（CommandsRegistry.h 的 whenExpr 返回 ContextKeyExpr）。
 add_library(ps_contextkey STATIC
     common/contextkey.cpp
-    common/contextKeyService.cpp
+    browser/contextKeyService.cpp
     common/contextkey.h
-    common/contextKeyService.h
+    browser/contextKeyService.h
 )
 target_include_directories(ps_contextkey PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 target_link_libraries(ps_contextkey PUBLIC Qt6::Core ps_foundation)

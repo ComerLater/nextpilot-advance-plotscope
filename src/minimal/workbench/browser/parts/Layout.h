@@ -2,7 +2,7 @@
 
 #include "base/browser/ui/grid/Dimension.h"
 #include "ProductConfiguration.h"
-#include "workbench/common/views/views.h"
+#include "workbench/common/views.h"
 
 #include <QAction>
 #include <QByteArray>

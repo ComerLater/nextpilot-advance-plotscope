@@ -1,7 +1,7 @@
 #pragma once
 
 #include "workbench/services/extensions/common/extensions.h"
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 
 #include <QSet>
 #include <QStringList>

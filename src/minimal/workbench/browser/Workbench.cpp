@@ -48,7 +48,7 @@
 #include "platform/commands/common/CommandService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "platform/instantiation/common/instantiationService.h"
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "platform/theme/common/IThemeService.h"

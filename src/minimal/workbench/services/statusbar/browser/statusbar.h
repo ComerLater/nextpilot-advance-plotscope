@@ -5,7 +5,7 @@
 // 声明（specs）走 contributes.statusbar，本接口只管"推"。
 
 #include <QString>
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::workbench {
 

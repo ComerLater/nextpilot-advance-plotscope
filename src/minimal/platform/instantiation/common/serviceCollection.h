@@ -13,6 +13,9 @@
 
 namespace nextpilot::plotscope::instantiation {
 
+// ServiceIdentifier 在 instantiation.h 定义；模板成员函数签名/依赖调用用前置声明即可。
+template <class T> class ServiceIdentifier;
+
 class InstantiationService;
 
 class ServiceCollection

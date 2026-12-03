@@ -65,8 +65,8 @@ add_library(ps_workbench_browser OBJECT
     parts/views/ViewPane.h
     parts/views/ViewContainerModel.cpp
     parts/views/ViewContainerModel.h
-    workbench/Workbench.cpp
-    workbench/Workbench.h
+    Workbench.cpp
+    Workbench.h
     ../workbench.common.main.cpp
     ../workbench.common.main.h
     parts/activitybar/ActivityBar.cpp
@@ -143,7 +143,7 @@ add_library(ps_workbench_browser OBJECT
 )
 target_include_directories(ps_workbench_browser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/workbench
+    ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/parts
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/activitybar
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/views

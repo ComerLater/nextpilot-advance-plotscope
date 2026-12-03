@@ -6,7 +6,6 @@ add_library(ps_instantiation STATIC
     common/extensions.cpp
     common/instantiation.h
     common/instantiationService.h
-    common/ServiceIdentifier.h
     common/extensions.h
 )
 target_include_directories(ps_instantiation PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)

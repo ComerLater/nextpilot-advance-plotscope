@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QVariant>
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 #include <QList>

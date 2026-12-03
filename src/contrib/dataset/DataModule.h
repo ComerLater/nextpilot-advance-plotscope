@@ -4,7 +4,7 @@
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/views/common/viewsService.h"
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 
 #include <QList>
 #include <QPair>

@@ -12,7 +12,7 @@
 // 这里是同步 bool、且会话/入参结构与官方 IConfirmation 不同。当前 minimal 无真实弹窗，
 // 故保留同步 headless 契约；接真实 UI 或二次开发插件前需单独改造为异步对位。
 
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QString>
 

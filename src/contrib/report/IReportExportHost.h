@@ -6,7 +6,7 @@
 // InstantiationService。headless 没有实现，模块取不到时跳过安装。
 // install / uninstall 必须幂等：重复安装只保留一份 viewAction。
 
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::report {
 

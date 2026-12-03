@@ -7,7 +7,7 @@
 
 #include "platform/commands/common/CommandService.h"
 #include "platform/commands/common/CommandsRegistry.h"
-#include "platform/contextkey/common/contextKeyService.h"
+#include "platform/contextkey/browser/contextKeyService.h"
 #include "platform/keybinding/common/KeybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
 

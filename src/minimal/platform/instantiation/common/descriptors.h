@@ -4,14 +4,15 @@
 // `SyncDescriptor` 只声明"怎么造"，不带实例；`supportsDelayedInstantiation` 只是依赖图
 // 展开策略的标记，与"构造期建不建"无关（实例一律在首次取用时创建）。
 
-#include "ServiceIdentifier.h"
-
 #include <QString>
 #include <functional>
 #include <memory>
 #include <utility>
 
 namespace nextpilot::plotscope::instantiation {
+
+// ServiceTypeTag 完整定义在 instantiation.h（本头文件由其 include，定义已在先）。
+template <class T> struct ServiceTypeTag;
 
 class ServicesAccessor;
 

@@ -7,7 +7,7 @@
 
 #include "Layout.h"
 
-#include "workbench/common/views/views.h"
+#include "workbench/common/views.h"
 
 #include <QWidget>
 

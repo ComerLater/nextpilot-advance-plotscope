@@ -8,7 +8,7 @@
 // 只持抽象指针。激活/反激活/拓扑/实例归属全部归实现方。
 
 #include "workbench/services/extensions/common/ExtensionDescription.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 #include <QList>

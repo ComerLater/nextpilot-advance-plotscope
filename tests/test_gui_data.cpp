@@ -14,7 +14,7 @@
 #include "BuiltinViewProviders.h"  // gui 侧：工作台内置工作台视图 provider 注册半
 #include "DataViewFactories.h"     // data 模块视图装配：datasetTree view + data.table editor
 #include "DataManagerPanel.h"
-#include "workbench/common/views/views.h"
+#include "workbench/common/views.h"
 #include "ProductSpec.h"
 #include "test_registry_access.h"
 

@@ -5,7 +5,7 @@
 #include "TextEditorProvider.h"
 
 #include "platform/commands/common/commands.h"
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "platform/instantiation/common/instantiationService.h"

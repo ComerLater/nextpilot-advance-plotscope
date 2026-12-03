@@ -1,5 +1,5 @@
 #include "contextkey.h"
-#include "contextKeyService.h"
+#include "platform/contextkey/browser/contextKeyService.h"
 
 #include <QRegularExpression>
 #include <QStringList>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 
 #include <memory>
 

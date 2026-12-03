@@ -6,7 +6,7 @@
 // `vscode.window.registerWebviewViewProvider` 的消费面 + `viewsContainers` 查询。
 
 #include "workbench/common/contributions/ContributionParser.h" // ContributedView / ContributedViewContainer（纯数据）
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <functional>
 

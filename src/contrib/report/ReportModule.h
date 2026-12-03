@@ -7,7 +7,7 @@
 // VSCode 扩展模型：description() 是静态 manifest（contributes），
 // initialize 只注册运行期行为，不覆写 description/contributes。
 
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 
 namespace nextpilot::plotscope::report {

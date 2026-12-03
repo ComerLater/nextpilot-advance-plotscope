@@ -8,7 +8,7 @@
 // `WorkbenchThemeService::Theme` 实现枚举泄漏到 common 接口。
 
 #include <QColor>
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 #include <QMetaObject>
 #include <QString>
 

@@ -7,7 +7,7 @@
 #include "parts/panel/PanelPart.h"
 #include "parts/statusbar/StatusbarPart.h"
 
-#include "workbench/common/views/views.h"
+#include "workbench/common/views.h"
 #include "platform/theme/common/IThemeService.h"
 
 // ADS（vendored）：用相对路径引入，避开与本目录同名文件的歧义。

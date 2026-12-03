@@ -7,7 +7,7 @@
 #include "platform/dialogs/common/dialogs.h"
 #include "platform/telemetry/common/telemetry.h"
 
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 
 #include "CommandPalette.h"
 #include "QuickAccessProvider.h"

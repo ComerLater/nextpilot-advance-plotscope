@@ -17,10 +17,10 @@
 // 新能力不要加到这里，加到对应类。
 
 #include "base/common/lifecycle/IDisposable.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "workbench/common/views/EditorResolverService.h"
 #include "workbench/common/views/ViewProviderRegistry.h"
-#include "workbench/common/views/views.h"
+#include "workbench/common/views.h"
 
 #include <QString>
 #include <QStringList>

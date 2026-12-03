@@ -7,7 +7,7 @@
 // 标题/分类/图标/when/shortcut，供菜单、命令面板、快捷键编辑器读取。
 
 #include "base/common/Result.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QList>
 #include <QString>

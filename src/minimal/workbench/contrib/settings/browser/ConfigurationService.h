@@ -5,7 +5,7 @@
 // 对位 VSCode workbench/contrib/settings 的轻量配置宿主，够 minimal 自用即可。
 
 #include "platform/configuration/common/configuration.h"
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 #include <QList>

@@ -7,7 +7,7 @@
 #include "parts/views/ViewPane.h"
 #include "ProductConfiguration.h"
 #include "workbench/services/extensions/common/extensions.h"
-#include "workbench/common/contributions/contributions.h"
+#include "workbench/common/contributions.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "workbench/services/extensions/common/ExtensionDescription.h"
 #include "workbench/services/extensions/browser/extensionService.h"

@@ -3,8 +3,8 @@
 # 故落在同名目录，属合理拆分，不代表 VSCode 存在同名子目录。
 add_library(ps_views STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ViewRegistry.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/views.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/views.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../views.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../views.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ViewProviderRegistry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorResolverService.cpp
 )

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QString>
-#include "platform/instantiation/common/ServiceIdentifier.h"
+#include "platform/instantiation/common/instantiation.h"
 #include <QStringList>
 #include <QVector>
 
