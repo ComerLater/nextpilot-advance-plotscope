@@ -656,3 +656,19 @@
 **已知边界（批2债务）**：~94 个不参与构建的老 GUI/模块壳文件仍 include 已删的 Intent 头或用 intent::（plotting/gui、scripting/gui、dataset/gui、tests 等）。它们当前不编译、不影响验证，属批2分批迁移/删除范围。用户选择"先执行批1（最确定）"，GUI 死壳暂留。
 
 **验收**：build-ccache + build-debug 双配置 ctest 32/32 绿；clang-format-23 6 文件 OK；preflight commit FAIL=0。既有 printf warning 与本轮无关。
+
+## 执行回执：老架构清理批2a —— 删除纯 GUI 视图死壳（45 文件）
+
+批1后~94个不参与构建的文件仍悬空引用已删 Intent。批2a先删最确定部分：5个**100%老架构**的纯 GUI 视图目录。
+
+**取证**：`dataset/gui`(20/20)、`scripting/gui`(11/11)、`protocol/gui`(4/4)、`workspace/gui`(1/1)、`automotive/gui`(4/4) 全部引用已删的 AppContext.h/Intent——是老产品层 GUI 视图壳，VSCode minimal 已有对应骨架（EditorPart/PanelPart/ViewsViewlet 等）。`plotting/gui`(20/51) 混着 fcsplot 绘图底座，留批3单独按文件区分。
+
+**悬空核查**：这些 GUI 头仅被 `tests/ui_driver.cpp`/`test_gui.cpp`（PS_WORKBENCH_ONLY 排除的死测试）和 `bench_gui.cpp`（依赖已删 App.h 的死代码）include，删除不影响任何保留的底座或当前构建。
+
+**删除**：5 个 GUI 目录共 45 文件；清理 4 个父 CMakeLists 的 `add_subdirectory(gui)`；更新 dataset/CMakeLists 头部注释。
+
+**已知债务（批2b/批3）**：`tests/CMakeLists.txt`(6处)、`contrib/tools/bench/CMakeLists.txt`(1处) 仍链接已删的 `ps_contrib_*_gui` 目标——都在 guard 块内、当前不参与，configure 已验证健康；将来接回 contrib 时需清理。`plotting/gui` 混底座待批3拆分。
+
+**验收**：重新 configure 守卫通过 + 双配置 build + ctest 32/32 绿 + preflight FAIL=0。
+
+> **主线提醒**：整改计划轮3-10（Registry/契约/自造/命名/空壳/边界/类型名/合并体拆分）尚未执行。批2a收尾后立即回到主线轮3。

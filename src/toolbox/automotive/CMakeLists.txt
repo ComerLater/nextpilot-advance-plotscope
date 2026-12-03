@@ -9,6 +9,4 @@ target_include_directories(ps_toolbox_automotive PUBLIC ${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(ps_toolbox_automotive PUBLIC ps_context)
 set_target_properties(ps_toolbox_automotive PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 
-# 呈现层（领域专属面板的 QWidget 实现）：单独一个产物，只被 GUI 链接。
-# 见 gui/CMakeLists.txt 的说明。
-add_subdirectory(gui)
+# 呈现层（automotive/gui）已删除：老架构 AppContext/Intent 死代码，VSCode minimal 已有对应骨架。

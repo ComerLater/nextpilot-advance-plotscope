@@ -10,5 +10,4 @@ target_include_directories(ps_contrib_protocol PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(ps_contrib_protocol PUBLIC ps_workbench_actions ps_context ps_protocol Qt6::Core PRIVATE ps_minimal)
 set_target_properties(ps_contrib_protocol PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 
-# D18a：协议 UI（编辑器/检查器对话框）归模块自己的呈现层，headless 器官不含 QWidget。
-add_subdirectory(gui)
+# 协议 UI（protocol/gui）已删除：老架构 AppContext/Intent 死代码，VSCode minimal 已有对应骨架。
