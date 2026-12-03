@@ -58,6 +58,12 @@ void registerWorkbenchServices()
                           return new telemetry::NullTelemetryService();
                       }));
 
+    // 对位基准 `workbench.ts`：菜单/视图注册表随工作台实例（provider 表不能跨工作台存活）。
+    registerSingleton(kMenuRegistryServiceId,
+                      SyncDescriptor<MenuRegistry>([](const ServicesAccessor &) { return new MenuRegistry(); }));
+    registerSingleton(kViewRegistryServiceId,
+                      SyncDescriptor<ViewRegistry>([](const ServicesAccessor &) { return new ViewRegistry(); }));
+
     registerSingleton(kLogServiceId,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
 

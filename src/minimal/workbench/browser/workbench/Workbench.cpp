@@ -208,8 +208,6 @@ void Workbench::startup()
     collection.set(kWorkspaceServiceId, workspaceDescriptor);
     // 现成实例在集合上 set（对位基准 `workbench.ts` 的 `serviceCollection.set(...)`）：
     // 进程级单例（Registry.as / INSTANCE）只借指针，容器不拥有。
-    collection.set(kMenuRegistryServiceId, &menuRegistry());
-    collection.set(kViewRegistryServiceId, &viewRegistry());
     collection.set(kWorkbenchContributionsRegistryId,
                    static_cast<IWorkbenchContributionsRegistry *>(&workbenchContributionsRegistry()));
 
