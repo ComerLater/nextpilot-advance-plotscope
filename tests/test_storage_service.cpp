@@ -2,6 +2,7 @@
 // 自检式（自带 main + CHECK），理由同 test_platform_services：clang-tidy 增量门禁在
 // PS_BUILD_TESTS=OFF 下看不到 doctest include 路径。
 #include "platform/storage/common/storage.h"
+#include "platform/storage/common/storageService.h"
 
 #include <QCoreApplication>
 #include <QDir>

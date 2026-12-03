@@ -13,6 +13,7 @@
 //   - 未提供 onDidChangeValue 事件：当前无消费者，等出现消费者再加（不给空壳 API）。
 //   - flush 不带 `reason`：本仓只在关闭路径统一 flush，没有"因何保存"的分支。
 //   - get 系列以空串/空对象兜底，不返回"未设置"：C++ 侧不为每个键引入 optional 返回。
+// 实现 StorageService 在 storageService.h/.cpp（基准 platform/storage/common/storageService.ts）。
 //   - 官方 node 侧落 SQLite；本仓用 JSON 文件，属存储介质差异，不改变键值语义。
 
 #include "platform/instantiation/common/instantiation.h"
@@ -50,37 +51,6 @@ public:
 
     // 该 scope 本次启动前是否没有存储文件（官方 isNew，供"首次运行"分支）。
     virtual bool isNew(StorageScope scope) const = 0;
-};
-
-// 本机 JSON 文件实现：<userDataDir>/state/application.json 与 workspace.json。
-// 构造时整份读入内存，flush 时 QSaveFile 原子替换（崩溃不落半截文件）。
-// 与官方 NativeStorageService（SQLite）同语义、不同介质；scope 只保留 Application/Workspace，
-// 少 PROFILE/APPLICATION_SHARED，差异见 IStorageService.h 头注释。
-class StorageService final : public IStorageService
-{
-public:
-    // 目录由组合根从 environment 服务取后注入（与官方构造注入 environmentService 同义，
-    // 但本仓不在服务内部反向依赖 platform 服务）。
-    explicit StorageService(const QString &userDataDir);
-
-    QString get(const QString &key, StorageScope scope, const QString &fallback = QString()) const override;
-    bool getBoolean(const QString &key, StorageScope scope, bool fallback) const override;
-    double getNumber(const QString &key, StorageScope scope, double fallback) const override;
-    QJsonObject getObject(const QString &key, StorageScope scope,
-                          const QJsonObject &fallback = QJsonObject{}) const override;
-
-    void store(const QString &key, const QJsonValue &value, StorageScope scope) override;
-    void remove(const QString &key, StorageScope scope) override;
-    void flush() override;
-    bool isNew(StorageScope scope) const override;
-
-private:
-    QString filePath(StorageScope scope) const;
-    QJsonObject load(StorageScope scope, bool *missing) const;
-
-    QString m_stateDir;
-    QJsonObject m_data[2]; // 下标与枚举值无关，由 indexOf(scope) 显式映射：0 = Application、1 = Workspace
-    bool m_isNew[2] = {true, true};
 };
 
 } // namespace nextpilot::plotscope::storage

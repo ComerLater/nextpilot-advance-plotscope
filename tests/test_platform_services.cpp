@@ -9,11 +9,13 @@
 #include "platform/workspace/common/workspace.h"
 #include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/environment/common/environment.h"
+#include "platform/environment/common/environmentService.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/telemetry/common/telemetry.h"
+#include "platform/telemetry/common/telemetryUtils.h"
 
 #include <QCoreApplication>
 #include <QList>

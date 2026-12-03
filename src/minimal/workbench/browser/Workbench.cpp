@@ -60,6 +60,7 @@
 #include "base/common/Result.h"
 #include "workbench/common/contributions/Contribution.h"
 #include "platform/environment/common/environment.h"
+#include "platform/environment/common/environmentService.h"
 #include "platform/workspace/common/workspace.h"
 #include "workbench/services/configuration/browser/configurationService.h"
 #include "platform/storage/common/storage.h"

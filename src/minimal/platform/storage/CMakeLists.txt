@@ -1,7 +1,8 @@
 # ps_storage（VSCode platform/storage 对位）：运行态/窗口状态的键值落点。
 # 与 configuration 分开：settings.json 只放用户可编辑配置，UI 运行态走这里。
 add_library(ps_storage STATIC
-    common/storage.cpp
+    common/storageService.cpp
+    common/storageService.h
     common/storage.h
 )
 target_include_directories(ps_storage PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)

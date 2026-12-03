@@ -1,6 +1,7 @@
 # ps_telemetry（VSCode platform/telemetry 对位）：默认不上报的遥测接缝。
 add_library(ps_telemetry STATIC
-    common/telemetry.cpp
+    common/telemetryUtils.cpp
+    common/telemetryUtils.h
     common/telemetry.h
 )
 target_include_directories(ps_telemetry PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)

@@ -1,4 +1,4 @@
-#include "platform/telemetry/common/telemetry.h"
+#include "platform/telemetry/common/telemetryUtils.h"
 
 namespace nextpilot::plotscope::telemetry {
 

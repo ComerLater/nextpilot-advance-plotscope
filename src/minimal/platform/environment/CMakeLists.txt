@@ -1,6 +1,7 @@
 # ps_environment（VSCode platform/environment 对位）：只读运行环境事实。
 add_library(ps_environment STATIC
-    common/environment.cpp
+    common/environmentService.cpp
+    common/environmentService.h
     common/environment.h
 )
 target_include_directories(ps_environment PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
