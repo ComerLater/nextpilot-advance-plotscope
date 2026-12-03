@@ -412,3 +412,27 @@
 **渐进口径**：旧命令 `view.toggleSideBar`（Ctrl+B）兼容路径并存，本轮不删；Action2 的 shortcut 暂只入元数据（本仓 keybinding 注入走 keybindings.contribution，与基准 registerKeybindingRule 不同，留后续轮次对齐）。其余 13 个 shell 动作按本轮模式逐批迁移。
 
 **验收**：build-ccache + build-debug 双配置绿，ctest 32/32 双绿（含 Action2 全链路验证），架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：阶段3-第3轮 panel/auxiliaryBar 动作归位 + 布局快捷键接真
+
+承接第1/2轮，本轮把 panel/auxBar 两个显隐动作迁到 VSCode 真实归属文件，并把三条布局快捷键从旧 `view.toggle*` 接到 VSCode Action2 id——按键真正走新代码（前两轮只是命令可达，快捷键仍绑旧 id）。
+
+**对位基准**（取证 refs/vscode）：
+
+- `vs/workbench/browser/parts/panel/panelActions.ts` `TogglePanelAction`：id `workbench.action.togglePanel`、title/category.View/f1/CtrlCmd+J，run 用 isVisible+setPartHidden(PANEL_PART)。
+- `vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions.ts` `ToggleAuxiliaryBarAction`：id `workbench.action.toggleAuxiliaryBar`、title/category.View/f1/CtrlCmd+Alt+B，run 用 toggleSecondarySideBar()。
+- 注意：这两个动作**不在** layoutActions.ts（上一轮范围核查确认），本仓按其真实归属独立成文件。
+
+**本轮改动**：
+
+- 新增 `workbench/browser/parts/panel/panelActions.h/.cpp`、`parts/auxiliarybar/auxiliaryBarActions.h/.cpp`：两个 IAction2 实现，descriptor 照抄基准 id/title/category/f1/快捷键，run 经 accessor.get(LayoutService) 的 isVisible/setPartHidden 翻转。CMake 纳入 ps_workbench_browser。
+- `Workbench::setPartHidden` 下沉本仓两处私有行为，让 action 层保持基准纯净语义：① panel 首次显示前 lazily 建 Output（空壳 Ctrl+J 不"没反应"）；② statusbar 显隐反馈（本仓 UX，VSCode 用 screen-reader alert，不进服务接口）。
+- `kDefaults` 三条布局快捷键改绑新 id：`workbench.action.toggleSidebarVisibility`←Ctrl+B、`workbench.action.toggleAuxiliaryBar`←Ctrl+Alt+B、`workbench.action.togglePanel`←Ctrl+J。QAction 执行链 rebuildKeybindingActions→executeCommand→executeById→accessor handler 与已验证的 invokeCommand 同源。
+- `applyKeybindingConfig` 的 kLegacyCommandIds 加三条 view.toggle*→新 id 映射，用户旧配置自定义键位平滑迁移。
+- `test_workbench_startup.cpp`：三条动作逐一验证 hasHandler + invokeCommand 成功（全链路）。
+
+**渐进口径**：旧 `view.toggle*` 命令分支保留兜底（命令面板/外部直发仍可用），待其余动作迁移完统一收口删除；Action2 shortcut 暂入元数据 + kDefaults，本仓 keybinding 注入与基准 registerKeybindingRule 的差异留后续对齐。
+
+**验收**：双配置 build+ctest 32/32 绿（含三条动作全链路验证），架构守卫+层契约全过。commit/push preflight 见回填。未合并/未关 issue/未推 main。

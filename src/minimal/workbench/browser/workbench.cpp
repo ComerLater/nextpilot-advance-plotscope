@@ -51,6 +51,8 @@
 #include "platform/theme/common/themeService.h"
 #include "workbench/browser/actions/workbenchActions.h"
 #include "workbench/browser/actions/layoutActions.h"
+#include "workbench/browser/parts/panel/panelActions.h"
+#include "workbench/browser/parts/auxiliarybar/auxiliaryBarActions.h"
 #include "workbench/workbench.common.main.h"
 #include "parts/views/viewsViewlet.h"
 #include "platform/instantiation/common/extensions.h"
@@ -256,8 +258,10 @@ void Workbench::startup()
     // 4) 启动扩展服务：扫描/登记归 ExtensionService（对位它的 initialize）。
     m_extensionService->initialize();
     registerWorkbenchActions(*m_menuRegistry, commands::commandsRegistry());
-    // 阶段3：按 VSCode browser/actions 归位的 Action2 布局动作（渐进迁移，旧 id 兼容路径并存）。
+    // 阶段3：按 VSCode 基准文件归位的 Action2 布局动作（渐进迁移，旧 id 兼容路径并存）。
     registerLayoutActions(commands::commandsRegistry(), *m_menuRegistry);
+    registerPanelActions(commands::commandsRegistry(), *m_menuRegistry);
+    registerAuxiliaryBarActions(commands::commandsRegistry(), *m_menuRegistry);
 
     // 5) build（renderWorkbench）：骨架 + 部件 + 命令层。
     build(m_rootServices.get(), *m_commandService, m_extensionService, *m_menuRegistry);
@@ -815,15 +819,33 @@ bool Workbench::setPartHidden(bool hidden, LayoutPart part)
             if (m_parts.sidebar)
                 m_parts.sidebar->setVisible(target);
             break;
-        case LayoutPart::Panel:
+        case LayoutPart::Panel: {
+            // 本仓特例（VSCode 空壳默认有 Output；本仓 lazily 建）：首次显示前先把 Output 建出来，
+            // 否则 toggleBottomPanel 找不到 dock，快捷键表现为"没反应"。下沉到服务实现，
+            // 让 Action2 的 run 保持基准语义（accessor.get(layout).isVisible/setPartHidden）。
+            if (target && m_layout && !m_layout->pageDock(QStringLiteral("workbench.panel.output")) && m_viewsService)
+                m_viewsService->openView(QStringLiteral("workbench.panel.output"));
             if (m_parts.panel)
                 m_parts.panel->toggleBottomPanel();
             break;
+        }
         case LayoutPart::AuxiliaryBar:
             if (m_parts.panel)
                 m_parts.panel->toggleAuxZone();
             break;
         default: return false;
+    }
+    // 本仓 UX 反馈（VSCode 用 screen-reader alert，本仓用 statusbar）：随服务实现给出，
+    // 不进 IWorkbenchLayoutService 接口——Action2 层保持 1:1，不含本仓私有反馈。
+    if (m_parts.statusbar)
+    {
+        const char *label = part == LayoutPart::Sidebar        ? "侧栏"
+                            : part == LayoutPart::Panel        ? "底部面板"
+                            : part == LayoutPart::AuxiliaryBar ? "辅助栏"
+                                                               : nullptr;
+        if (label)
+            m_parts.statusbar->showMessage(QStringLiteral("%1已%2").arg(
+                QString::fromLatin1(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
     }
     return isVisible(part) != before;
 }
@@ -897,9 +919,10 @@ void Workbench::buildCommandLayer()
     static const DefaultBinding kDefaults[] = {
         {"palette.show", "Ctrl+Shift+P", ""},
         {"quick.switch", "Ctrl+P", ""},
-        {"view.toggleSideBar", "Ctrl+B", ""},
-        {"view.toggleAuxZone", "Ctrl+Alt+B", ""},
-        {"view.togglePanel", "Ctrl+J", ""},
+        // 阶段3：三条布局快捷键接真到 VSCode Action2 id（旧 view.toggle* 命令仍保留兜底）。
+        {"workbench.action.toggleSidebarVisibility", "Ctrl+B", ""},
+        {"workbench.action.toggleAuxiliaryBar", "Ctrl+Alt+B", ""},
+        {"workbench.action.togglePanel", "Ctrl+J", ""},
         {"editor.next", "Ctrl+Tab", "editor.multiTab"},
         {"editor.close", "Ctrl+W", "editor.closable"},
         {"editor.split", "Ctrl+\\", ""},
@@ -1547,11 +1570,15 @@ void Workbench::applyKeybindingConfig()
     QJsonObject object = QJsonDocument::fromJson(raw.toString().toUtf8()).object();
     QHash<QString, QString> overrides;
     // 旧命令 id 迁移：file.saveLayout → layout.save；file.importLayout / layout.import → layout.restore。
+    // 阶段3：view.toggle* → VSCode Action2 id，让用户旧配置里的自定义键位平滑迁到新命令。
     // 旧配置里的键位映射到新 id；新 id 同时存在时以新 id 为准。
     static const QHash<QString, QString> kLegacyCommandIds = {
         {QStringLiteral("file.saveLayout"), QStringLiteral("layout.save")},
         {QStringLiteral("file.importLayout"), QStringLiteral("layout.restore")},
         {QStringLiteral("layout.import"), QStringLiteral("layout.restore")},
+        {QStringLiteral("view.toggleSideBar"), QStringLiteral("workbench.action.toggleSidebarVisibility")},
+        {QStringLiteral("view.toggleAuxZone"), QStringLiteral("workbench.action.toggleAuxiliaryBar")},
+        {QStringLiteral("view.togglePanel"), QStringLiteral("workbench.action.togglePanel")},
     };
     for (auto it = object.constBegin(); it != object.constEnd(); ++it)
     {

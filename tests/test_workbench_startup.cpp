@@ -93,16 +93,24 @@ int main(int argc, char *argv[])
         fprintf(stderr, "[FAIL] invokeCommand theme.toggle: %s\n", qPrintable(commandError));
     CHECK(commandOk);
 
-    // 阶段3（对位 VSCode layoutActions.ts:343 ToggleSidebarVisibilityAction）：
-    // Action2 用 registerAction2 注册，run(accessor) 经 accessor.get(LayoutService) 访问
-    // 各 Part 显隐。执行它验证 accessor provider 注入 + LayoutService 注册 + run 全链路。
-    CHECK(window->commandRegistry()->hasHandler(QStringLiteral("workbench.action.toggleSidebarVisibility")));
-    QString actionError;
-    const bool actionOk =
-        window->invokeCommand(QStringLiteral("workbench.action.toggleSidebarVisibility"), &actionError);
-    if (!actionOk)
-        fprintf(stderr, "[FAIL] Action2 toggleSidebarVisibility: %s\n", qPrintable(actionError));
-    CHECK(actionOk);
+    // 阶段3（对位 VSCode 基准 Action2）：registerAction2 注册的命令 run(accessor) 经
+    // accessor.get(LayoutService) 访问各 Part 显隐。执行它们验证 accessor provider 注入 +
+    // LayoutService 注册 + run 全链路。三条动作分属基准 layoutActions.ts / panelActions.ts /
+    // auxiliaryBarActions.ts，逐一验证。
+    const QStringList layoutActions = {
+        QStringLiteral("workbench.action.toggleSidebarVisibility"), // layoutActions.ts:343
+        QStringLiteral("workbench.action.togglePanel"),             // panelActions.ts TogglePanelAction
+        QStringLiteral("workbench.action.toggleAuxiliaryBar"),      // auxiliaryBarActions.ts ToggleAuxiliaryBarAction
+    };
+    for (const QString &actionId : layoutActions)
+    {
+        CHECK(window->commandRegistry()->hasHandler(actionId));
+        QString actionError;
+        const bool actionOk = window->invokeCommand(actionId, &actionError);
+        if (!actionOk)
+            fprintf(stderr, "[FAIL] Action2 %s: %s\n", qPrintable(actionId), qPrintable(actionError));
+        CHECK(actionOk);
+    }
 
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");
     return 0;
