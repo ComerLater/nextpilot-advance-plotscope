@@ -6,7 +6,7 @@
 #include "DatasetRegistry.h"
 #include "ErrorCodes.h"
 #include "ViewActionService.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 
 #include <QHeaderView>
 #include <QLabel>

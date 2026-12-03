@@ -1,6 +1,6 @@
 #include "SyntaxHighlighter.h"
 
-#include "platform/theme/common/ThemeTokens.h"
+#include "platform/theme/common/theme.h"
 #include "editor/common/languages/supports/tokenization.h"
 #include "platform/theme/common/themeService.h"
 

@@ -5,7 +5,7 @@
 #include "platform/configuration/common/configurationService.h"
 #include "SettingsEditorProvider.h"
 #include "SettingsEditorWidget.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/views/ViewRegistry.h"

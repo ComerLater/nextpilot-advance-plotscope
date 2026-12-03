@@ -4,10 +4,10 @@
 //   重复 id（先到者保留）、abi 不匹配、未知角色、provider id 冲突、
 //   缺失工厂符号、providers 与 vtable 链不匹配、无工厂纯声明扩展激活。
 #include "ExtensionScanner.h"
-#include "NativeExtensionLoader.h"
+#include "extensionsScannerService.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 
 #include <QCoreApplication>
 #include <QDir>

@@ -4,8 +4,8 @@
 #include "ViewRegistry.h"
 #include "workbench/common/contributions.h"
 #include "IActionProvider.h"
-#include "IEditorProvider.h"
-#include "ResourceRef.h"
+#include "editorInput.h"
+#include "editorInput.h"
 #include "RegistryTree.h"
 
 #include <QCoreApplication>

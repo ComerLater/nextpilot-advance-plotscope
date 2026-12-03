@@ -2,7 +2,7 @@
 
 #include "editor/contrib/find/browser/findController.h"
 #include "workbench/browser/parts/editor/textEditor.h"
-#include "platform/theme/common/ThemeTokens.h"
+#include "platform/theme/common/theme.h"
 
 #include <QApplication>
 

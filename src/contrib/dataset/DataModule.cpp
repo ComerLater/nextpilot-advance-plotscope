@@ -13,8 +13,8 @@
 #include "IWorkspace.h"
 #include "platform/commands/common/commands.h"
 #include "IScriptCapabilities.h"
-#include "workbench/common/editor/ResourceRef.h"
-#include "base/common/Result.h"
+#include "workbench/common/editor/editorInput.h"
+#include "base/common/errors.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "IMessageParser.h"
 

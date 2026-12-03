@@ -1,6 +1,6 @@
 #pragma once
 
-#include "workbench/common/editor/IEditorProvider.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QHash>
 #include <QTimer>

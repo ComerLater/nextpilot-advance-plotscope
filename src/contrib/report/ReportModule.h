@@ -8,7 +8,7 @@
 // initialize 只注册运行期行为，不覆写 description/contributes。
 
 #include "workbench/common/contributions.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 
 namespace nextpilot::plotscope::report {
 class IReportExportHost;

@@ -4,7 +4,7 @@
 #include "Registry.h"
 #include "RegistryNode.h"
 #include "RegistryTree.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 
 #include <QObject>
 #include <QStringList>

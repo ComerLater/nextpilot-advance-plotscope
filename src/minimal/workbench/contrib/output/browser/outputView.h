@@ -9,7 +9,6 @@ namespace nextpilot::plotscope::workbench {
 class Workbench;
 }
 
-
 namespace nextpilot::plotscope::workbench {
 
 // 输出面板（ViewContainerLocation::Panel）：**全量**消息流。

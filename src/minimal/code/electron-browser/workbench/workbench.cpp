@@ -5,8 +5,8 @@
 // （对位 `extensionManagementCLI.ts`）——换产品只换这份入口；工作台代码与完整产品共用同一份
 // ps_workbench_browser（不链接、不注册任何 ps_contrib_* 业务包），零产品分支。
 #include "workbench.h"
-#include "ProductConfiguration.h"
-#include "workbench/contrib/files/browser/FileExplorerContribution.h"
+#include "product.h"
+#include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "platform/extensionManagement/common/extensionManagementCLI.h"
 #include <QApplication>
 #include <QCommandLineParser>

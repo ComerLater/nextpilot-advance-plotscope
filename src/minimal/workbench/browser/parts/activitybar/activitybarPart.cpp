@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-#include "ProductConfiguration.h"
+#include "product.h"
 
 #include <QApplication>
 #include <QFile>

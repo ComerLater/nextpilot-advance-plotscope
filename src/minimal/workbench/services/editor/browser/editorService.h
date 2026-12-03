@@ -5,7 +5,7 @@
 
 #include "workbench/services/editor/common/editorService.h"
 
-#include "workbench/common/editor/IEditorInput.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QHash>
 #include <QList>

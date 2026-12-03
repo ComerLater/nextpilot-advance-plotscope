@@ -1,7 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 
 namespace nextpilot::plotscope::commands {
 class ICommandService;

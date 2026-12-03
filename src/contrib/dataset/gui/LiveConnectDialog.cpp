@@ -1,7 +1,7 @@
 #include "LiveConnectDialog.h"
 
 #include "Intent.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 
 #include <QComboBox>
 #include <QFileDialog>

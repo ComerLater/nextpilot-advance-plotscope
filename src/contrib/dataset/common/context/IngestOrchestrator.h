@@ -2,7 +2,7 @@
 
 #include "Dataset.h"
 #include "IByteSource.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 
 #include <QByteArray>
 #include <QString>

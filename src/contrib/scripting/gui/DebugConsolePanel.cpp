@@ -3,7 +3,7 @@
 #include "AppContext.h"
 #include "ViewActionService.h"
 #include "logService.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "workbenchThemeService.h"
 
 #include <QDateTime>

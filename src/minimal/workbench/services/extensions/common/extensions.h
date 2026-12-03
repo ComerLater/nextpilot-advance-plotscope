@@ -7,7 +7,7 @@
 // minimal 实现：workbench/services/extensions/browser/ExtensionService；调用方（工作台/组合根/测试）
 // 只持抽象指针。激活/反激活/拓扑/实例归属全部归实现方。
 
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>

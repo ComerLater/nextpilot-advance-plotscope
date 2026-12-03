@@ -1,7 +1,7 @@
 #pragma once
 
 #include "editor/common/core/2d/dimension.h"
-#include "ProductConfiguration.h"
+#include "product.h"
 #include "workbench/common/views.h"
 
 #include <QAction>

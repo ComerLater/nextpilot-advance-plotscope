@@ -13,8 +13,8 @@
 #include "ViewRegistry.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "IEditorProvider.h"
-#include "ResourceRef.h"
+#include "editorInput.h"
+#include "editorInput.h"
 #include "IActionProvider.h"
 #include "Intent.h"
 

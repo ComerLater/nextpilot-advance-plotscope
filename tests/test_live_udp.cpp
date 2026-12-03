@@ -10,7 +10,7 @@
 #include "DatasetRegistry.h"
 #include "McapCodec.h"
 #include "Intent.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "SourceRegistry.h"
 
 #include <QDir>

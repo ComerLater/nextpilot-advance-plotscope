@@ -2,7 +2,7 @@
 
 #include "Dataset.h"
 #include "RegistryTree.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "TypedRegistry.h"
 
 #include <QObject>

@@ -1,7 +1,7 @@
 #include "platform/extensionManagement/common/extensionManagementCLI.h"
 
 #include "ExtensionScanner.h"
-#include "NativeExtensionLoader.h"
+#include "extensionsScannerService.h"
 
 #include <cstdio>
 

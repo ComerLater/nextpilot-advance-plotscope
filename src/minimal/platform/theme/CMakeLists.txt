@@ -5,8 +5,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui)
 # 对位 VSCode vs/platform/theme/common：源与头同处 common/，无 include/ 容器。
 # IThemeService 读回面也在 common/（无 setTheme）；切换方法属 workbench 层 IWorkbenchThemeService。
 add_library(ps_theme STATIC
-    common/ThemeTokens.cpp
-    common/ThemeTokens.h
+    common/theme.cpp
+    common/theme.h
     ../../editor/common/languages/supports/tokenization.cpp
     ../../editor/common/languages/supports/tokenization.h
 )

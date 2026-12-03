@@ -124,7 +124,7 @@ endif()
 endif() # NOT PS_WORKBENCH_ONLY
 
 # === 公共基础头（header-only，最底层）===
-# Result.h 归位到这里：dataset / registry / intent / uischema 等机制库共享，
+# errors.h 归位到这里：dataset / registry / intent / uischema 等机制库共享，
 # 又不让 core 与机制库形成循环依赖。必须先于 core 定义。
 include("${CMAKE_SOURCE_DIR}/cmake/RuntimeDeploy.cmake")  # 提供 ps_deploy_windows_runtime_all，必须早于任何 add_subdirectory
 
@@ -289,10 +289,10 @@ add_subdirectory(contrib/scripting)
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。
 add_subdirectory(minimal/code)
 
-# 产品目标：复用 minimal 的唯一入口 gui_main.cpp，只多链接 scripting contribution。
+# 产品目标：复用 minimal 的唯一入口 workbench.cpp，只多链接 scripting contribution。
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
-    add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/gui_main.cpp)
+    add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
     target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，

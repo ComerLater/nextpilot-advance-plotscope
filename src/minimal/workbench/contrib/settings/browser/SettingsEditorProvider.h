@@ -5,7 +5,7 @@
 // VSCode 对位 SettingsEditor2.ID = 'workbench.editor.settings2'：
 // 设置是一种普通编辑器页签，经 IEditorService.openEditor 打开，不做模态对话框。
 
-#include "workbench/common/editor/IEditorProvider.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <memory>
 #include <utility>

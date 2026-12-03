@@ -1,7 +1,7 @@
 #pragma once
 
 #include "LuaEngine.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QSet>
 #include <QWidget>

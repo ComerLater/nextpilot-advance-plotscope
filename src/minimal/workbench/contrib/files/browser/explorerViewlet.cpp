@@ -1,11 +1,11 @@
 #include "platform/notification/common/notification.h"
-#include "FileExplorerView.h"
-#include "FileExplorerContribution.h"
-#include "TextEditorProvider.h"
+#include "explorerViewlet.h"
+#include "explorerFileContrib.h"
+#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 
 #include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QDir>
 #include <QFileInfo>

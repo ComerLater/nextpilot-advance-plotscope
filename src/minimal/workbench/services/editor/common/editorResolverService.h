@@ -16,8 +16,8 @@
 
 #include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
-#include "workbench/common/editor/IEditorProvider.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QList>
 #include <QString>

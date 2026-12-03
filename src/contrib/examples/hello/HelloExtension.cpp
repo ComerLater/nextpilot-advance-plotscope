@@ -1,6 +1,6 @@
 #include "HelloExtension.h"
 
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 

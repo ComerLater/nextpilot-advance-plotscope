@@ -1,4 +1,4 @@
-#include "OutputPanel.h"
+#include "outputView.h"
 
 #include "workbench.h"
 #include "log/common/logService.h"

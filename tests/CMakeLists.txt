@@ -567,7 +567,7 @@ add_test(NAME ps_workbench_browser COMMAND ps_test_gui)
 set_tests_properties(ps_workbench_browser PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # A8b-M1 e2e cmd-ext：内置扩展一条命令 → 命令面板接线 → 执行成功 → 卸载撤回。
-# 不构造完整 MainWindow，走 gui_main 同款 binder 装配；不链业务模块（空工作台底座即可跑）。
+# 不构造完整 MainWindow，走 workbench 入口同款 binder 装配；不链业务模块（空工作台底座即可跑）。
 
 endif()
 add_executable(ps_test_cmd_ext e2e/cmd-ext/test_cmd_ext.cpp)

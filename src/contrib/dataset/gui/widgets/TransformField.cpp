@@ -4,7 +4,7 @@
 #include "AppContext.h"
 #include "TransformScriptDialog.h"
 #include "QtFieldRenderer.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "SchemaEngine.h"
 
 #include <QCheckBox>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RecordingFormat.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "Sink.h"
 
 #include <QByteArray>

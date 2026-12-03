@@ -16,7 +16,7 @@
 // setJsonView / jsonText / visibleSettingCount / setSettingValue / layerHintOf。
 
 #include "platform/configuration/common/configuration.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QHash>
 #include <QJsonValue>

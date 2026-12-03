@@ -1,4 +1,4 @@
-#include "TextEditorProvider.h"
+#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 
 #include <QDebug>

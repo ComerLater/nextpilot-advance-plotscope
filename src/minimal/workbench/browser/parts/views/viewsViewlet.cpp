@@ -1,6 +1,6 @@
-#include "WorkbenchViewContributions.h"
+#include "viewsViewlet.h"
 
-#include "OutputPanel.h"
+#include "outputView.h"
 #include "workbench/contrib/markers/browser/markersView.h"
 #include "workbench/contrib/debug/browser/repl.h"
 

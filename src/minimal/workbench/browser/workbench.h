@@ -14,11 +14,11 @@
 #include "platform/configuration/common/configuration.h"
 #include "log/common/logService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
-#include "ProductConfiguration.h"
+#include "product.h"
 #include "parts/statusbar/statusbarPart.h"
 #include "platform/commands/common/commands.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include <QJsonObject>
 #include <QHash>
 #include <QStringList>

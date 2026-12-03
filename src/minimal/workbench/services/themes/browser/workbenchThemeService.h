@@ -3,7 +3,7 @@
 #include "platform/configuration/common/configuration.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/themes/common/workbenchThemeService.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 

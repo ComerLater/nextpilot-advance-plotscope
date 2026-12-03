@@ -2,7 +2,7 @@
 
 #include "workbench/browser/parts/editor/textEditor.h"
 
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <functional>
 

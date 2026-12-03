@@ -7,13 +7,13 @@
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/workspace/common/workspace.h"
 #include "workbench.h"
-#include "ProductConfiguration.h"
+#include "product.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/common/views/ViewRegistry.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "platform/configuration/common/configuration.h"
 
 #include <QApplication>

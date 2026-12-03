@@ -7,7 +7,7 @@
 
 #include "workbench/services/editor/browser/editorService.h"
 #include "workbench/browser/layout.h"
-#include "TextEditorProvider.h"
+#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/views/ViewRegistry.h"
 #include "parts/editor/editorPart.h"

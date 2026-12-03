@@ -1,7 +1,7 @@
 // minimal 工作台基线：零业务扩展下壳服务、设置入口与真实 settings 落盘/恢复。
 #include "platform/storage/common/storage.h"
 #include "workbench.h"
-#include "ProductConfiguration.h"
+#include "product.h"
 #include "parts/activitybar/activitybarPart.h"
 #include "parts/editor/editorPart.h"
 #include "parts/titlebar/titlebarPart.h"
@@ -11,7 +11,7 @@
 #include "workbench/contrib/settings/browser/SettingsEditorWidget.h"
 #include "base/common/fuzzyScorer.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QApplication>
 #include <QFile>

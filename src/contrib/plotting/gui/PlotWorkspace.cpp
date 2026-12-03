@@ -22,7 +22,7 @@
 #include "Dataset.h"
 #include "SourceRegistry.h"
 #include "PropertySchema.h"
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "ErrorCodes.h"
 #include <cmath>
 #include "Transform.h"

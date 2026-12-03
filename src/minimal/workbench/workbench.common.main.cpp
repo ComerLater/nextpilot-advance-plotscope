@@ -1,9 +1,9 @@
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/browser/workbench.h"
 #include "workbench/browser/actions/WorkbenchActions.h"
-#include "workbench/browser/parts/views/WorkbenchViewContributions.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
-#include "workbench/contrib/files/browser/FileExplorerContribution.h"
+#include "workbench/browser/parts/views/viewsViewlet.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
+#include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "workbench/contrib/settings/browser/SettingsContribution.h"
 
 #include <QDebug>

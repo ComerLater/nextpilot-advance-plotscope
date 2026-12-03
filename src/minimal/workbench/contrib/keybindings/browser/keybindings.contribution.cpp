@@ -1,4 +1,4 @@
-#include "KeybindingDialog.h"
+#include "keybindings.contribution.h"
 
 #include <QDialogButtonBox>
 #include <QHeaderView>

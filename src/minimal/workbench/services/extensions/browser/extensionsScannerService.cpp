@@ -1,4 +1,4 @@
-#include "NativeExtensionLoader.h"
+#include "extensionsScannerService.h"
 
 #include <QLibrary>
 #include <QList>

@@ -7,8 +7,8 @@
 #include "workbench/common/contributions.h" // ContributedCustomEditor（纯数据）
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
-#include "workbench/common/editor/IEditorProvider.h"
-#include "workbench/common/editor/ResourceRef.h"
+#include "workbench/common/editor/editorInput.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <QList>
 #include <QString>

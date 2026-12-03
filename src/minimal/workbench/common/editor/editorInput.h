@@ -1,15 +1,10 @@
 #pragma once
 
-// A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomEditorProvider 对位，IKXXJ2 正文）。
-// 工作台持有表（ViewRegistry 运行层），扩展经 registerEditorProvider 注册；
-// 工作台只拿不透明控件，不解释业务。
-//
-// 四语义（正文 §3.0.5）：isDirty / setDirtyCallback / saveAs / readonly——
-// 工作台据此管脏标记、另存、只读页签；热退出与备份显式不做。
+// 对位 vscode.workbench/common/editor/editorInput.ts：编辑器契约集合。
+// ResourceRef / IEditorInput / IEditorProvider 三个契约在基准同属 editorInput 主题，
+// 按 1:1 归并到同一文件（基准 editorInput.ts 含多个契约类）；类名保持 PascalCase，语义/签名不变。
 
-#include "workbench/common/editor/IEditorInput.h"
-#include "workbench/common/editor/ResourceRef.h"
-
+#include <QString>
 #include <functional>
 #include <memory>
 
@@ -17,6 +12,41 @@ class QWidget;
 
 namespace nextpilot::plotscope::workbench {
 
+// A8b-M3-a 第 2 笔（registry 层，对位 ContributedView）：编辑器打开目标的纯数据引用（IKXXJ2 正文 §IEditorProvider）。
+// 无业务类型：工作台据此回答"中央区页签打开的是哪个资源"，不解释 uri 语义。
+struct ResourceRef
+{
+    QString uri;   // 资源标识（文件路径 / 自定义 scheme），语义归 owner
+    QString mime;  // 如 "text/plain"；与 customEditors.selector.mime 对位
+    QString title; // 页签显示名
+};
+
+// 同一性只认资源身份（uri + mime），title 只是显示名：
+// 同一个文件换标题仍是同一个输入，不能被判成另一个资源。
+inline bool operator==(const ResourceRef &a, const ResourceRef &b) { return a.uri == b.uri && a.mime == b.mime; }
+
+// 对位 vscode.IEditorInput：一个资源的身份与共享模型。
+// 同一资源在多个组各开一份视图时，视图共享同一个输入；模型归输入，视图只管页面。
+class IEditorInput
+{
+public:
+    virtual ~IEditorInput() = default;
+
+    // 资源身份（uri + mime）；title 只用于页签显示，不参与同一性。
+    virtual ResourceRef resource() const = 0;
+
+    // 模型脏态；工作台按它渲染页签脏角标。
+    virtual bool isDirty() const { return false; }
+    // 模型内容变化时回调工作台（供页签刷新）。
+    virtual void setDirtyCallback(std::function<void(bool)> callback) { (void)callback; }
+};
+
+// A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomEditorProvider 对位，IKXXJ2 正文）。
+// 工作台持有表（ViewRegistry 运行层），扩展经 registerEditorProvider 注册；
+// 工作台只拿不透明控件，不解释业务。
+//
+// 四语义（正文 §3.0.5）：isDirty / setDirtyCallback / saveAs / readonly——
+// 工作台据此管脏标记、另存、只读页签；热退出与备份显式不做。
 class IEditorProvider
 {
 public:

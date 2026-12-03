@@ -33,7 +33,7 @@ add_library(ps_workbench_theme OBJECT
 )
 target_include_directories(ps_workbench_theme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser)
 target_link_libraries(ps_workbench_theme PUBLIC ps_base_browser)
-# ps_theme：纯 token 色表 / 取色函数在 platform/theme/common（ThemeTokens），本库只留
+# ps_theme：纯 token 色表 / 取色函数在 platform/theme/common（theme），本库只留
 # 状态、QSS/palette 生成与图标/缩略图渲染。
 target_link_libraries(ps_workbench_theme PUBLIC ps_configuration ps_log ps_statusbar ps_theme Qt6::Gui Qt6::Widgets Qt6::Core)
 set_target_properties(ps_workbench_theme PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
@@ -80,12 +80,12 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/settings/browser/SettingsContribution.cpp
     ../contrib/settings/browser/SettingsContribution.h
     # --- 内置 File Explorer（VSCode workbench/contrib/files 对位）---
-    ../contrib/files/browser/FileExplorerContribution.cpp
-    ../contrib/files/browser/FileExplorerContribution.h
-    ../contrib/files/browser/FileExplorerView.cpp
-    ../contrib/files/browser/FileExplorerView.h
-    ../contrib/files/browser/TextEditorProvider.cpp
-    ../contrib/files/browser/TextEditorProvider.h
+    ../contrib/files/browser/explorerFileContrib.cpp
+    ../contrib/files/browser/explorerFileContrib.h
+    ../contrib/files/browser/explorerViewlet.cpp
+    ../contrib/files/browser/explorerViewlet.h
+    ../contrib/files/browser/editors/textFileEditorTracker.cpp
+    ../contrib/files/browser/editors/textFileEditorTracker.h
     parts/editor/textEditor.cpp
     parts/editor/textEditor.h
     ../contrib/files/browser/editors/textFileEditor.cpp
@@ -107,29 +107,29 @@ add_library(ps_workbench_browser OBJECT
     ../services/extensions/common/ExtensionScanner.cpp
     ../services/extensions/common/ExtensionScanner.h
     ../services/extensions/common/ps_native_abi.h
-    ../services/extensions/browser/NativeExtensionLoader.cpp
-    ../services/extensions/browser/NativeExtensionLoader.h
+    ../services/extensions/browser/extensionsScannerService.cpp
+    ../services/extensions/browser/extensionsScannerService.h
     # A0-M7o：--list-extensions 诊断输出（对位 ExtensionManagementCLI.ls()），不属产品入口。
     ../../platform/extensionManagement/common/extensionManagementCLI.cpp
     ../../platform/extensionManagement/common/extensionManagementCLI.h
     # 工作台内置视图声明/注册半：minimal 组合根启动时先声明容器与视图，再装 provider。
-    parts/views/WorkbenchViewContributions.cpp
-    parts/views/WorkbenchViewContributions.h
+    parts/views/viewsViewlet.cpp
+    parts/views/viewsViewlet.h
     ../contrib/quickaccess/browser/CommandPalette.cpp
     ../contrib/quickaccess/browser/CommandPalette.h
     ../../base/common/fuzzyScorer.cpp
     ../../base/common/fuzzyScorer.h
     ../contrib/quickaccess/browser/QuickAccessProvider.h
-    ../contrib/keybindings/browser/KeybindingDialog.cpp
-    ../contrib/keybindings/browser/KeybindingDialog.h
+    ../contrib/keybindings/browser/keybindings.contribution.cpp
+    ../contrib/keybindings/browser/keybindings.contribution.h
     # 业务对话框/面板都已迁出外壳，归各自的 contributions 声明；外壳只通过命令/意图触发。
     # 设置入口（preferences.open）：只转派到工作台内置 Settings editor，不提供界面。
     # 工作台自有三个底部视图（对位 VSCode 内置 contrib output / markers / debug）：
     # 输出、问题（warn/error 清单）、调试控制台（debug 事件）。三者数据源同为
     # Workbench 的 LogService，零业务依赖；自造 DiagnosticsPanel 已删。
     # --- 底部页签（dock.bottom，VS Code 语义）：输出 ---
-    ../contrib/output/browser/OutputPanel.cpp
-    ../contrib/output/browser/OutputPanel.h
+    ../contrib/output/browser/outputView.cpp
+    ../contrib/output/browser/outputView.h
     # --- 问题面板（workbench.panel.markers，对位 markersView.ts / MarkersView）---
     ../contrib/markers/browser/markersView.cpp
     ../contrib/markers/browser/markersView.h

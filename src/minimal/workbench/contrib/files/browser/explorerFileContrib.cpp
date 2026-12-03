@@ -1,8 +1,8 @@
 #include "platform/theme/common/themeService.h"
-#include "FileExplorerContribution.h"
+#include "explorerFileContrib.h"
 
-#include "FileExplorerView.h"
-#include "TextEditorProvider.h"
+#include "explorerViewlet.h"
+#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"

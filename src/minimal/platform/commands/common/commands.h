@@ -11,7 +11,7 @@
 // 命令 = handler（`CommandsRegistry`）+ 展示元数据（同 id 空间）；元数据只描述
 // 标题/分类/图标/when/shortcut，供菜单、命令面板、快捷键编辑器读取。
 
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QList>
@@ -87,7 +87,7 @@ constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::
 // `registerCommand(id, handler)` 给可执行面；两者同一个 id 空间，缺 handler 即不可执行。
 // command 库保持纯契约：不认识业务意图层、不链 contrib、无 Widgets。
 
-#include "base/common/Result.h"
+#include "base/common/errors.h"
 
 #include <QHash>
 #include <QList>

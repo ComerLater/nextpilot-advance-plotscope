@@ -3,7 +3,7 @@
 #include "platform/actions/common/actions.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
-#include "workbench/services/extensions/common/ExtensionDescription.h"
+#include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/services/extensions/common/extensions.h"
 #include "platform/theme/common/themeService.h"
 
