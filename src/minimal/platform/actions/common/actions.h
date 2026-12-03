@@ -13,6 +13,9 @@
 #include <QStringList>
 #include <QVariant>
 #include <functional>
+#include "base/common/errors.h"
+#include "base/common/lifecycle.h"
+#include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::workbench {
@@ -141,6 +144,49 @@ private:
 // 对位 VSCode `export const MenuRegistry`：模块级单例，不是服务。
 // 对位基准 `MenuItem`/`MenuRegistry` 的进程级登记面。
 MenuRegistry &menuRegistry();
+
+// ---- Action2 / registerAction2（对位 vs/platform/actions/common/actions.ts:760-874）----
+// VSCode 用一个 descriptor 同时声明命令、菜单、快捷键、命令面板入口，registerAction2
+// 把它拆成 CommandsRegistry.registerCommand + MenuRegistry.appendMenuItem + 元数据三处登记。
+
+struct Action2MenuItem
+{
+    QString menuId; // VSCode MenuId（本仓 `menubar/<pageId>` 等字符串）
+    QString group;  // IMenuItem.group
+    QString when;   // precondition/when
+    QString label;
+    QString icon;
+    int order = 0;
+    bool large = false;
+};
+
+// 对位 `IAction2Options`（title/category/f1/menu/keybinding 合并后的 descriptor）。
+struct Action2Descriptor
+{
+    QString id;       // 命令 id
+    QString title;    // ICommandAction.title
+    QString category; // ICommandAction.category
+    QString icon;
+    QString shortcut; // keybinding（字符串，注册进 KeybindingsRegistry 由调用方处理）
+    QString when;     // precondition
+    bool f1 = false;  // 是否进命令面板
+    QList<Action2MenuItem> menu;
+};
+
+// 对位 `abstract class Action2`（actions.ts:815-818）：desc + run(accessor, args)。
+class IAction2
+{
+public:
+    virtual ~IAction2() = default;
+    virtual const Action2Descriptor &descriptor() const = 0;
+    virtual ::nextpilot::plotscope::foundation::Result<QVariant>
+    run(const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args) = 0;
+};
+
+// 对位 `registerAction2(ctor)`（actions.ts:821-874）：descriptor 拆成命令 handler
+// （首参 accessor）+ 命令元数据 + 每个 menu 的菜单项三处登记，返回 disposable。
+::nextpilot::plotscope::base::IDisposable *
+registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus);
 
 } // namespace nextpilot::plotscope::workbench
 

@@ -369,3 +369,23 @@
 **未纳入本批**：`test_view_registry.cpp`、`test_gui.cpp`、`tests/e2e/cmd-ext/test_cmd_ext.cpp` 引用的 `registry::ViewRegistry` 属 product/core 侧另一个类（该类定义与 `ViewRegistry.h` 全仓已不存在，完整产品入口已删除），是历史死测试代码，`PS_WORKBENCH_ONLY=ON` 下不参与构建；留待阶段2/3 按 VSCode 贡献模型重建时一并处理。
 
 **验收**：build-ccache + build-debug 双配置 `cmake --build -j4` 绿；ctest 32/32 双绿；架构守卫 + libs/层契约全过。commit/push preflight（pinned clang-format 23.1.5）待跑。未合并/未关 issue/未推 main。
+
+---
+
+## 执行回执：阶段3-第1轮 Action2 基础设施（用户选"完整1:1分多轮"）
+
+用户拍板完整 1:1（含 Action2），并选"分多轮"推进。本轮落地 VSCode `Action2`/`registerAction2` 地基（基准 `vs/platform/actions/common/actions.ts:760-874`），作为后续把 shell action 内聚到 action 类的前置机制。
+
+**基准事实**：`Action2` = `desc` + `run(accessor, args)`；`registerAction2` 把一个 descriptor 拆成 `CommandsRegistry.registerCommand`（handler 首参 ServicesAccessor）+ 命令元数据 + 每个 menu 的 `MenuRegistry.appendMenuItem` 三处登记，返回 disposable 整批撤销。
+
+**本轮改动（7 文件 + 1 测试）**：
+
+- `platform/commands/common/commands.h/.cpp`：新增 `AccessorCommandHandler`（首参 `ServicesAccessor`，对位 VSCode `ICommandHandler`）+ `registerCommand` 重载 + `setAccessorProvider`（组合根注入）；与旧 `CommandHandler(args)` 共存于同一 id 空间，executeById 优先 accessor handler。向后兼容，39 处旧调用不受影响。
+- `platform/actions/common/actions.h/.cpp`：新增 `Action2Descriptor`/`Action2MenuItem`/`IAction2` + `registerAction2`（对位 actions.ts）；`ps_actions` 链接 `ps_commands`（对位基准 actions.ts 依赖 commands.ts，无环）。
+- `workbench/services/commands/common/commandService.h`：`registerAction`/`setAccessorProvider` 门面。
+- `workbench.common.main.cpp`：CommandService 注册时注入 accessor provider（捕获构造期 accessor 的 lookup 闭包，绑定同一 ServiceCollection，晚注册服务亦可查）。
+- `test_actions.cpp`：Action2 语义验证——注册（命令 handler/元数据/菜单项）、执行（run 收 accessor + 结果回传）、dispose 三处撤销，全部对位基准语义跑通。
+
+**为何是"地基轮"**：本仓 14 个 shell action handler 深度依赖 Workbench 的 QWidget 私有状态（`grab()`/`m_parts.*`/`saveState()`），完整内聚需先造 `IWorkbenchLayoutService`/`IWindowService`/`IProductService` 等服务层（后续轮次）。本轮先把机制地基立住并用测试锁住基准语义，避免一次性大爆炸。
+
+**验收**：build-ccache + build-debug 双配置绿，ctest 32/32 双绿（含新增 Action2 语义验证），架构守卫 + libs/层契约全过（158 条跨 target 依赖无倒挂）。commit/push preflight 见下一条回填。未合并/未关 issue/未推 main。

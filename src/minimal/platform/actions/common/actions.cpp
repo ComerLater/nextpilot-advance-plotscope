@@ -167,4 +167,87 @@ MenuRegistry &menuRegistry()
     return instance;
 }
 
+// ---- registerAction2（对位 vs/platform/actions/common/actions.ts:821-874）----
+namespace {
+
+class Action2Registration final : public ::nextpilot::plotscope::base::IDisposable
+{
+public:
+    Action2Registration(::nextpilot::plotscope::commands::CommandsRegistry *commands, MenuRegistry *menus,
+                        QString commandId, QString owner, QStringList menuIds)
+        : m_commands(commands), m_menus(menus), m_commandId(std::move(commandId)), m_owner(std::move(owner)),
+          m_menuIds(std::move(menuIds))
+    {
+    }
+
+    void dispose() override
+    {
+        if (m_disposed)
+            return;
+        m_disposed = true;
+        if (m_commands)
+        {
+            m_commands->unregisterCommand(m_commandId);
+            m_commands->removeCommandMetadata(m_owner);
+        }
+        if (m_menus)
+            for (const QString &menuId : m_menuIds)
+                m_menus->removeMenuItems(menuId, m_owner);
+    }
+
+private:
+    ::nextpilot::plotscope::commands::CommandsRegistry *m_commands;
+    MenuRegistry *m_menus;
+    QString m_commandId;
+    QString m_owner;
+    QStringList m_menuIds;
+    bool m_disposed = false;
+};
+
+} // namespace
+
+::nextpilot::plotscope::base::IDisposable *
+registerAction2(IAction2 *action, ::nextpilot::plotscope::commands::CommandsRegistry &commands, MenuRegistry &menus)
+{
+    if (!action)
+        return nullptr;
+    const Action2Descriptor &desc = action->descriptor();
+    if (desc.id.isEmpty())
+        return nullptr;
+
+    const QString owner = desc.id;
+
+    ::nextpilot::plotscope::commands::CommandMetadata metadata;
+    metadata.id = desc.id;
+    metadata.title = desc.title;
+    metadata.category = desc.category;
+    metadata.icon = desc.icon;
+    metadata.when = desc.when;
+    metadata.shortcut = desc.shortcut;
+    metadata.provider = owner;
+    commands.addCommandMetadata(metadata);
+
+    commands.registerCommand(desc.id, [action](const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor,
+                                               const QVariantMap &args) { return action->run(accessor, args); });
+
+    QStringList menuIds;
+    for (const Action2MenuItem &mi : desc.menu)
+    {
+        IMenuItem item;
+        item.command = desc.id;
+        item.group = mi.group;
+        item.when = mi.when.isEmpty() ? desc.when : mi.when;
+        item.label = mi.label.isEmpty() ? desc.title : mi.label;
+        item.icon = mi.icon.isEmpty() ? desc.icon : mi.icon;
+        item.order = mi.order;
+        item.large = mi.large;
+        item.owner = owner;
+        menus.appendMenuItem(mi.menuId, item);
+        menuIds.append(mi.menuId);
+    }
+    menuIds.removeDuplicates();
+
+    return new Action2Registration(&commands, &menus, desc.id, owner, std::move(menuIds));
+}
+
 } // namespace nextpilot::plotscope::workbench

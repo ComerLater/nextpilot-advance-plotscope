@@ -18,19 +18,48 @@ ContextKeyExpr CommandsRegistry::compileCached(const QString &source, QString *e
 
 bool CommandsRegistry::registerCommand(const QString &id, CommandHandler handler)
 {
-    if (id.isEmpty() || !handler || m_handlers.contains(id))
+    if (id.isEmpty() || !handler || m_handlers.contains(id) || m_accessorHandlers.contains(id))
         return false; // 先到者为准（VSCode CommandsRegistry 同口径）
     m_handlers.insert(id, std::move(handler));
     return true;
 }
 
-bool CommandsRegistry::unregisterCommand(const QString &id) { return m_handlers.remove(id) > 0; }
+bool CommandsRegistry::registerCommand(const QString &id, AccessorCommandHandler handler)
+{
+    if (id.isEmpty() || !handler || m_handlers.contains(id) || m_accessorHandlers.contains(id))
+        return false;
+    m_accessorHandlers.insert(id, std::move(handler));
+    return true;
+}
 
-bool CommandsRegistry::hasHandler(const QString &id) const { return m_handlers.contains(id); }
+bool CommandsRegistry::unregisterCommand(const QString &id)
+{
+    const int a = m_handlers.remove(id);
+    const int b = m_accessorHandlers.remove(id);
+    return a + b > 0;
+}
+
+bool CommandsRegistry::hasHandler(const QString &id) const
+{
+    return m_handlers.contains(id) || m_accessorHandlers.contains(id);
+}
 
 bool CommandsRegistry::executeById(const QString &id, const QVariantMap &args,
                                    nextpilot::plotscope::foundation::Result<QVariant> *out, QString *error) const
 {
+    // registerAction2 通道优先：handler 首参需要 ServicesAccessor（对位 VSCode）。
+    const auto aIt = m_accessorHandlers.constFind(id);
+    if (aIt != m_accessorHandlers.constEnd())
+    {
+        const ::nextpilot::plotscope::instantiation::ServicesAccessor accessor =
+            m_accessorProvider ? m_accessorProvider() : ::nextpilot::plotscope::instantiation::ServicesAccessor{};
+        const nextpilot::plotscope::foundation::Result<QVariant> result = (*aIt)(accessor, args);
+        if (out)
+            *out = result;
+        if (!result.ok() && error)
+            *error = result.error().message;
+        return result.ok();
+    }
     const auto it = m_handlers.constFind(id);
     if (it == m_handlers.constEnd())
     {
@@ -51,7 +80,10 @@ QStringList CommandsRegistry::commandIds() const
     QStringList out;
     for (auto it = m_handlers.constBegin(); it != m_handlers.constEnd(); ++it)
         out.append(it.key());
+    for (auto it = m_accessorHandlers.constBegin(); it != m_accessorHandlers.constEnd(); ++it)
+        out.append(it.key());
     out.sort();
+    out.removeDuplicates();
     return out;
 }
 

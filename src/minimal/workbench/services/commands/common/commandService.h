@@ -33,6 +33,16 @@ public:
     CommandsRegistry &registry() { return m_registry; }
     const CommandsRegistry &registry() const { return m_registry; }
 
+    // registerAction2 通道：对位 VSCode ICommandHandler（首参 ServicesAccessor）。
+    bool registerAction(const QString &id, AccessorCommandHandler handler)
+    {
+        return m_registry.registerCommand(id, std::move(handler));
+    }
+    void setAccessorProvider(CommandsRegistry::AccessorProvider provider)
+    {
+        m_registry.setAccessorProvider(std::move(provider));
+    }
+
     // ---- ICommandService ----
     bool registerCommand(const QString &id, CommandHandler h) override;
     nextpilot::plotscope::foundation::Result<QVariant> executeCommand(const QString &id,

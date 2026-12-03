@@ -95,8 +95,13 @@ void registerWorkbenchServices()
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
 
     registerSingleton(Extensions::CommandService,
-                      SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &) {
-                          return new commands::CommandService(commands::commandsRegistry());
+                      SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &accessor) {
+                          auto *service = new commands::CommandService(commands::commandsRegistry());
+                          // registerAction2 的命令 handler 首参需要 ServicesAccessor（对位 VSCode
+                          // 命令执行时从 InstantiationService 现取）。捕获 accessor 的 lookup 闭包：
+                          // 它绑定同一份 ServiceCollection，后续注册的服务也能查到。
+                          service->setAccessorProvider([accessor]() { return accessor; });
+                          return service;
                       }));
 
     registerSingleton(Extensions::StatusbarSpecs,

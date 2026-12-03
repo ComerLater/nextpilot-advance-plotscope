@@ -32,10 +32,13 @@ static int g_fail = 0;
 
 using nextpilot::plotscope::base::ActionBar;
 using nextpilot::plotscope::base::IAction;
+using nextpilot::plotscope::workbench::Action2Descriptor;
+using nextpilot::plotscope::workbench::Action2MenuItem;
+using nextpilot::plotscope::workbench::IAction2;
 using nextpilot::plotscope::workbench::IMenuItem;
 using nextpilot::plotscope::workbench::MenuId;
 using nextpilot::plotscope::workbench::MenuRegistry;
-
+using nextpilot::plotscope::workbench::registerAction2;
 
 int main(int argc, char **argv)
 {
@@ -102,6 +105,58 @@ int main(int argc, char **argv)
         OK(action->text() == QStringLiteral("改名"), "就地更新文本");
         OK(!action->isCheckable(), "就地更新勾选态");
         ActionBar::dispose(action);
+    }
+
+    // registerAction2（对位 vs/platform/actions/common/actions.ts:821-874）：
+    // 一个 descriptor 拆成命令 handler + 元数据 + 菜单项三处登记；run 收到 accessor；
+    // dispose 整批撤销。用基准语义跑一遍验证地基可用。
+    {
+        using namespace nextpilot::plotscope;
+        commands::CommandsRegistry commands;
+        MenuRegistry menus;
+
+        int accessorSeen = 0;
+        struct TestAction final : IAction2
+        {
+            Action2Descriptor d;
+            int *seen;
+            const Action2Descriptor &descriptor() const override { return d; }
+            foundation::Result<QVariant> run(const instantiation::ServicesAccessor &accessor,
+                                             const QVariantMap &) override
+            {
+                if (accessor.get(instantiation::ServiceIdentifier<void>{"probe"}) == nullptr)
+                    ++*seen; // accessor 可用（lookup 缺省返回空，但对象本身的 get 可调）
+                return foundation::Result<QVariant>{QVariant(42)};
+            }
+        } action;
+        action.d.id = QStringLiteral("test.action2");
+        action.d.title = QStringLiteral("测试动作2");
+        action.d.category = QStringLiteral("测试");
+        action.d.icon = QStringLiteral("gear");
+        action.d.shortcut = QStringLiteral("Ctrl+2");
+        action.seen = &accessorSeen;
+        Action2MenuItem mi;
+        mi.menuId = MenuId::menubar(QStringLiteral("test"));
+        mi.group = QStringLiteral("group.a");
+        action.d.menu.append(mi);
+
+        base::IDisposable *reg = registerAction2(&action, commands, menus);
+        OK(reg != nullptr, "registerAction2 返回 disposable");
+        OK(commands.hasHandler(QStringLiteral("test.action2")), "Action2 注册命令 handler");
+        OK(commands.getCommandMetadata(QStringLiteral("test.action2")) != nullptr, "Action2 注册命令元数据");
+        OK(menus.getMenuItems(mi.menuId).size() == 1, "Action2 登记菜单项");
+        OK(menus.getMenuItems(mi.menuId).first().command == QStringLiteral("test.action2"), "菜单项指向命令 id");
+
+        foundation::Result<QVariant> out{QVariant()};
+        OK(commands.executeById(QStringLiteral("test.action2"), {}, &out, nullptr) && out.value().toInt() == 42,
+           "Action2 命令可执行且 run 结果回传");
+        OK(accessorSeen == 1, "Action2 run 收到可用 accessor");
+
+        reg->dispose();
+        OK(!commands.hasHandler(QStringLiteral("test.action2")), "dispose 撤销命令 handler");
+        OK(commands.getCommandMetadata(QStringLiteral("test.action2")) == nullptr, "dispose 撤销元数据");
+        OK(menus.getMenuItems(mi.menuId).isEmpty(), "dispose 撤销菜单项");
+        delete reg;
     }
 
     std::printf(g_fail == 0 ? "全部通过\n" : "失败 %d 项\n", g_fail);

@@ -107,14 +107,26 @@ namespace nextpilot::plotscope::commands {
 // VSCode `CommandsRegistry.registerCommand` 的 handler 形态：入参即 args，返回结果。
 using CommandHandler = ::nextpilot::plotscope::commands::CommandHandler;
 
+// VSCode `ICommandHandler`（commands.ts）的 handler 形态：首参是 ServicesAccessor，
+// 供 registerAction2 注册的 action.run(accessor, args) 取服务。
+using AccessorCommandHandler = std::function<nextpilot::plotscope::foundation::Result<QVariant>(
+    const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args)>;
+
 class CommandsRegistry
 {
 public:
     // VSCode `CommandsRegistry.registerCommand`：id → handler，先到者为准；
     // 与描述表共用同一个 id 空间，不再有第二张执行表。
     bool registerCommand(const QString &id, CommandHandler handler);
+    // registerAction2 通道：handler 首参为 ServicesAccessor（对位 VSCode ICommandHandler）。
+    bool registerCommand(const QString &id, AccessorCommandHandler handler);
     bool unregisterCommand(const QString &id);
     bool hasHandler(const QString &id) const;
+
+    // 组合根注入：执行 accessor handler 时用它构造 ServicesAccessor（对位 VSCode
+    // 命令执行时从 InstantiationService 拿 accessor）。旧 CommandHandler 不需要它。
+    using AccessorProvider = std::function<::nextpilot::plotscope::instantiation::ServicesAccessor()>;
+    void setAccessorProvider(AccessorProvider provider) { m_accessorProvider = std::move(provider); }
 
     // 只按 handler 执行（VSCode 口径：没注册 handler 的命令不可执行）。
     bool executeById(const QString &id, const QVariantMap &args,
@@ -123,7 +135,7 @@ public:
     // 已登记 handler 的 id，排序后返回。
     QStringList commandIds() const;
     bool contains(const QString &id) const { return hasHandler(id); }
-    int count() const { return m_handlers.size(); }
+    int count() const { return m_handlers.size() + m_accessorHandlers.size(); }
 
     // 命令展示元数据：与 handler 同 id 空间、同一张命令表的另一半。
     bool addCommandMetadata(const CommandMetadata &metadata);
@@ -157,6 +169,8 @@ public:
 
 private:
     QHash<QString, CommandHandler> m_handlers;
+    QHash<QString, AccessorCommandHandler> m_accessorHandlers;
+    AccessorProvider m_accessorProvider;
     QList<CommandMetadata> m_metadata;
     ContextKeyService m_context;
     ContextKeyExpr compileCached(const QString &source, QString *error);
