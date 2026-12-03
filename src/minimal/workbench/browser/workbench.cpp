@@ -223,7 +223,7 @@ void Workbench::startup()
     m_statusbar = accessor.get(Extensions::StatusbarSpecs);
     m_log = accessor.get(Extensions::LogService);
     m_theme = accessor.get(Extensions::ThemeManager);
-    // 接口读回面（VSCode `vscode.theme`）：同一实例再登记一份，容器不拥有、不析构。
+    // 接口读回面（VSCode `themeService`）：同一实例再登记一份，容器不拥有、不析构。
     m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
     m_environmentService = accessor.get(Extensions::EnvironmentService);
     m_storageService = accessor.get(Extensions::StorageService);

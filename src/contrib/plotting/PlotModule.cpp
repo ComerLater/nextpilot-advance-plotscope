@@ -659,10 +659,10 @@ ExtensionDescription PlotModule::description() const { return extensionDescripti
 void PlotModule::initialize(InstantiationService &services)
 {
     namespace inst = nextpilot::plotscope::instantiation;
-    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("vscode.workspace"));
+    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("contextService"));
     auto *caps =
         services.getService<nextpilot::plotscope::uischema::IScriptCapabilities>(QStringLiteral("script.capabilities"));
-    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
     if (!ws || !caps || !cmds)
         return;
     m_handler = new Handler(ws->dataset(), ws->sources(), *ws, ws->derived(), *caps, this);

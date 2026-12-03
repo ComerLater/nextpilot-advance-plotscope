@@ -13,7 +13,7 @@
 namespace nextpilot::plotscope::instantiation {
 
 // 服务类型 → 规范 typeTag。默认用 RTTI 名；各服务接口可在自己的头文件里做
-// 全特化给出稳定可读 tag（如 "vscode.workspace"）。
+// 全特化给出稳定可读 tag（如 "contextService"）。
 template <class T> struct ServiceTypeTag
 {
     static QString value() { return QString::fromLatin1(typeid(T).name()); }
@@ -85,6 +85,6 @@ public:
 };
 
 // 容器自身也是服务（基准 `serviceCollection.set(IInstantiationService, this)`）。
-inline constexpr ServiceIdentifier<IInstantiationService> kInstantiationServiceId{"instantiation.service"};
+inline constexpr ServiceIdentifier<IInstantiationService> kInstantiationServiceId{"instantiationService"};
 
 } // namespace nextpilot::plotscope::instantiation

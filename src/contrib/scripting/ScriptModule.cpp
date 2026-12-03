@@ -106,8 +106,8 @@ void ScriptModule::initialize(InstantiationService &services)
     namespace inst = nextpilot::plotscope::instantiation;
     auto *caps =
         services.getService<nextpilot::plotscope::uischema::IScriptCapabilities>(QStringLiteral("script.capabilities"));
-    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("vscode.workspace"));
-    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("contextService"));
+    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
     if (!caps || !ws || !cmds)
         return;
     nextpilot::plotscope::uischema::IScriptCapabilities &capsRef = *caps;

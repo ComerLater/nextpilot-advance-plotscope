@@ -38,7 +38,7 @@ class ConfigurationService;
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<configuration::ConfigurationService>
 {
-    static QString value() { return QStringLiteral("vscode.configuration"); }
+    static QString value() { return QStringLiteral("configurationService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -106,6 +106,6 @@ namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
     ::nextpilot::plotscope::configuration::ConfigurationService>
-    ConfigurationService{"vscode.configuration"};
+    ConfigurationService{"configurationService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

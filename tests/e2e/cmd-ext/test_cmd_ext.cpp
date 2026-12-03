@@ -161,7 +161,7 @@ int main(int argc, char *argv[])
         CHECK(statuses.at(0).item.id == QLatin1String("hello.status"));
 
     // A8b-M2 裁定 52442006 Step 5 e2e：bind 把扩展包 views 声明灌进组合根的 ViewRegistry
-    // （views.registry）。读回真源就是它：工作台另有 IViewsService（views.readback）薄读面，
+    // （views.registry）。读回真源就是它：工作台另有 IViewsService（viewsService）薄读面，
     // 但那个服务由主窗口装配时登记——本测试不建主窗口，headless 下无工作台，故断言落真源。
     auto *services = &application.services();
     CHECK(services != nullptr);
@@ -181,9 +181,8 @@ int main(int argc, char *argv[])
         CHECK(viewsReg->declaredOwners().contains(QStringLiteral("plotscope.helloworld")));
     }
     auto *viewSvc =
-        services
-            ? services->getService<nextpilot::plotscope::workbench::IViewsService>(QStringLiteral("views.readback"))
-            : nullptr;
+        services ? services->getService<nextpilot::plotscope::workbench::IViewsService>(QStringLiteral("viewsService"))
+                 : nullptr;
     if (viewSvc)
     {
         const auto containers = viewSvc->containersIn(QStringLiteral("sidebar"));
@@ -225,7 +224,7 @@ int main(int argc, char *argv[])
             [](context::AppContext &, intent::IIntentExecutor &, QWidget *) -> QWidget * { return nullptr; },
             QStringLiteral("plotscope.helloworld")));
         CHECK(viewsReg->provider(QStringLiteral("hello.view")) != nullptr);
-        // headless 下 views.readback 由主窗口装配时登记；本测试不建主窗口，故该面可能缺位，
+        // headless 下 viewsService 由主窗口装配时登记；本测试不建主窗口，故该面可能缺位，
         // 只在服务在席时验证链路（缺位时跳过，不以此判红：打开视图是工作台的能力，不是命令接线的判据）。
         if (viewSvc)
             CHECK(viewSvc->openView(QStringLiteral("hello.view")) == nullptr);
@@ -313,9 +312,9 @@ int main(int argc, char *argv[])
             CHECK(countOk);
         }
     }
-    // editor.readback 与 views.readback 同源：主窗口装配时登记的工作台读面，headless 下缺位；
+    // editorService 与 viewsService 同源：主窗口装配时登记的工作台读面，headless 下缺位；
     // 声明与匹配的真证走 ViewRegistry（下面先断言真源，工作台面在席时再验打开链路）。
-    auto *editorSvc = services ? services->getService<IEditorService>(QStringLiteral("editor.readback")) : nullptr;
+    auto *editorSvc = services ? services->getService<IEditorService>(QStringLiteral("editorService")) : nullptr;
     // CHECK 只记账不中断，取不到真源时不能继续解引用（否则是段错误而不是一条失败）。
     if (viewsReg)
     {
@@ -391,10 +390,10 @@ int main(int argc, char *argv[])
         ResourceRef settingsRef{QStringLiteral("settings:"), QStringLiteral("application/json"),
                                 QStringLiteral("设置")};
         CHECK(viewsReg->editorViewTypeFor(settingsRef) == QLatin1String("workbench.editor.settings2"));
-        // 打开页与页内交互都是工作台读面能力（editor.readback 由主窗口装配登记）；headless 无工作台则跳过，
+        // 打开页与页内交互都是工作台读面能力（editorService 由主窗口装配登记）；headless 无工作台则跳过，
         // 缺席不判红——asar 前的断言已由 ViewRegistry 真源给出等价证据。
         if (!editorSvc)
-            std::fprintf(stderr, "skip: settings editor 交互段（headless 无 editor.readback）\n");
+            std::fprintf(stderr, "skip: settings editor 交互段（headless 无 editorService）\n");
         if (editorSvc)
         {
             // 打开（openEditor 全链：providerFor → canOpen → createEditor）拿到的就是不透明控件。

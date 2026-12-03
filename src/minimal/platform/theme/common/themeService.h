@@ -42,6 +42,6 @@ public:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IThemeService>
-    ThemeService{"vscode.theme"};
+    ThemeService{"themeService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

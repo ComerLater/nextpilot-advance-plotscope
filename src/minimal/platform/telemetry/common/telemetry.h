@@ -46,7 +46,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<telemetry::ITelemetryService>
 {
-    static QString value() { return QStringLiteral("vscode.telemetry"); }
+    static QString value() { return QStringLiteral("telemetryService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -54,6 +54,6 @@ template <> struct ServiceTypeTag<telemetry::ITelemetryService>
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::telemetry::ITelemetryService>
-    TelemetryService{"vscode.telemetry"};
+    TelemetryService{"telemetryService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

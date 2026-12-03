@@ -284,7 +284,7 @@ private:
     int m_fullscreenCell = -1; // >=0 表示某 cell 处于全屏（其它 cell 面板被隐藏）
     // 全屏时被隐藏的其它面板：退出时只恢复这一批，用户自己关掉的不会被重新打开。
     QVector<QPointer<DockedAxes>> m_fullscreenHidden;
-    // vscode.workspace 事件订阅（取代直连 DatasetRegistry/SourceRegistry 的 Qt 信号）。
+    // contextService 事件订阅（取代直连 DatasetRegistry/SourceRegistry 的 Qt 信号）。
     nextpilot::plotscope::foundation::Subscription m_sourceAddedSub;
     nextpilot::plotscope::foundation::Subscription m_sourceChangedSub;
     nextpilot::plotscope::foundation::Subscription m_datasetAddedSub;

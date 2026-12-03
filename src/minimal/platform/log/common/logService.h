@@ -53,6 +53,6 @@ private:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::log::LogService> LogService{
-    "vscode.log"};
+    "logService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

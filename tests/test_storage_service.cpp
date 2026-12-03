@@ -31,7 +31,7 @@ using nextpilot::plotscope::instantiation::ServiceTypeTag;
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    CHECK(ServiceTypeTag<IStorageService>::value() == QStringLiteral("vscode.storage"));
+    CHECK(ServiceTypeTag<IStorageService>::value() == QStringLiteral("storageService"));
 
     QTemporaryDir dir;
     CHECK(dir.isValid());

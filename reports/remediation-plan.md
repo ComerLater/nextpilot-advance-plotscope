@@ -137,12 +137,38 @@
 
 ---
 
+## 补充审计（2026-12-03 21:05，另一 agent 严格判据）—— 追加轮 9/10
+
+来源：`reports/audit-313-strict-1to1.md`（IKZX9P 评论 52602337）。判据更严且机械：**文件名逐字符对齐、类型名=基准同文件类型名（不造 I 前缀/Descriptor/Spec/Entry 后缀）、同名类型在基准同一文件**；内容可裁剪，名称/位置/存在性不符才算违例。结论：167 文件中 162 有基准同路径，5 无；170 个类型中 102 与基准同路径类型集合不符（74 个基准全库无同名）。**主审计已逐条核验关键断言**：基准 actions/ 下确为 14 个 `*Actions.ts` 无 `workbenchActions.ts`；基准 `Action2`/`IAction2Options`（actions.ts:812/816）确证，本仓 `IAction2`/`Action2Descriptor` 是自造名——报告属实。
+
+这两条是对用户"六维"里**命名/目录**维的细化，之前 9 轮覆盖不足，追加：
+
+### 轮 9：类型名/文件名/位置对齐（严格判据）
+
+- **30 个明确类型名**按报告第三节改回基准原名（`IAction2`→`Action2`、`Action2Descriptor`→`IAction2Options`、`Action2MenuItem`→`IMenuItem`、`CommandMetadata`→`ICommandMetadata`、`DialogSeverity`→`Severity`、`Notification`→`INotification`、`StorageService`→`IStorageService`、`LayoutPart`→`Part`、`CliProcessMain`→`CliMain`、`SettingsEditorProvider`→`SettingsEditor2` 等）。
+- **5 处类型放错文件**（第四节）：`IAction`→`base/common/actions.ts`、`MarkerSeverity`→`platform/markers/common/markers.ts`、`Parts` enum→`layoutService.ts`、`CommandPalette`→`workbench/contrib/quickaccess/browser/commandPalette.ts`。
+- **文件命名**：`SyntaxHighlighter.h/.cpp` 小写化或并入 `textEditor.h`（与轮6合并做）。
+- **验收**：报告第七节三条 shell 判据跑通——文件名小写化残留 0、基准无同路径文件 0（除登记项）、类型名集合逐文件比对贴映射表。
+
+### 轮 10：合并体拆分 + 自造类型清零
+
+- `workbenchActions.h/.cpp` 是**违例合并体**（基准无此文件，actions/ 下 14 个 `*Actions.ts`）：按职责拆并到 `layoutActions`/`navigationActions`/`helpActions`/`windowActions`/`workspaceActions` 等基准文件（与阶段3 Action2 迁移衔接）。
+- **74 个基准全库无同名类型**（第五节）：逐项给依据——声明层 17 项（ContributesDoc/ContributedXxx/ConfigurationNode 等）按基准 `IExtensionContributions` 强类型拆或挂卡；native 扩展体系 7 项（本仓无 Node，AGENTS 豁免3，挂卡）；Qt/SARibbon 2 项（RibbonPageDescriptor/RibbonGroupDescriptor，登记形式差异）；owner 保留项（`IEditorInput`/`IEditorProvider`/`ResourceRef`/`SyntaxHighlighter`/`ps_native_abi`）；其余自造逐个给依据或挂卡。
+- **通用词同名占用**（`Entry`/`Item`/`Row`/`Message`）加模块前缀。
+- 实现逻辑偏离 3 处（第六节）：重名抛错 + `ContextKeyExpr.and`（已在轮4）、f1 分支补 `MenuId.CommandPalette` + `MenuRegistry.addCommand`（本仓命令面板走 metadata，需判定对位方式）。
+- **验收**：六维核对 + 三条机械判据 + 双配置 build/ctest/preflight 全绿。
+
+**轮次顺序调整**：轮 9/10 排在轮 8 之后（类型名改名依赖前面机制/id 稳定），但其中"类型放错文件"可与对应轮次合并做；不跨轮积压。
+
+---
+
 ## 全局验收标准（每轮）
 
 - **形**：`CI=1 cmake --build build-ccache -j4` + `build-debug` 全绿。
 - **质**：`ctest -j4` 32/32 全绿，且每轮对改动项用**基准语义输入跑一遍**验证行为一致（AGENTS §6 判定法）——编译通过不等于质对齐；重复登记/错误分支/时序都要测到。
 - **门禁**：`--stage commit` + `--stage push` preflight FAIL=0（带 `PS_CLANG_FORMAT=/tmp/cf23/x/...` 环境变量，否则 hook 误判历史格式）。
 - **留痕**：提交信息写基准 `vs/<path>:<line>`；推送 Gitee 分支 `refactor/1to1-layout-include-ikzx9p`；issue IKZX9P 回填。
+- **严格判据**（报告 `audit-313-strict-1to1.md` 第七节，每轮收尾跑）：① 文件名大写残留 0（除登记项）；② 基准无同路径文件 0（除 workbenchActions/SyntaxHighlighter/ps_native_abi 三项登记）；③ 类型名集合逐文件比对贴映射表。
 
 ## 风险与回滚
 

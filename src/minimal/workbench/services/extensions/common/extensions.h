@@ -111,6 +111,6 @@ public:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IExtensionService>
-    ExtensionService{"vscode.extensions"};
+    ExtensionService{"extensionService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

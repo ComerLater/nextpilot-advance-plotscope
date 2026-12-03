@@ -136,7 +136,7 @@ public:
 
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override
     {
-        auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+        auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
         if (cmds)
             cmds->registerCommand(QStringLiteral("probe.ping"), nextpilot::plotscope::workbench::asCommandHandler(
                                                                     new ProbeHandler, QStringLiteral("probe.ping")));
@@ -1279,7 +1279,7 @@ int main(int argc, char **argv)
         auto *hostServices = &isolated.services();
         CHECK(hostServices != nullptr);
         auto *cmds =
-            hostServices->getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+            hostServices->getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
         CHECK(cmds != nullptr);
         const QStringList plotCommands = {QStringLiteral("plot.render"), QStringLiteral("plot.channel"),
                                           QStringLiteral("plot.instrument"), QStringLiteral("plot.layout.save"),

@@ -52,7 +52,7 @@ struct PlotActions
     {
         if (!services)
             return;
-        if (auto *status = services->getService<workbench::IStatusbarService>(QStringLiteral("vscode.statusbar")))
+        if (auto *status = services->getService<workbench::IStatusbarService>(QStringLiteral("statusbarService")))
             status->flash(text);
     }
 
@@ -83,7 +83,7 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
 {
     if (!services || !appCtx || !executor)
         return false;
-    auto *commands = services->getService<workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *commands = services->getService<workbench::ICommands>(QStringLiteral("commandService"));
     if (!commands)
         return false;
 

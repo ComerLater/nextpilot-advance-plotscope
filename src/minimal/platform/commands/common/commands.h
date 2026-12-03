@@ -71,7 +71,7 @@ using ICommands = ::nextpilot::plotscope::commands::ICommandService;
 // 服务标识（对位 VSCode commands.ts 内 Extensions 常量；去 k 前缀）。
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::commands::ICommandService>
-    CommandService{"vscode.commands"};
+    CommandService{"commandService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench
 

@@ -72,6 +72,6 @@ public:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IViewsService>
-    ViewsService{"views.readback"};
+    ViewsService{"viewsService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

@@ -88,7 +88,7 @@ private:
     nextpilot::plotscope::dataset::ISourceAccess &m_sources;
     nextpilot::plotscope::intent::IIntentExecutor &m_executor;
 
-    // vscode.workspace 事件订阅（取代直连 registry 的 Qt 信号）。
+    // contextService 事件订阅（取代直连 registry 的 Qt 信号）。
     nextpilot::plotscope::foundation::Subscription m_datasetAddedSub;
     nextpilot::plotscope::foundation::Subscription m_datasetRemovedSub;
     nextpilot::plotscope::foundation::Subscription m_sourceAddedSub;

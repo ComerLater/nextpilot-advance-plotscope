@@ -52,7 +52,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<dialogs::IDialogService>
 {
-    static QString value() { return QStringLiteral("vscode.dialogs"); }
+    static QString value() { return QStringLiteral("dialogService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -60,6 +60,6 @@ template <> struct ServiceTypeTag<dialogs::IDialogService>
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::dialogs::IDialogService>
-    DialogService{"vscode.dialogs"};
+    DialogService{"dialogService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

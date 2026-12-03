@@ -54,7 +54,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<notification::INotificationService>
 {
-    static QString value() { return QStringLiteral("vscode.notification"); }
+    static QString value() { return QStringLiteral("notificationService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -63,6 +63,6 @@ namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
     ::nextpilot::plotscope::notification::INotificationService>
-    NotificationService{"vscode.notification"};
+    NotificationService{"notificationService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

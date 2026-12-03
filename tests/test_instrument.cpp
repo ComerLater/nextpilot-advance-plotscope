@@ -331,7 +331,7 @@ int main(int argc, char *argv[])
                                                                &application.commands()));
     auto *plotEditorSvc = &application.services()
                               ? application.services().getService<nextpilot::plotscope::workbench::IEditorService>(
-                                    QStringLiteral("editor.readback"))
+                                    QStringLiteral("editorService"))
                               : nullptr;
     CHECK(plotEditorSvc != nullptr);
     nextpilot::plotscope::registry::ResourceRef inkRef;

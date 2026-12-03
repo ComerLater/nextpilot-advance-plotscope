@@ -789,7 +789,7 @@ int main(int argc, char *argv[])
     // A2c 判据：plot.properties 归位 owner plot。
     auto *plotViewsSvc = &application.services()
                              ? application.services().getService<nextpilot::plotscope::workbench::IViewsService>(
-                                   QStringLiteral("views.readback"))
+                                   QStringLiteral("viewsService"))
                              : nullptr;
     CHECK(plotViewsSvc && plotViewsSvc->viewForId(QStringLiteral("plot.properties")).owner == QStringLiteral("plot"));
 
@@ -809,7 +809,7 @@ int main(int argc, char *argv[])
 
         auto *editorsSvc = &application.services()
                                ? application.services().getService<nextpilot::plotscope::workbench::IEditorService>(
-                                     QStringLiteral("editor.readback"))
+                                     QStringLiteral("editorService"))
                                : nullptr;
         CHECK(editorsSvc != nullptr);
         if (editorsSvc)
@@ -848,7 +848,7 @@ int main(int argc, char *argv[])
     {
         auto *autoViewsSvc = &application.services()
                                  ? application.services().getService<nextpilot::plotscope::workbench::IViewsService>(
-                                       QStringLiteral("views.readback"))
+                                       QStringLiteral("viewsService"))
                                  : nullptr;
         CHECK(autoViewsSvc &&
               autoViewsSvc->viewForId(QStringLiteral("automotive.canBrowser")).owner == QStringLiteral("automotive"));
@@ -919,7 +919,7 @@ int main(int argc, char *argv[])
     {
         auto *viewsSvc = &application.services()
                              ? application.services().getService<nextpilot::plotscope::workbench::IViewsService>(
-                                   QStringLiteral("views.readback"))
+                                   QStringLiteral("viewsService"))
                              : nullptr;
         CHECK(viewsSvc != nullptr);
         auto *reg = &application.services()
@@ -1369,7 +1369,7 @@ int main(int argc, char *argv[])
         //  b) 不同 ref 各开一页签（复用语义归 provider：uri 相等才复用）。
         auto *viewsSvc = &application.services()
                              ? application.services().getService<nextpilot::plotscope::workbench::IViewsService>(
-                                   QStringLiteral("views.readback"))
+                                   QStringLiteral("viewsService"))
                              : nullptr;
         CHECK(viewsSvc != nullptr);
         CHECK(viewsSvc->viewForId(QStringLiteral("data.datasetTree")).owner == QStringLiteral("data"));

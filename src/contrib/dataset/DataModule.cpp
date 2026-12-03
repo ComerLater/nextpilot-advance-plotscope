@@ -52,8 +52,8 @@ ExtensionDescription DataModule::description() const { return extensionDescripti
 
 void DataModule::initialize(InstantiationService &services)
 {
-    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("vscode.workspace"));
-    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("contextService"));
+    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
     auto *caps =
         services.getService<nextpilot::plotscope::uischema::IScriptCapabilities>(QStringLiteral("script.capabilities"));
     if (!ws || !cmds || !caps)

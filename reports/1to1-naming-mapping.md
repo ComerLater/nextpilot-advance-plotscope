@@ -574,3 +574,35 @@
 3. **B-1~B-7（空壳）**：DialogService 接真实弹窗或按基准撤销注册；Telemetry 保留 Null（基准对位）但去掉无用的 Workbench 成员；ribbonPages/Groups 统一到 MenuRegistry 单一源或删字段；themeTokens 补 parseContributes 分支；actions/activities 死字段删除；registerContributionCommands 改为真注册或删。
 4. **A-4（契约补齐/登记）**：按基准补方法或显式登记裁剪边界。
 5. **用户新指令（已登记自造删除）**：ResourceRef → 基准 URI/QString；ConfigurationNode.id 删除或登记；IconRegistry 保留（基准存在）；已删的无需动。
+
+---
+
+## 执行回执：整改轮1 —— 15 个 DI 服务 id 回归基准裸名
+
+用户"开工"后从轮1（机械改名、风险最低）执行。逐字核对基准 `createDecorator<T>('裸名')` 后，把 15 个自造 id 改回基准原名。
+
+| 本仓旧 id             | 基准新 id            | 基准位置                                              |
+| --------------------- | -------------------- | ----------------------------------------------------- |
+| vscode.commands       | commandService       | platform/commands/common/commands.ts:15               |
+| vscode.configuration  | configurationService | platform/configuration/common/configuration.ts:15     |
+| instantiation.service | instantiationService | platform/instantiation/common/instantiation.ts:41     |
+| vscode.workspace      | contextService       | platform/workspace/common/workspace.ts:16             |
+| vscode.environment    | environmentService   | platform/environment/common/environment.ts:10         |
+| vscode.dialogs        | dialogService        | platform/dialogs/common/dialogs.ts:290                |
+| vscode.notification   | notificationService  | platform/notification/common/notification.ts:17       |
+| vscode.storage        | storageService       | platform/storage/common/storage.ts:19                 |
+| vscode.telemetry      | telemetryService     | platform/telemetry/common/telemetry.ts:9              |
+| vscode.log            | logService           | platform/log/common/log.ts:21                         |
+| vscode.theme          | themeService         | platform/theme/common/themeService.ts:17              |
+| vscode.statusbar      | statusbarService     | workbench/services/statusbar/browser/statusbar.ts:15  |
+| editor.readback       | editorService        | workbench/services/editor/common/editorService.ts:17  |
+| views.readback        | viewsService         | workbench/services/views/common/viewsService.ts:12    |
+| vscode.extensions     | extensionService     | workbench/services/extensions/common/extensions.ts:39 |
+
+**改动**：36 文件（含 src/contrib 业务侧 10 处硬编码 getService id、tests 的 ServiceTypeTag::value() 断言与 getService 调用、代码注释）。全局替换 + 残留检查（src/tests 0 残留）。ServiceTypeTag 特化 value 与 ServiceIdentifier 字面值同步（抽查 workspace.h:48/:57 一致），保证 DI 双键查找不失配。
+
+**形质一致**：不只是改名——`getService<T>` 取用面（含业务侧）同步改，ctest 运行时验证服务仍能取到（32/32 通过），证明改名后取用语义不变。
+
+**验收**：build-ccache 141 目标绿 + ctest 32/32；build-debug + ctest 见回填。未合并/未关 issue/未推 main。
+
+> 注：本轮回执"占位"写入，build-debug/preflight/推送结果在后续回填补充。

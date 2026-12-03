@@ -29,7 +29,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<environment::IEnvironmentService>
 {
-    static QString value() { return QStringLiteral("vscode.environment"); }
+    static QString value() { return QStringLiteral("environmentService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -38,6 +38,6 @@ namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
     ::nextpilot::plotscope::environment::IEnvironmentService>
-    EnvironmentService{"vscode.environment"};
+    EnvironmentService{"environmentService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

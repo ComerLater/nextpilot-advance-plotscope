@@ -18,7 +18,7 @@ class QEventLoop;
 namespace nextpilot::plotscope::script {
 
 // Lua 引擎：封装 Lua VM，把命令服务注入为全局对象 app（ps 为兼容别名）。
-// 脚本经 app.call(op, params) 走 vscode.commands；不碰 QWidget 或模块内部指针。
+// 脚本经 app.call(op, params) 走 commandService；不碰 QWidget 或模块内部指针。
 class LuaEngine
 {
 public:

@@ -308,9 +308,9 @@ ExtensionDescription WorkspaceModule::description() const { return extensionDesc
 
 void WorkspaceModule::initialize(InstantiationService &services)
 {
-    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("vscode.workspace"));
+    auto *ws = services.getService<nextpilot::plotscope::workbench::IWorkspace>(QStringLiteral("contextService"));
     auto *window = services.getService<nextpilot::plotscope::workbench::IWindow>(QStringLiteral("vscode.window"));
-    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *cmds = services.getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
     if (!ws || !window || !cmds)
         return;
     m_handler = new Handler(*ws, *window, *cmds, this);

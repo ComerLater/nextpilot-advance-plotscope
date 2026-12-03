@@ -48,6 +48,6 @@ public:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IEditorService>
-    EditorService{"editor.readback"};
+    EditorService{"editorService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

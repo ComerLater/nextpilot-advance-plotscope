@@ -27,14 +27,13 @@ bool installDataCommands(nextpilot::plotscope::instantiation::InstantiationServi
 {
     if (!services || !appCtx || !executor)
         return false;
-    auto *commands =
-        services->getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("vscode.commands"));
+    auto *commands = services->getService<nextpilot::plotscope::workbench::ICommands>(QStringLiteral("commandService"));
     if (!commands)
         return false;
     const auto *hints =
         services->getService<nextpilot::plotscope::workbench::IFormatHints>(QStringLiteral("format.hints"));
     auto *statusbar =
-        services->getService<nextpilot::plotscope::workbench::IStatusbarService>(QStringLiteral("vscode.statusbar"));
+        services->getService<nextpilot::plotscope::workbench::IStatusbarService>(QStringLiteral("statusbarService"));
 
     int installed = 0;
     const QStringList drivers = hints ? hints->formatIds() : QStringList();

@@ -45,7 +45,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<workspace::IWorkspaceContextService>
 {
-    static QString value() { return QStringLiteral("vscode.workspace"); }
+    static QString value() { return QStringLiteral("contextService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -54,6 +54,6 @@ namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<
     ::nextpilot::plotscope::workspace::IWorkspaceContextService>
-    WorkspaceService{"vscode.workspace"};
+    WorkspaceService{"contextService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

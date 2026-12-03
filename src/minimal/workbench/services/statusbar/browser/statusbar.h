@@ -26,6 +26,6 @@ public:
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::workbench::IStatusbarService>
-    StatusbarService{"vscode.statusbar"};
+    StatusbarService{"statusbarService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

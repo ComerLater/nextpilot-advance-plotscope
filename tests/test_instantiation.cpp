@@ -36,7 +36,7 @@ int FakeOwned::alive = 0;
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<FakeWorkspace>
 {
-    static QString value() { return QStringLiteral("vscode.workspace"); }
+    static QString value() { return QStringLiteral("contextService"); }
 };
 template <> struct ServiceTypeTag<FakeWindow>
 {
@@ -48,7 +48,7 @@ template <> struct ServiceTypeTag<FakeOwned>
 };
 } // namespace nextpilot::plotscope::instantiation
 
-constexpr ServiceIdentifier<FakeWorkspace> kWorkspaceId{"vscode.workspace"};
+constexpr ServiceIdentifier<FakeWorkspace> kWorkspaceId{"contextService"};
 constexpr ServiceIdentifier<FakeWindow> kWindowId{"vscode.window"};
 constexpr ServiceIdentifier<FakeOwned> kOwnedId{"test.owned"};
 

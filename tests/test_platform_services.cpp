@@ -43,7 +43,7 @@ using nextpilot::plotscope::instantiation::ServiceTypeTag;
 static void testWorkspace()
 {
     using namespace nextpilot::plotscope::workspace;
-    CHECK(ServiceTypeTag<IWorkspaceContextService>::value() == "vscode.workspace");
+    CHECK(ServiceTypeTag<IWorkspaceContextService>::value() == "contextService");
 
     WorkspaceService empty;
     CHECK(empty.isEmpty());
@@ -70,7 +70,7 @@ static void testEnvironment()
     CHECK(env.userDataDir() == "/data");
     CHECK(env.extensionsDir() == "/ext");
     CHECK(env.isDevelopment());
-    CHECK(ServiceTypeTag<IEnvironmentService>::value() == "vscode.environment");
+    CHECK(ServiceTypeTag<IEnvironmentService>::value() == "environmentService");
 }
 
 static void testNotification()
@@ -94,7 +94,7 @@ static void testNotification()
     CHECK(received.at(3).source == "status"); // status 走独立方法，落 source=status
     CHECK(received.at(3).severity == Severity::Info);
     CHECK(received.at(3).timestampMs > 0);
-    CHECK(ServiceTypeTag<INotificationService>::value() == "vscode.notification");
+    CHECK(ServiceTypeTag<INotificationService>::value() == "notificationService");
 }
 
 static void testDialogs()
@@ -108,7 +108,7 @@ static void testDialogs()
     dlg.warn("w2");
     dlg.error("e2");
     dlg.show("raw", DialogSeverity::Warning);
-    CHECK(ServiceTypeTag<IDialogService>::value() == "vscode.dialogs");
+    CHECK(ServiceTypeTag<IDialogService>::value() == "dialogService");
 }
 
 static void testTelemetry()
@@ -120,7 +120,7 @@ static void testTelemetry()
     tm.publicLog("a", {{"k", "v"}}, {{"ms", 1.5}});
     tm.publicLog("b");
     CHECK(tm.telemetryLevel() == TelemetryLevel::Off);
-    CHECK(ServiceTypeTag<ITelemetryService>::value() == "vscode.telemetry");
+    CHECK(ServiceTypeTag<ITelemetryService>::value() == "telemetryService");
 }
 
 static void testAccessorIntegration()
@@ -132,11 +132,11 @@ static void testAccessorIntegration()
     dialogs::DialogService dlg;
     telemetry::NullTelemetryService tm;
 
-    ServiceIdentifier<workspace::IWorkspaceContextService> kWorkspace{"vscode.workspace"};
-    ServiceIdentifier<environment::IEnvironmentService> kEnvironment{"vscode.environment"};
-    ServiceIdentifier<notification::INotificationService> kNotification{"vscode.notification"};
-    ServiceIdentifier<dialogs::IDialogService> kDialogs{"vscode.dialogs"};
-    ServiceIdentifier<telemetry::ITelemetryService> kTelemetry{"vscode.telemetry"};
+    ServiceIdentifier<workspace::IWorkspaceContextService> kWorkspace{"contextService"};
+    ServiceIdentifier<environment::IEnvironmentService> kEnvironment{"environmentService"};
+    ServiceIdentifier<notification::INotificationService> kNotification{"notificationService"};
+    ServiceIdentifier<dialogs::IDialogService> kDialogs{"dialogService"};
+    ServiceIdentifier<telemetry::ITelemetryService> kTelemetry{"telemetryService"};
 
     // 对位基准：注册只在集合上 `set(id, instance)`，容器构造只登记自身。
     auto collection = std::make_shared<ServiceCollection>();

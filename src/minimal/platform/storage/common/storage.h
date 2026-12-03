@@ -58,7 +58,7 @@ public:
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<storage::IStorageService>
 {
-    static QString value() { return QStringLiteral("vscode.storage"); }
+    static QString value() { return QStringLiteral("storageService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -66,6 +66,6 @@ template <> struct ServiceTypeTag<storage::IStorageService>
 namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::storage::IStorageService>
-    StorageService{"vscode.storage"};
+    StorageService{"storageService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

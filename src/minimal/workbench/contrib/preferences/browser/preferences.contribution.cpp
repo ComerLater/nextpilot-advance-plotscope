@@ -124,7 +124,7 @@ void SettingsContribution::initialize(InstantiationService &services)
     if (!commands->addCommandMetadata(metadata))
         qWarning() << "[SettingsContribution] 命令元数据登记失败:" << metadata.id;
 
-    // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editor.readback 由 Workbench::build
+    // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册，所以 handler 延迟到执行时再按服务名取，不在 initialize 里提前依赖。
     m_commandRegistered = commands->registerCommand(
         QString::fromLatin1(kOpenSettingsCommand), [services = &services](const QVariantMap &args) {
