@@ -139,6 +139,13 @@ set(PS_THIRDPARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty"
 add_subdirectory("${PS_THIRDPARTY_DIR}/lua" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/lua"
                  EXCLUDE_FROM_ALL)
 
+# Scintilla 5.6.9 + Lexilla 5.6.0（HPND）—— 文本编辑器内核与 Lua/Python lexer。
+# 只由产品侧编辑器 contribution 链接，不进 plotscope-minimal 闭包；见各自 VENDOR.md。
+add_subdirectory("${PS_THIRDPARTY_DIR}/scintilla" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/scintilla"
+                 EXCLUDE_FROM_ALL)
+add_subdirectory("${PS_THIRDPARTY_DIR}/lexilla" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/lexilla"
+                 EXCLUDE_FROM_ALL)
+
 add_subdirectory(minimal/base/common)
 
 # 实例化服务（VSCode platform/instantiation 对位）：按 id 注册/取用服务实例。
@@ -283,6 +290,9 @@ add_subdirectory(contrib/protocol)
 # plot 绘图页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
 add_subdirectory(contrib/plotting)
 
+# Scintilla 文本编辑器 Contribution：随产品目标链接，不进 minimal 闭包。
+add_subdirectory(contrib/scintillaeditor)
+
 
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。
 add_subdirectory(minimal/code)
@@ -291,7 +301,7 @@ add_subdirectory(minimal/code)
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。

@@ -144,6 +144,15 @@ if(PS_WORKBENCH_ONLY)
     add_test(NAME ps_test_settings_qtest COMMAND ps_test_settings_qtest)
     set_tests_properties(ps_test_settings_qtest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Scintilla 编辑器贡献：lexer 工厂、语言推断、编辑器注册与文件读写冒烟。
+    add_executable(ps_test_scintilla_editor test_scintilla_editor.cpp)
+    target_link_libraries(ps_test_scintilla_editor PRIVATE
+        ps_contrib_scintillaeditor ps_minimal
+        Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_scintilla_editor PROPERTIES AUTOMOC ON)
+    add_test(NAME ps_scintilla_editor COMMAND ps_test_scintilla_editor)
+    set_tests_properties(ps_scintilla_editor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # === A0-M7d 原生外部扩展（IKZ621）===
     # fixture 库：最小 native parser 示例 + 缺符号反例（MODULE = 运行时 dlopen，不链接）。
     # 产物名跨平台/跨配置统一为 lib*.so（禁 Debug "d" 后缀、禁平台前缀/后缀差异），

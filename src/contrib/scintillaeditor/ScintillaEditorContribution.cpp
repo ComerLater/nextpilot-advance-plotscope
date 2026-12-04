@@ -1,0 +1,74 @@
+#include "ScintillaEditorContribution.h"
+
+#include "ScintillaEditorProvider.h"
+#include "platform/theme/common/themeService.h"
+#include "workbench/common/contributions.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
+
+#include <QDebug>
+
+namespace nextpilot::plotscope::scintillaeditor {
+
+namespace {
+constexpr const char *kOwner = "core.scintillaEditor";
+constexpr const char *kViewType = "editor.scintilla";
+constexpr int kPriority = 20; // 高于内置文本(0)与 Lua 编辑器(10)，成为 .lua/.py 默认
+} // namespace
+
+ScintillaEditorContribution::ScintillaEditorContribution(
+    const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
+{
+    using namespace nextpilot::plotscope;
+    m_registry = accessor.get(workbench::Extensions::EditorResolverService);
+    auto *theme = accessor.get(workbench::Extensions::ThemeService);
+    if (!m_registry)
+        return;
+
+    workbench::IExtensionContributions doc;
+    workbench::IWebviewEditor editor;
+    editor.viewType = QString::fromLatin1(kViewType);
+    editor.displayName = QStringLiteral("Scintilla Text Editor");
+    workbench::ContributedEditorSelector luaSelector;
+    luaSelector.filenamePattern = QStringLiteral("*.lua");
+    workbench::ContributedEditorSelector pySelector;
+    pySelector.filenamePattern = QStringLiteral("*.py");
+    editor.selector.append(luaSelector);
+    editor.selector.append(pySelector);
+    editor.priority = kPriority;
+    doc.customEditors.append(editor);
+
+    // 对位 ScriptingContribution：先 validate 再 declare，失败不留半挂载。
+    if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
+        qWarning() << "[ScintillaEditorContribution] customEditor 声明失败";
+    else
+        m_registry->declare(doc, QString::fromLatin1(kOwner));
+
+    m_provider = std::make_unique<ScintillaEditorProvider>(theme);
+    m_registration =
+        m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+}
+
+void ScintillaEditorContribution::dispose()
+{
+    m_registration.reset();
+    m_provider.reset();
+    if (m_registry)
+        m_registry->undeclare(QString::fromLatin1(kOwner));
+}
+
+} // namespace nextpilot::plotscope::scintillaeditor
+
+namespace {
+
+const bool g_scintillaEditorContributionRegistered = []() {
+    using namespace nextpilot::plotscope;
+    workbench::registerWorkbenchContribution2(
+        QStringLiteral("core.scintillaEditor"),
+        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>([](const instantiation::ServicesAccessor &a) {
+            return new scintillaeditor::ScintillaEditorContribution(a);
+        }),
+        workbench::LifecyclePhase::Starting);
+    return true;
+}();
+
+} // namespace
