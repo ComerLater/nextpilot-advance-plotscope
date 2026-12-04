@@ -727,7 +727,7 @@ void Workbench::showEvent(QShowEvent *event)
             // 侧栏宽度必须等 ADS 的水平 splitter 真正就位后再拉；启动早期
             // setWidth 只能记区域尺寸，直接改 splitter 会因 sizes 为空而落空。
             const QVariant sideWidth =
-                configuration().scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.sideBar.width"));
+                configuration().scopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.width"));
             if (sideWidth.isValid())
                 m_parts.sidebar->setWidth(sideWidth.toInt());
             // 有上次保存的布局就尊重它：adsLayout 已恢复，比例在里面；此时再套
@@ -765,22 +765,21 @@ void Workbench::applyWorkspaceUiConfig()
         return;
     auto &settings = configuration();
 
-    const QVariant order = settings.scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.activityBar.order"));
+    const QVariant order = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.activityBar.order"));
     if (order.isValid())
         m_parts.activitybar->setOrder(order.toStringList());
     m_parts.activitybar->rebuild();
 
     const QVariant activityVisible =
-        settings.scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.activityBar.visible"));
+        settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.activityBar.visible"));
     if (activityVisible.isValid())
         m_parts.activitybar->setBarVisible(activityVisible.toBool());
 
-    const QVariant sideVisible =
-        settings.scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.sideBar.visible"));
+    const QVariant sideVisible = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.visible"));
     if (sideVisible.isValid())
         m_parts.sidebar->setVisible(sideVisible.toBool());
 
-    const QVariant sideWidth = settings.scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.sideBar.width"));
+    const QVariant sideWidth = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.width"));
     if (sideWidth.isValid())
         m_parts.sidebar->setWidth(sideWidth.toInt());
 }
@@ -790,14 +789,13 @@ void Workbench::saveWorkspaceUiConfig()
     if (!m_commandService)
         return;
     auto &settings = configuration();
-    settings.setScopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.activityBar.order"),
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.activityBar.order"),
                             m_parts.activitybar->activityIds());
-    settings.setScopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.activityBar.visible"),
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.activityBar.visible"),
                             m_parts.activitybar->barVisible());
-    settings.setScopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.sideBar.visible"),
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.visible"),
                             m_parts.sidebar->visible());
-    settings.setScopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.sideBar.width"),
-                            m_parts.sidebar->width());
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.width"), m_parts.sidebar->width());
     saveKeybindingConfig();
 }
 
@@ -1510,7 +1508,7 @@ void Workbench::applyKeybindingConfig()
 {
     if (!m_keybindings || !m_commandService)
         return;
-    const QVariant raw = configuration().scopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.keybindings"));
+    const QVariant raw = configuration().scopedValue(ConfigurationScope::Window, QStringLiteral("ui.keybindings"));
     QJsonObject object = QJsonDocument::fromJson(raw.toString().toUtf8()).object();
     QHash<QString, QString> overrides;
     // 旧命令 id 迁移：file.saveLayout → layout.save；file.importLayout / layout.import → layout.restore。
@@ -1556,7 +1554,7 @@ void Workbench::saveKeybindingConfig()
     const QHash<QString, QString> overrides = m_keybindings->overrides();
     for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it)
         object.insert(it.key(), it.value());
-    configuration().setScopedValue(ConfigurationScope::Workspace, QStringLiteral("ui.keybindings"),
+    configuration().setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.keybindings"),
                                    QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)));
 }
 
@@ -1783,7 +1781,7 @@ bool Workbench::hasSavedState() const
 
 void Workbench::migrateLegacyWindowState(storage::IStorageService *storage)
 {
-    const QJsonObject legacy = configuration().json(ConfigurationScope::Workspace, QStringLiteral("window/state"));
+    const QJsonObject legacy = configuration().json(ConfigurationScope::Window, QStringLiteral("window/state"));
     if (legacy.isEmpty())
         return;
     const bool empty =
@@ -1812,7 +1810,7 @@ void Workbench::migrateLegacyWindowState(storage::IStorageService *storage)
         storage->flush();
     }
     // 删键而不是写空对象：写 {} 会让 settings.json 留一条残键，"同一键禁止两头写"名不副实。
-    configuration().removeScoped(ConfigurationScope::Workspace, QStringLiteral("window/state"));
+    configuration().removeScoped(ConfigurationScope::Window, QStringLiteral("window/state"));
 }
 
 void Workbench::warnStorageMissing() const

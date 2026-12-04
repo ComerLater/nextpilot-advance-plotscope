@@ -1,5 +1,62 @@
 #include "platform/configuration/common/configurationRegistry.h"
 
+// === E9：ConfigurationScope 7 值 1:1（对位基准 configurationRegistry.ts:193/1235）===
+namespace nextpilot::plotscope::configuration {
+
+ConfigurationScope parseScope(const QString &scope)
+{
+    // 对位基准 parseScope 的 switch + default→WINDOW。用 compare 不区分大小写以兼容
+    // contributes 里出现的 "APPLICATION"/"machine-overridable" 等大小写变体。
+    const QString s = scope.trimmed();
+    if (s.compare(QStringLiteral("application"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::Application;
+    if (s.compare(QStringLiteral("machine"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::Machine;
+    if (s.compare(QStringLiteral("application-machine"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::ApplicationMachine;
+    if (s.compare(QStringLiteral("resource"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::Resource;
+    if (s.compare(QStringLiteral("machine-overridable"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::MachineOverridable;
+    if (s.compare(QStringLiteral("language-overridable"), Qt::CaseInsensitive) == 0)
+        return ConfigurationScope::LanguageOverridable;
+    return ConfigurationScope::Window; // 含 "window" 与所有未知值（基准 default 分支）。
+}
+
+QString configurationScopeToString(ConfigurationScope scope)
+{
+    switch (scope)
+    {
+        case ConfigurationScope::Application: return QStringLiteral("application");
+        case ConfigurationScope::Machine: return QStringLiteral("machine");
+        case ConfigurationScope::ApplicationMachine: return QStringLiteral("application-machine");
+        case ConfigurationScope::Window: return QStringLiteral("window");
+        case ConfigurationScope::Resource: return QStringLiteral("resource");
+        case ConfigurationScope::LanguageOverridable: return QStringLiteral("language-overridable");
+        case ConfigurationScope::MachineOverridable: return QStringLiteral("machine-overridable");
+    }
+    return QStringLiteral("window");
+}
+
+ConfigurationStorageLayer storageLayerFor(ConfigurationScope scope)
+{
+    switch (scope)
+    {
+        case ConfigurationScope::Application:
+        case ConfigurationScope::Machine:
+        case ConfigurationScope::ApplicationMachine: return ConfigurationStorageLayer::App;
+        case ConfigurationScope::Window: return ConfigurationStorageLayer::Workspace;
+        case ConfigurationScope::Resource:
+        case ConfigurationScope::LanguageOverridable: return ConfigurationStorageLayer::Document;
+        case ConfigurationScope::MachineOverridable:
+            // 机器级但可被 workspace/folder 覆盖：本仓无 remote 层，收敛到 workspace 承载。
+            return ConfigurationStorageLayer::Workspace;
+    }
+    return ConfigurationStorageLayer::App;
+}
+
+} // namespace nextpilot::plotscope::configuration
+
 namespace nextpilot::plotscope::workbench {
 
 ConfigurationRegistry &ConfigurationRegistry::instance()

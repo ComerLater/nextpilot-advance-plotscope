@@ -8,6 +8,7 @@
 #include "workbench/browser/layout.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "platform/configuration/common/configurationService.h"
+#include "platform/configuration/common/configurationRegistry.h" // E9：ConfigurationScope 7 值契约
 #include "workbench/contrib/preferences/browser/settingsWidgets.h"
 #include "base/common/fuzzyScorer.h"
 #include "workbench/common/views.h"
@@ -48,6 +49,34 @@ int main(int argc, char *argv[])
 
     using namespace nextpilot::plotscope;
     using namespace nextpilot::plotscope::workbench;
+
+    // E9（不豁免）：ConfigurationScope 7 值 1:1。数值对位基准 const enum（APPLICATION=1 …
+    // MACHINE_OVERRIDABLE=7，报告曾漏第 7 值）；parseScope 全分支；storageLayerFor 落盘映射。
+    {
+        using namespace nextpilot::plotscope::configuration;
+        CHECK(static_cast<int>(ConfigurationScope::Application) == 1);
+        CHECK(static_cast<int>(ConfigurationScope::Machine) == 2);
+        CHECK(static_cast<int>(ConfigurationScope::ApplicationMachine) == 3);
+        CHECK(static_cast<int>(ConfigurationScope::Window) == 4);
+        CHECK(static_cast<int>(ConfigurationScope::Resource) == 5);
+        CHECK(static_cast<int>(ConfigurationScope::LanguageOverridable) == 6);
+        CHECK(static_cast<int>(ConfigurationScope::MachineOverridable) == 7);
+        CHECK(parseScope(QStringLiteral("application")) == ConfigurationScope::Application);
+        CHECK(parseScope(QStringLiteral("machine")) == ConfigurationScope::Machine);
+        CHECK(parseScope(QStringLiteral("application-machine")) == ConfigurationScope::ApplicationMachine);
+        CHECK(parseScope(QStringLiteral("window")) == ConfigurationScope::Window);
+        CHECK(parseScope(QStringLiteral("resource")) == ConfigurationScope::Resource);
+        CHECK(parseScope(QStringLiteral("language-overridable")) == ConfigurationScope::LanguageOverridable);
+        CHECK(parseScope(QStringLiteral("machine-overridable")) == ConfigurationScope::MachineOverridable);
+        CHECK(parseScope(QStringLiteral("bogus")) == ConfigurationScope::Window); // 基准 default 分支
+        CHECK(configurationScopeToString(ConfigurationScope::MachineOverridable) ==
+              QStringLiteral("machine-overridable"));
+        CHECK(storageLayerFor(ConfigurationScope::Application) == ConfigurationStorageLayer::App);
+        CHECK(storageLayerFor(ConfigurationScope::Window) == ConfigurationStorageLayer::Workspace);
+        CHECK(storageLayerFor(ConfigurationScope::Resource) == ConfigurationStorageLayer::Document);
+        CHECK(storageLayerFor(ConfigurationScope::MachineOverridable) == ConfigurationStorageLayer::Workspace);
+        CHECK(storageLayerFor(ConfigurationScope::LanguageOverridable) == ConfigurationStorageLayer::Document);
+    }
 
     // A0-M7j 目标一：模糊打分。对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)。
     // 连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。

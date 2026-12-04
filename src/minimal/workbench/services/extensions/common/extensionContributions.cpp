@@ -588,10 +588,13 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                     prop.order = readInt(pobj, QStringLiteral("order"));
                     prop.editPresentation = pobj.value(QStringLiteral("editPresentation")).toString();
                     prop.category = pobj.value(QStringLiteral("category")).toString();
-                    // scope：VSCode ConfigurationScope 六值域（缺省 window），非法值拒该条。
+                    // scope：VSCode ConfigurationScope 7 值域（缺省 window），非法值拒该条。
+                    // 对位基准 configurationRegistry.ts:193/1235 全 7 值；用 parseScope 统一
+                    // 解析（已知值映射，未知回落 window），白名单在此显式列出以支持"非法值拒该条"。
                     const QString scope = pobj.value(QStringLiteral("scope")).toString();
                     static const QSet<QString> allowedScopes = {QStringLiteral("application"),
                                                                 QStringLiteral("machine"),
+                                                                QStringLiteral("application-machine"),
                                                                 QStringLiteral("window"),
                                                                 QStringLiteral("resource"),
                                                                 QStringLiteral("language-overridable"),
@@ -601,9 +604,9 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                     else if (!allowedScopes.contains(scope))
                     {
                         addIssue(result, propPath + QStringLiteral(".scope"),
-                                 QStringLiteral("scope 不在 application/machine/window/resource/"
-                                                "language-overridable/machine-overridable 值域内，"
-                                                "拒该条"));
+                                 QStringLiteral("scope 不在 application/machine/application-machine/"
+                                                "window/resource/language-overridable/"
+                                                "machine-overridable 值域内，拒该条"));
                         continue;
                     }
                     else

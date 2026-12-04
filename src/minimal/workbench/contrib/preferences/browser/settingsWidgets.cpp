@@ -5,6 +5,8 @@
 
 #include "workbench/contrib/preferences/browser/settingsWidgets.h"
 
+#include "platform/configuration/common/configurationRegistry.h" // parseScope / storageLayerFor（E9 7 值）
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -206,8 +208,10 @@ bool SettingsEditorWidget::isModified(const QString &key) const
     const auto ins = m_svc->inspect(key);
     if (!ins.declared)
         return false;
-    // application 作用域只看 user；其余作用域才是任一层显式设置过。
-    if (ins.scope == QLatin1String("application"))
+    // E9：用基准 7 值 scope 的落盘层判断——落到 app 层的（application/machine/
+    // application-machine）只看 user；落到 ws/doc 的才是任一层显式设置过。
+    using namespace nextpilot::plotscope::configuration;
+    if (storageLayerFor(parseScope(ins.scope)) == ConfigurationStorageLayer::App)
         return ins.user.set;
     return ins.user.set || ins.workspace.set || ins.document.set;
 }
@@ -215,7 +219,8 @@ bool SettingsEditorWidget::isModified(const QString &key) const
 QString SettingsEditorWidget::firstSetLayer(const QString &key) const
 {
     const auto ins = m_svc->inspect(key);
-    if (ins.scope != QLatin1String("application"))
+    using namespace nextpilot::plotscope::configuration;
+    if (storageLayerFor(parseScope(ins.scope)) != ConfigurationStorageLayer::App)
     {
         if (ins.document.set)
             return QStringLiteral("document");

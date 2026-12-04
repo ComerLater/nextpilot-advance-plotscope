@@ -19,24 +19,49 @@
 
 namespace nextpilot::plotscope::configuration {
 
-// 对位基准 configurationRegistry.ts:193 ConfigurationScope。
-// 基准六值：APPLICATION/MACHINE/APPLICATION_MACHINE/WINDOW/RESOURCE/LANGUAGE_OVERRIDABLE
-// （六值域，位标志语义）。本仓三值 Application/Workspace/Resource 对应三层持久化：
-//   Application ← APPLICATION/APPLICATION_MACHINE（跨工作区用户偏好）
-//   Workspace   ← MACHINE/WINDOW（窗口几何/dock/会话态）
-//   Resource    ← RESOURCE/LANGUAGE_OVERRIDABLE（具体资源/工作区，可分享）
-// 补六值会成空壳（本仓无对应六层存储），故保持三值映射，登记基准对位于此。
-// 键的作用域：三种性质不同的东西走同一存储。
-//   Application 用户偏好，跨工作区（主题、语言、默认目录、启用的扩展）
-//   Workspace   会话状态，可恢复（窗口几何、dock 排列、最近打开的源）
-//   Resource    具体资源（文件/工作区），可分享（plot 布局、曲线样式、时间窗）
-// 分域不是为了隔离数据，而是让"何时存、何时恢复、要不要跟随用户"有明确归属。
-enum class ConfigurationScope
+// 对位基准 configurationRegistry.ts:193 ConfigurationScope（7 值，E9 不豁免，1:1 正面补齐）。
+// 基准是 const enum 从 1 起：APPLICATION=1 / MACHINE / APPLICATION_MACHINE / WINDOW /
+// RESOURCE / LANGUAGE_OVERRIDABLE / MACHINE_OVERRIDABLE。本仓用 enum class 显式赋值对位，
+// 让枚举数值本身与基准一致（C++ 承载语言差异，值语义不变）。
+//
+// 基准语义：scope 是注册期声明元数据，决定一个配置项"能在哪些 ConfigurationTarget 层被设置"。
+// 本仓三层物理存储（app/ws/doc）是这些 scope 的落盘承载：
+//   Application         → app（用户偏好，跨工作区：主题/语言/启用扩展）
+//   Machine             → app（本机，user-local/remote；本仓单机收敛 app）
+//   ApplicationMachine  → app（应用+机器，default profile 用户偏好）
+//   Window              → ws （窗口/会话态：几何/dock/最近打开的源）
+//   Resource            → doc（具体资源/工作区，可分享：布局/曲线/时间窗）
+//   LanguageOverridable → doc（资源级，可按语言覆盖；本仓语言覆盖收敛 doc）
+//   MachineOverridable  → ws/d（机器级但可 workspace/folder 覆盖；本仓可落 ws 或 doc）
+// 七个值各有独立的落盘层映射（见 storageLayerFor）与基准字符串表达（见 parseScope），非空壳。
+enum class ConfigurationScope : int
 {
-    Application,
-    Workspace,
-    Resource
+    Application = 1,
+    Machine = 2,
+    ApplicationMachine = 3,
+    Window = 4,
+    Resource = 5,
+    LanguageOverridable = 6,
+    MachineOverridable = 7
 };
+
+// 对位基准 configurationRegistry.ts:1235 parseScope(scope: string): ConfigurationScope。
+// 已知值按基准映射，未知/空串回落 Window（基准 default 分支）。
+ConfigurationScope parseScope(const QString &scope);
+
+// 对位基准 ConfigurationScope 的字符串表达（parseScope 的逆，供 inspect/诊断回显）。
+QString configurationScopeToString(ConfigurationScope scope);
+
+// 本仓承载：把基准 7 值 scope 映射到物理存储层（app/ws/doc 三值中的一者）。
+// 这是 E9 豁免撤销后的落盘承载——7 个语义值仍落到本仓既有三层，但每个值都有
+// 独立的可写 target 语义（见下），不是丢弃信息的空壳枚举。
+enum class ConfigurationStorageLayer
+{
+    App,
+    Workspace,
+    Document
+};
+ConfigurationStorageLayer storageLayerFor(ConfigurationScope scope);
 
 } // namespace nextpilot::plotscope::configuration
 

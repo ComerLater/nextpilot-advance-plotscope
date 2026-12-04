@@ -42,8 +42,9 @@ template <> struct ServiceTypeTag<configuration::ConfigurationService>
 namespace nextpilot::plotscope::workbench {
 
 // 对位基准 configuration.ts:41 ConfigurationTarget。C++ 用 enum class 承载（语言差异）。
-// 本仓三层持久化映射（E9 已批准功能裁剪豁免）：Application/User→user 层，
-// Workspace→workspace 层，WorkspaceFolder→document 层；其余值保留枚举语义但不另设存储层。
+// 本仓三层持久化映射：Application/User→user 层，Workspace→workspace 层，
+// WorkspaceFolder→document 层；其余值保留枚举语义但不另设存储层。ConfigurationScope 7 值
+// 经 storageLayerFor 收敛到同样这三层（E9 不豁免，见 configurationRegistry.h）。
 enum class ConfigurationTarget
 {
     Application = 1,
@@ -104,7 +105,8 @@ struct ConfigurationLayer
 
 // 对位基准 configuration.ts:84-108 IConfigurationValue<T>。
 // 键的全景视图：每层来源 + 声明默认值 + 合并结果（value）+ 声明者。
-// 基准 9 层字段在本仓收敛为 3 层（E9 豁免）；declared/declaredOwner/scope 为设置页诊断附加（功能裁剪登记）。
+// 基准多层字段在本仓按物理存储收敛为 3 层（user/workspace/document）；7 值 ConfigurationScope
+// 经 storageLayerFor 映射到这三层。declared/declaredOwner/scope 为设置页诊断附加（功能裁剪登记）。
 struct ConfigurationInspect
 {
     QString key;

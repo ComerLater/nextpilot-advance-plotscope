@@ -10,14 +10,14 @@
 namespace nextpilot::plotscope::configuration {
 
 namespace {
-// 作用域前缀
+// 作用域前缀：7 个基准 scope 经 storageLayerFor 收敛到本仓三层物理存储（app/ws/doc）。
 QString scopePrefix(ConfigurationScope scope)
 {
-    switch (scope)
+    switch (storageLayerFor(scope))
     {
-        case ConfigurationScope::Application: return QStringLiteral("app");
-        case ConfigurationScope::Workspace: return QStringLiteral("ws");
-        case ConfigurationScope::Resource: return QStringLiteral("doc");
+        case ConfigurationStorageLayer::App: return QStringLiteral("app");
+        case ConfigurationStorageLayer::Workspace: return QStringLiteral("ws");
+        case ConfigurationStorageLayer::Document: return QStringLiteral("doc");
     }
     return QStringLiteral("app");
 }
@@ -25,7 +25,7 @@ QString scopePrefix(ConfigurationScope scope)
 ConfigurationScope scopeOfKey(const QString &key)
 {
     if (key.startsWith(QStringLiteral("ws/")))
-        return ConfigurationScope::Workspace;
+        return ConfigurationScope::Window;
     if (key.startsWith(QStringLiteral("doc/")))
         return ConfigurationScope::Resource;
     return ConfigurationScope::Application;
@@ -276,7 +276,7 @@ void ConfigurationService::updateValue(const QString &key, const QJsonValue &val
     if (value.isUndefined())
     {
         m_settings.remove(key);
-        m_settings.removeScoped(ConfigurationScope::Workspace, key);
+        m_settings.removeScoped(ConfigurationScope::Window, key);
         m_settings.removeScoped(ConfigurationScope::Resource, key);
     }
     else
@@ -295,9 +295,9 @@ void ConfigurationService::updateValue(const QString &key, const QJsonValue &val
     {
         case ConfigurationTarget::Workspace:
             if (clear)
-                m_settings.removeScoped(ConfigurationScope::Workspace, key);
+                m_settings.removeScoped(ConfigurationScope::Window, key);
             else
-                m_settings.setScopedValue(ConfigurationScope::Workspace, key, value.toVariant());
+                m_settings.setScopedValue(ConfigurationScope::Window, key, value.toVariant());
             break;
         case ConfigurationTarget::WorkspaceFolder:
             if (clear)
@@ -373,8 +373,8 @@ QJsonValue ConfigurationService::getValue(const QString &key) const
     {
         if (layerSet(m_settings, ConfigurationScope::Resource, key))
             return layerValue(m_settings, ConfigurationScope::Resource, key);
-        if (layerSet(m_settings, ConfigurationScope::Workspace, key))
-            return layerValue(m_settings, ConfigurationScope::Workspace, key);
+        if (layerSet(m_settings, ConfigurationScope::Window, key))
+            return layerValue(m_settings, ConfigurationScope::Window, key);
     }
     if (m_settings.contains(key))
         return m_settings.value(key).toJsonValue();
@@ -401,9 +401,9 @@ ConfigurationInspect ConfigurationService::inspect(const QString &key) const
         ins.user.value = m_settings.value(key).toJsonValue();
         ins.user.set = true;
     }
-    if (layerSet(m_settings, ConfigurationScope::Workspace, key))
+    if (layerSet(m_settings, ConfigurationScope::Window, key))
     {
-        ins.workspace.value = layerValue(m_settings, ConfigurationScope::Workspace, key);
+        ins.workspace.value = layerValue(m_settings, ConfigurationScope::Window, key);
         ins.workspace.set = true;
     }
     if (layerSet(m_settings, ConfigurationScope::Resource, key))
@@ -421,7 +421,7 @@ void ConfigurationService::reset(const QString &key)
     if (key.isEmpty())
         return;
     m_settings.remove(key);
-    m_settings.removeScoped(ConfigurationScope::Workspace, key);
+    m_settings.removeScoped(ConfigurationScope::Window, key);
     m_settings.removeScoped(ConfigurationScope::Resource, key);
 }
 
