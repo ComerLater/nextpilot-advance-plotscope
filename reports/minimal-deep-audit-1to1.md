@@ -11,12 +11,12 @@
 
 ## 一、总览
 
-| 分层                     | 项数 | 处置                                                                               |
-| ------------------------ | ---- | ---------------------------------------------------------------------------------- |
-| A 类：真违规、本轮清零   | 6    | 立即按基准重建/归位                                                                |
-| B 类：真违规、深水区分批 | 5    | 列行动计划，逐批重构                                                               |
-| C 类：合法例外/此前误判  | 8    | 明确排除，登记依据（`scoreFuzzy` 经用户裁定否决豁免，已按基准四参对齐，移出 C 类） |
-| 缺失基础功能             | 3    | 1 项本轮补、2 项"不搬"                                                             |
+| 分层                     | 项数 | 处置                                                                                                 |
+| ------------------------ | ---- | ---------------------------------------------------------------------------------------------------- |
+| A 类：真违规、本轮清零   | 6    | 立即按基准重建/归位                                                                                  |
+| B 类：真违规、深水区分批 | 5    | 列行动计划，逐批重构                                                                                 |
+| C 类：合法例外/此前误判  | 7    | 明确排除，登记依据（`scoreFuzzy`、`StorageService` 抽象层经用户裁定否决豁免，已按基准重构移出 C 类） |
+| 缺失基础功能             | 3    | 1 项本轮补、2 项"不搬"                                                                               |
 
 ---
 
@@ -52,7 +52,7 @@
 | ~~`scoreFuzzy` 两参~~ → 已否决豁免                  | 已重构 | 用户裁定否决豁免。基准 `fuzzyScorer.ts:25` 实为四参 `scoreFuzzy(target,query,queryLower,allowNonContiguousMatches)`；本仓原两参且顺序颠倒，已按基准对齐签名/顺序/参数语义（`queryLower` 预小写缓存、`allowNonContiguousMatches` 连续约束），调用点+测试全改，ctest 32/32。详见 `minimal-c-class-exemptions.md` 第 1 项 |
 | `StatusBarItem`                                     | 排除   | 基准扩展 API 层 `window.createStatusBarItem` 返回类型就叫 StatusBarItem，本仓对位 API 层                                                                                                                                                                                                                               |
 | `IconRegistry`                                      | 排除   | 基准 `iconRegistry.ts:104` 真实存在，非自造                                                                                                                                                                                                                                                                            |
-| `StorageService` 实现类                             | 排除   | 基准实现类RemoteStorageService/AbstractStorageService，本仓实现类命名属 C++ 承载，接口 IStorageService 已对位                                                                                                                                                                                                          |
+| ~~`StorageService` 实现类~~ → 已否决豁免            | 已重构 | 用户裁定否决：按基准建 `AbstractStorageService` 抽象基类 + `IStorage` 后端 + `FileStorage`，`StorageService` 改为子类只实现 5 个 abstract 钩子；通用逻辑下沉，无消费者机制建骨架+注释标明范围。build+ctest 32/32。详见 `minimal-c-class-exemptions.md` 第 4 项                                                         |
 | `IDescriptor`/`SingletonServiceDescriptor`          | 排除   | C++ 类型擦除必需（headless 实例化容器），基准用 any+结构化类型，纯语言差异                                                                                                                                                                                                                                             |
 | `SettingsEditorWidget`                              | 排除   | Qt QWidget 承载（基准 SettingsEditor2 自管 DOM），语言差异                                                                                                                                                                                                                                                             |
 | `CommandPalette`                                    | 排除   | 基准 661626d0 全库无此类/文件，本仓对位 QuickAccessController，headless/Qt UI 对接                                                                                                                                                                                                                                     |

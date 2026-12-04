@@ -6,18 +6,18 @@
 
 ## 快速判定表
 
-| #   | 项                                                | 差异性质                                       | 属于哪类例外                 | 建议                    | 你若否决，要做什么                                                          |
-| --- | ------------------------------------------------- | ---------------------------------------------- | ---------------------------- | ----------------------- | --------------------------------------------------------------------------- |
-| 1   | `scoreFuzzy` 两参                                 | **签名不一致**（基准四参）                     | 无合格例外                   | ✅ **已否决豁免并重构** | 已按基准补四参、对齐顺序与语义，调用点+测试全改，ctest 32/32                |
-| 2   | `StatusBarItem`                                   | 对位 API 层类型名，实现形态不同                | 语言差异 / Qt 承载           | 同意豁免                | 改名为基准实现类名 `ExtHostStatusBarEntry`（但那是对接层，本仓无 extHost）  |
-| 3   | `IconRegistry`                                    | 基本一致（单例 vs 函数访问）                   | 语言差异（单例承载）         | 同意豁免                | 改为基准 `getIconRegistry()` 自由函数形态                                   |
-| 4   | `StorageService` 实现类命名                       | 接口已对位，实现类 C++ 命名                    | 语言差异 / 命名              | 同意豁免                | 实现类改名 `AbstractStorageService`（基类）+ 具体类对齐基准                 |
-| 5   | `IDescriptor`/`SingletonServiceDescriptor`        | C++ 类型擦除必需                               | 语言差异（headless DI 容器） | 同意豁免                | 无可行 1:1（TS 用 any + 结构化类型，C++ 无对应）                            |
-| 6   | `SettingsEditorWidget`                            | QWidget 承载基准自管 DOM 的编辑器              | 语言差异 / Qt                | 同意豁免                | 无法 1:1（基准 EditorPane 是 DOM，本仓必须 QWidget）                        |
-| 7   | `CommandPalette` 类                               | 基准无独立 UI 类，但对位 QuickAccessController | 报告表述需修正 + 语言差异    | 同意豁免（修正依据）    | 报告"全库无此类"改为"无独立 UI 类，机制对位 quickaccess"                    |
-| 8   | f1 分支                                           | 本仓走 metadata 全量收集                       | **空壳清零**（非纯豁免）     | 同意豁免                | 补 `appendMenuItem(MenuId.CommandPalette)`，但本仓无消费者→死代码，违反铁律 |
-| 9   | `SyntaxHighlighter`/`ps_native_abi`               | Qt 平台形态 / 无 Node 扩展对接                 | 语言差异 / 平台              | 同意豁免                | 无可行 1:1（基准用 Monarch tokenizer + Node 原生扩展）                      |
-| 10  | Search / debug / scm / terminal / notebook / chat | 深度复杂模块                                   | 用户明确"不搬"               | 同意豁免                | 若否决：逐个从基准搬 TextSearch 引擎、Debug 会话、SCM 模型等完整机制        |
+| #   | 项                                                | 差异性质                                       | 属于哪类例外                 | 建议                              | 你若否决，要做什么                                                                 |
+| --- | ------------------------------------------------- | ---------------------------------------------- | ---------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
+| 1   | `scoreFuzzy` 两参                                 | **签名不一致**（基准四参）                     | 无合格例外                   | ✅ **已否决豁免并重构**           | 已按基准补四参、对齐顺序与语义，调用点+测试全改，ctest 32/32                       |
+| 2   | `StatusBarItem`                                   | 对位 API 层类型名，实现形态不同                | 语言差异 / Qt 承载           | 同意豁免                          | 改名为基准实现类名 `ExtHostStatusBarEntry`（但那是对接层，本仓无 extHost）         |
+| 3   | `IconRegistry`                                    | 基本一致（单例 vs 函数访问）                   | 语言差异（单例承载）         | 同意豁免                          | 改为基准 `getIconRegistry()` 自由函数形态                                          |
+| 4   | `StorageService` 实现类命名                       | 缺基准 `AbstractStorageService` 抽象层         | 无合格例外                   | ✅ **已否决豁免并按基准建抽象层** | 已建 AbstractStorageService + IStorage 后端 + FileStorage，StorageService 改为子类 |
+| 5   | `IDescriptor`/`SingletonServiceDescriptor`        | C++ 类型擦除必需                               | 语言差异（headless DI 容器） | 同意豁免                          | 无可行 1:1（TS 用 any + 结构化类型，C++ 无对应）                                   |
+| 6   | `SettingsEditorWidget`                            | QWidget 承载基准自管 DOM 的编辑器              | 语言差异 / Qt                | 同意豁免                          | 无法 1:1（基准 EditorPane 是 DOM，本仓必须 QWidget）                               |
+| 7   | `CommandPalette` 类                               | 基准无独立 UI 类，但对位 QuickAccessController | 报告表述需修正 + 语言差异    | 同意豁免（修正依据）              | 报告"全库无此类"改为"无独立 UI 类，机制对位 quickaccess"                           |
+| 8   | f1 分支                                           | 本仓走 metadata 全量收集                       | **空壳清零**（非纯豁免）     | 同意豁免                          | 补 `appendMenuItem(MenuId.CommandPalette)`，但本仓无消费者→死代码，违反铁律        |
+| 9   | `SyntaxHighlighter`/`ps_native_abi`               | Qt 平台形态 / 无 Node 扩展对接                 | 语言差异 / 平台              | 同意豁免                          | 无可行 1:1（基准用 Monarch tokenizer + Node 原生扩展）                             |
+| 10  | Search / debug / scm / terminal / notebook / chat | 深度复杂模块                                   | 用户明确"不搬"               | 同意豁免                          | 若否决：逐个从基准搬 TextSearch 引擎、Debug 会话、SCM 模型等完整机制               |
 
 ---
 
@@ -52,14 +52,15 @@
 - **否决后果**：改成 `getIconRegistry()` 自由函数可行（低代价），但只是形式，不改任何功能/契约语义。
 - **建议**：同意豁免；若你坚持形式一致，可低成本改成 `getIconRegistry()`，不违反任何约束。
 
-### 4. `StorageService` 实现类命名 —— 同意豁免
+### 4. `StorageService` 实现类命名 —— ✅ 已否决豁免并按基准建抽象层（用户裁定）
 
-- **本仓现状**：`platform/storage/common/storageService.h:10` `class StorageService final : public IStorageService`；接口 `storage.h:36 IStorageService` 已对位。
-- **基准对应**：`storage.ts:61 interface IStorageService`（对位）；`:330 abstract class AbstractStorageService extends Disposable implements IStorageService`；:313 `IStorageServiceOptions`。
-- **差异性质**：接口名已 1:1；实现类本仓叫 `StorageService`，基准抽象基类叫 `AbstractStorageService`。
-- **豁免理由**：**命名 / C++ 承载**——本仓 `StorageService` 是具体实现类（final），基准 `AbstractStorageService` 是抽象基类，两者角色不同；C++ 侧没有对应的"抽象基类 + 多个具体子类"体系（本仓单实现）。
-- **否决后果**：改名为 `AbstractStorageService` 会让一个 `final` 具体类顶着抽象基类名，反而错位。
-- **建议**：同意豁免，报告补注"接口已对位，本仓单实现故无 Abstract 层"。
+> **落地状态**：用户裁定否决豁免——"现在功能没有不代表以后没有，骨架先立起来，注释标明当前只实现了 storage"。已按基准建 `AbstractStorageService` 抽象基类 + `IStorage` 后端接口 + `FileStorage` 具体实现，`StorageService` 改为继承抽象基类、只实现 5 个 abstract 钩子；通用 get/store/remove/keys/flush/initialize 下沉到基类。无消费者机制（key-target、空闲调度、profile/workspace 切换）建骨架 + 注释标明范围。build + ctest 32/32 通过。以下为当初的取证依据，保留备查。
+
+- **本仓原状**：`platform/storage/common/storageService.h` `class StorageService final : public IStorageService`，接口在 `storage.h`。
+- **基准对应**：`storage.ts:61 IStorageService`（对位）；`:330 AbstractStorageService extends Disposable implements IStorageService`（承载全部通用实现，经 `getStorage(scope)` 转发）；5 个具体子类（Browser/InMemory/Remote/UserProfile/ApplicationMain）；`base/parts/storage/common/storage.ts:77 IStorage` 后端接口。
+- **原差异性质**：缺基准的抽象基类层——本仓把通用逻辑直接写在唯一具体类里；基准为多后端复用而抽象。
+- **重构做法**：骨架 1:1 对齐——`AbstractStorageService` 持有 `IStorage* getStorage(scope)` 钩子，get 系列/store/remove/keys/storeAll/flush/initialize 全下沉；事件用 Qt signal 承载（onDidChangeValue/onDidChangeTarget/onWillSaveState）；5 个 abstract 钩子（hasScope/doInitialize/getStorage/getLogDetails/switchToProfile/switchToWorkspace）；`FileStorage` 实现 `IStorage` 承载本地 JSON 文件后端；`StorageService` 只实现钩子。
+- **当前实现范围（注释标明）**：PROFILE/ApplicationShared scope 无后端、key-target 映射、flushWhenIdle、profile/workspace 切换均为骨架占位（无消费者），以后接后端不改结构。
 
 ### 5. `IDescriptor` / `SingletonServiceDescriptor` —— 同意豁免
 
@@ -127,9 +128,10 @@
 
 ---
 
-## 需要你拍板的两件事
+## 裁定进度
 
 1. ~~**第 1 项 `scoreFuzzy`**：建议否决豁免、本轮补参~~ → ✅ **已执行**：用户裁定否决，已按基准对齐四参并验证通过，移出豁免清单。
-2. **第 7 项 `CommandPalette` 依据**：报告"全库无此类"表述过强，建议改为"无同名独立 UI 类，机制对位 quickaccess"。是否修正？
+2. ~~**第 4 项 `StorageService` 抽象层**~~ → ✅ **已执行**：用户裁定否决豁免，已按基准建 `AbstractStorageService` + `IStorage` + `FileStorage`，验证通过，移出豁免清单。
+3. **第 7 项 `CommandPalette` 依据**：报告"全库无此类"表述过强，建议改为"无同名独立 UI 类，机制对位 quickaccess"。是否修正？
 
-其余 8 项建议同意豁免。你可以直接回复"1、7 按建议处理，其余同意"，或逐项给出你的裁定。
+其余待裁定项建议同意豁免（第 2/3/5/6/8/9/10 项）。

@@ -24,13 +24,40 @@
 
 namespace nextpilot::plotscope::storage {
 
-// 对位官方 `StorageScope`（值沿用官方，避免以后接 profile/shared 时语义错位）：
-// APPLICATION 跨工作区共享，WORKSPACE 只属于当前工作区（当前实现是单工作区落点，
-// Workspace 数据落一个 workspace.json；多工作区时再按工作区拆文件）。
+// 对位基准 `StorageScope`（storage.ts:232，值沿用官方，避免语义错位）。
+// 当前实现范围：仅 Application / Workspace 两个 scope 有文件后端（见 fileStorage.h）；
+// Profile / ApplicationShared 是基准骨架枚举，本仓暂无消费者与后端，保留枚举位不实现。
 enum StorageScope
 {
-    Application = -1,
-    Workspace = 1,
+    ApplicationShared = -2, // 基准骨架：跨应用共享，本仓暂不实现
+    Application = -1,       // 跨工作区共享，落 application.json
+    Profile = 0,            // 基准骨架：用户 profile，本仓暂不实现
+    Workspace = 1,          // 当前工作区，落 workspace.json
+};
+
+// 对位基准 `StorageTarget`（storage.ts:256）。当前无 settings sync / 跨机存储消费者，
+// 保留枚举骨架不实现（AbstractStorageService 的 key-target 映射同样只建骨架）。
+enum StorageTarget
+{
+    USER = 0,
+    MACHINE = 1,
+};
+
+// 对位基准 `WillSaveStateReason`（storage.ts:20）。当前只在关闭路径统一 flush，
+// 保留枚举骨架供以后区分保存原因。
+enum WillSaveStateReason
+{
+    None = 0,
+    Shutdown = 1,
+};
+
+// 对位基准 `IStorageEntry`（storage.ts:38），供 AbstractStorageService::storeAll 使用。
+struct StorageEntry
+{
+    QString key;
+    QJsonValue value;
+    StorageScope scope = StorageScope::Workspace;
+    StorageTarget target = StorageTarget::USER;
 };
 
 class IStorageService

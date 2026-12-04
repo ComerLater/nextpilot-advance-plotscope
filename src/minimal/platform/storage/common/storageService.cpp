@@ -1,127 +1,70 @@
 #include "platform/storage/common/storageService.h"
 
-#include <QDebug>
 #include <QDir>
-#include <QFile>
-#include <QJsonDocument>
-#include <QSaveFile>
-
-#include <cstdio>
 
 namespace nextpilot::plotscope::storage {
 
-namespace {
-int indexOf(StorageScope scope)
+StorageService::StorageService(const QString &userDataDir, QObject *parent) : AbstractStorageService(parent)
 {
-    // 枚举值沿用官方（-1/1），不能当下标用；这里显式映射到两个存储位。
-    return scope == StorageScope::Workspace ? 1 : 0;
+    // 与基准子类一致：在构造期建好各 scope 的 IStorage 后端。
+    // 无 userDataDir 时 FileStorage 走内存态（构造时已告警），不落盘。
+    const QString stateDir = userDataDir.isEmpty() ? QString() : QDir(userDataDir).filePath(QStringLiteral("state"));
+    if (!stateDir.isEmpty())
+        QDir().mkpath(stateDir);
+
+    m_application = new FileStorage(QDir(stateDir).filePath(QStringLiteral("application.json")), this);
+    m_workspace = new FileStorage(QDir(stateDir).filePath(QStringLiteral("workspace.json")), this);
 }
 
-const char *fileNameOf(StorageScope scope)
+bool StorageService::hasScope() const
 {
-    return scope == StorageScope::Workspace ? "workspace.json" : "application.json";
+    // 对位基准 hasScope：本仓单工作区 + 默认 profile，恒真（无多 profile / 多 workspace 切换）。
+    return true;
 }
-} // namespace
 
-StorageService::StorageService(const QString &userDataDir)
+void StorageService::doInitialize()
 {
-    if (userDataDir.isEmpty())
+    // 对位基准 doInitialize：FileStorage 构造时已 load，故此处为幂等空实现。
+}
+
+IStorage *StorageService::getStorage(StorageScope scope) const
+{
+    // 对位基准子类 getStorage：按 scope 返回后端。Profile/ApplicationShared 本仓无后端。
+    switch (scope)
     {
-        // 没有可用数据目录：内存态照常可用，但不落盘（避免在 cwd 下生成相对 state/）。
-        qWarning().noquote() << "[storage] userDataDir 为空，运行态存储不落盘（装配参数需排查）";
-        return;
-    }
-    m_stateDir = QDir(userDataDir).filePath(QStringLiteral("state"));
-    // 首次启动目录不存在也无妨：读失败即空存储，isNew 为真。
-    QDir().mkpath(m_stateDir);
-    for (const auto scope : {StorageScope::Application, StorageScope::Workspace})
-    {
-        const int index = indexOf(scope);
-        bool missing = false;
-        m_data[index] = load(scope, &missing);
-        m_isNew[index] = missing;
-    }
-}
-
-QString StorageService::filePath(StorageScope scope) const
-{
-    return QDir(m_stateDir).filePath(QString::fromLatin1(fileNameOf(scope)));
-}
-
-QJsonObject StorageService::load(StorageScope scope, bool *missing) const
-{
-    QFile file(filePath(scope));
-    if (!file.exists())
-    {
-        *missing = true;
-        return QJsonObject{};
-    }
-    *missing = false;
-    if (!file.open(QIODevice::ReadOnly))
-        return QJsonObject{};
-    QJsonParseError error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
-    file.close();
-    if (error.error != QJsonParseError::NoError || !doc.isObject())
-    {
-        // 损坏照常启动：读不出可用状态，等价于"本次没有历史存储"，isNew 也为真。
-        std::fprintf(stderr, "[storage] %s 解析失败，按空存储处理\n", fileNameOf(scope));
-        *missing = true;
-        return QJsonObject{};
-    }
-    return doc.object();
-}
-
-QString StorageService::get(const QString &key, StorageScope scope, const QString &fallback) const
-{
-    const QJsonValue value = m_data[indexOf(scope)].value(key);
-    return value.isString() ? value.toString() : fallback;
-}
-
-bool StorageService::getBoolean(const QString &key, StorageScope scope, bool fallback) const
-{
-    const QJsonValue value = m_data[indexOf(scope)].value(key);
-    return value.isBool() ? value.toBool() : fallback;
-}
-
-double StorageService::getNumber(const QString &key, StorageScope scope, double fallback) const
-{
-    const QJsonValue value = m_data[indexOf(scope)].value(key);
-    return value.isDouble() ? value.toDouble() : fallback;
-}
-
-QJsonObject StorageService::getObject(const QString &key, StorageScope scope, const QJsonObject &fallback) const
-{
-    const QJsonValue value = m_data[indexOf(scope)].value(key);
-    return value.isObject() ? value.toObject() : fallback;
-}
-
-void StorageService::store(const QString &key, const QJsonValue &value, StorageScope scope)
-{
-    m_data[indexOf(scope)].insert(key, value);
-}
-
-void StorageService::remove(const QString &key, StorageScope scope) { m_data[indexOf(scope)].remove(key); }
-
-void StorageService::flush()
-{
-    if (m_stateDir.isEmpty())
-        return; // 没有数据目录：只保留内存态（构造时已告警）。
-    for (const auto scope : {StorageScope::Application, StorageScope::Workspace})
-    {
-        QSaveFile file(filePath(scope));
-        if (!file.open(QIODevice::WriteOnly))
-        {
-            // 走 Qt 日志（GUI 子系统没有控制台，stderr 用户看不到）。
-            qWarning().noquote() << "[storage]" << fileNameOf(scope) << "写入失败:" << file.errorString();
-            continue;
-        }
-        file.write(QJsonDocument(m_data[indexOf(scope)]).toJson(QJsonDocument::Indented));
-        if (!file.commit())
-            qWarning().noquote() << "[storage]" << fileNameOf(scope) << "提交失败:" << file.errorString();
+        case StorageScope::Application: return m_application;
+        case StorageScope::Workspace: return m_workspace;
+        default: return nullptr;
     }
 }
 
-bool StorageService::isNew(StorageScope scope) const { return m_isNew[indexOf(scope)]; }
+QString StorageService::getLogDetails(StorageScope scope) const
+{
+    switch (scope)
+    {
+        case StorageScope::Application: return QStringLiteral("file (application)");
+        case StorageScope::Workspace: return QStringLiteral("file (workspace)");
+        default: return QString();
+    }
+}
+
+void StorageService::switchToProfile(bool preserveData)
+{
+    // 对位基准 switchToProfile：本仓单 profile，无切换（骨架保留）。
+    Q_UNUSED(preserveData);
+}
+
+void StorageService::switchToWorkspace(bool preserveData)
+{
+    // 对位基准 switchToWorkspace：本仓单工作区，无切换（骨架保留）。
+    Q_UNUSED(preserveData);
+}
+
+bool StorageService::isNew(StorageScope scope) const
+{
+    IStorage *storage = getStorage(scope);
+    auto *file = qobject_cast<FileStorage *>(storage);
+    return file ? file->isNew() : true;
+}
 
 } // namespace nextpilot::plotscope::storage
