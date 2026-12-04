@@ -3,16 +3,17 @@
 // 问题面板（workbench.panel.markers）：对位 VSCode
 // `workbench/contrib/markers/browser/markersView.ts` 的最小可用形态。
 //
-// 数据模型沿用 VSCode 的 MarkerSeverity 分级（Hint/Info/Warning/Error），
-// 本仓消息流的 level（info/warn/error/debug）映射到 severity；数据源是
-// Workbench 的 LogService（与输出面板同一条消息流），零业务依赖。
-// 清单只留 Warning/Error，可逐条看来源/描述/定位——这是 VSCode Problems 的核心价值。
+// 数据源为 IMarkerService（对位基准 Problems 视图从 marker 读）：Workbench 把
+// error/warn 级日志写入 MarkerService，本视图订阅 markerChanged 并 read() 渲染。
+// 数据模型沿用基准 MarkerSeverity（Hint/Info/Warning/Error）。
+// appendMessage/clearProblems 保留为公开接缝，供无 Workbench 的 headless 单测直接喂数据。
 
 #include <QWidget>
 #include <QString>
 #include "platform/commands/common/commands.h"
-// MarkerSeverity 契约归位到 platform/markers/common（对位 markers.ts:62）。
+// MarkerSeverity / IMarkerService 契约归位到 platform/markers/common。
 #include "platform/markers/common/markers.h"
+#include "platform/markers/common/markerService.h"
 
 class QLabel;
 class QTableWidget;
@@ -41,7 +42,7 @@ public:
     int rowCount() const;
 
 private:
-    void reloadFromLog();
+    void reloadFromMarkers();
     void updateSummary();
 
     Workbench &m_workbench;

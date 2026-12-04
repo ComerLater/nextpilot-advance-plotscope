@@ -1,5 +1,6 @@
 #include "platform/configuration/common/configuration.h"
 #include "platform/log/common/logService.h"
+#include "platform/markers/common/markerService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"
@@ -1926,6 +1927,25 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
 void Workbench::appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator)
 {
     m_log->append(level, source, text, locator);
+
+    // 诊断桥（对位 VSCode：诊断生产经 IMarkerService.changeOne，Problems 视图从 marker 读）。
+    // 本仓 error/warn 级日志即诊断源：同步写入 MarkerService，使 MarkersView 走基准数据源，
+    // 而非直接把 LogService 当诊断表（那属形式空壳）。severityFromLevel 映射级别。
+    using namespace nextpilot::plotscope::markers;
+    const MarkerSeverity severity = severityFromLevel(level);
+    if (severity == MarkerSeverity::Error || severity == MarkerSeverity::Warning)
+    {
+        IMarkerData data;
+        data.severity = severity;
+        data.message = text;
+        data.source = source;
+        data.startLineNumber = 1;
+        data.startColumn = 1;
+        data.endLineNumber = 1;
+        data.endColumn = 1;
+        MarkerService::instance().changeOne(source, locator, {data});
+    }
+
     Q_EMIT messageAppended(level, source, text, locator);
 }
 

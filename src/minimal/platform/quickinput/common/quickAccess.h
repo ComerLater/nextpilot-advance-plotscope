@@ -7,10 +7,15 @@
 // 属语言差异，不改契约名与机制语义。
 
 #include "platform/quickinput/browser/commandsQuickAccess.h"
+#include "base/common/lifecycle.h"
 
+#include <algorithm>
 #include <functional>
+#include <vector>
 
 namespace nextpilot::plotscope::workbench {
+
+using nextpilot::plotscope::base::IDisposable;
 
 // 对位基准 quickAccess.ts:107 DefaultQuickAccessFilterValue。
 enum class DefaultQuickAccessFilterValue
@@ -55,6 +60,56 @@ private:
     QString m_prefix;
     QString m_placeholder;
     std::function<QList<CommandPalette::Item>(const QString &)> m_provider;
+};
+
+// 对位基准 quickAccess.ts:182 IQuickAccessProviderDescriptor。
+// ctor 在基准是 provider 构造器；C++ 侧用工厂函数承载（语言差异），when 用可空谓词
+// 代 ContextKeyExpression（避免 quickinput 层依赖 contextkey 服务，headless 可链）。
+struct IQuickAccessProviderDescriptor
+{
+    std::function<std::unique_ptr<IQuickAccessProvider>()> ctor;
+    QString prefix;
+    QString placeholder;
+    QStringList helpEntries;
+    QString contextKey;
+    std::function<bool()> when;
+};
+
+// 对位基准 quickAccess.ts:212 Extensions.Quickaccess。
+struct QuickAccessExtensions
+{
+    static constexpr const char *Quickaccess = "workbench.contributions.quickaccess";
+};
+
+// 对位基准 quickAccess.ts:222 IQuickAccessRegistry。
+class IQuickAccessRegistry
+{
+public:
+    virtual ~IQuickAccessRegistry() = default;
+    virtual std::unique_ptr<IDisposable>
+    registerQuickAccessProvider(const IQuickAccessProviderDescriptor &provider) = 0;
+    virtual QList<IQuickAccessProviderDescriptor> getQuickAccessProviders() = 0;
+    virtual const IQuickAccessProviderDescriptor *getQuickAccessProvider(const QString &prefix) = 0;
+    virtual void clear() = 0;
+};
+
+// 对位基准 quickAccess.ts:242 QuickAccessRegistry（C++ 轻量实现，单例，headless 可链）：
+// default provider（空前缀）单列，其余按前缀长度降序排，长前缀优先（基准同款语义）。
+class QuickAccessRegistry final : public IQuickAccessRegistry
+{
+public:
+    static QuickAccessRegistry &instance();
+
+    std::unique_ptr<IDisposable> registerQuickAccessProvider(const IQuickAccessProviderDescriptor &provider) override;
+    QList<IQuickAccessProviderDescriptor> getQuickAccessProviders() override;
+    const IQuickAccessProviderDescriptor *getQuickAccessProvider(const QString &prefix) override;
+    void clear() override;
+
+private:
+    QuickAccessRegistry() = default;
+    QList<IQuickAccessProviderDescriptor> m_providers;
+    IQuickAccessProviderDescriptor m_defaultProvider;
+    bool m_hasDefault = false;
 };
 
 } // namespace nextpilot::plotscope::workbench

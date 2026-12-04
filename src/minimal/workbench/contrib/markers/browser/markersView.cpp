@@ -1,7 +1,6 @@
 #include "markersView.h"
 
 #include "workbench.h"
-#include "log/common/logService.h"
 #include "workbenchThemeService.h"
 
 #include <QBrush>
@@ -15,25 +14,21 @@
 
 namespace nextpilot::plotscope::workbench {
 
-using nextpilot::plotscope::log::Message;
+using nextpilot::plotscope::markers::IMarker;
+using nextpilot::plotscope::markers::IMarkerData;
+using nextpilot::plotscope::markers::MarkerService;
 using nextpilot::plotscope::workbench::Workbench;
 
 namespace {
 
-// 级别 → 语义 token（视图不认色值，§12.1）。对位 VSCode markers 的 severity 着色。
-QString severityColor(const WorkbenchThemeService &theme, const QString &level)
+// severity → 语义 token（视图不认色值，§12.1）。对位 VSCode markers 的 severity 着色。
+QString severityColor(const WorkbenchThemeService &theme, MarkerSeverity severity)
 {
-    if (level == QStringLiteral("error"))
+    if (severity == MarkerSeverity::Error)
         return theme.color(QStringLiteral("errorForeground")).name();
-    if (level == QStringLiteral("warn"))
+    if (severity == MarkerSeverity::Warning)
         return theme.color(QStringLiteral("editorWarning.foreground")).name();
     return theme.color(QStringLiteral("descriptionForeground")).name();
-}
-
-// 问题面板只收 Warning/Error（对位 VSCode Problems 默认过滤）。
-bool isProblemLevel(const QString &level)
-{
-    return level == QStringLiteral("warn") || level == QStringLiteral("error");
 }
 
 } // namespace
@@ -56,7 +51,7 @@ MarkersView::MarkersView(Workbench &workbench, QWidget *parent) : QWidget(parent
     bar->addWidget(m_summary);
     bar->addStretch(1);
     auto *clearBtn = new QPushButton(QStringLiteral("清空"), this);
-    clearBtn->setToolTip(QStringLiteral("清空问题（共享消息流同步清空，输出面板一并清掉）"));
+    clearBtn->setToolTip(QStringLiteral("清空问题（IMarkerService.clear）"));
     connect(clearBtn, &QPushButton::clicked, this, &MarkersView::clearProblems);
     bar->addWidget(clearBtn);
     layout->addLayout(bar);
@@ -75,46 +70,59 @@ MarkersView::MarkersView(Workbench &workbench, QWidget *parent) : QWidget(parent
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     layout->addWidget(m_table, 1);
 
-    // 增量渲染：与输出面板订阅同一条 messageAppended 信号，不轮询、不持副本。
-    connect(&m_workbench, &Workbench::messageAppended, this,
-            [this](const QString &level, const QString &source, const QString &text, const QString &locator) {
-                appendMessage(level, source, text, locator);
-            });
+    // 数据源：IMarkerService（对位基准 Problems 视图订阅 onMarkerChanged + read()）。
+    // Workbench 把 error/warn 级日志写入 MarkerService，本视图随 markerChanged 全表重绘，
+    // 不再直接把 LogService 当诊断表（那属形式空壳）。
+    connect(&MarkerService::instance(), &MarkerService::markerChanged, this,
+            [this](const QVector<QString> &) { reloadFromMarkers(); });
 
-    reloadFromLog();
+    reloadFromMarkers();
     updateSummary();
 }
 
-void MarkersView::reloadFromLog()
+void MarkersView::reloadFromMarkers()
 {
     m_table->setRowCount(0);
-    for (const Message &m : m_workbench.log().all())
-        appendMessage(m.level, m.source, m.text, m.locator);
+    // 对位基准 Problems 默认只显示 Warning/Error。
+    for (const IMarker &m : MarkerService::instance().read())
+    {
+        if (m.data.severity != MarkerSeverity::Warning && m.data.severity != MarkerSeverity::Error)
+            continue;
+        const int row = m_table->rowCount();
+        m_table->insertRow(row);
+
+        const WorkbenchThemeService *theme = m_workbench.themeManager();
+        auto *levelItem = new QTableWidgetItem(severityToString(m.data.severity));
+        if (theme)
+            levelItem->setForeground(QBrush(QColor(severityColor(*theme, m.data.severity))));
+        m_table->setItem(row, 0, levelItem);
+        m_table->setItem(row, 1, new QTableWidgetItem(m.data.source));
+        m_table->setItem(row, 2, new QTableWidgetItem(m.data.message));
+        m_table->setItem(row, 3, new QTableWidgetItem(m.resource));
+    }
 }
 
+// 测试接缝：无 Workbench 的 headless 单测直接喂数据也走 IMarkerService（基准数据源），
+// markerChanged 信号触发 reloadFromMarkers 渲染，保证 UI 与测试同一条数据路径。
 void MarkersView::appendMessage(const QString &level, const QString &source, const QString &text,
                                 const QString &locator)
 {
-    if (!isProblemLevel(level))
+    const MarkerSeverity severity = severityFromLevel(level);
+    if (severity != MarkerSeverity::Warning && severity != MarkerSeverity::Error)
         return;
-    const int row = m_table->rowCount();
-    m_table->insertRow(row);
-
-    const WorkbenchThemeService *theme = m_workbench.themeManager();
-    auto *levelItem = new QTableWidgetItem(severityToString(severityFromLevel(level)));
-    if (theme)
-        levelItem->setForeground(QBrush(QColor(severityColor(*theme, level))));
-    m_table->setItem(row, 0, levelItem);
-    m_table->setItem(row, 1, new QTableWidgetItem(source));
-    m_table->setItem(row, 2, new QTableWidgetItem(text));
-    m_table->setItem(row, 3, new QTableWidgetItem(locator));
-    updateSummary();
+    IMarkerData data;
+    data.severity = severity;
+    data.message = text;
+    data.source = source;
+    data.startLineNumber = 1;
+    data.startColumn = 1;
+    MarkerService::instance().changeOne(source, locator, {data});
 }
 
 void MarkersView::clearProblems()
 {
-    // 与输出面板同一份消息流：清空即全局清空，避免"输出清了、问题还挂着"的错位。
-    m_workbench.log().clear();
+    // 对位基准：清 IMarkerService 数据源，markerChanged 触发全表重绘。
+    MarkerService::instance().clear();
     m_table->setRowCount(0);
     updateSummary();
 }
