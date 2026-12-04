@@ -78,6 +78,11 @@ if(PS_WORKBENCH_ONLY)
     add_test(NAME ps_editor_part COMMAND ps_test_editor_part)
     set_tests_properties(ps_editor_part PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # EditorGroupModel 状态机（对位基准 editorGroupModel.ts）：纯 Qt Core，headless 自检式。
+    add_executable(ps_test_editor_group_model test_editor_group_model.cpp)
+    target_link_libraries(ps_test_editor_group_model PRIVATE ps_editor_group_model Qt6::Core)
+    add_test(NAME ps_editor_group_model COMMAND ps_test_editor_group_model)
+
     # 主题服务：IThemeService 实例面 + 全局 QSS 不产第三方选择器。
     add_executable(ps_test_theme_service test_theme_service.cpp)
     target_link_libraries(ps_test_theme_service PRIVATE ps_workbench_theme ps_configuration Qt6::Widgets Qt6::Core)

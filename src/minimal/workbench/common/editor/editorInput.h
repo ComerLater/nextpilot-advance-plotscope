@@ -34,6 +34,11 @@ inline bool operator==(const IResourceEditorInput &a, const IResourceEditorInput
 
 // 对位 vscode.EditorInput：一个资源的身份与共享模型。
 // 同一资源在多个组各开一份视图时，视图共享同一个输入；模型归输入，视图只管页面。
+class EditorInput;
+
+// 共享输入句柄（对位基准 EditorInput 对象引用；本仓按共享所有权持有）。
+using EditorInputPtr = std::shared_ptr<EditorInput>;
+
 class EditorInput
 {
 public:

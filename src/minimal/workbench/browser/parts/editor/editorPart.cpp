@@ -137,6 +137,10 @@ void EditorPart::adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, 
     group.area = area;
     group.home = home;
     group.empty = empty;
+    // 对位基准 EditorGroupView.model：每组一个 EditorGroupModel 作逻辑状态源，
+    // 用视图组 id 作为模型 id（一组一模型）。
+    group.model = std::make_shared<workbench::EditorGroupModel>(std::nullopt,
+                                                                std::optional<workbench::GroupIdentifier>(group.id));
     m_groups.append(group);
 
     // 组内切页签也要把该组置为激活组：focusedDockWidgetChanged 只在焦点换到别的
@@ -195,7 +199,8 @@ bool EditorPart::activateGroupOf(QWidget *content)
     return true;
 }
 
-ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title, const QIcon &icon, int groupIndex)
+ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title, const QIcon &icon, int groupIndex,
+                                         const workbench::EditorInputPtr &input)
 {
     if (!content || !m_dock)
         return nullptr;
@@ -237,6 +242,7 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
             m_content = content;
         }
         watchTabClose(dock);
+        syncModelOpen(index, dock, input);
         return dock;
     }
 
@@ -268,6 +274,7 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
             m_content = content;
         // 组内首个内容同样要监听关闭：分裂组的唯一页签关掉后，整组要回收。
         watchTabClose(dock);
+        syncModelOpen(index, dock, input);
         return dock;
     }
 
@@ -275,8 +282,34 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
     if (auto *area = group.area.data())
         m_dock->addDockWidgetTabToArea(dock, area);
     watchTabClose(dock);
+    syncModelOpen(index, dock, input);
     return dock;
 }
+
+void EditorPart::syncModelOpen(int groupIndex, ads::CDockWidget *dock, const workbench::EditorInputPtr &input)
+{
+    if (!input || !dock || groupIndex < 0 || groupIndex >= m_groups.size())
+        return;
+    EditorGroupView &group = m_groups[size_t(groupIndex)];
+    if (!group.model)
+        return;
+    // 对位基准 openEditor：程序化打开视为 pinned + active（用户手势打开即固定），
+    // 预览/粘性由模型状态承载，视图（ADS）只呈现，不自行决定顺序。
+    workbench::IEditorOpenOptions options;
+    options.pinned = true;
+    options.active = true;
+    group.model->openEditor(input, options);
+    m_inputByDockName.insert(dock->objectName(), input);
+}
+
+workbench::EditorGroupModel *EditorPart::groupModel(int index) const
+{
+    if (index < 0 || index >= m_groups.size())
+        return nullptr;
+    return m_groups[size_t(index)].model.get();
+}
+
+workbench::EditorGroupModel *EditorPart::activeGroupModel() const { return groupModel(m_activeGroup); }
 
 bool EditorPart::splitGroup()
 {
@@ -319,6 +352,9 @@ bool EditorPart::setActiveGroup(int index)
         }
     }
     m_activeGroup = index;
+    // 对位基准 setActive(undefined)：组激活通过模型发 GROUP_ACTIVE 事件。
+    if (workbench::EditorGroupModel *model = groupModel(index))
+        model->fireGroupActive();
     return true;
 }
 
@@ -365,6 +401,11 @@ void EditorPart::watchTabClose(ads::CDockWidget *dock)
         const int index = indexOfGroupId(groupId);
         if (index < 0)
             return;
+        // 对位基准 closeEditor：页签关闭时从组的模型移除对应输入。
+        const QString dockName = dock->objectName();
+        if (auto input = m_inputByDockName.take(dockName))
+            if (workbench::EditorGroupModel *model = m_groups[size_t(index)].model.get())
+                model->closeEditor(input, workbench::EditorCloseContext::Unknown, false);
         if (area && !area->dockWidgets().isEmpty())
             return;
         if (index != 0)

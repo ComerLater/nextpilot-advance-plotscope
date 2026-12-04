@@ -56,6 +56,7 @@ LAYER_EXACT = {
     "ps_arrow": 1,
     "ps_recording": 1,
     "ps_views": 3,
+    "ps_editor_group_model": 3,
     "ps_workbench_common": 3,
     "ps_actions": 3,
     "ps_contributions": 3,

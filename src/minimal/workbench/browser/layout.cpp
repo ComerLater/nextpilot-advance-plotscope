@@ -304,7 +304,8 @@ void Layout::activateDock(ads::CDockWidget *dock)
     content->update();
 }
 
-void Layout::setCentralContent(QWidget *content, const QString &title, const QString &icon, int groupIndex)
+void Layout::setCentralContent(QWidget *content, const QString &title, const QString &icon, int groupIndex,
+                               const nextpilot::plotscope::workbench::EditorInputPtr &input)
 {
     if (!content)
         return;
@@ -316,7 +317,7 @@ void Layout::setCentralContent(QWidget *content, const QString &title, const QSt
     // 由 EditorPart 持有中央区状态（含页签 seq 与 feature 口径）。
     // 不进 m_dockByWidget：中央页签关掉即销毁，按内容记住 dock 会在销毁后
     // 留下悬空指针。中央区的内容→页签由 EditorPart::dockForContent 现查。
-    m_editor->setContent(content, title, icon.isEmpty() ? QIcon() : iconFor(icon), groupIndex);
+    m_editor->setContent(content, title, icon.isEmpty() ? QIcon() : iconFor(icon), groupIndex, input);
 }
 
 ads::CDockWidget *Layout::pageDock(const QString &pageKey) const { return m_dockByKey.value(pageKey, nullptr); }

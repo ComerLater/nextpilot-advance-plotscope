@@ -84,7 +84,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
         }
         views.append(second);
         if (m_layout)
-            m_layout->setCentralContent(second, titleFor(ref, viewType));
+            m_layout->setCentralContent(second, titleFor(ref, viewType), QString(), -1, input);
         return second;
     }
 
@@ -96,7 +96,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
     if (input)
         m_inputByRef.insert(refKey, input);
     if (m_layout)
-        m_layout->setCentralContent(widget, titleFor(ref, viewType));
+        m_layout->setCentralContent(widget, titleFor(ref, viewType), QString(), -1, input);
     views.append(widget);
     return widget;
 }

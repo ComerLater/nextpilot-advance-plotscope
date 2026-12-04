@@ -6,9 +6,11 @@
 # ps_actions（MenuId / MenuRegistry）的源与构建定义都在 platform/actions/common，不在此处。
 # include/ 为契约头目录（ICommands / IConfigurationService / IThemeService 等存量接口），
 # 经由 ps_workbench_common 的 INTERFACE include 根提供短路径引用。
-# editor/ 为纯头目录（无 target），经 src/minimal 根以全路径引用，不单独建库。
+# editor/ —— ps_editor_group_model（EditorGroupModel 状态机），对位基准 workbench/common/editor/editorGroupModel.ts。
+# editorInput.h 仍为纯契约头（并入 ps_editor_group_model 的 include 面），本子目录单独建库。
 add_subdirectory(contributions)
 add_subdirectory(views)
+add_subdirectory(editor)
 
 add_library(ps_workbench_common INTERFACE)
 target_include_directories(ps_workbench_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)

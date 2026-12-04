@@ -1,13 +1,17 @@
 #pragma once
 
 #include "workbench/browser/part.h"
+#include "workbench/common/editor/editorGroupModel.h"
 
+#include <QHash>
 #include <QIcon>
 #include <QMetaObject>
 #include <QList>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+
+#include <memory>
 
 class QWidget;
 
@@ -39,7 +43,14 @@ public:
 
     // 往组里放内容：groupIndex < 0 落激活组。组内首内容替换占位，之后并成页签。
     // 返回承载该内容的页签（未装时 nullptr）。
-    ads::CDockWidget *setContent(QWidget *content, const QString &title, const QIcon &icon, int groupIndex = -1);
+    // input 非空时同步进该组的 EditorGroupModel（对位基准 openEditor），
+    // 让模型成为编辑器顺序/MRU/preview/sticky 的唯一状态源；空则仅摆 UI（存量调用兼容）。
+    ads::CDockWidget *setContent(QWidget *content, const QString &title, const QIcon &icon, int groupIndex = -1,
+                                 const workbench::EditorInputPtr &input = nullptr);
+
+    // 每组持有的 EditorGroupModel（对位基准 EditorGroupView.model）：逻辑状态源，供上层查询。
+    workbench::EditorGroupModel *groupModel(int index) const;
+    workbench::EditorGroupModel *activeGroupModel() const;
 
     // 组：数量、激活组、在激活组右侧分裂出新组。
     int groupCount() const { return int(m_groups.size()); }
@@ -74,14 +85,15 @@ protected:
     QWidget *createContent(QWidget *parent) override;
 
 private:
-    // 对位 VSCode `EditorGroupView` 的最小态：只记停靠区与占位页签，
-    // 未搬 EditorGroupModel（页签模型、preview、sticky 都不在此层）。
+    // 对位 VSCode `EditorGroupView`：只管停靠区与页签呈现；编辑器顺序/MRU/preview/
+    // sticky/selection 由 model（EditorGroupModel，基准 EditorGroupView.model）承载。
     struct EditorGroupView
     {
         int id = 0;
         QPointer<ads::CDockAreaWidget> area;
         QPointer<ads::CDockWidget> home; // 占位或组内首个内容所在的页签
         bool empty = true;               // 仍是占位，未被内容替换
+        std::shared_ptr<workbench::EditorGroupModel> model; // 该组编辑器逻辑状态源（QList 元素需可拷贝）
     };
 
     ads::CDockWidget *newDock(QWidget *content, const QString &title, const QIcon &icon, bool closable);
@@ -89,6 +101,8 @@ private:
     void installFirstGroup();
     void adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, bool empty);
     void watchTabClose(ads::CDockWidget *dock);
+    // 把 input 同步进组的 EditorGroupModel（对位基准 openEditor），并记录 dock→input 映射。
+    void syncModelOpen(int groupIndex, ads::CDockWidget *dock, const workbench::EditorInputPtr &input);
     void dropGroupById(int id);
     // 对位 VSCode `EditorPart.removeEmptyGroup`：清扫已经没有页签的组。
     // 除了关闭，页签被拖出组也会让组变空，这条兜住拖拽路径。
@@ -111,6 +125,8 @@ private:
     // 断开，只能自己记下来显式 disconnect，免得回调打回已销毁的 this。
     QList<QMetaObject::Connection> m_connections;
     QList<EditorGroupView> m_groups;
+    // dock 的 objectName（唯一 seq）→ 该页签对应的 EditorInput，供关闭时从 model 移除。
+    QHash<QString, workbench::EditorInputPtr> m_inputByDockName;
 };
 
 } // namespace nextpilot::plotscope::workbench

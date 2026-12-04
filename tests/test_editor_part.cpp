@@ -2,6 +2,8 @@
 // 旧实现只看 EditorPart::content()（首个中央内容画布）的祖先链，脚本页签恒被判 false。
 
 #include "parts/editor/editorPart.h"
+#include "workbench/common/editor/editorGroupModel.h"
+#include "workbench/common/editor/editorInput.h"
 
 #include <DockAreaWidget.h>
 #include <DockAreaTitleBar.h>
@@ -13,6 +15,7 @@
 #include <QWidget>
 
 #include <cstdio>
+#include <memory>
 
 namespace {
 
@@ -26,6 +29,20 @@ void check(bool condition, const char *what)
         ++g_failures;
     }
 }
+
+// 测试用输入：资源身份 = resource。
+class TestInput final : public nextpilot::plotscope::workbench::EditorInput
+{
+public:
+    explicit TestInput(QString resource) : m_resource(std::move(resource)) {}
+    nextpilot::plotscope::workbench::IResourceEditorInput resource() const override
+    {
+        return {m_resource, QStringLiteral("text/plain"), m_resource};
+    }
+
+private:
+    QString m_resource;
+};
 
 } // namespace
 
@@ -113,6 +130,37 @@ int main(int argc, char **argv)
     check(part.activateGroupOf(reopened), "activate the group holding the canvas");
     check(part.activeGroupIndex() == 0, "canvas group is active again");
     check(part.currentTitle() == QStringLiteral("画布"), "canvas tab raised");
+
+    // EditorGroupModel 接入：每组持有模型作为逻辑状态源，传入 EditorInput 时 openEditor 同步。
+    {
+        QMainWindow window2;
+        ads::CDockManager dock2(&window2);
+        nextpilot::plotscope::workbench::EditorPart part2;
+        part2.attach(&dock2);
+        part2.install();
+        using namespace nextpilot::plotscope::workbench;
+        auto model0 = part2.groupModel(0);
+        check(model0 != nullptr, "group 0 has an EditorGroupModel");
+        check(model0->count() == 0, "model starts empty (welcome placeholder is not an input)");
+
+        auto inputA = std::make_shared<TestInput>(QStringLiteral("model-a"));
+        auto *dockA = part2.setContent(new QWidget, QStringLiteral("模型A"), QIcon(), -1, inputA);
+        check(dockA != nullptr, "model input A opens a dock");
+        check(model0->count() == 1, "model records opened input A");
+        check(model0->activeEditor() == inputA, "input A becomes active in model");
+        check(model0->isPinned(inputA), "programmatic open is pinned in model");
+
+        auto inputB = std::make_shared<TestInput>(QStringLiteral("model-b"));
+        part2.setContent(new QWidget, QStringLiteral("模型B"), QIcon(), -1, inputB);
+        check(model0->count() == 2, "model records opened input B");
+        check(model0->activeEditor() == inputB, "input B becomes active in model");
+
+        // 关闭 A 所在页签 → 模型同步移除。
+        part2.activateIndex(0);
+        check(part2.closeCurrent(), "close input A tab");
+        check(model0->count() == 1, "model removes closed input A");
+        check(!model0->contains(inputA), "model no longer contains input A");
+    }
 
     if (g_failures == 0)
         std::fprintf(stdout, "editor_part: ALL PASS\n");
