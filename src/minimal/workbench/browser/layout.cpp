@@ -229,6 +229,51 @@ QByteArray Layout::saveState() const { return m_dock ? m_dock->saveState() : QBy
 
 bool Layout::restoreState(const QByteArray &state) { return m_dock ? m_dock->restoreState(state) : false; }
 
+bool Layout::isDockLayoutHealthy() const
+{
+    if (!m_dock)
+        return false;
+
+    // 中央编辑器页签 objectName：`ps.dock.editor`（首组占位）与
+    // `ps.dock.central.tab.<n>`（后续页签）。区域面板 dock 是
+    // `ps.dock.<sidebar|panel|auxiliaryBar>.<n>`。健康布局里二者各占自己的
+    // dock area；一旦某个区域面板与中央页签落在同一个 area，就是错乱快照
+    // （编辑器被塞进底部面板组），不能落盘固化。
+    auto isCentralTab = [](const QString &name) {
+        return name == QLatin1String("ps.dock.editor") || name.startsWith(QLatin1String("ps.dock.central.tab."));
+    };
+    auto regionOf = [](const QString &name) -> QString {
+        for (const char *prefix : {"ps.dock.sidebar.", "ps.dock.panel.", "ps.dock.auxiliaryBar."})
+        {
+            if (name.startsWith(QLatin1String(prefix)))
+                return QLatin1String(prefix);
+        }
+        return QString();
+    };
+
+    const QMap<QString, ads::CDockWidget *> docks = m_dock->dockWidgetsMap();
+    // area -> 是否见过中央页签 / 是否见过区域面板。
+    QHash<const ads::CDockAreaWidget *, bool> areaHasCentral;
+    QHash<const ads::CDockAreaWidget *, bool> areaHasRegion;
+    for (ads::CDockWidget *dock : docks)
+    {
+        if (!dock)
+            continue;
+        ads::CDockAreaWidget *area = dock->dockAreaWidget();
+        if (!area)
+            continue;
+        const QString name = dock->objectName();
+        if (isCentralTab(name))
+            areaHasCentral.insert(area, true);
+        else if (!regionOf(name).isEmpty())
+            areaHasRegion.insert(area, true);
+    }
+    for (auto it = areaHasCentral.constBegin(); it != areaHasCentral.constEnd(); ++it)
+        if (areaHasRegion.value(it.key(), false))
+            return false;
+    return true;
+}
+
 void Layout::activateDock(ads::CDockWidget *dock)
 {
     // 为什么要绕开 ADS：CDockAreaWidget::setCurrentIndex() 开头有一条早退

@@ -1807,8 +1807,11 @@ void Workbench::warnStorageMissing() const
 }
 
 namespace {
-// 停靠布局版本：4 = 左栏改为单一 ps.dock.sidebar（旧快照安全降级）。
-constexpr int kDockLayoutVersion = 4;
+// 停靠布局版本：
+//   4 = 左栏改为单一 ps.dock.sidebar；
+//   5 = 修复"编辑器 tab 被塞进底部面板组"的坏快照——历史 v4 快照可能含错乱
+//       布局，bump 让它们全部失效、自愈到默认正确布局（见 isDockLayoutHealthy）。
+constexpr int kDockLayoutVersion = 5;
 } // namespace
 
 void Workbench::ensureActivityShell()
@@ -1893,7 +1896,11 @@ QJsonObject Workbench::captureWorkbenchLayout()
 {
     QJsonObject state;
     state.insert(QStringLiteral("layoutVersion"), kDockLayoutVersion);
-    state.insert(QStringLiteral("adsLayout"), QString::fromLatin1(m_layout->saveState().toBase64()));
+    // 只固化健康布局：历史坏快照曾把编辑器 tab 塞进底部面板组， saveState 后
+    // 每次启动都被 restoreState 如实恢复，用户看到"编辑器在下半、上半空占位"。
+    // 保存前拦一道，坏布局宁可不落盘（下次走默认正确布局），避免固化。
+    if (m_layout->isDockLayoutHealthy())
+        state.insert(QStringLiteral("adsLayout"), QString::fromLatin1(m_layout->saveState().toBase64()));
     return state;
 }
 
@@ -1919,7 +1926,18 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
     const int layoutVersion = state.value(QStringLiteral("layoutVersion")).toInt(0);
     const QString ads = state.value(QStringLiteral("adsLayout")).toString();
     if (layoutVersion >= kDockLayoutVersion && !ads.isEmpty())
+    {
         m_layout->restoreState(QByteArray::fromBase64(ads.toLatin1()));
+        // 恢复后再验一次：坏快照（编辑器 tab 与区域面板混进同一 area）已被
+        // 还原出来，此时丢弃它并清掉 storage 里的副本，下一拍起就是对的；
+        // 否则用户每次启动都会重复看到错乱布局，且无法自行清除。
+        if (!m_layout->isDockLayoutHealthy())
+        {
+            if (auto *storageService = storage())
+                storageService->remove(QStringLiteral("workbench.layout"), StorageScope::Workspace);
+            qWarning().noquote() << "[workbench] 检测到损坏的 ADS 布局快照，已丢弃并回退默认布局";
+        }
+    }
 }
 
 void Workbench::appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator)

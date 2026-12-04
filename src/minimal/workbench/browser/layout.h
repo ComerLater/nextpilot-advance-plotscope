@@ -53,6 +53,10 @@ public:
     void applyProportions(EditorPart *editor);
     QByteArray saveState() const;
     bool restoreState(const QByteArray &state);
+    // 布局健康校验：中央编辑器页签不得与区域面板（sidebar/panel/auxiliaryBar）
+    // 混进同一个 dock area。历史坏快照会把编辑器 tab 塞进底部面板组，恢复后
+    // 表现为"编辑器跑到下半部、上半部是空占位"——保存前拦下它，避免固化错乱。
+    bool isDockLayoutHealthy() const;
     QJsonObject geometrySnapshot(QMainWindow *window, EditorPart *editor, StatusbarPart *statusbar) const;
     // 把某个 dock 的内容真正切到前台（绕开 ADS setCurrentIndex 的早退路径）。
     static void activateDock(ads::CDockWidget *dock);
