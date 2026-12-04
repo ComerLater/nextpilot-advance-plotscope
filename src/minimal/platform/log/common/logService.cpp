@@ -31,6 +31,22 @@ private:
 
 } // namespace
 
+LogService::LogService() : m_logger(std::make_shared<FileLogger>(defaultLogFilePath())) {}
+
+std::shared_ptr<ILogger> LogService::setLogger(std::shared_ptr<ILogger> logger)
+{
+    auto old = m_logger;
+    m_logger = std::move(logger); // 允许注入空指针（对位 NullLogger 的无落盘承载）。
+    return old;
+}
+
+void LogService::flush()
+{
+    // 对位基准 logService.ts:55 `this.logger.flush()`。
+    if (m_logger)
+        m_logger->flush();
+}
+
 void LogService::setLevel(LogLevel level)
 {
     // 对位基准 setLevel（log.ts:389）：级别变化时才 fire。
@@ -131,6 +147,13 @@ void LogService::append(const Message &message)
     // 环形缓冲：只丢最旧的，保证最后一个消息一定在（脚本报错不能被后续输出挤出）。
     while (m_messages.size() > kMaxMessages)
         m_messages.removeFirst();
+    // 对位基准：门面 append 后底层 ILogger 也会收到同一条（logService.ts 转发给
+    // this.logger.*）。本仓把 Message 交给 FileLogger 缓冲，flush() 时真正落盘。
+    if (m_logger)
+        m_logger->log(message.level,
+                      QStringLiteral("[%1] %2%3")
+                          .arg(message.source, message.text,
+                               message.locator.isEmpty() ? QString() : QStringLiteral(" @") + message.locator));
 }
 
 void LogService::append(const QString &level, const QString &source, const QString &text, const QString &locator)

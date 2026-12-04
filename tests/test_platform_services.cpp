@@ -19,9 +19,12 @@
 #include "platform/log/common/logService.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 
 #include <cstdio>
 #include <cstdlib>
@@ -169,7 +172,28 @@ static void testLogService()
     CHECK(all.at(0).level == QStringLiteral("info"));
     CHECK(all.at(1).level == QStringLiteral("warn"));
     CHECK(all.at(2).level == QStringLiteral("error"));
-    svc.flush(); // no-op，不崩即可
+    svc.flush(); // 对位 logService.ts:55：转发给底层 logger，不崩即可
+
+    // A9：flush() 必须真正落盘（对位基准 fileLog.ts flush）。注入指向临时文件的
+    // FileLogger，append 后未 flush 时文件为空，flush 后内容含刚写的一条。
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    const QString logPath = QDir(tmp.path()).filePath(QStringLiteral("nested/plotscope.log"));
+    auto fileLogger = std::make_shared<FileLogger>(logPath);
+    svc.setLogger(fileLogger);
+    svc.info(QStringLiteral("flushed-message"), QStringLiteral("a9"));
+    svc.flush();
+    QFile f(logPath);
+    CHECK(f.exists());
+    CHECK(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QByteArray content = f.readAll();
+    f.close();
+    CHECK(content.contains("flushed-message"));
+    CHECK(content.contains("[a9]"));
+    CHECK(fileLogger->bufferedCount() == 0); // flush 后缓冲清空
+
+    // 恢复为 NullLogger，避免后续用例把这条测试消息写到默认路径。
+    svc.setLogger(std::make_shared<NullLogger>());
 }
 
 static void testTelemetry()

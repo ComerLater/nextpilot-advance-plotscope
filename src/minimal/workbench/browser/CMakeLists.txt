@@ -124,9 +124,11 @@ add_library(ps_workbench_browser OBJECT
     ../../../contrib/common/ps_native_abi.h
     ../services/extensions/browser/extensionsScannerService.cpp
     ../services/extensions/browser/extensionsScannerService.h
-    # A0-M7o：--list-extensions 诊断输出（对位 ExtensionManagementCLI.ls()），不属产品入口。
+    # A0-M7o / A16：扩展管理 CLI 全套（对位 ExtensionManagementCLI 5 个公开方法），不属产品入口。
     ../../platform/extensionManagement/common/extensionManagementCLI.cpp
     ../../platform/extensionManagement/common/extensionManagementCLI.h
+    ../../platform/extensionManagement/common/localExtensionManagementService.cpp
+    ../../platform/extensionManagement/common/localExtensionManagementService.h
     # 工作台内置视图声明/注册半：minimal 组合根启动时先声明容器与视图，再装 provider。
     parts/views/viewsViewlet.cpp
     parts/views/viewsViewlet.h

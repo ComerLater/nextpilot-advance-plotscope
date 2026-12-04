@@ -2,6 +2,7 @@
 
 #include <QString>
 #include "platform/instantiation/common/instantiation.h"
+#include "platform/log/common/fileLogger.h"
 #include "base/common/lifecycle.h"
 #include <QStringList>
 #include <QVector>
@@ -54,6 +55,10 @@ public:
     // 溢出时丢最旧的一条（环形缓冲），不做丢弃计数提示——面板另有截断提示。
     static constexpr int kMaxMessages = 2000;
 
+    // 对位基准 LogService 构造时持有一个 ILogger；本仓默认挂写到 defaultLogFilePath()
+    // 的 FileLogger，保证 flush() 恒有真实落盘语义。
+    LogService();
+
     void append(const Message &message);
     void append(const QString &level, const QString &source, const QString &text, const QString &locator = QString());
 
@@ -81,16 +86,25 @@ public:
     void warn(const QString &text, const QString &source = QStringLiteral("log"));
     void error(const QString &text, const QString &source = QStringLiteral("log"));
 
-    // 对位基准 ILogger.flush()。基准转发给底层 ILogger（文件/多 recipient）；本仓无底层
-    // logger 分层——消息写入即进 m_messages 内存缓冲，输出/问题/调试面板直接读 all()，
-    // "确保持久化"语义已由内存缓冲承载，故为空实现（C++ 承载差异，合法例外）。
-    void flush() {}
+    // 对位基准 logService.ts:54-56 `flush(): void { this.logger.flush(); }`：
+    // 门面把 flush 转发给底层 ILogger（FileLogger 真正落盘）。无 logger 时等价于
+    // 基准 NullLogger.flush() 的空实现（非欠账）。
+    void flush();
+
+    // 注入底层 logger（对位基准 LogService 构造函数持有 `private readonly logger: ILogger`）。
+    // 默认构造挂一个写默认路径的 FileLogger；测试可注入 NullLogger 或指向临时路径的 FileLogger。
+    // 返回旧的 logger 供调用方接管生命周期。
+    std::shared_ptr<ILogger> setLogger(std::shared_ptr<ILogger> logger);
+    ILogger *logger() const { return m_logger.get(); }
 
 private:
     QVector<Message> m_messages;
     LogLevel m_level = LogLevel::Info; // 对位 DEFAULT_LOG_LEVEL（log.ts:41）
     std::vector<std::pair<std::size_t, std::function<void(LogLevel)>>> m_listeners;
     std::size_t m_nextListenerId = 0;
+    // 对位基准 LogService.logger（log.ts:14）：底层落盘接缝。门面 append 时同时喂它，
+    // flush 转发它。共享指针便于 setLogger 归还所有权与测试替换。
+    std::shared_ptr<ILogger> m_logger;
 };
 
 } // namespace nextpilot::plotscope::log

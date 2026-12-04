@@ -5,6 +5,8 @@
 //   缺失工厂符号、providers 与 vtable 链不匹配、无工厂纯声明扩展激活。
 #include "extensions.h"
 #include "extensionsScannerService.h"
+#include "platform/extensionManagement/common/extensionManagementCLI.h"
+#include "platform/extensionManagement/common/localExtensionManagementService.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/extensions/browser/extensionService.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
@@ -13,6 +15,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <cstdio>
@@ -394,6 +398,58 @@ void testNoFactoryActivation()
     CHECK(!ext.registerExtension(bad, {}));
 }
 
+// A16：ExtensionManagementCLI 5 个公开方法对位基准契约（本地 VSIX 承载）。
+// install → getInstalled → locate → update(semver.gt) → uninstall 全链路。
+void testExtensionManagementCLI()
+{
+    using namespace nextpilot::plotscope::workbench;
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    const QString root = QDir(tmp.path()).filePath(QStringLiteral("extensions"));
+    const QString vsixV1 = QDir(tmp.path()).filePath(QStringLiteral("vsix/acme.hello"));
+    const QString vsixV2 = QDir(tmp.path()).filePath(QStringLiteral("vsix2/acme.hello"));
+
+    QJsonObject manifestV1;
+    manifestV1.insert(QStringLiteral("id"), QStringLiteral("acme.hello"));
+    manifestV1.insert(QStringLiteral("name"), QStringLiteral("Hello"));
+    manifestV1.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
+    CHECK(writeFile(vsixV1 + QStringLiteral("/package.json"), QString::fromUtf8(QJsonDocument(manifestV1).toJson())));
+    QJsonObject manifestV2 = manifestV1;
+    manifestV2.insert(QStringLiteral("version"), QStringLiteral("1.1.0"));
+    CHECK(writeFile(vsixV2 + QStringLiteral("/package.json"), QString::fromUtf8(QJsonDocument(manifestV2).toJson())));
+
+    // 服务层：getManifest 校验 + install 原子落盘。
+    LocalExtensionManagementService service(root);
+    NativeExtensionCandidate cand;
+    CHECK(service.getManifest(vsixV1, &cand));
+    CHECK(cand.identifier == QStringLiteral("acme.hello"));
+    CHECK(!service.getManifest(QStringLiteral("/nonexistent/vsix"), &cand));
+    CHECK(service.install(vsixV1, false).isEmpty() == false);
+    CHECK(service.getInstalled().size() == 1);
+    // 非 force 重装同名失败；force 成功。
+    CHECK(service.install(vsixV1, false).isEmpty());
+    CHECK(!service.install(vsixV1, true).isEmpty());
+
+    // CLI locateExtension：安装路径即 root/<id>。
+    CHECK(service.locate(QStringLiteral("acme.hello")) == QDir(root).filePath(QStringLiteral("acme.hello")));
+    CHECK(service.locate(QStringLiteral("acme.missing")).isEmpty());
+    CHECK(ExtensionManagementCLI::locateExtension(root, {QStringLiteral("acme.hello")}) == 0);
+
+    // CLI updateExtensions：仅有更高版本 VSIX 时升级。
+    CHECK(ExtensionManagementCLI::updateExtensions(root, {vsixV1}) == 0); // 同版本不升级
+    const auto afterNoop = service.getInstalled();
+    CHECK(afterNoop.size() == 1 && afterNoop.first().version == QStringLiteral("1.0.0"));
+    CHECK(ExtensionManagementCLI::updateExtensions(root, {vsixV2}) == 0);
+    const auto afterUpdate = service.getInstalled();
+    CHECK(afterUpdate.size() == 1 && afterUpdate.first().version == QStringLiteral("1.1.0"));
+
+    // CLI installExtensions / uninstallExtensions 退出码语义。
+    CHECK(ExtensionManagementCLI::installExtensions(root, {vsixV1}, false) == 1); // 同名冲突失败
+    CHECK(ExtensionManagementCLI::uninstallExtensions(root, {QStringLiteral("acme.hello")}) == 0);
+    CHECK(service.getInstalled().isEmpty());
+    CHECK(ExtensionManagementCLI::uninstallExtensions(root, {QStringLiteral("acme.hello")}) == 1); // 未装失败
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -408,6 +464,7 @@ int main(int argc, char *argv[])
     testSeenIdNotClaimedBySkipped();
     testLoaderFailures();
     testNoFactoryActivation();
+    testExtensionManagementCLI();
 
     std::printf("[native-extensions] all checks passed\n");
     return 0;
