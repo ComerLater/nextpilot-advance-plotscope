@@ -82,8 +82,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
 
     // shell UI 命令的声明面（VSCode 口径：命令先声明、handler 后挂）。
     // 这里只登记元数据；实现仍由工作台按 id 路由到既有 UI 动作。
-    auto declareShell = [&commands](const QString &id, const QString &title, const QString &category,
-                                    const QString &shortcut, const QString &when) {
+    auto declareShell = [&commands, &menus, &owner](const QString &id, const QString &title, const QString &category,
+                                                    const QString &shortcut, const QString &when) {
         commands::ICommandMetadata metadata;
         metadata.id = id;
         metadata.title = title;
@@ -92,6 +92,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         metadata.when = when;
         metadata.provider = QStringLiteral("app.shell");
         (void)commands.addCommandMetadata(metadata);
+        // 对位基准：内置命令显式贡献到 MenuId.CommandPalette（等价 registerAction2 f1），
+        // 命令面板从该贡献点收集，新增命令无需改命令面板文件。
+        menus.appendMenuItem(MenuId::commandPalette(), RibbonMenuItem(id, QString(), when, QVariant(), 0, owner));
     };
     declareShell(QStringLiteral("workbench.action.showCommands"), QStringLiteral("命令面板"), QStringLiteral("视图"),
                  QStringLiteral("Ctrl+Shift+P"), QString());
@@ -135,6 +138,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         workbench::RibbonMenuItem item(op, group, QString(), QVariant(), order, owner, QString(), icon, id, false,
                                        large);
         menus.appendMenuItem(workbench::MenuId::menubar(pageId), item);
+        // 对位基准：操作命令显式贡献到 MenuId.CommandPalette，命令面板按贡献点收集。
+        menus.appendMenuItem(workbench::MenuId::commandPalette(),
+                             workbench::RibbonMenuItem(op, QString(), QString(), QVariant(), 0, owner));
     };
 
     // 文件页 · 文件组：恢复已保存布局(1) / 设置(2)。打开文件等业务动作由业务扩展贡献。

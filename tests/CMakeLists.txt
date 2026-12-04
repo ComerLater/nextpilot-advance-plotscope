@@ -144,20 +144,20 @@ if(PS_WORKBENCH_ONLY)
     # 与 checked-in 示例 manifest 的 main 文件名保持一致，CI 全矩阵可复用同一 manifest。
     add_library(ps_fixture_native_sample MODULE native_ext/sample_parser_ext.cpp)
     target_include_directories(ps_fixture_native_sample PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/minimal/workbench/services/extensions/common)
+        ${CMAKE_SOURCE_DIR}/src/contrib/common)
     set_target_properties(ps_fixture_native_sample PROPERTIES
  PREFIX "lib" SUFFIX ".so" DEBUG_POSTFIX "")
 
     add_library(ps_fixture_native_nosym MODULE native_ext/no_symbol_ext.cpp)
     target_include_directories(ps_fixture_native_nosym PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/minimal/workbench/services/extensions/common)
+        ${CMAKE_SOURCE_DIR}/src/contrib/common)
     set_target_properties(ps_fixture_native_nosym PROPERTIES
  PREFIX "lib" SUFFIX ".so" DEBUG_POSTFIX "")
 
     # 对抗 fixture：vtable next 自环（评审阻断①回归——宿主必须 fail-closed 而非挂死）。
     add_library(ps_fixture_native_cycle MODULE native_ext/cycle_chain_ext.cpp)
     target_include_directories(ps_fixture_native_cycle PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/minimal/workbench/services/extensions/common)
+        ${CMAKE_SOURCE_DIR}/src/contrib/common)
     set_target_properties(ps_fixture_native_cycle PROPERTIES
  PREFIX "lib" SUFFIX ".so" DEBUG_POSTFIX "")
 

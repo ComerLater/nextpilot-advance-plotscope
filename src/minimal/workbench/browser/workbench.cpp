@@ -384,6 +384,11 @@ void Workbench::declareViewToggleCommands()
                         nextpilot::plotscope::workbench::MenuId::menubar(pageId),
                         nextpilot::plotscope::workbench::RibbonMenuItem{a.id, a.slotId, QString(), QVariant(), a.order,
                                                                         QStringLiteral("core.workbench")});
+                // 对位基准：动态命令显式贡献到 MenuId.CommandPalette，供命令面板按贡献点收集。
+                m_menuRegistry->appendMenuItem(
+                    nextpilot::plotscope::workbench::MenuId::commandPalette(),
+                    nextpilot::plotscope::workbench::RibbonMenuItem{a.id, QString(), QString(), QVariant(), 0,
+                                                                    QStringLiteral("core.workbench")});
             }
         }
     }
@@ -1117,6 +1122,11 @@ void Workbench::registerShellCommands()
         command.provider = QStringLiteral("app.shell");
         (void)m_commands->addCommandMetadata(command);
         route(id);
+        // 对位基准：动态命令显式贡献到 MenuId.CommandPalette，供命令面板按贡献点收集。
+        if (m_menuRegistry)
+            m_menuRegistry->appendMenuItem(nextpilot::plotscope::workbench::MenuId::commandPalette(),
+                                           nextpilot::plotscope::workbench::RibbonMenuItem{
+                                               id, QString(), QString(), QVariant(), 0, QStringLiteral("app.shell")});
     }
 }
 
@@ -1156,7 +1166,7 @@ void Workbench::updateCommandContext()
 QList<CommandPalette::Item> Workbench::buildCommandItems()
 {
     QList<CommandPalette::Item> items;
-    if (!m_commands || !m_keybindings)
+    if (!m_commands || !m_keybindings || !m_menuRegistry)
         return items;
 
     QHash<QString, QStringList> conflicts;
@@ -1164,44 +1174,43 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
         for (const QString &id : conflict.commandIds)
             conflicts[id] << conflict.sequence;
 
-    const QList<ICommandMetadata> metas = m_commands ? m_commands->commandMetadata() : QList<ICommandMetadata>();
-
-    // VSCode `menus.commandPalette`：扩展命令必须显式收进命令面板；
-    // 工作台内置贡献（app.shell、core.settings 等）不属于任何已登记扩展，
-    // 由工作台自己决定呈现，不受 manifest 过滤。
-    QSet<QString> paletteIds;
-    QSet<QString> extensionOwners;
-    if (m_extensionService)
-        for (const IExtensionDescription &extension : m_extensionService->getExtensions())
-        {
-            extensionOwners.insert(extension.identifier);
-            for (const CommandPaletteMenuItem &item : extension.contributes.commandPalette)
-                paletteIds.insert(item.command);
-        }
-
-    for (const ICommandMetadata &command : metas)
+    // 对位基准 CommandsQuickAccessProvider.getGlobalCommandPicks()（commandsQuickAccess.ts:226）：
+    //   `menuService.getMenuActions(MenuId.CommandPalette, ...)` —— 命令面板的候选来自
+    //   MenuRegistry 的 MenuId.CommandPalette 贡献点，不再全量遍历命令注册表。
+    // 新增命令只需 registerAction2(f1=true) 或 appendMenuItem(MenuId.CommandPalette)，
+    // 无需修改命令面板的数据源代码（用户裁定：否决 C7「聚成单类/中央收集」）。
+    const QList<workbench::RibbonMenuItem> contributed =
+        m_menuRegistry->getMenuItems(workbench::MenuId::commandPalette());
+    for (const workbench::RibbonMenuItem &menuItem : contributed)
     {
-        if (extensionOwners.contains(command.provider) && !paletteIds.contains(command.id))
+        const QString id = menuItem.command;
+        if (id.isEmpty())
             continue;
+        // 只贡献但未声明元数据的命令不入面板（对位基准 action.item.title 缺失时跳过）。
+        const ICommandMetadata *command = m_commands->getCommandMetadata(id);
+        if (!command)
+            continue;
+
         CommandPalette::Item item;
-        item.id = command.id;
-        item.title = command.title;
-        item.category = command.category;
-        item.keywords = command.id;
-        item.shortcut = m_keybindings->sequenceFor(command.id);
-        if (conflicts.contains(command.id))
+        item.id = id;
+        item.title = command->title;
+        item.category = command->category;
+        item.keywords = id;
+        item.shortcut = m_keybindings->sequenceFor(id);
+        if (conflicts.contains(id))
             item.shortcut += QStringLiteral(" (冲突)");
 
-        if (!command.when.isEmpty())
+        // when 取菜单项 precondition（基准 command.precondition），回落 metadata.when。
+        const QString when = menuItem.when.isEmpty() ? command->when : menuItem.when;
+        if (!when.isEmpty())
         {
-            const commands::ContextKeyExpr when = commands::contextKeyService().whenExpr(command.when);
-            if (!when.evaluate(commands::contextKeyService()))
-                item.reason = QStringLiteral("条件不满足：%1").arg(command.when);
+            const commands::ContextKeyExpr expr = commands::contextKeyService().whenExpr(when);
+            if (!expr.evaluate(commands::contextKeyService()))
+                item.reason = QStringLiteral("条件不满足：%1").arg(when);
         }
-        if (item.reason.isEmpty() && command.disabledReason)
-            item.reason = command.disabledReason();
+        if (item.reason.isEmpty() && command->disabledReason)
+            item.reason = command->disabledReason();
 
-        const QString id = command.id;
         item.action = [this, id]() { (void)executeCommand(id); };
         items.append(item);
     }

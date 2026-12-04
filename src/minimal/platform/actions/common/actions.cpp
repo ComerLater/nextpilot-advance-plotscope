@@ -14,6 +14,8 @@ QString MenuId::viewTitle() { return QStringLiteral("view/title"); }
 
 QString MenuId::viewItemContext() { return QStringLiteral("view/item/context"); }
 
+QString MenuId::commandPalette() { return QStringLiteral("CommandPalette"); }
+
 } // namespace nextpilot::plotscope::workbench
 
 namespace nextpilot::plotscope::workbench {
@@ -266,6 +268,21 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
                             QString(), false, mi.large);
         menus.appendMenuItem(mi.menuId, item);
         menuIds.append(mi.menuId);
+    }
+
+    // 对位基准 actions.ts:847-849：
+    //   if (f1) {
+    //     MenuRegistry.appendMenuItem(MenuId.CommandPalette, { command, when: command.precondition });
+    //     MenuRegistry.addCommand(command);
+    //   }
+    // f1 命令贡献到 MenuId.CommandPalette，命令面板 provider 从该菜单收集候选——
+    // 新增命令只需 f1=true 即可进面板，不再改命令面板的数据源代码。
+    // when 取 precondition（metadata 已登记，命令面板按 metadata.when 求值）。
+    if (desc.f1)
+    {
+        menus.appendMenuItem(MenuId::commandPalette(),
+                             RibbonMenuItem(desc.id, QString(), desc.when, QVariant(), 0, owner));
+        menuIds.append(MenuId::commandPalette());
     }
     menuIds.removeDuplicates();
 

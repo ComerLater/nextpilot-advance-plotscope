@@ -50,6 +50,26 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
             qWarning() << "[ExtensionService] duplicate command contribution:" << declared.command;
     }
+
+    // 对位基准 `menus.commandPalette` 贡献点：扩展命令显式贡献到 MenuId.CommandPalette，
+    // 命令面板 provider 从该菜单收集（不再全量遍历命令注册表）。owner=扩展 id，卸载可整批撤销。
+    for (const CommandPaletteMenuItem &item : description.contributes.commandPalette)
+    {
+        if (item.command.isEmpty())
+            continue;
+        // group 为 "group@N"，order 由后缀给出（基准 menus.commandPalette 排序归外壳）。
+        int order = 0;
+        const int at = item.group.lastIndexOf(QLatin1Char('@'));
+        if (at >= 0)
+        {
+            bool ok = false;
+            const int parsed = item.group.mid(at + 1).toInt(&ok);
+            if (ok)
+                order = parsed;
+        }
+        RibbonMenuItem menuItem(item.command, item.group, item.when, QVariant(), order, description.identifier);
+        menuRegistry().appendMenuItem(MenuId::commandPalette(), menuItem);
+    }
 }
 
 // 视图声明（viewsContainers/views/customEditors）与命令同一时机挂载。

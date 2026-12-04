@@ -39,6 +39,12 @@ struct MenuId
 
     // 视图项右键（VSCode `MenuId.ViewItemContext`）。
     static QString viewItemContext();
+
+    // 命令面板（VSCode `MenuId.CommandPalette`，actions.ts:100 `new MenuId('CommandPalette')`）。
+    // 基准 registerAction2 在 f1 为真时把命令贡献到此菜单，命令面板 provider 从
+    // `MenuRegistry.getMenuItems(MenuId.CommandPalette)` 收集候选；本仓 1:1 对位该贡献点，
+    // 使新增命令只需 f1 或 appendMenuItem，无需改命令面板文件。
+    static QString commandPalette();
 };
 
 } // namespace nextpilot::plotscope::workbench

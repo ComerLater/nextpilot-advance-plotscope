@@ -11,6 +11,7 @@
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "platform/commands/common/commands.h"
+#include "platform/actions/common/actions.h"
 
 #include <QDebug>
 
@@ -116,6 +117,12 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
     metadata.provider = owner;
     if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
         qWarning() << "[PreferencesActionsContribution] 命令元数据登记失败:" << metadata.id;
+
+    // 对位基准 openSettings 是 Action2 f1：显式贡献到 MenuId.CommandPalette，
+    // 命令面板按贡献点收集（不再全量遍历命令注册表）。
+    menuRegistry().appendMenuItem(MenuId::commandPalette(),
+                                  RibbonMenuItem(QString::fromLatin1(kOpenSettingsCommand), QString(), QString(),
+                                                 QVariant(), 0, QString::fromLatin1(kOwner)));
 
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册。对位 VSCode `ICommandHandler`：handler 首参是 ServicesAccessor，执行时现取服务，

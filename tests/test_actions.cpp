@@ -52,6 +52,7 @@ int main(int argc, char **argv)
     OK(MenuId::viewTitle() == QStringLiteral("view/title"), "view/title");
     OK(MenuId::viewContainerTitle() == QStringLiteral("viewContainer/title"), "viewContainer/title");
     OK(MenuId::viewItemContext() == QStringLiteral("view/item/context"), "view/item/context");
+    OK(MenuId::commandPalette() == QStringLiteral("CommandPalette"), "MenuId.CommandPalette（贡献点菜单）");
 
     // MenuRegistry：静态登记（appendMenuItem）+ 去重 + 卸载撤销 + 变更回调
     {
@@ -182,6 +183,7 @@ int main(int argc, char **argv)
         action.d.category = QStringLiteral("测试");
         action.d.icon = QStringLiteral("gear");
         action.d.shortcut = QStringLiteral("Ctrl+2");
+        action.d.f1 = true; // 对位基准 opts.f1：命令贡献到 MenuId.CommandPalette
         action.seen = &accessorSeen;
         RibbonActionMenuItem mi;
         mi.menuId = MenuId::menubar(QStringLiteral("test"));
@@ -194,6 +196,11 @@ int main(int argc, char **argv)
         OK(commands.getCommandMetadata(QStringLiteral("test.action2")) != nullptr, "Action2 注册命令元数据");
         OK(menus.getMenuItems(mi.menuId).size() == 1, "Action2 登记菜单项");
         OK(menus.getMenuItems(mi.menuId).first().command == QStringLiteral("test.action2"), "菜单项指向命令 id");
+        // f1 贡献点（对位基准 if(f1) appendMenuItem(MenuId.CommandPalette, ...)）：
+        // 命令自动进命令面板贡献点，新增命令无需改面板数据源代码。
+        OK(menus.getMenuItems(MenuId::commandPalette()).size() == 1, "f1 命令贡献到 MenuId.CommandPalette");
+        OK(menus.getMenuItems(MenuId::commandPalette()).first().command == QStringLiteral("test.action2"),
+           "命令面板贡献点项指向命令 id");
         OK(keybindings.sequenceFor(QStringLiteral("test.action2")) == QStringLiteral("Ctrl+2"),
            "Action2 注册键位规则（对位 registerKeybindingRule）");
 
@@ -208,6 +215,7 @@ int main(int argc, char **argv)
         OK(!commands.hasHandler(QStringLiteral("test.action2")), "dispose 撤销命令 handler");
         OK(commands.getCommandMetadata(QStringLiteral("test.action2")) == nullptr, "dispose 撤销元数据");
         OK(menus.getMenuItems(mi.menuId).isEmpty(), "dispose 撤销菜单项");
+        OK(menus.getMenuItems(MenuId::commandPalette()).isEmpty(), "dispose 撤销命令面板贡献点项");
         OK(keybindings.sequenceFor(QStringLiteral("test.action2")).isEmpty(), "dispose 撤销键位规则");
         delete reg;
     }
