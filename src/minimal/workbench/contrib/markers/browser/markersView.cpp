@@ -18,31 +18,6 @@ namespace nextpilot::plotscope::workbench {
 using nextpilot::plotscope::log::Message;
 using nextpilot::plotscope::workbench::Workbench;
 
-MarkerSeverity severityFromLevel(const QString &level)
-{
-    if (level == QStringLiteral("error"))
-        return MarkerSeverity::Error;
-    if (level == QStringLiteral("warn"))
-        return MarkerSeverity::Warning;
-    if (level == QStringLiteral("info"))
-        return MarkerSeverity::Info;
-    if (level == QStringLiteral("debug"))
-        return MarkerSeverity::Hint;
-    return MarkerSeverity::Hint;
-}
-
-QString severityToString(MarkerSeverity severity)
-{
-    switch (severity)
-    {
-        case MarkerSeverity::Error: return QStringLiteral("Error");
-        case MarkerSeverity::Warning: return QStringLiteral("Warning");
-        case MarkerSeverity::Info: return QStringLiteral("Info");
-        case MarkerSeverity::Hint:
-        default: return QStringLiteral("Hint");
-    }
-}
-
 namespace {
 
 // 级别 → 语义 token（视图不认色值，§12.1）。对位 VSCode markers 的 severity 着色。

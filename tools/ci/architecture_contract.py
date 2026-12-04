@@ -47,6 +47,7 @@ LAYER_EXACT = {
     "ps_keybinding": 1,
     "ps_theme": 1,
     "ps_log": 1,
+    "ps_markers": 1,
     "ps_configuration": 1,
     "ps_product": 1,
     "ps_base_browser": 1,

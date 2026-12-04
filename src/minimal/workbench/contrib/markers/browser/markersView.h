@@ -11,6 +11,8 @@
 #include <QWidget>
 #include <QString>
 #include "platform/commands/common/commands.h"
+// MarkerSeverity 契约归位到 platform/markers/common（对位 markers.ts:62）。
+#include "platform/markers/common/markers.h"
 
 class QLabel;
 class QTableWidget;
@@ -21,20 +23,11 @@ class Workbench;
 
 namespace nextpilot::plotscope::workbench {
 
-// 对位 VSCode `MarkerSeverity`（platform/markers/common/markers.ts:62）。
-// 取 1/2/4/8 的位值，compare 按严重度降序。
-enum class MarkerSeverity
-{
-    Hint = 1,
-    Info = 2,
-    Warning = 4,
-    Error = 8,
-};
-
-// level 字符串 → MarkerSeverity（未识别按 Hint）。
-MarkerSeverity severityFromLevel(const QString &level);
-// severity → 显示名（Error/Warning/Info/Hint），对位 MarkerSeverity.toString。
-QString severityToString(MarkerSeverity severity);
+// 从 platform 层引入基准对位符号，保留 workbench 侧既有调用名。
+using nextpilot::plotscope::markers::MarkerSeverity;
+using nextpilot::plotscope::markers::severityFromLevel;
+// 本仓 severityToString 即基准 MarkerSeverity.toString 的 C++ 命名。
+inline QString severityToString(MarkerSeverity severity) { return nextpilot::plotscope::markers::toString(severity); }
 
 class MarkersView final : public QWidget
 {

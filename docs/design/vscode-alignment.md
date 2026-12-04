@@ -81,13 +81,12 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 ## 3. 无 VSCode 对位（仓内类型，注释里必须标注“无 VSCode 对位”）
 
-| 本项目                 | 说明                                                                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ResourceRef`          | 中央区输入句柄；VSCode 用 `URI` + `IEditorInput`，本仓以单个 ref 代替，属适配层。落点 `src/minimal/workbench/common/editor/ResourceRef.h`                                         |
-| `Subscription`         | 事件退订的仓内映射（`= QMetaObject::Connection`）；VSCode 订阅返回 `Disposable`。落点 `src/minimal/base/common/Subscription.h`                                                    |
-| `ConfigurationNode.id` | 配置分组稳定 id，供 `openSettings(section)` 精确聚焦；VSCode 的 `contributes.configuration` 只有 `title`。                                                                        |
-| `ContributionParser`   | 扩展清单 JSON → `ContributesDoc` 纯数据；VSCode 无同名类，对位扩展点清单解析一侧 `IExtensionPointManager`。落点 `src/minimal/workbench/common/contributions/ContributionParser.h` |
-| `IconRegistry`         | 工作台静态图标表，按 id 返回 `QIcon`；不造 `IIconService`。落点 `src/minimal/base/browser/ui/iconRegistry/IconRegistry.h`                                                         |
+| 本项目                 | 说明                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Subscription`         | 事件退订的仓内映射（`= QMetaObject::Connection`）；VSCode 订阅返回 `Disposable`。落点 `src/minimal/base/common/Subscription.h` |
+| `ConfigurationNode.id` | 配置分组稳定 id，供 `openSettings(section)` 精确聚焦；VSCode 的 `contributes.configuration` 只有 `title`。                     |
+
+> 说明：`ResourceRef`、`ContributionParser` 已按铁律删除（前者并入 `IEditorInput` 对位形态，后者并入 `contributions.ts` 的 `contributes` 纯数据，仅在注释中留“并入自”字样）；`IconRegistry` 不是自造——基准 `platform/theme/common/iconRegistry.ts` 有同名对位物，已从本表移除。
 
 ## 4. 值域字符串
 
@@ -142,8 +141,7 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 同一资源（如一个脚本文件）可以在两个组各开一份视图，两视图共享同一份模型。
 
-- 身份：`ResourceRef` 的同一性只认 `uri + mime`，`title` 只作页签显示名。
-- 模型：`IEditorInput`（`workbench/common/editor/IEditorInput.h`）持有共享模型与脏态；一个资源一个输入，多视图共用。
+- 身份与模型：`IEditorInput`（`workbench/common/editor/IEditorInput.h`）持有共享模型与脏态，同一性只认 `uri + mime`（`title` 只作页签显示名）；一个资源一个输入，多视图共用。
 - 契约：`IEditorProvider::createInput()` 默认返回 `nullptr`（不支持共享，退化为「一资源一视图」）；`createView()` 默认委托 `createEditor`，既有 provider 不改也能编译。
 - 归属：输入类型由 provider 自持（`createView` 用 `dynamic_cast` 校验，类型不符返回空），服务层缓存键带 `viewType`，同一资源换 provider 不复用上一家的模型。
 - 服务层：`EditorService` 按「资源键 → 共享输入」「资源键 → 视图列表」两级索引；落点组已有该资源视图则置前，已在别的组且支持共享则用同一个输入再建一份视图，不支持共享维持旧行为；所有视图关闭后丢弃输入，下次打开重新读盘。
@@ -197,12 +195,13 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 ## 9. 1:1 落位例外与续作（IKZX9P，2026-12）
 
-IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，唯一保留的 `include/` 容器
-是 `workbench/common/include/IThemeTokensService.h`。按管理员裁定（Gitee 评论 52584268）：
+IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/common/include/`
+容器已清零，不再有保留的 `include/` 容器。
 
-| 例外                    | 基准情况                                                                                | 为什么保留                                                                                                                                  | 续作                                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `IThemeTokensService.h` | `platform/theme/common/themeService.ts` 只有 `IThemeService`，无 `ThemeTokens` 服务类型 | 本仓自创的扩展主题 token 读回面；**删了它，扩展 `contributes.theme`/token 声明就无法回读，设置页的主题诊断与 token 覆盖展示整块功能就没了** | 转 `IKZWZ3` 处理（并入 `IThemeService` 或判定删除）；9P 只登记、不删除，不阻塞容器消除 |
+> 原例外 `IThemeTokensService.h`（Gitee 评论 52584268 登记保留）已在轮15按铁律删除：
+> `platform/theme/common/themeService.ts` 只有 `IThemeService`，无 `ThemeTokens` 服务类型；
+> 本仓已改为照抄基准 `ColorRegistry` / `IColorTheme.getColor` 的色表机制，扩展主题 token
+> 读回面随之移除。`themeService.h` 仅留一行删除说明注释，无 active 实现/注册。
 
 其余自创契约在 9P 已按基准锚点归并或删除：
 

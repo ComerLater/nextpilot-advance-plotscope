@@ -1,6 +1,8 @@
 #pragma once
 
-// VSCode `platform/storage/common/storageService.ts`：StorageService 实现（接口在 storage.h）。
+// 对位 VSCode `platform/storage/common/storage.ts` 的 `IStorageService` + `AbstractStorageService`：
+// 本类是基于本地文件系统的具体实现（基准对应物为 InMemoryStorageService / RemoteStorageService 等，
+// 无裸 StorageService 名）；接口定义在 storage.h，本类名是 C++ 实现承载名。
 #include "platform/storage/common/storage.h"
 
 namespace nextpilot::plotscope::storage {

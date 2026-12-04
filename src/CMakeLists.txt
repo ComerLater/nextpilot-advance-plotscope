@@ -183,6 +183,8 @@ endif()
 # 运行态容器：AppContext + 设置 + 摄取 + 交互注册（唯一实例在 app）。
 add_subdirectory(minimal/platform/configuration)
 add_subdirectory(minimal/platform/log)
+# MarkerSeverity 契约归位 platform/markers（对位 markers.ts:62）。
+add_subdirectory(minimal/platform/markers)
 
 # A0-M7h：VSCode platform 服务面补齐（workspace/environment/notification/dialogs/telemetry）。
 # 均为纯 Qt Core 的 platform 服务，headless 与 GUI 共用；dialogs/telemetry 默认实现

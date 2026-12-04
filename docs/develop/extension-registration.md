@@ -57,7 +57,7 @@
 
 ## 4. Extension 的 contributes 接到哪里
 
-`ContributesDoc` 在 `src/minimal/workbench/common/contributions/ContributionParser.h`。`ExtensionService` 激活时按字段绑定：
+`ContributesDoc` 在 `src/minimal/workbench/common/contributions.h`（基准 `contributions.ts`，原 `ContributionParser.h` 已并入）。`ExtensionService` 激活时按字段绑定：
 
 | contributes                   | 目标                                                          |
 | ----------------------------- | ------------------------------------------------------------- |
