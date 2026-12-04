@@ -84,7 +84,11 @@ void EditorPart::installFirstGroup()
     // 中央控件排除在普通 dock 体系之外，与"画布区是一个可停靠区域"的语义不符。
     if (auto *area = m_dock->addDockWidget(ads::CenterDockWidgetArea, m_editorDock))
     {
-        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, true);
+        // 对齐 VSCode 基准 `workbench.editor.showTabs: multiple`（默认值：每个编辑器显示为
+        // tab，即使组内只有一个也显示标签栏）。ADS 的 HideSingleWidgetTitleBar 会在
+        // "单 widget 且无 titleBarActions"时把整条标签栏藏掉，所以只有空组占位态才隐藏，
+        // 一旦是真实内容就显示。tab 栏本身由 ADS 停靠系统承载（停靠系统属豁免项）。
+        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, m_content == nullptr);
         // 中央区页签只允许拖到其它中央组；侧边栏与浮窗一律拦回。
         area->setAllowedAreas(ads::CenterDockWidgetArea);
         adoptGroup(area, m_editorDock, m_content == nullptr);
@@ -204,7 +208,8 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
             delete dock;
             return nullptr;
         }
-        rebuilt->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, true);
+        // 重建区承接的是真实内容：按基准 showTabs=multiple 显示标签栏，不隐藏。
+        rebuilt->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
         rebuilt->setAllowedAreas(ads::CenterDockWidgetArea);
         group.area = rebuilt;
         group.home = dock;
@@ -232,6 +237,10 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
         content->setMinimumWidth(kEditorMinWidth);
         content->setMinimumHeight(kEditorMinHeight);
         dock->setWidget(content);
+        // 占位换成真实内容：由空态的"隐藏栏"翻成 showTabs=multiple 的"显示栏"。
+        // 分裂组的占位被首个内容替换时也走这里，同样翻成显示。
+        if (auto *area = dock->dockAreaWidget())
+            area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
         // 组内首个内容与普通页签同权：可关闭、关掉即销毁。
         // 首组关空后组留着，下次 setContent 重建页签栏。
         dock->setFeature(ads::CDockWidget::DockWidgetClosable, true);

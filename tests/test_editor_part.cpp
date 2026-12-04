@@ -3,6 +3,8 @@
 
 #include "parts/editor/editorPart.h"
 
+#include <DockAreaWidget.h>
+#include <DockAreaTitleBar.h>
 #include <DockManager.h>
 
 #include <QApplication>
@@ -37,9 +39,20 @@ int main(int argc, char **argv)
     part.attach(&dock);
     part.install();
 
+    // 对齐 VSCode 基准 showTabs=multiple（默认：每个编辑器显示为 tab，即使组内只有一个）。
+    // 空组占位态（watermark）隐藏标签栏；放入真实内容后必须显示标签栏——这是用户可见的
+    // "editor 标签栏"，与绘图工作区内部的 Figure 页签是两条不同的栏。
+    check(part.editorDock() != nullptr, "placeholder editor dock installed");
+    ads::CDockAreaWidget *firstArea = part.editorDock()->dockAreaWidget();
+    check(firstArea != nullptr && firstArea->titleBar() != nullptr, "central area title bar exists");
+    // 用 isHidden() 而非 isVisible()：测试窗口未 show()，整棵树 isVisible() 恒 false，
+    // isHidden() 只反映标题栏自身被 setVisible(false/true) 设置的显隐标志。
+    check(firstArea && firstArea->titleBar()->isHidden(), "empty group hides tab bar (watermark)");
+
     // 先开画布：它成为首个中央内容（content() 记住的就是它）。
     auto *canvas = new QWidget;
     check(part.setContent(canvas, QStringLiteral("画布"), QIcon()) != nullptr, "canvas dock");
+    check(!firstArea->titleBar()->isHidden(), "single real editor shows tab bar (showTabs=multiple)");
 
     // 再开脚本编辑器：兄弟页签，内层有两个脚本页签。
     auto *scriptHost = new QWidget;
@@ -65,6 +78,9 @@ int main(int argc, char **argv)
     auto *reopened = new QWidget; // 旧画布控件关闭后已 deleteLater，不能复用
     check(part.setContent(reopened, QStringLiteral("画布"), QIcon()) != nullptr, "reopen canvas after placeholder");
     check(part.widgets().size() == 1 && part.widgets().first() == reopened, "reopened canvas is the only tab");
+    // 关空后重建页签栏，同样按 showTabs=multiple 显示（不是隐藏）。
+    ads::CDockAreaWidget *rebuiltArea = part.editorDock()->dockAreaWidget();
+    check(rebuiltArea && !rebuiltArea->titleBar()->isHidden(), "rebuilt tab bar visible for single editor");
 
     // 中央区多组：分裂出右侧新组，新组有自己的页签；组内唯一页签关闭后回收。
     check(part.splitGroup(), "split right group");
