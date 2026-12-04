@@ -11,12 +11,12 @@
 
 ## 一、总览
 
-| 分层                     | 项数 | 处置                   |
-| ------------------------ | ---- | ---------------------- |
-| A 类：真违规、本轮清零   | 6    | 立即按基准重建/归位    |
-| B 类：真违规、深水区分批 | 5    | 列行动计划，逐批重构   |
-| C 类：合法例外/此前误判  | 9    | 明确排除，登记依据     |
-| 缺失基础功能             | 3    | 1 项本轮补、2 项"不搬" |
+| 分层                     | 项数 | 处置                                                                               |
+| ------------------------ | ---- | ---------------------------------------------------------------------------------- |
+| A 类：真违规、本轮清零   | 6    | 立即按基准重建/归位                                                                |
+| B 类：真违规、深水区分批 | 5    | 列行动计划，逐批重构                                                               |
+| C 类：合法例外/此前误判  | 8    | 明确排除，登记依据（`scoreFuzzy` 经用户裁定否决豁免，已按基准四参对齐，移出 C 类） |
+| 缺失基础功能             | 3    | 1 项本轮补、2 项"不搬"                                                             |
 
 ---
 
@@ -47,18 +47,18 @@
 
 ## 四、C 类：合法例外 / 此前误判（明确排除）
 
-| 项                                                  | 判定 | 依据                                                                                                          |
-| --------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------- |
-| `scoreFuzzy` 两参                                   | 排除 | 基准 `fuzzyScorer.ts:25` 原名即 `scoreFuzzy(target,query)`，此前审计误判已纠正，本仓已对位                    |
-| `StatusBarItem`                                     | 排除 | 基准扩展 API 层 `window.createStatusBarItem` 返回类型就叫 StatusBarItem，本仓对位 API 层                      |
-| `IconRegistry`                                      | 排除 | 基准 `iconRegistry.ts:104` 真实存在，非自造                                                                   |
-| `StorageService` 实现类                             | 排除 | 基准实现类RemoteStorageService/AbstractStorageService，本仓实现类命名属 C++ 承载，接口 IStorageService 已对位 |
-| `IDescriptor`/`SingletonServiceDescriptor`          | 排除 | C++ 类型擦除必需（headless 实例化容器），基准用 any+结构化类型，纯语言差异                                    |
-| `SettingsEditorWidget`                              | 排除 | Qt QWidget 承载（基准 SettingsEditor2 自管 DOM），语言差异                                                    |
-| `CommandPalette`                                    | 排除 | 基准 661626d0 全库无此类/文件，本仓对位 QuickAccessController，headless/Qt UI 对接                            |
-| f1 分支 MenuId.CommandPalette                       | 排除 | 本仓命令面板走 metadata 全量收集，补 appendMenuItem 会成无消费者死代码（违反"形式空壳清零"）                  |
-| `SyntaxHighlighter`/`ps_native_abi`                 | 排除 | Qt 平台形态 / 无 Node 原生扩展对接，AGENTS 豁免；文件名已小写化                                               |
-| Search 视图 / 完整 debug/scm/terminal/notebook/chat | 排除 | 深度复杂、暂时用不上，用户明确"不搬"；依赖 Node/Electron RPC 或深度领域状态                                   |
+| 项                                                  | 判定   | 依据                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ~~`scoreFuzzy` 两参~~ → 已否决豁免                  | 已重构 | 用户裁定否决豁免。基准 `fuzzyScorer.ts:25` 实为四参 `scoreFuzzy(target,query,queryLower,allowNonContiguousMatches)`；本仓原两参且顺序颠倒，已按基准对齐签名/顺序/参数语义（`queryLower` 预小写缓存、`allowNonContiguousMatches` 连续约束），调用点+测试全改，ctest 32/32。详见 `minimal-c-class-exemptions.md` 第 1 项 |
+| `StatusBarItem`                                     | 排除   | 基准扩展 API 层 `window.createStatusBarItem` 返回类型就叫 StatusBarItem，本仓对位 API 层                                                                                                                                                                                                                               |
+| `IconRegistry`                                      | 排除   | 基准 `iconRegistry.ts:104` 真实存在，非自造                                                                                                                                                                                                                                                                            |
+| `StorageService` 实现类                             | 排除   | 基准实现类RemoteStorageService/AbstractStorageService，本仓实现类命名属 C++ 承载，接口 IStorageService 已对位                                                                                                                                                                                                          |
+| `IDescriptor`/`SingletonServiceDescriptor`          | 排除   | C++ 类型擦除必需（headless 实例化容器），基准用 any+结构化类型，纯语言差异                                                                                                                                                                                                                                             |
+| `SettingsEditorWidget`                              | 排除   | Qt QWidget 承载（基准 SettingsEditor2 自管 DOM），语言差异                                                                                                                                                                                                                                                             |
+| `CommandPalette`                                    | 排除   | 基准 661626d0 全库无此类/文件，本仓对位 QuickAccessController，headless/Qt UI 对接                                                                                                                                                                                                                                     |
+| f1 分支 MenuId.CommandPalette                       | 排除   | 本仓命令面板走 metadata 全量收集，补 appendMenuItem 会成无消费者死代码（违反"形式空壳清零"）                                                                                                                                                                                                                           |
+| `SyntaxHighlighter`/`ps_native_abi`                 | 排除   | Qt 平台形态 / 无 Node 原生扩展对接，AGENTS 豁免；文件名已小写化                                                                                                                                                                                                                                                        |
+| Search 视图 / 完整 debug/scm/terminal/notebook/chat | 排除   | 深度复杂、暂时用不上，用户明确"不搬"；依赖 Node/Electron RPC 或深度领域状态                                                                                                                                                                                                                                            |
 
 ---
 

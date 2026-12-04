@@ -29,9 +29,12 @@ bool isCamelStart(const QString &text, int index)
 
 } // namespace
 
-int scoreFuzzy(const QString &query, const QString &target)
+int scoreFuzzy(const QString &target, const QString &query, const QString &queryLower, bool allowNonContiguousMatches)
 {
     const QString q = query.trimmed();
+    // queryLower 由调用方预计算传入（对位基准缓存参数），内部不再 toLower；
+    // 若调用方传空则就地兜底，保证与 q 长度一致（防御性，正常路径不会触发）。
+    const QString ql = queryLower.isEmpty() ? q.toLower() : queryLower.trimmed();
     if (q.isEmpty())
         return 0;
     if (target.isEmpty())
@@ -40,16 +43,22 @@ int scoreFuzzy(const QString &query, const QString &target)
     const int qLen = q.size();
     const int tLen = target.size();
 
-    // 大小写不敏感比较；用缩写的 Unicode 表示避免 toLower 改变字符数（如某些语言环境）。
-    auto folded = [](QChar c) { return c.toLower(); };
+    // 大小写不敏感比较：target 就地小写，与调用方传入的 ql 对齐（基准 target.toLowerCase()）。
+    const QString targetLower = target.toLower();
 
     int score = 0;
     int qi = 0;
     int previousMatch = -2;
     for (int ti = 0; ti < tLen && qi < qLen; ++ti)
     {
-        if (folded(target.at(ti)) != folded(q.at(qi)))
+        if (targetLower.at(ti) != ql.at(qi))
             continue;
+
+        // 对位基准 doScoreFuzzy 的连续性约束：不允许非连续时，query 必须是 target 的连续子串。
+        // 基准用 targetLower.startsWith(queryLower, targetIndex) 判定；本仓一维扫描等价判定为
+        // 命中位置必须紧邻上一次命中（首字符除外）。
+        if (!allowNonContiguousMatches && previousMatch >= 0 && ti != previousMatch + 1)
+            return -1;
 
         int bonus = kMatchBase;
         if (ti == previousMatch + 1)

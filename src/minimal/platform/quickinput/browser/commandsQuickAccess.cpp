@@ -328,8 +328,11 @@ int CommandPalette::itemScore(const Item &item, const QString &query) const
         return 0;
     // 标题/分类/关键字拼接串打一次分；id 单独打一次，取较高值（对位 VSCode label 与 id 分别匹配）。
     const QString haystack = QStringLiteral("%1 %2 %3 %4").arg(item.title, item.id, item.category, item.keywords);
-    const int joined = base::scoreFuzzy(q, haystack);
-    const int byId = base::scoreFuzzy(q, item.id);
+    // 对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)：
+    // queryLower 由调用方预计算传入；命令面板沿用子序列跳字匹配（allowNonContiguousMatches=true）。
+    const QString qLower = q.toLower();
+    const int joined = base::scoreFuzzy(haystack, q, qLower, true);
+    const int byId = base::scoreFuzzy(item.id, q, qLower, true);
     return qMax(joined, byId);
 }
 

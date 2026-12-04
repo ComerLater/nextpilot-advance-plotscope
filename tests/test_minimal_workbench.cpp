@@ -45,20 +45,31 @@ int main(int argc, char *argv[])
     using namespace nextpilot::plotscope;
     using namespace nextpilot::plotscope::workbench;
 
-    // A0-M7j 目标一：模糊打分。连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。
+    // A0-M7j 目标一：模糊打分。对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)。
+    // 连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。
     {
         using nextpilot::plotscope::base::scoreFuzzy;
+        // 调用方预计算 queryLower 传入（对位基准缓存参数），命令面板用 allowNonContiguousMatches=true。
+        const auto fuzzy = [](const QString &query, const QString &target, bool allowNonContiguous = true) {
+            return scoreFuzzy(target, query, query.toLower(), allowNonContiguous);
+        };
         const QString exact = QStringLiteral("settings");
-        CHECK(scoreFuzzy(QStringLiteral("sett"), exact) >= 0);
-        CHECK(scoreFuzzy(QStringLiteral("zzzz"), exact) < 0);
+        CHECK(fuzzy(QStringLiteral("sett"), exact) >= 0);
+        CHECK(fuzzy(QStringLiteral("zzzz"), exact) < 0);
         // 全串连续命中 > 仅子序列命中
-        CHECK(scoreFuzzy(QStringLiteral("settings"), exact) > scoreFuzzy(QStringLiteral("sgs"), exact));
+        CHECK(fuzzy(QStringLiteral("settings"), exact) > fuzzy(QStringLiteral("sgs"), exact));
         // 命令 id 全串命中（大小写不敏感）应得正分
-        CHECK(scoreFuzzy(QStringLiteral("OPENSETTINGS"), QStringLiteral("workbench.action.openSettings")) >= 0);
+        CHECK(fuzzy(QStringLiteral("OPENSETTINGS"), QStringLiteral("workbench.action.openSettings")) >= 0);
         // 子序列弱匹配（gap 很大）仍为正分：-1 是唯一的不匹配哨兵
-        CHECK(scoreFuzzy(QStringLiteral("opn"), QStringLiteral("workbench.action.openSettings")) >= 0);
+        CHECK(fuzzy(QStringLiteral("opn"), QStringLiteral("workbench.action.openSettings")) >= 0);
         // 空 query 记 0 分（展示全部）
-        CHECK(scoreFuzzy(QString(), exact) == 0);
+        CHECK(fuzzy(QString(), exact) == 0);
+        // allowNonContiguousMatches 语义验证：跳字子序列在 false 时须判不匹配，true 时匹配。
+        CHECK(fuzzy(QStringLiteral("sgs"), exact, true) >= 0);
+        CHECK(fuzzy(QStringLiteral("sgs"), exact, false) < 0);
+        // queryLower 参数生效：传入小写缓存与内部计算等价（大小写不敏感匹配）。
+        CHECK(scoreFuzzy(exact, QStringLiteral("SET"), QStringLiteral("set"), true) ==
+              fuzzy(QStringLiteral("set"), exact));
     }
 
     product::IProductConfiguration spec;
