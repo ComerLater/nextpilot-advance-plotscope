@@ -76,22 +76,23 @@ QString Storage::get(const QString &key, const QString &fallback) const
 
 bool Storage::getBoolean(const QString &key, bool fallback) const
 {
-    // 对位基准 Storage.getBoolean（storage.ts:230-238）：`value === 'true'` 才算真，其余一律假；
-    // 键不存在才回落到 fallback。注意这意味着"脏值"等同 false，而不是 undefined。
-    const auto it = m_cache.constFind(key);
-    if (it == m_cache.constEnd())
+    // 对位基准 Storage.getBoolean（storage.ts:230-238）：先 `this.get(key)`（走虚函数，
+    // MigratingStorage 才能在此时触发回退迁移），`value === 'true'` 才算真，其余一律假；
+    // 只有键不存在才回落到 fallback（C++ 用 encodedItems 判存在，替代基准的 undefined）。
+    const QString raw = get(key);
+    if (!encodedItems().contains(key))
         return fallback;
-    return it.value() == QStringLiteral("true");
+    return raw == QStringLiteral("true");
 }
 
 double Storage::getNumber(const QString &key, double fallback) const
 {
     // 对位基准 Storage.getNumber（storage.ts:242-250）：`parseInt(value, 10)`。
     // parseInt 语义：跳过前导空白、解析整数前缀、遇非数字即止、无数字则 NaN → 回落 fallback。
-    const auto it = m_cache.constFind(key);
-    if (it == m_cache.constEnd())
+    const QString rawValue = get(key);
+    if (!encodedItems().contains(key))
         return fallback;
-    const QByteArray raw = it.value().toUtf8();
+    const QByteArray raw = rawValue.toUtf8();
     const char *begin = raw.constData();
     char *end = nullptr;
     const long parsed = std::strtol(begin, &end, 10);
@@ -104,10 +105,10 @@ QJsonObject Storage::getObject(const QString &key, const QJsonObject &fallback) 
 {
     // 对位基准 Storage.getObject（storage.ts:254-262）：`parse(value)`。
     // 基准 parse 在非法 JSON 时抛错；C++ 无对应异常契约，退化为返回 fallback（承载差异，已在文档标注）。
-    const auto it = m_cache.constFind(key);
-    if (it == m_cache.constEnd())
+    const QString raw = get(key);
+    if (!encodedItems().contains(key))
         return fallback;
-    const QJsonValue value = decodeValue(it.value());
+    const QJsonValue value = decodeValue(raw);
     return value.isObject() ? value.toObject() : fallback;
 }
 
@@ -162,6 +163,75 @@ void Storage::close()
     flush();
     if (m_database)
         m_database->close();
+}
+
+MigratingStorage::MigratingStorage(IStorageDatabase *database, const StorageOptions &options, QObject *parent)
+    : Storage(database, options, parent)
+{
+}
+
+void MigratingStorage::setFallbackStorage(IStorage *storage, bool isReadonly)
+{
+    m_fallbackStorage = storage;
+    m_fallbackStorageReadonly = isReadonly;
+}
+
+void MigratingStorage::init()
+{
+    Storage::init();
+    m_migratedKeys = loadMigratedKeys();
+}
+
+QString MigratingStorage::get(const QString &key, const QString &fallback) const
+{
+    // 对位基准：内部键（`__$__` 前缀）不参与迁移，避免把 marker 自己搬来搬去。
+    if (!key.startsWith(QString::fromLatin1(INTERNAL_KEY_PREFIX)) && !m_migratedKeys.contains(key) &&
+        Storage::get(key).isNull())
+    {
+        if (m_fallbackStorage)
+        {
+            // 命中即标记为已迁移，防止迁移后故意删除的键被 fallback 复活。
+            auto *self = const_cast<MigratingStorage *>(this);
+            self->m_migratedKeys.insert(key);
+
+            const QString value = m_fallbackStorage->get(key);
+            if (!value.isNull())
+            {
+                self->set(key, value);
+                if (!m_fallbackStorageReadonly)
+                    m_fallbackStorage->remove(key);
+                self->persistMigratedKeys();
+            }
+        }
+    }
+    return Storage::get(key, fallback);
+}
+
+QSet<QString> MigratingStorage::loadMigratedKeys() const
+{
+    // 对位基准 loadMigratedKeys：`MIGRATED_KEY` 里存 JSON 数组。
+    QSet<QString> keys;
+    const QString raw = Storage::get(QString::fromLatin1(MIGRATED_KEY));
+    if (!raw.isEmpty())
+    {
+        QJsonParseError error{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8(), &error);
+        if (error.error == QJsonParseError::NoError && doc.isArray())
+        {
+            const QJsonArray array = doc.array();
+            for (const QJsonValue &value : array)
+                keys.insert(value.toString());
+        }
+    }
+    return keys;
+}
+
+void MigratingStorage::persistMigratedKeys()
+{
+    QJsonArray array;
+    for (const QString &key : m_migratedKeys)
+        array.append(key);
+    set(QString::fromLatin1(MIGRATED_KEY), QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact)));
 }
 
 } // namespace nextpilot::plotscope::storage

@@ -96,6 +96,9 @@ public:
 
     // 对位基准 items / size。
     virtual QJsonObject items() const = 0;
+    // 对位基准 `IStorage.items`（storage.ts:105）：返回**编码态** Map，不是解码后的值。
+    // 基准 `switchData(oldItems, ...)` 用的就是这个编码态快照。
+    virtual QMap<QString, QString> encodedItems() const = 0;
     virtual int size() const = 0;
 
     // 对位基准 init()：从 database 载入缓存。
@@ -118,7 +121,7 @@ public:
 // 值编码对位基准 `Storage.set`：字符串原样、布尔 "true"/"false"、数值十进制文本、复合值 JSON 文本。
 // 读取对位基准 `Storage.get`：原样返回文本；`getBoolean` 只认 'true'；`getNumber` 走 parseInt；
 // `getObject` 才做 JSON 解析（解析失败回落 fallback，承载差异已登记）。
-class Storage final : public IStorage
+class Storage : public IStorage
 {
     Q_OBJECT
 public:
@@ -127,6 +130,7 @@ public:
     ~Storage() override;
 
     QJsonObject items() const override;
+    QMap<QString, QString> encodedItems() const override { return m_cache; }
     int size() const override;
     void init() override;
 
@@ -153,6 +157,40 @@ private:
     QMap<QString, QString> m_cache;          // 已编码文本缓存（基准 `cache: Map<string, string>`）
     QMap<QString, QString> m_pendingInserts; // 基准 `pendingInserts`
     QSet<QString> m_pendingDeletes;          // 基准 `pendingDeletes`
+};
+
+// 对位基准 `MIGRATED_KEY`（base/parts/storage/common/storage.ts:439）。
+inline constexpr const char *MIGRATED_KEY = "__$__migratedStorageMarker";
+
+// 对位基准 `MigratingStorage`（base/parts/storage/common/storage.ts:441-498）：
+// APPLICATION_SHARED 的后端。读不到的键自动从 fallback（APPLICATION 库）搬过来，
+// 搬过的键写进 `MIGRATED_KEY`，避免"迁移后又故意删掉"的值被 fallback 复活。
+class MigratingStorage final : public Storage
+{
+    Q_OBJECT
+public:
+    explicit MigratingStorage(IStorageDatabase *database, const StorageOptions &options = StorageOptions{},
+                              QObject *parent = nullptr);
+    ~MigratingStorage() override = default;
+
+    // 对位基准 setFallbackStorage(storage, isReadonly)。
+    void setFallbackStorage(IStorage *storage, bool isReadonly);
+
+    // 对位基准 MigratingStorage.init：先 super.init，再加载已迁移键集合。
+    void init() override;
+
+    // 对位基准 MigratingStorage.get：非内部键、未迁移过、本库没有 → 查 fallback 并自动搬。
+    QString get(const QString &key, const QString &fallback = QString()) const override;
+
+private:
+    static constexpr const char *INTERNAL_KEY_PREFIX = "__$__";
+
+    QSet<QString> loadMigratedKeys() const;
+    void persistMigratedKeys();
+
+    QSet<QString> m_migratedKeys;
+    IStorage *m_fallbackStorage = nullptr;
+    bool m_fallbackStorageReadonly = false;
 };
 
 } // namespace nextpilot::plotscope::storage

@@ -237,6 +237,7 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 | `IStorage`（`storageBackend.h`）                     | `IStorage`              | `base/parts/storage/common/storage.ts:77`       | ✅   |
 | `IStorageDatabase`（`storageBackend.h`）             | `IStorageDatabase`      | `base/parts/storage/common/storage.ts:45`       | ✅   |
 | `Storage`（`storageBackend.cpp`）                    | `Storage`               | `base/parts/storage/common/storage.ts:115`      | ✅   |
+| `MigratingStorage`（`storageBackend.h`）             | `MigratingStorage`      | `base/parts/storage/common/storage.ts:441`      | ✅   |
 | `SQLiteStorageDatabase`（`sqliteStorageDatabase.h`） | `SQLiteStorageDatabase` | `base/parts/storage/node/storage.ts`            | ✅   |
 | `AbstractStorageService` / `StorageService`          | 同名                    | `platform/storage/common/storage.ts:330` / 子类 | ✅   |
 
@@ -251,7 +252,7 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 | 表结构   | `CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)`                                       | 逐字一致（单测校验 `sqlite_master` 与 `PRAGMA table_info`）                                                                                                                                             |
 | 库落点   | `<userDataDir>/User/globalStorage/state.vscdb`、`User/workspaceStorage/<workspace.id>/state.vscdb`（`storageMain.ts:294/429`） | 同路径；本仓裸壳是**空窗口**，`workspace.id` 取基准 `workspace.ts:156` 的 `empty-window`，故目录为 `User/workspaceStorage/empty-window/`                                                                |
 | key 命名 | `workbench.` 前缀（`LayoutStateModel.STORAGE_PREFIX`）+ 离散键                                                                 | `windowsState`（基准 `windowsStateHandler.ts:72`，APPLICATION scope）；`layout.dockVersion` / `layout.adsLayout` / `titlebar.ribbonPage` 见 §3「无 VSCode 对位」；`workbench.` 前缀下**不放**本仓豁免键 |
-| scope    | APPLICATION / PROFILE / WORKSPACE / APPLICATION_SHARED                                                                         | 四个枚举值 + `getStorage` 分支齐备；单 profile 下前三个同全局库                                                                                                                                         |
+| scope    | APPLICATION / PROFILE / WORKSPACE / APPLICATION_SHARED                                                                         | 四个枚举值各回各后端：`APPLICATION_SHARED` 独立 `sharedStorage/state.vscdb`，默认 profile 下 `PROFILE` 复用 `APPLICATION`                                                                               |
 
 保留差异（非语言差异，已由用户裁定）：
 
@@ -259,6 +260,10 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
   只落 ADS 快照与其版本；ADS 本身是基准没有的豁免项。
 - `titlebar.ribbonPage` 是 SARibbon 页签下标，基准无对应键；与 `layout.*` 一并登记在 §3「无 VSCode 对位」，不占 `workbench.` 前缀。
 - 不迁移上一版 `state/application.json` / `state/workspace.json`：仓库自建自用，无外部存量。
+- `APPLICATION_SHARED` 已按基准拆库：`<userDataDir>/sharedStorage/state.vscdb`（`storageMainService.ts:203`）+ `MigratingStorage`（`base/parts/storage/common/storage.ts:441`）以 application 库做可写回退，迁移过的键记在 `MIGRATED_KEY`。
+- `withPausedEmitters` 已按 `PauseableEmitter`（`base/common/event.ts:1544-1593`）实现：暂停计数 + 事件队列，恢复到 0 后按入队顺序逐个发（基准默认不带 merge，故是延迟而非合并）。
+- key-target 映射已实做：`TARGET_KEY` 写入 `key→target` JSON、四个 scope 各自缓存并在 `TARGET_KEY` 变更时失效、`keys(scope, target)` 按映射过滤。
+- 工作区目录的 `workspace.json` 元数据未写：空窗口下基准 `ensureWorkspaceStorageFolderMeta` 同样无 `folder` / `workspace` 字段可写。
 
 ## 11. 审计补齐（1:1 缺口回收，2026-12）
 

@@ -23,28 +23,50 @@ class StorageService final : public AbstractStorageService
 {
     Q_OBJECT
 public:
-    explicit StorageService(const QString &userDataDir, QObject *parent = nullptr);
+    // `userDataDir` 用于 workspaceStorageHome（<userDataDir>/User/workspaceStorage），
+    // `profile` 提供 globalStorageHome，`workspace` 提供 workspace.id（storageMain.ts:294/429）。
+    StorageService(const QString &userDataDir, const IUserDataProfile &profile,
+                   const IAnyWorkspaceIdentifier &workspace, QObject *parent = nullptr);
     ~StorageService() override = default;
 
     bool isNew(StorageScope scope) const override;
 
+    // 对位基准 hasScope（storage.ts:202，public）。
+    bool hasScope(const IAnyWorkspaceIdentifier &workspace) const override;
+    bool hasScope(const IUserDataProfile &profile) const override;
+
 protected:
     // 对位基准 abstract 钩子。
-    bool hasScope() const override;
     void doInitialize() override;
     IStorage *getStorage(StorageScope scope) const override;
     QString getLogDetails(StorageScope scope) const override;
-    void switchToProfile(bool preserveData) override;
-    void switchToWorkspace(bool preserveData) override;
+    void switchToProfile(const IUserDataProfile &toProfile, bool preserveData) override;
+    void switchToWorkspace(const IAnyWorkspaceIdentifier &toWorkspace, bool preserveData) override;
 
 private:
-    // 对位 storageMain.ts:183-187：marker 不存在 → 写 true（本次是新库），否则写 false。
-    static void seedIsNewMarker(Storage *storage);
+    // 对位 storageService.ts:171 `updateIsNew(storage)`：首开写 true，之后翻 false。
+    static void updateIsNew(IStorage *storage);
+    // 对位 storageService.ts:124 `createProfileStorage(profile)`：默认 profile 复用 application storage。
+    void createProfileStorage(const IUserDataProfile &profile);
+    // 对位 storageService.ts:159 `createWorkspaceStorage()`：按 workspace.id 建库。
+    void createWorkspaceStorage();
+    // 对位 storageMainService.ts:200-209 `createApplicationSharedStorage()`：
+    // 独立目录 `sharedStorage/state.vscdb`，用 MigratingStorage 以 application 库做回退。
+    void createApplicationSharedStorage();
+
+    QString m_userDataDir;
+    IUserDataProfile m_profile;
+    IAnyWorkspaceIdentifier m_workspace;
 
     SQLiteStorageDatabase *m_applicationDatabase = nullptr;
+    SQLiteStorageDatabase *m_applicationSharedDatabase = nullptr;
+    SQLiteStorageDatabase *m_profileDatabase = nullptr;
     SQLiteStorageDatabase *m_workspaceDatabase = nullptr;
-    Storage *m_application = nullptr;
-    Storage *m_workspace = nullptr;
+    IStorage *m_applicationStorage = nullptr;
+    IStorage *m_applicationSharedStorage = nullptr;
+    // 默认 profile 下与 m_applicationStorage 是同一对象（基准 storageService.ts:133-147）。
+    IStorage *m_profileStorage = nullptr;
+    IStorage *m_workspaceStorage = nullptr;
 };
 
 } // namespace nextpilot::plotscope::storage

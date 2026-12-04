@@ -51,7 +51,17 @@ void registerWorkbenchServices()
     registerSingleton(Extensions::StorageService,
                       SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
                           const auto *env = a.get(Extensions::EnvironmentService);
-                          return new storage::StorageService(env ? env->userDataDir() : QString());
+                          const QString dir = env ? env->userDataDir() : QString();
+                          // 对位基准默认装配：默认 profile（User/globalStorage/）+ 空窗口工作区
+                          // （workspace.ts:156 的 empty-window）。打开文件夹时按 node/workspaces.ts 的
+                          // md5 规则换 workspace.id，不改 StorageService。
+                          storage::IUserDataProfile profile;
+                          profile.id = QString::fromLatin1(storage::DEFAULT_PROFILE_ID);
+                          profile.globalStorageHome =
+                              dir.isEmpty() ? QString() : dir + QStringLiteral("/User/globalStorage/");
+                          storage::IAnyWorkspaceIdentifier workspace;
+                          workspace.id = QString::fromLatin1(storage::EMPTY_WINDOW_WORKSPACE_ID);
+                          return new storage::StorageService(dir, profile, workspace);
                       }));
 
     registerSingleton(

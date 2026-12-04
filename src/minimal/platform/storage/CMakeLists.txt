@@ -9,6 +9,8 @@ add_library(ps_storage STATIC
     common/storageBackend.cpp
     common/abstractStorageService.h
     common/abstractStorageService.cpp
+    ../userDataProfile/common/userDataProfile.h
+    ../workspace/common/workspace.h
     common/sqliteStorageDatabase.h
     common/sqliteStorageDatabase.cpp
     common/storageService.h

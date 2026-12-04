@@ -166,7 +166,13 @@ static void testNotification()
     QTemporaryDir dir;
     CHECK(dir.isValid());
     {
-        StorageService storage(dir.path());
+        // 对位基准装配：默认 profile（User/globalStorage/）+ 空窗口工作区（workspace.ts:156）。
+        IUserDataProfile profile;
+        profile.id = QString::fromLatin1(DEFAULT_PROFILE_ID);
+        profile.globalStorageHome = dir.path() + QStringLiteral("/User/globalStorage/");
+        IAnyWorkspaceIdentifier workspace;
+        workspace.id = QString::fromLatin1(EMPTY_WINDOW_WORKSPACE_ID);
+        StorageService storage(dir.path(), profile, workspace);
         NotificationService persisted(&storage);
         // NoOp 分支提前返回、不发 didNotify；用计数统一验证 notify/prompt 的去重。
         int notifyCount = 0;

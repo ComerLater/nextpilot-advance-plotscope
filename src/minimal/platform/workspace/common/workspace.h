@@ -42,6 +42,22 @@ public:
 } // namespace nextpilot::plotscope::workspace
 
 // 稳定 typeTag：避免同名字符串被误当另一类型取用（特化必须在所属命名空间内）。
+namespace nextpilot::plotscope::storage {
+
+// 对位 VSCode `platform/workspace/common/workspace.ts:113` 的 `IBaseWorkspaceIdentifier`。
+// 基准分三态：`IWorkspaceIdentifier`（多根，configPath）、`ISingleFolderWorkspaceIdentifier`
+// （单目录，uri）、`IEmptyWorkspaceIdentifier`（空窗口）。本仓裸壳只开空窗口，故只承载 `id`；
+// 打开文件夹时按基准 `node/workspaces.ts` 的 md5 规则生成（单目录带 ino/birthtime 盐、
+// 多根取 configPath），不改 `IStorageService.switch()`。
+inline constexpr const char *EMPTY_WINDOW_WORKSPACE_ID = "empty-window";
+
+struct IAnyWorkspaceIdentifier
+{
+    QString id;
+};
+
+} // namespace nextpilot::plotscope::storage
+
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<workspace::IWorkspaceContextService>
 {
