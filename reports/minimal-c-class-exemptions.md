@@ -6,18 +6,18 @@
 
 ## 快速判定表
 
-| #   | 项                                                | 差异性质                                       | 属于哪类例外                 | 建议                              | 你若否决，要做什么                                                                 |
-| --- | ------------------------------------------------- | ---------------------------------------------- | ---------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
-| 1   | `scoreFuzzy` 两参                                 | **签名不一致**（基准四参）                     | 无合格例外                   | ✅ **已否决豁免并重构**           | 已按基准补四参、对齐顺序与语义，调用点+测试全改，ctest 32/32                       |
-| 2   | `StatusBarItem`                                   | 对位 API 层类型名，实现形态不同                | 语言差异 / Qt 承载           | 同意豁免                          | 改名为基准实现类名 `ExtHostStatusBarEntry`（但那是对接层，本仓无 extHost）         |
-| 3   | `IconRegistry`                                    | 基本一致（单例 vs 函数访问）                   | 语言差异（单例承载）         | 同意豁免                          | 改为基准 `getIconRegistry()` 自由函数形态                                          |
-| 4   | `StorageService` 实现类命名                       | 缺基准 `AbstractStorageService` 抽象层         | 无合格例外                   | ✅ **已否决豁免并按基准建抽象层** | 已建 AbstractStorageService + IStorage 后端 + FileStorage，StorageService 改为子类 |
-| 5   | `IDescriptor`/`SingletonServiceDescriptor`        | C++ 类型擦除必需                               | 语言差异（headless DI 容器） | 同意豁免                          | 无可行 1:1（TS 用 any + 结构化类型，C++ 无对应）                                   |
-| 6   | `SettingsEditorWidget`                            | QWidget 承载基准自管 DOM 的编辑器              | 语言差异 / Qt                | 同意豁免                          | 无法 1:1（基准 EditorPane 是 DOM，本仓必须 QWidget）                               |
-| 7   | `CommandPalette` 类                               | 基准无独立 UI 类，但对位 QuickAccessController | 报告表述需修正 + 语言差异    | 同意豁免（修正依据）              | 报告"全库无此类"改为"无独立 UI 类，机制对位 quickaccess"                           |
-| 8   | f1 分支                                           | 本仓走 metadata 全量收集                       | **空壳清零**（非纯豁免）     | 同意豁免                          | 补 `appendMenuItem(MenuId.CommandPalette)`，但本仓无消费者→死代码，违反铁律        |
-| 9   | `SyntaxHighlighter`/`ps_native_abi`               | Qt 平台形态 / 无 Node 扩展对接                 | 语言差异 / 平台              | 同意豁免                          | 无可行 1:1（基准用 Monarch tokenizer + Node 原生扩展）                             |
-| 10  | Search / debug / scm / terminal / notebook / chat | 深度复杂模块                                   | 用户明确"不搬"               | 同意豁免                          | 若否决：逐个从基准搬 TextSearch 引擎、Debug 会话、SCM 模型等完整机制               |
+| #   | 项                                                | 差异性质                                       | 属于哪类例外                 | 建议                              | 你若否决，要做什么                                                                                    |
+| --- | ------------------------------------------------- | ---------------------------------------------- | ---------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | `scoreFuzzy` 两参                                 | **签名不一致**（基准四参）                     | 无合格例外                   | ✅ **已否决豁免并重构**           | 已按基准补四参、对齐顺序与语义，调用点+测试全改，ctest 32/32                                          |
+| 2   | `StatusBarItem`                                   | 对位 API 层类型名，实现形态不同                | 语言差异 / Qt 承载           | 同意豁免                          | 改名为基准实现类名 `ExtHostStatusBarEntry`（但那是对接层，本仓无 extHost）                            |
+| 3   | `IconRegistry`                                    | 基本一致（单例 vs 函数访问）                   | 语言差异（单例承载）         | 同意豁免                          | 改为基准 `getIconRegistry()` 自由函数形态                                                             |
+| 4   | `StorageService` 实现类命名                       | 缺基准 `AbstractStorageService` 抽象层         | 无合格例外                   | ✅ **已否决豁免并按基准建抽象层** | 已建 AbstractStorageService + IStorage 后端 + FileStorage，StorageService 改为子类                    |
+| 5   | `IDescriptor`/`SingletonServiceDescriptor`        | C++ 类型擦除必需                               | 语言差异（headless DI 容器） | 同意豁免                          | 无可行 1:1（TS 用 any + 结构化类型，C++ 无对应）                                                      |
+| 6   | `SettingsEditorWidget`                            | QWidget 承载基准自管 DOM 的编辑器              | 语言差异 / Qt                | 同意豁免                          | 无法 1:1（基准 EditorPane 是 DOM，本仓必须 QWidget）                                                  |
+| 7   | `CommandPalette` 类                               | 基准无独立 UI 类，但对位 QuickAccessController | 报告表述需修正 + 语言差异    | ✅ **已否决豁免并重构**           | 命令面板改为 `MenuId.CommandPalette` 贡献点拼装（对位 getGlobalCommandPicks），新增命令不再改面板文件 |
+| 8   | f1 分支                                           | 本仓走 metadata 全量收集                       | **空壳清零**（非纯豁免）     | ✅ **已否决豁免并落地**           | `registerAction2` 消费 f1，`appendMenuItem(MenuId.CommandPalette)`，命令面板从该菜单收集→有消费者     |
+| 9   | `SyntaxHighlighter`/`ps_native_abi`               | Qt 平台形态 / 无 Node 扩展对接                 | 语言差异 / 平台              | 同意豁免 + **已搬家 contrib**     | 文件移到 `src/contrib/common`，消费者改裸名 include + include root                                    |
+| 10  | Search / debug / scm / terminal / notebook / chat | 深度复杂模块                                   | 用户"部分留下"（lua 需求）   | search/debug **已建契约骨架**     | `ISearchService`/`IDebugService` 骨架 1:1 契约名 + 注释标明范围；scm/terminal/notebook/chat 仍不搬    |
 
 ---
 
@@ -80,7 +80,9 @@
 - **否决后果**：无可行 1:1（无法生成 DOM）。
 - **建议**：同意豁免。
 
-### 7. `CommandPalette` 类 —— 同意豁免（但报告依据需修正）
+### 7. `CommandPalette` 类 —— ✅ 已否决豁免并重构（用户裁定）
+
+> **落地状态**：命令面板从"全量遍历 `commandMetadata()` 聚成单类"改为基准的 `MenuId.CommandPalette` 贡献点拼装——`buildCommandItems()` 从 `MenuRegistry.getMenuItems(MenuId.CommandPalette)` 收集（对位基准 `CommandsQuickAccessProvider.getGlobalCommandPicks()`）；所有命令来源（registerAction2 f1、declareShell、ribbon add、openSettings、扩展 contributes、activity 动态命令）补齐 commandPalette 贡献；卸载经 `removeMenuItemsByOwner` 整批撤销。新增命令只需贡献点登记，不再改面板文件。build + ctest 32/32。以下为当初的取证依据，保留备查。
 
 - **本仓现状**：`workbench/browser/commandPalette.h/.cpp`，`CommandPalette::Item` 结构，`buildCommandItems()` / `buildQuickItems()` / `buildLineItems()`（`workbench.cpp:1156/1211/1271`）。
 - **基准对应**：**没有** `class CommandPalette` 独立 UI 类（`grep -rln "class CommandPalette" src/vs` 为空）；但对位机制存在：
@@ -92,7 +94,9 @@
 - **否决后果**：要把 `CommandPalette` 拆成基准的 QuickAccess provider + 贡献点，属于深度重构但可行；当前单类不影响契约（面板入口已走 `IQuickAccessRegistry`）。
 - **建议**：同意豁免，但**修正报告第 58、32 行的依据表述**（把"全库无此类"改成"无同名独立 UI 类，机制对位 quickaccess"）。
 
-### 8. f1 分支 `MenuId.CommandPalette` —— 同意豁免（空壳清零）
+### 8. f1 分支 `MenuId.CommandPalette` —— ✅ 已否决豁免并落地（用户裁定）
+
+> **落地状态**：`registerAction2` 现消费 `f1` 字段，按基准 `actions.ts:847-849` 在 f1 为真时 `appendMenuItem(MenuId.CommandPalette, {command, when: precondition})`；`MenuId` 新增 `commandPalette()`（对位 `new MenuId('CommandPalette')`，值 `"CommandPalette"`）。命令面板现从该菜单收集→贡献有真实消费者，不再是死代码；`Action2Registration` 把该 menuId 纳入 dispose 撤销清单。test_actions 补贡献/撤销断言。build + ctest 32/32。以下为当初的取证依据，保留备查。
 
 - **基准对应**：`actions.ts:848` `registerAction2` 在 `f1` 为真时 `MenuRegistry.appendMenuItem(MenuId.CommandPalette, { command, when })` + `addCommand(command)`。
 - **本仓现状**：`workbench.cpp:383` 有 `appendMenuItem` 调用，但命令面板走 `buildCommandItems()` 的 **metadata 全量收集**（`workbench.cpp:1156+`），不依赖菜单项登记。
@@ -101,7 +105,9 @@
 - **否决后果**：补登记 → 引入无消费者死代码；或连带重构命令面板改为读菜单注册表（大工程，且与 A6 quickaccess 机制重复）。
 - **建议**：同意豁免，报告把理由从"语言差异"更正为"空壳清零"（现已如此）。
 
-### 9. `SyntaxHighlighter` / `ps_native_abi` —— 同意豁免
+### 9. `SyntaxHighlighter` / `ps_native_abi` —— 同意豁免 + 已搬家 contrib（用户裁定）
+
+> **落地状态**：用户同意豁免但要求搬家到 `src/contrib`。两个文件从 `src/minimal/workbench/` 移到 `src/contrib/common/`，消费者（textEditor.cpp、extensionsScannerService.h、native_ext 测试）改裸名 include + 给 `ps_workbench_browser` 加 `src/contrib/common` include root（裸名模式同 `ps_native_abi.h` 原惯例，不触发 minimal→business include 架构守卫）。文件路径 rename 100%，build + ctest 32/32 + 架构守卫通过。以下为当初的取证依据，保留备查。
 
 - **本仓现状**：`workbench/contrib/files/browser/syntaxHighlighter.h/.cpp`；`workbench/services/extensions/common/ps_native_abi.h`。
 - **基准对应**：
@@ -112,7 +118,15 @@
 - **否决后果**：无可行 1:1（无 DOM、无 Node）。
 - **建议**：同意豁免。
 
-### 10. Search / debug / scm / terminal / notebook / chat —— 同意豁免（深度复杂）
+### 10. Search / debug / scm / terminal / notebook / chat —— search/debug 已建骨架（用户裁定部分留下）
+
+> **落地状态**：用户提出后续 lua 编辑器需要搜索/调试，要求"部分留下来"。按 `AbstractStorageService` 骨架范式（用户已确立的裁定：骨架先立起来 + 注释标明范围）：
+>
+> - `workbench/services/search/common/searchService.h/.cpp`：`ISearchService` 骨架，契约名/方法名/枚举 1:1 对齐基准（textSearch/fileSearch/registerSearchResultProvider/clearCache/schemeHasFileSearchProvider + SearchProviderType/QueryType/ISearchQuery/ISearchResult/ISearchComplete）。当前 fileSearch 已实现（工作区文件枚举），命令面板 `%` 文件搜索接为真实消费者；textSearch 等为骨架占位，注释标明待 lua 文本引擎接入。
+> - `workbench/contrib/debug/common/debugService.h/.cpp`：`IDebugService` 骨架，State 四值 + getStateLabel + 会话生命周期信号（onDidChangeState/onWillNewSession/onDidNewSession/onDidEndSession）1:1 对齐基准。当前工作台只有 repl 事件视图（本就存在），状态机为骨架；DAP 全套方法（断点/调用栈/watch）不建空实现，注释标明待 lua 调试器接入。
+> - 两者在 `Workbench::build()` 装配期触碰单例完成装载（对位基准 registerSingleton），lua 编辑器经 `instance()` 取用。
+> - scm / terminal / notebook / chat 仍按"深度复杂不搬"豁免。
+>   build + ctest 32/32 + 架构守卫通过。以下为当初的取证依据，保留备查。
 
 - **本仓现状**：`workbench/contrib/` 下只有 `debug`、`files`、`keybindings`、`markers`、`output`、`preferences` 六个 contrib 目录；**无** search / scm / terminal / notebook / chat。
 - **基准对应**：这些是 VSCode 工作台的完整子系统：
@@ -132,6 +146,11 @@
 
 1. ~~**第 1 项 `scoreFuzzy`**：建议否决豁免、本轮补参~~ → ✅ **已执行**：用户裁定否决，已按基准对齐四参并验证通过，移出豁免清单。
 2. ~~**第 4 项 `StorageService` 抽象层**~~ → ✅ **已执行**：用户裁定否决豁免，已按基准建 `AbstractStorageService` + `IStorage` + `FileStorage`，验证通过，移出豁免清单。
-3. **第 7 项 `CommandPalette` 依据**：报告"全库无此类"表述过强，建议改为"无同名独立 UI 类，机制对位 quickaccess"。是否修正？
+3. ~~**第 7 项 `CommandPalette` 依据**~~ → ✅ **已执行**：用户裁定否决"聚成单类"豁免。命令面板从全量遍历 `commandMetadata()` 改为 `MenuRegistry.getMenuItems(MenuId.CommandPalette)` 贡献点收集（对位基准 `getGlobalCommandPicks`），所有命令来源补齐 commandPalette 贡献。新增命令只需 `registerAction2(f1)` 或 `appendMenuItem`，不改面板文件。
+4. ~~**第 8 项 f1 分支**~~ → ✅ **已执行**：用户裁定否决豁免。`registerAction2` 消费 `f1`，按基准 `appendMenuItem(MenuId.CommandPalette, {command, when})`；`MenuId` 新增 `commandPalette()`（对位 `new MenuId('CommandPalette')`）。命令面板从该菜单收集→贡献有消费者，不再是死代码。
+5. ~~**第 9 项搬家**~~ → ✅ **已执行**：用户同意豁免但要求搬家。`syntaxHighlighter.*`、`ps_native_abi.h` 从 minimal 移到 `src/contrib/common`，消费者改裸名 include + include root（不触发 minimal→business include 架构守卫）。
+6. ~~**第 10 项 search/debug**~~ → ✅ **部分执行**：用户提出 lua 编辑器后续需要搜索/调试。按 `AbstractStorageService` 骨架范式建 `ISearchService`（fileSearch 已实现，命令面板 % 搜索接为真实消费者）与 `IDebugService`（状态机 + repl 事件视图，DAP 全套待 lua 接入）契约骨架，1:1 契约名 + 注释标明范围。scm/terminal/notebook/chat 仍不搬。
 
-其余待裁定项建议同意豁免（第 2/3/5/6/8/9/10 项）。
+其余项同意豁免（第 2/3/5/6 项，均为语言差异/承载，无可行 1:1）。
+
+> 提交：`9682b575`（C7/C8/C9）、C10 骨架见最新提交。每批均 build + ctest 32/32 + format + preflight commit + 架构/工作台守卫通过。

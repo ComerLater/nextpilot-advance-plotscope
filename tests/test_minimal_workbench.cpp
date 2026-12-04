@@ -12,6 +12,8 @@
 #include "base/common/fuzzyScorer.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/editorInput.h"
+#include "workbench/services/search/common/searchService.h"
+#include "workbench/contrib/debug/common/debugService.h"
 
 #include <QApplication>
 #include <QFile>
@@ -284,6 +286,34 @@ int main(int argc, char *argv[])
 
         palette->closePalette();
         window->close();
+    }
+
+    // C10 骨架契约（后续 lua 编辑器对接 search/debug）：契约名/枚举值 1:1 对齐基准，
+    // 当前实现范围见各头文件注释。
+    {
+        using namespace nextpilot::plotscope::workbench;
+        // State 四值 + getStateLabel（对位基准 debug.ts:217/224）。
+        CHECK(getStateLabel(State::Inactive) == QStringLiteral("inactive"));
+        CHECK(getStateLabel(State::Initializing) == QStringLiteral("initializing"));
+        CHECK(getStateLabel(State::Stopped) == QStringLiteral("stopped"));
+        CHECK(getStateLabel(State::Running) == QStringLiteral("running"));
+        DebugService &debug = DebugService::instance();
+        CHECK(debug.state() == State::Inactive);
+        int stateChanges = 0;
+        QObject::connect(&debug, &DebugService::didChangeState, [&stateChanges](State) { ++stateChanges; });
+        CHECK(debug.startSession(QStringLiteral("lua")));
+        CHECK(debug.state() == State::Running);
+        CHECK(stateChanges == 2); // Initializing + Running（对位 onDidChangeState 生命周期）
+        debug.stopSession();
+        CHECK(debug.state() == State::Inactive);
+
+        // ISearchService 骨架：schemeHasFileSearchProvider + textSearch 占位返回空。
+        SearchService &search = SearchService::instance();
+        CHECK(search.schemeHasFileSearchProvider(QStringLiteral("file")));
+        CHECK(!search.schemeHasFileSearchProvider(QStringLiteral("git")));
+        ISearchQuery textQuery;
+        textQuery.type = QueryType::Text;
+        CHECK(search.textSearch(textQuery).results.isEmpty()); // 骨架占位，待 lua 文本引擎接入
     }
 
     fprintf(stdout, "[ok] minimal 壳服务、设置页签与 settings 落盘恢复均就位\n");

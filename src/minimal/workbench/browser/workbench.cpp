@@ -1,6 +1,8 @@
 #include "platform/configuration/common/configuration.h"
 #include "platform/log/common/logService.h"
 #include "platform/markers/common/markerService.h"
+#include "workbench/services/search/common/searchService.h"
+#include "workbench/contrib/debug/common/debugService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"
@@ -403,6 +405,12 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_commandService = &commands;
     m_extensionService = extensions;
     m_menuRegistry = &menus;
+
+    // 装载 search / debug 服务骨架（对位基准 workbench.common.main.ts registerSingleton）。
+    // 两者为进程级单例：工作台装配期触碰一次完成装载，lua 编辑器后续经 instance() 取用。
+    // 当前范围见各自头文件注释（search 仅 fileSearch；debug 仅状态机 + repl 事件视图）。
+    (void)SearchService::instance();
+    (void)DebugService::instance();
 
     // 工作台读回服务（裁定 52441633 §三 + 52442006 Step 4）：Ribbon 页组/视图声明
     // 经 workbench 接口；实现由装配层注册进服务容器。扩展主题 token 走 VSCode 原生
@@ -1394,35 +1402,20 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
     if (root.isEmpty() || !QDir(root).exists())
         return items;
 
-    // 上限防止超大工作区遍历拖垮面板；与文件资源管理器的打开链路完全复用。
-    constexpr int kMaxFiles = 500;
-    // 过滤隐藏项与常见构建产物目录（对位 VSCode search.exclude 的最小态），提升候选质量、减少噪声扫描。
-    static const QSet<QString> kIgnoredDirs = {QStringLiteral("build"), QStringLiteral("node_modules"),
-                                               QStringLiteral("__pycache__"), QStringLiteral("venv"),
-                                               QStringLiteral(".venv")};
-    auto isIgnored = [](const QString &relative) {
-        for (const QString &segment : relative.split(QLatin1Char('/')))
-        {
-            if (segment.startsWith(QLatin1Char('.')) || kIgnoredDirs.contains(segment))
-                return true;
-        }
-        return false;
-    };
-    QDirIterator it(root, QDirIterator::Subdirectories);
-    int scanned = 0;
-    while (it.hasNext() && scanned < kMaxFiles)
+    // 对位基准：文件候选经 ISearchService.fileSearch 提供（C10 骨架的真实消费者）。
+    // 上限防止超大工作区遍历拖垮面板；排除规则在 SearchService 内对位 search.exclude。
+    ISearchQuery searchQuery;
+    searchQuery.type = QueryType::File;
+    searchQuery.folderQueries << root;
+    searchQuery.maxResults = 500;
+    const ISearchComplete complete = SearchService::instance().fileSearch(searchQuery);
+    for (const ISearchResult &result : complete.results)
     {
-        const QString path = it.next();
-        const QFileInfo info(path);
-        if (!info.isFile())
-            continue;
-        const QString relative = QDir(root).relativeFilePath(path);
-        if (isIgnored(relative))
-            continue;
-        ++scanned;
+        const QString path = result.resource;
+        const QString relative = result.previewText;
         CommandPalette::Item item;
         item.id = QStringLiteral("file.%1").arg(relative);
-        item.title = info.fileName();
+        item.title = QFileInfo(path).fileName();
         item.category = QStringLiteral("文件");
         item.keywords = relative;
         // 打开逻辑逐字复用 ExplorerViewPaneContainer::openFile：先 editorViewTypeFor，
