@@ -3,7 +3,7 @@
 // 对位 VSCode platform/markers/common/markerService.ts + markers.ts：
 // IMarkerService / MarkerService / IMarkerData / IMarker / IResourceMarker /
 // MarkerStatistics / IMarkerReadOptions / IMarkerChangeOptions 集中于此。
-// 基准 URI 在 C++ 侧以 QString 承载（语言差异，同 ResourceRef→QString 定调）；
+// 基准 URI 在 C++ 侧以 QString 承载（语言差异，同 IResourceEditorInput→QString 定调）；
 // 基准 Event<readonly URI[]> 以 Qt 信号 markerChanged 承载（headless 可链，Qt Core）。
 
 #include "platform/markers/common/markers.h"

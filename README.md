@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 使用
 
-PlotScope 只有一个入口 `plotscope`：直接启动是图形界面；带参数则不进交互界面，只跑那项检查再退出。
+PlotScope 入口 `plotscope` 直接启动是图形界面；带参数则不进交互界面，只跑那项检查再退出。工作台壳另有 `plotscope-minimal` 与 `plotscope-minimal-cli` 两个入口。
 
 ```bash
 plotscope                                  # 启动图形界面

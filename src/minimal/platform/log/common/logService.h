@@ -21,7 +21,7 @@
 // 不做全局单例，测试之间互不污染。环形缓冲上限见 kMaxMessages。
 namespace nextpilot::plotscope::log {
 
-// 对位 VSCode `LogLevel`（vs/platform/log/common/log.ts:14）：数值越大越严重；
+// 对位 VSCode `LogLevel`（vs/platform/log/common/log.ts:32）：数值越大越严重；
 // Off 关闭日志。用于日志门面的级别阈值判定（canLog，log.ts:60）。
 enum class LogLevel
 {

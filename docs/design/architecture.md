@@ -54,17 +54,17 @@ gui_main
        └─ 设置编辑器
 ```
 
-编辑器打开链路：视图或命令产生 `ResourceRef` → `EditorService` 按 `viewType` 找 `CustomTextEditorProvider` → provider 建编辑器并挂到 `EditorPart`。工作台不认业务文档类型。
+编辑器打开链路：视图或命令产生 `IResourceEditorInput` → `EditorService` 按 `viewType` 找 `CustomTextEditorProvider` → provider 建编辑器并挂到 `EditorPart`。工作台不认业务文档类型。
 
-设置链路：owner 只声明 configuration 属性；`ConfigurationService` 合并默认值、用户值和 workspace 值并落盘；`SettingsEditorProvider` 只渲染和写回，不持有产品策略。
+设置链路：owner 只声明 configuration 属性；`ConfigurationService` 合并默认值、用户值和 workspace 值并落盘；`SettingsEditor2` 只渲染和写回，不持有产品策略。
 
 功能单元分 Workbench Contribution、官方内置 Extension 和第三方 Extension 三类。登记面、清单和生命周期见[扩展注册与贡献机制](../develop/extension-registration.md)，这里不再重复。
 
 ### 核心约定
 
-- **命令**：命令 id 稳定，声明走 `CommandRegistry` / `MenuRegistry`，不另立 provider。
+- **命令**：命令 id 稳定，声明走 `ICommandService` / `MenuRegistry`，不另立 provider。
 - **配置**：属性元数据扁平声明，user/workspace scope 由壳持久化，owner 不直接写文件。
-- **编辑器**：中央区按 `CustomTextEditorProvider` + `ResourceRef` 接入；内置文本编辑器只做查看、修改、保存，不做 LSP、补全、符号表。
+- **编辑器**：中央区按 `CustomTextEditorProvider` + `IResourceEditorInput` 接入；内置文本编辑器只做查看、修改、保存，不做 LSP、补全、符号表。
 - **产品身份**：只来自 `ProductConfiguration`；壳内无产品常量、无产品分支。
 - **可见性**：`when` 表达式固定在 Shell / Panel / View 三层，另加 overlay。
 
@@ -634,7 +634,7 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
   **中央区只认 editor**（§3.0.12）：新入口一律 `IEditorService::openEditor`；
   内置命令 `workbench.action.openSettings` 的执行体即打开 settings 编辑器页签
   （`workbench.*` 保留前缀归工作台 handler，扩展 handler 让出）；页签必须能回答
-  自己的 `ResourceRef`。`viewsContainers.area` 白名单
+  自己的 `IResourceEditorInput`。`viewsContainers.area` 白名单
   `sidebar/bottom/auxiliary/ribbon`——`area:"central"` 拒载 + 诊断，恒不存在。
 
 ### 5.3c contributes 契约：登记挂载、反激活撤销
@@ -707,7 +707,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - 工作区根来自 `ProductConfiguration::workspaceFolder`；minimal 入口按 VSCode 的位置参数
   语义把 `plotscope-minimal <folder>` 写进去，缺省当前目录。
 - File Explorer 用 `QFileSystemModel` + `QTreeView`；双击文件时用 `QMimeDatabase` 构造
-  `ResourceRef`，先走 `ViewRegistry::editorViewTypeFor()`，文本回退到
+  `IResourceEditorInput`，先走 `EditorService::editorViewTypeFor()`，文本回退到
   `workbench.editor.text`，无匹配写 `file-explorer` 诊断消息，不静默失败。
 - `editorViewTypeFor()` 只接受 selector 命中、provider 在位且 `canOpen(ref)` 为真的候选；
   否则 Settings 的 `application/json` selector 会抢走普通 JSON 文件。
@@ -1317,7 +1317,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 
 | 物理目录                                                                                     | 层  | target                                                                                                                                                                             | 内容                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------- | :-: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/minimal/base/common/`                                                                   | L0  | `ps_foundation`                                                                                                                                                                    | Result / 事件 / 公共常量，无状态 INTERFACE                                                                                                                                                       |
+| `src/minimal/base/common/`                                                                   | L0  | `ps_foundation`                                                                                                                                                                    | 事件 / 公共常量，无状态 INTERFACE（Result 已迁 contrib）                                                                                                                                         |
 | `src/minimal/base/browser/`                                                                  | L1  | `ps_base_browser`                                                                                                                                                                  | 通用控件库 `base/browser/ui`（actionbar / compositebar / grid / iconRegistry），可给第三方复用，零业务                                                                                           |
 | `src/minimal/platform/instantiation/`                                                        | L1  | `ps_instantiation`                                                                                                                                                                 | 服务实例化注册（VSCode `platform/instantiation` 对位）                                                                                                                                           |
 | `src/minimal/platform/commands/`                                                             | L1  | `ps_commands`                                                                                                                                                                      | 命令注册表、键位绑定、`when` 表达式求值                                                                                                                                                          |
@@ -1327,7 +1327,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/minimal/platform/product/common/`                                                       | L1  | `ps_product`                                                                                                                                                                       | 产品 spec（`ProductConfiguration`），窗口标题/关于页等身份来源                                                                                                                                   |
 | `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace` · `ps_environment` · `ps_notification` · `ps_dialogs` · `ps_telemetry`                                                                                              | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                                                                           |
 | `src/minimal/workbench/common/`                                                              | L3  | `ps_workbench_common` · `ps_views` · `ps_actions` · `ps_contributions`                                                                                                             | 工作台契约：access 接口 + `vscode.*` 服务接口 + `IWorkbenchContribution`                                                                                                                         |
-| `src/minimal/workbench/common/include/`                                                      | L3  | 同上                                                                                                                                                                               | **唯一公开接口面**（只开抽象接口，见"强制机制"第 3 条）                                                                                                                                          |
+| `src/minimal/workbench/common/`                                                              | L3  | 同上                                                                                                                                                                               | 工作台契约与接口（无 `include/` 容器，已平铺）                                                                                                                                                   |
 | `src/minimal/workbench/common/contributions/`                                                | L3  | `ps_contributions`                                                                                                                                                                 | `Contribution` / `IWorkbenchContribution` / `LifecyclePhase` / `WorkbenchContributionsRegistry` / `parseManifestContributes`（声明层归位 `services/extensions/common/extensionContributions.h`） |
 | `src/minimal/workbench/browser/actions/`                                                     | L3  | `ps_workbench_actions`                                                                                                                                                             | 工作台动作注册面                                                                                                                                                                                 |
 | `src/minimal/workbench/services/statusbar/browser/`                                          | L3  | `ps_statusbar`                                                                                                                                                                     | 状态栏服务                                                                                                                                                                                       |
@@ -1346,7 +1346,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/contrib/tools/bench/`                                                                   | L6  | `plotscope-gui-bench`                                                                                                                                                              | 装配层基准（OFF 模式）                                                                                                                                                                           |
 | `src/3rdparty/`                                                                              |  —  | —                                                                                                                                                                                  | vendored 第三方（lua / saribbon / ads / nanoarrow），不改其内部实现                                                                                                                              |
 
-跨层 include 一律写相对 `src/` 的完整路径（`ps_minimal` 已把 `src/` 导出为 include 根），如 `#include "minimal/workbench/common/include/IViewsService.h"`。
+跨层 include 一律写相对 `src/` 的完整路径（`ps_minimal` 已把 `src/` 导出为 include 根），如 `#include "workbench/services/views/common/viewsService.h"`。
 
 ### 术语定标（一律沿用 VSCode 原名，禁止自造同义词）
 
@@ -1365,7 +1365,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 ### 依赖方向（严格向下，禁止逆向）
 
 ```text
-L0  foundation                     Result / 事件 / 常量（INTERFACE，无状态）
+L0  foundation                     事件 / 常量（INTERFACE，无状态；Result 在 contrib）
      ↑
 L1  机制能力库                      base/browser 控件库 · instantiation · commands · theme
                                     configuration · log · product
@@ -1393,12 +1393,12 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 
 #### L0 `minimal/base/common`（`ps_foundation`）
 
-| 项       | 内容                                         |
-| -------- | -------------------------------------------- |
-| 定位     | 最底层纯契约：值类型、Result、事件、公共常量 |
-| 放什么   | 无状态的值语义类型、模板、别名               |
-| 禁放什么 | 任何有状态对象、Qt Widgets、业务逻辑         |
-| 可依赖   | Qt::Core、系统库                             |
+| 项       | 内容                                                      |
+| -------- | --------------------------------------------------------- |
+| 定位     | 最底层纯契约：值类型、事件、公共常量（Result 在 contrib） |
+| 放什么   | 无状态的值语义类型、模板、别名                            |
+| 禁放什么 | 任何有状态对象、Qt Widgets、业务逻辑                      |
+| 可依赖   | Qt::Core、系统库                                          |
 
 #### L1 机制能力库
 

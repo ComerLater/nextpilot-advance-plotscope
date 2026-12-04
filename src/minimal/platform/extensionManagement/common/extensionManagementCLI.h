@@ -1,6 +1,6 @@
 #pragma once
 
-// 扩展管理命令行，对位 VSCode `src/vs/platform/extensionManagement/node/extensionManagementCLI.ts`
+// 扩展管理命令行，对位 VSCode `src/vs/platform/extensionManagement/common/extensionManagementCLI.ts`
 // 的 `ExtensionManagementCLI.ls()`（A0-M7d 起 `--list-extensions` 的判据输出）。
 //
 // 位置说明：VSCode 按 browser/node 分区放该类；本仓没有 node 概念（单进程 GUI + 一个 headless

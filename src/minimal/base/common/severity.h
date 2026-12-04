@@ -6,7 +6,7 @@ namespace nextpilot::plotscope::foundation {
 
 // 对位 VSCode `Severity`（vs/base/common/severity.ts:6）：数值越大越严重，
 // Ignore 表示忽略。fromValue 解析 'error'/'warning'/'warn'/'info'（不分大小写），
-// 其余回落 Ignore（severity.ts:26）。
+// 其余回落 Ignore（severity.ts:27）。
 enum class Severity
 {
     Ignore = 0,

@@ -14,7 +14,7 @@ Contribution **没有** `ExtensionDescription`、`activationEvents`、`contribut
 
 声明面与 provider 都在 `initialize(InstantiationService&)` 里自己完成：
 
-- 用 `ContributesDoc` / `declare()` 声明 `commands`、`viewsContainers`、`views`、`customEditors`、`configuration` 等。
+- 用 `IExtensionContributions` 的 `declare()` 声明 `commands`、`viewsContainers`、`views`、`customEditors`、`configuration` 等。
 - 用 `registerEditorProvider`、`registerViewProvider` 等注册运行层 provider，owner 必须等于自己的 contribution id。
 - `dispose()` 撤销自己注册的东西；工作台按注册逆序回收。
 

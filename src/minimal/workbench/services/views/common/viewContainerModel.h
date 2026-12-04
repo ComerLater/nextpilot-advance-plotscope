@@ -5,7 +5,7 @@
 
 namespace nextpilot::plotscope::workbench {
 
-// 视图容器模型（VSCode `src/vs/workbench/browser/parts/views/viewContainerModel.ts`）。
+// 视图容器模型（VSCode `src/vs/workbench/services/views/common/viewContainerModel.ts`）。
 //
 // 一个容器（Activity 图标下的侧栏组）里的视图清单、可见/收起态与当前视图的唯一归属；
 // 容器本体是哪个 Part（SidebarPart）不归这里管，模型只回答"这个容器里有哪些视图、

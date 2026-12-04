@@ -11,7 +11,7 @@ class QToolButton;
 
 namespace nextpilot::plotscope::base {
 
-// 复合条（VSCode `src/vs/base/browser/ui/compositebar/compositebar.ts`）。
+// 复合条（VSCode `src/vs/workbench/browser/parts/compositeBar.ts`）。
 //
 // 一列/一行可勾选的图标条目：条目 id、选中态、徽标都归这里；
 // 谁提供条目（Activity Bar、视图容器）由使用方决定，本类不认识业务。

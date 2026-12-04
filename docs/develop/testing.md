@@ -12,16 +12,16 @@ python3 tools/setup/setup.py install
 ## 运行
 
 ```bash
-cmake -S . -B build-minimal -G Ninja \
+cmake -S . -B build -G Ninja \
   -DPS_WORKBENCH_ONLY=ON -DPS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-minimal -j"${PS_JOBS:-$(nproc)}"
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-minimal --output-on-failure
+cmake --build build -j"${PS_JOBS:-$(nproc)}"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 ```
 
 只跑一组：
 
 ```bash
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-minimal -R 'workbench|settings|instantiation' --output-on-failure
+QT_QPA_PLATFORM=offscreen ctest --test-dir build -R 'workbench|settings|instantiation' --output-on-failure
 ```
 
 日常迭代可以 `-DPS_BUILD_TESTS=OFF` 只编产品；验收前改回 `ON` 增量重编。

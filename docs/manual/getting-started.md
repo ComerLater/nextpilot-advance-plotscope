@@ -5,14 +5,14 @@
 当前 GUI 可执行文件是 `plotscope-minimal`。已拿到构建产物或安装包时直接运行；源码构建见开发文档。
 
 ```bash
-plotscope-minimal --folder <目录>          # 启动时加载工作区目录
+plotscope-minimal <目录>                   # 启动时加载工作区目录（位置参数）
 plotscope-minimal --extensions-dir <目录>  # 扫描外部扩展
 plotscope-minimal --list-extensions        # 列出扫描/校验/加载结果
 plotscope-minimal --contributions          # 打印视图/编辑器声明与 owner
 plotscope-minimal --smoke                  # 无扩展冒烟，输出 warnings/criticals/rc
 ```
 
-不带参数时打开空工作台；用 `--folder` 可以直接进入一个目录。
+不带参数时打开空工作台；把目录作为位置参数传入可以直接进入一个目录。
 
 ## 界面
 
