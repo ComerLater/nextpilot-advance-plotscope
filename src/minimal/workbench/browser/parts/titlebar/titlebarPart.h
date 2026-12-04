@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointer>
+#include "base/browser/ui/actionbar/actionbar.h"
 #include "workbench/browser/part.h"
 
 #include <QHash>
@@ -126,7 +127,10 @@ private:
     nextpilot::plotscope::workbench::MenuRegistry *m_menus = nullptr;       // 借用
     nextpilot::plotscope::commands::CommandsRegistry *m_commands = nullptr; // 借用：命令元数据
     CommandDispatcher m_dispatch;
-    QHash<QString, QAction *> m_actionById;  // actionId -> 已建动作
+    // 对位基准 ActionBar：有状态动作栏容器，持有本页所有 QAction 视图项；
+    // m_actionById 是它的 id 索引（基准 viewItems 按 id 查找），两者指向同一批 QAction。
+    base::ActionBar m_actionBar;
+    QHash<QString, QAction *> m_actionById;  // actionId -> 已建动作（m_actionBar 账本的 id 视图）
     QHash<QString, int> m_actionTriggers;    // actionId -> 触发次数
     ActionMenuProvider m_actionMenuProvider; // 下拉菜单来源（可为空）
 };

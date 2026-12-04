@@ -185,6 +185,10 @@ void BrowserTitlebarPart::rebuild()
     // 表现为"内容挤在左上角一小块"。所以这里显式销毁。
     // 旧动作随旧 category 一起销毁，索引必须同时清空——否则留下的悬垂指针
     // 会在下一次 updateActionStyle 时被 setIcon 崩掉。
+    // 对位基准 ActionBar.clear()：先放弃旧账本（QAction parent 是 bar() 宿主，随 category
+    // deleteLater 销毁，这里只摘账本+断开 willRun/didRun，不重复 delete）。
+    m_actionBar.setContainer(bar());
+    m_actionBar.dispose();
     clearActions();
     const auto categories = bar()->categoryPages();
     for (SARibbonCategory *category : categories)
@@ -274,8 +278,8 @@ void BrowserTitlebarPart::rebuild()
                 const QString actionId = nextpilot::plotscope::workbench::menuItemActionId(item);
                 const QString text = item.label.isEmpty() ? meta->title : item.label;
                 const QString tooltip = text.isEmpty() ? actionId : text;
-                auto *action =
-                    base::ActionBar::create(bar(), base::IAction{actionId, text, text, ico, checkable, meta->shortcut});
+                // 对位基准 ActionBar.push()：把动作视图项登记进有状态账本（QAction parent = bar() 宿主）。
+                auto *action = m_actionBar.push(base::IAction{actionId, text, text, ico, checkable, meta->shortcut});
                 action->setToolTip(tooltip);
                 action->setData(actionId);
                 if (checkable)

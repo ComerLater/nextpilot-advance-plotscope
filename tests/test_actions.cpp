@@ -15,7 +15,8 @@
  *   - MenuId 值域固定：menubar/<pageId>、view/title、viewContainer/title、view/item/context
  *   - MenuRegistry 静态登记菜单项：同 menu 同 id 先到者为准，按 owner 整批撤销
  *   - onDidChangeMenu 只在目标菜单变化时回调
- *   - ActionBar 是唯一 QAction 出口：文本/勾选/快捷键/数据/触发均生效，update 就地改，dispose 移除
+ *   - ActionBar 有状态容器（对位 actionbar.ts）：push/getAction/hasAction/pull/clear/dispose +
+ *     willRun/didRun 事件；文本/勾选/快捷键/数据/触发生效，update 就地改，index 插入
  */
 static int g_fail = 0;
 #define OK(cond, msg)                                                                                                  \
@@ -31,6 +32,7 @@ static int g_fail = 0;
     } while (0)
 
 using nextpilot::plotscope::base::ActionBar;
+using nextpilot::plotscope::base::ActionBarOptions;
 using nextpilot::plotscope::base::IAction;
 using nextpilot::plotscope::workbench::Action2;
 using nextpilot::plotscope::workbench::IAction2Options;
@@ -104,7 +106,8 @@ int main(int argc, char **argv)
            "RibbonMenuItem 派生字段=Ribbon 扩展(value/owner/label/icon/actionId/checkable/large/galleryGroup)");
     }
 
-    // ActionBar：创建、字段生效、触发、就地更新、撤销
+    // ActionBar（有状态容器，对位 actionbar.ts:67）：push/getAction/hasAction/pull/clear/dispose
+    // + 字段生效/触发/就地更新 + willRun/didRun 事件
     {
         IAction item;
         item.id = QStringLiteral("ap.test");
@@ -112,22 +115,44 @@ int main(int argc, char **argv)
         item.checkable = true;
         item.shortcut = QStringLiteral("Ctrl+T");
         int fired = 0;
+        int willRuns = 0;
+        int didRuns = 0;
         item.trigger = [&fired]() { ++fired; };
-        QAction *action = ActionBar::create(nullptr, item);
-        OK(action != nullptr, "创建 QAction");
+
+        ActionBar bar; // 无宿主：QAction parent = bar，dispose 统一销毁
+        QAction *action = bar.push(item);
+        OK(action != nullptr && bar.count() == 1 && !bar.isEmpty(), "push 登记一个视图项");
+        OK(bar.getAction(0) == action && bar.hasAction(QStringLiteral("ap.test")), "getAction/hasAction=基准账本");
+        OK(bar.getAction(1) == nullptr, "越界 getAction 返回空");
+        QObject::connect(&bar, &ActionBar::willRun, [&willRuns](QAction *) { ++willRuns; });
+        QObject::connect(&bar, &ActionBar::didRun, [&didRuns](QAction *) { ++didRuns; });
         OK(action->text() == QStringLiteral("测试"), "文本生效");
         OK(action->isCheckable(), "勾选态生效");
         OK(action->shortcut() == QKeySequence(QStringLiteral("Ctrl+T")), "快捷键生效");
         OK(action->data().toString() == QStringLiteral("ap.test"), "action id 生效");
         action->trigger();
         OK(fired == 1, "触发回调生效");
+        OK(willRuns == 1 && didRuns == 1, "willRun/didRun 事件按序各发一次");
 
         item.text = QStringLiteral("改名");
         item.checkable = false;
         ActionBar::update(action, item);
         OK(action->text() == QStringLiteral("改名"), "就地更新文本");
         OK(!action->isCheckable(), "就地更新勾选态");
-        ActionBar::dispose(action);
+
+        // 批量 push + index 插入（对位 push(ReadonlyArray<IAction>, options.index)）
+        IAction second;
+        second.id = QStringLiteral("ap.second");
+        second.text = QStringLiteral("第二");
+        ActionBarOptions atHead;
+        atHead.index = 0;
+        QAction *head = bar.push(second, atHead);
+        OK(bar.getAction(0) == head && bar.getAction(1) == action, "index=0 插入到头部");
+
+        bar.pull(0);
+        OK(bar.count() == 1 && bar.getAction(0) == action, "pull 移除指定视图项");
+        bar.dispose();
+        OK(bar.isEmpty(), "dispose 清空账本（幂等）");
     }
 
     // registerAction2（对位 vs/platform/actions/common/actions.ts:821-874）：

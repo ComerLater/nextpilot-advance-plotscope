@@ -1,5 +1,7 @@
 #pragma once
 
+#include "base/browser/ui/actionbar/actionbar.h"
+
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -23,6 +25,8 @@ namespace nextpilot::plotscope::workbench {
 class ViewPane
 {
 public:
+    ~ViewPane();
+
     // 菜单注册表借用（VSCode MenuRegistry）；命令注册表借用（标题/图标/执行路径）。
     void setMenuRegistry(workbench::MenuRegistry *registry) { m_menus = registry; }
     void setCommandsRegistry(commands::CommandsRegistry *commands) { m_commands = commands; }
@@ -34,6 +38,9 @@ public:
 private:
     workbench::MenuRegistry *m_menus = nullptr;
     commands::CommandsRegistry *m_commands = nullptr;
+    // 对位基准 ViewPane 的标题栏动作栏（MenuId.ViewTitle）：有状态 ActionBar 持有本视图
+    // 的 QAction 账本；按 viewId 分栏，重复 titleActions(viewId) 时先 dispose 该栏再重建。
+    QHash<QString, base::ActionBar *> m_titleActionBars;
     QHash<QString, QList<QAction *>> m_titleActions;
 };
 

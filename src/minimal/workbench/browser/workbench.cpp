@@ -1584,7 +1584,9 @@ void Workbench::rebuildKeybindingActions()
             continue; // 冲突的第二个绑定不注册；Palette 会标“(冲突)”
         used.insert(sequence);
 
-        auto *action = base::ActionBar::create(this, base::IAction{});
+        // 全局快捷键载体不是动作栏视图项（基准 keybindings 不走 ActionBar），直接建 QAction，
+        // 由 Workbench 父子树持有，避免把它误登记进 ActionBar 账本。
+        auto *action = new QAction(this);
         action->setObjectName(QStringLiteral("command.action.%1").arg(id));
         action->setShortcut(QKeySequence(sequence));
         action->setShortcutContext(Qt::WindowShortcut);

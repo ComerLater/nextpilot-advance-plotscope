@@ -14,11 +14,25 @@
 
 namespace nextpilot::plotscope::workbench {
 
+ViewPane::~ViewPane()
+{
+    // ActionBar 是纯账本 QObject（parent 为空），随本部件销毁；其登记的 QAction parent 是 dock，
+    // 由 dock 父子树释放，这里只销毁账本本身。
+    qDeleteAll(m_titleActionBars);
+    m_titleActionBars.clear();
+}
+
 QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
 {
     m_titleActions.remove(viewId);
+    // 对位基准：重建该视图标题栏前先 clear 旧动作栏账本（QAction parent = dock，随 dock 销毁）。
+    if (base::ActionBar *old = m_titleActionBars.take(viewId))
+        delete old;
     if (!m_menus || !m_commands || viewId.isEmpty())
         return {};
+
+    auto *bar = new base::ActionBar(parent);
+    m_titleActionBars.insert(viewId, bar);
 
     QList<QAction *> actions;
     const QList<workbench::RibbonMenuItem> items = m_menus->getMenuItems(workbench::MenuId::viewTitle());
@@ -38,15 +52,17 @@ QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
                 commands::contextKeyService().createOverlay(overlay)))
             continue;
 
-        auto *action = base::ActionBar::create(parent, base::IAction{});
         const QString text = item.label.isEmpty() ? meta->title : item.label;
         const QString iconName = item.icon.isEmpty() ? meta->icon : item.icon;
-        action->setText(text);
-        action->setToolTip(text);
-        if (!iconName.isEmpty())
-            action->setIcon(QIcon(QStringLiteral(":/icons/%1.svg").arg(iconName)));
-        else
-            action->setIcon(parent ? parent->style()->standardIcon(QStyle::SP_BrowserReload) : QIcon());
+        QIcon icon = iconName.isEmpty() ? (parent ? parent->style()->standardIcon(QStyle::SP_BrowserReload) : QIcon())
+                                        : QIcon(QStringLiteral(":/icons/%1.svg").arg(iconName));
+
+        // 对位基准 ActionBar.push()：登记视图标题栏动作视图项（QAction parent = dock 宿主）。
+        base::IAction spec;
+        spec.text = text;
+        spec.toolTip = text;
+        spec.icon = icon;
+        QAction *action = bar->push(spec);
 
         // 点击走同一个命令执行路径（与按钮/快捷键同一条）。
         const QString commandId = item.command;
