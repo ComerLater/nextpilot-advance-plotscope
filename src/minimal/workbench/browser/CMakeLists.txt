@@ -109,8 +109,8 @@ add_library(ps_workbench_browser OBJECT
     # A0-M7i：编辑器最小可用增强（行号 / 语法高亮 / 查找替换）。
     ../../editor/browser/viewParts/lineNumbers/lineNumbers.cpp
     ../../editor/browser/viewParts/lineNumbers/lineNumbers.h
-    ../../../contrib/common/syntaxHighlighter.cpp
-    ../../../contrib/common/syntaxHighlighter.h
+    ../../editor/common/languages/supports/syntaxHighlighter.cpp
+    ../../editor/common/languages/supports/syntaxHighlighter.h
     # C10 骨架：search / debug 服务契约（后续 lua 编辑器对接，注释标明当前范围）。
     ../services/search/common/searchService.cpp
     ../services/search/common/searchService.h
@@ -127,7 +127,7 @@ add_library(ps_workbench_browser OBJECT
     # A0-M7d：外部扩展扫描 + 原生库加载（ps.native.v1，仅 QLibrary）。
     ../services/extensions/common/extensions.cpp
     ../services/extensions/common/extensions.h
-    ../../../contrib/common/ps_native_abi.h
+    ../services/extensions/common/ps_native_abi.h
     ../services/extensions/browser/extensionsScannerService.cpp
     ../services/extensions/browser/extensionsScannerService.h
     # A0-M7o / A16：扩展管理 CLI 全套（对位 ExtensionManagementCLI 5 个公开方法），不属产品入口。
@@ -165,9 +165,9 @@ add_library(ps_workbench_browser OBJECT
 target_include_directories(ps_workbench_browser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
-    # C9 搬家：syntaxHighlighter / ps_native_abi 已移到 src/contrib/common（豁免项），
-    # 以裸文件名 include（同 ps_native_abi 原有模式），不触发 minimal→business include 守卫。
-    ${CMAKE_SOURCE_DIR}/src/contrib/common
+    # C11：以 minimal 根为 include 根，跨目录头一律写全路径
+    # （editor/common/... 、workbench/services/... ），不再把 contrib 目录塞进 include 路径。
+    ${CMAKE_SOURCE_DIR}/src/minimal
     ${CMAKE_CURRENT_SOURCE_DIR}/parts
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/activitybar
     ${CMAKE_CURRENT_SOURCE_DIR}/parts/views

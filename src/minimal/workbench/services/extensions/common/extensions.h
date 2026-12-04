@@ -23,7 +23,7 @@ namespace nextpilot::plotscope::workbench {
 // manifest，并把 contributes 交给 parseManifestContributes() 解析。
 // 本扫描器只做纯数据 + 路径校验，不做 dlopen（加载归 NativeExtensionLoader / extensionsScannerService）。
 
-// native ABI 契约名（contrib/common/ps_native_abi.h 定义整套 v1 结构）。
+// native ABI 契约名（workbench/services/extensions/common/ps_native_abi.h 定义整套 v1 结构）。
 inline constexpr char kNativeAbiName[] = "ps.native.v1";
 
 // role 词表（冻结）：未知角色 fail-closed。

@@ -14,7 +14,7 @@
 // 让 ExtensionService 的激活路径持有 provider 生命周期；它本身不跨 C ABI。
 
 #include "extensions.h"
-#include "ps_native_abi.h"
+#include "workbench/services/extensions/common/ps_native_abi.h"
 #include "workbench/common/contributions.h"
 #include "base/common/lifecycle.h"
 
