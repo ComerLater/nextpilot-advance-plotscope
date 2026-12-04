@@ -12,8 +12,9 @@ namespace nextpilot::plotscope::scintillaeditor {
 namespace {
 constexpr const char *kOwner = "core.scintillaEditor";
 constexpr const char *kViewType = "editor.scintilla";
-// 高于内置文本(0)、低于 Lua 编辑器(10)：只接管 .py，.lua 保留原编辑器与运行/调试按钮。
-constexpr int kPriority = 5;
+// 高于 Lua 编辑器(10)与内置文本(0)：.py/.lua 统一由 Scintilla 接管（Lexilla Lua/Python lexer）。
+// 运行/调试按钮在后续 issue 迁到命令层；本期先把编辑面与保存契约统一。
+constexpr int kPriority = 20;
 } // namespace
 
 ScintillaEditorContribution::ScintillaEditorContribution(
@@ -29,10 +30,13 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("Scintilla Text Editor");
-    // 只声明 .py；.lua 留给高 priority 的 Lua 编辑器（保留运行/调试）。
+    // .py/.lua 都由 Scintilla 接管；Lua lexer 由 Lexilla 提供（高亮/折叠/缩进）。
     workbench::ContributedEditorSelector pySelector;
     pySelector.filenamePattern = QStringLiteral("*.py");
     editor.selector.append(pySelector);
+    workbench::ContributedEditorSelector luaSelector;
+    luaSelector.filenamePattern = QStringLiteral("*.lua");
+    editor.selector.append(luaSelector);
     editor.priority = kPriority;
     doc.customEditors.append(editor);
 

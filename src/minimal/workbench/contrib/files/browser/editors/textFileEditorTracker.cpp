@@ -59,7 +59,7 @@ public:
         return true;
     }
 
-    bool save()
+    bool save() override
     {
         if (m_ref.resource.isEmpty() || !isAvailable())
             return false;
@@ -70,7 +70,16 @@ public:
         if (!file.commit())
             return false;
         setDirty(false);
+        notifySaved();
         return true;
+    }
+    void addSaveListener(std::function<void()> listener) override { m_saveListeners.append(std::move(listener)); }
+
+    void notifySaved()
+    {
+        for (const auto &listener : m_saveListeners)
+            if (listener)
+                listener();
     }
 
 private:
@@ -86,6 +95,7 @@ private:
     QString m_unavailable;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
+    QList<std::function<void()>> m_saveListeners;
 };
 
 bool TextEditorProvider::canOpen(const IResourceEditorInput &ref) const
@@ -167,7 +177,9 @@ QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotsco
     else
         editor->applyUnavailable(input->unavailable());
     wireDirtyCallback(editor);
-    // 视图 Ctrl+S 落盘后：共享模型与同资源的其它视图一起清脏（保存的唯一通知口）。
+    // 保存后同步保存点：input.save()（中央命令）与视图自保存都经 notifySaved 通知本视图。
+    input->addSaveListener([editor]() { editor->markSaved(); });
+    // 视图自保存时：模型取最新文本并清脏，再经 notifySaved 通知其它视图清脏。
     editor->setSavedCallback([this, editor]() {
         TextFileInput *input = inputFor(editor->resource());
         if (input == nullptr)
@@ -177,9 +189,7 @@ QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotsco
         // 刚编辑就保存时防抖可能还没到点，先补一次对齐，其它视图才会拿到落盘内容。
         if (m_pendingKey == refKeyOf(editor->resource()))
             flushSync();
-        for (const auto &widget : m_widgets.value(refKeyOf(editor->resource())))
-            if (!widget.isNull() && widget != editor)
-                widget->markSaved();
+        input->notifySaved();
         // 脏态广播由 input->setDirty 一处发出，这里不再重复 emit。
     });
     editor->setModelDirty(input->isDirty());
@@ -215,13 +225,8 @@ bool TextEditorProvider::save(const IResourceEditorInput &ref)
     TextFileInput *input = inputFor(ref);
     if (input == nullptr)
         return false;
-    if (!input->save())
-        return false;
-    for (const auto &widget : m_widgets.value(refKeyOf(ref)))
-        if (!widget.isNull())
-            widget->markSaved();
-    // 脏态广播由 input->save() 内的 setDirty 一处发出，这里不再重复 emit。
-    return true;
+    // 保存语义与视图清脏都归 input（save listener），provider 只转发。
+    return input->save();
 }
 
 bool TextEditorProvider::isDirty() const

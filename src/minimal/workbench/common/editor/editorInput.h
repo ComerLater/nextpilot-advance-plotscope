@@ -47,10 +47,26 @@ public:
     // 资源身份（resource + mime）；label 只用于页签显示，不参与同一性。
     virtual IResourceEditorInput resource() const = 0;
 
-    // 模型脏态；工作台按它渲染页签脏角标。
+    // 模型脏态；工作台按它渲染页签脏角标。对位基准 editorInput.ts:63 isDirty()。
     virtual bool isDirty() const { return false; }
-    // 模型内容变化时回调工作台（供页签刷新）。
+    // 模型内容变化时回调工作台。对位基准 editorInput.ts:72 onDidChangeDirty（C++ 以回调承载 Event）。
     virtual void setDirtyCallback(std::function<void(bool)> callback) { (void)callback; }
+
+    // 保存本输入承载的模型。对位基准 editorInput.ts:249 save(group, options?)，
+    // 差异：C++ 无 GroupIdentifier/ISaveOptions，group 由工作台在调用前选定 activeEditor，故不入参。
+    // 返回 false 表示失败或被取消（对位基准返回 undefined）。
+    virtual bool save() { return true; }
+    // 另存到 ref 指定的新目标。对位基准 editorInput.ts:257 saveAs(group, options?)，
+    // options.saveAs 的落点在 C++ 以目标 IResourceEditorInput 显式承载。
+    virtual bool saveAs(const IResourceEditorInput &ref)
+    {
+        (void)ref;
+        return true;
+    }
+    // 保存成功后通知各视图刷新保存点。对位 VSCode editor pane 经模型的
+    // onDidChangeDirty/onDidSave 感知保存（C++ 无 Event，视图在 createView 时挂监听器）。
+    // 默认空实现：不以保存为职责的 EditorInput 无需通知。
+    virtual void addSaveListener(std::function<void()> listener) { (void)listener; }
 };
 
 // A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomTextEditorProvider 对位，IKXXJ2 正文）。
