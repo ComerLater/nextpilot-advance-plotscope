@@ -1,41 +1,248 @@
 #pragma once
 
-// VSCode `IDialogService`（platform/dialogs/common/dialogs.ts）的最小对位。
-// 基准把接口（IDialogService）与 decorator 放在同一文件；本仓按 C++ 头源分离，
-// 接口在此；headless 默认实现 DialogService 在 workbench/services/dialogs/common/dialogService.h（基准分两文件）。
+// VSCode `IDialogService`（platform/dialogs/common/dialogs.ts）的 C++ 对位。
+// 基准把接口（IDialogService）与请求/响应类型放同一文件；本仓按 C++ 习惯头源分离，
+// 接口与数据结构在此，实现在 workbench/services/dialogs/common/dialogService.h。
 //
-// 请求-响应接缝：platform 层只定义"要问什么、拿回什么"，不含任何 QWidget。
-// 默认实现是 headless 的（confirm 返回安全默认 false，其余 no-op），保证 core /
-// headless 不引入 Widgets；UI 层可在组合阶段注入真实处理器替换默认行为。
+// 对位基准 1.148.0 dialogs.ts 的类型（逐项）：
+//   IBaseDialogOptions / IConfirmation / IConfirmationResult / ICheckbox / ICheckboxResult
+//   IInput / IInputElement / IInputResult
+//   IPrompt / IPromptButton / IPromptCancelButton / IPromptResult / IPromptResultWithCancel
+//   IAsyncPromptResult / IAsyncPromptResultWithCancel / IDialogResult / DialogType
+//   IDialogService（confirm/prompt/input/info/warn/error/about + hasDialog + 两个事件）
 //
-// 非对位项（留单独卡）：官方 IDialogService.confirm 返回 Promise<IConfirmationResult>，
-// 这里是同步 bool、且会话/入参结构与官方 IConfirmation 不同。当前 minimal 无真实弹窗，
-// 故保留同步 headless 契约；接真实 UI 或二次开发插件前需单独改造为异步对位。
+// C++ 承载差异（合法例外，登记见 vscode-alignment.md）：
+//   - Promise<T> → 同步返回 T（基准 async confirm/prompt/input/info/... 返回 Promise）。
+//     模态对话框天然同步，结果语义一致（E8 豁免保留的正是这一条）。
+//   - Event<void> → 回调 + 撤销句柄（IDisposable），本仓统一事件承载形态。
+//   - IMarkdownString detail → QString（本仓无 Markdown 渲染，降级为纯文本；
+//     基准 dialogs.ts:32-37 亦允许 native handler 降级为纯文本）。
+//   - CancellationToken / ICustomDialogOptions → 本仓无对应承载，暂不引入（无调用点）。
+//   - prompt<T> 泛型 → C++ 用非模板的 IPromptResult（result 为 int 序号），
+//     choice 的 T 由调用方在回调闭包里捕获，功能等价。
+//   - detail 的第二参数是 detail（基准）而非本仓旧 title；title 并入 IBaseDialogOptions.title。
 
 #include "platform/instantiation/common/instantiation.h"
+#include "base/common/lifecycle.h" // base::IDisposable（事件撤销句柄）
 #include "base/common/severity.h"
 
+#include <QList>
 #include <QString>
+#include <functional>
+#include <memory>
+#include <utility>
 
 namespace nextpilot::plotscope::dialogs {
 
-// 对位基准 dialogs.ts 直接用 Severity（从 base/common/severity import）；本仓 Severity 归 foundation 命名空间。
 using foundation::Severity;
 
+// 对位基准 dialogs.ts:186 DialogType。
+enum class DialogType
+{
+    None,
+    Info,
+    Error,
+    Question,
+    Warning,
+};
+
+// 对位基准 dialogs.ts:188 ICheckbox。
+struct ICheckbox
+{
+    QString label;
+    bool checked = false;
+};
+
+// 对位基准 dialogs.ts:193 ICheckboxResult。
+struct ICheckboxResult
+{
+    bool checkboxChecked = false; // 仅在请求带 checkbox 时有意义
+
+    // 对位基准：checkboxChecked 只在定义了 checkbox 时才给出。C++ 用 bool + 标志承载
+    // 「是否定义」，避免 optional 引入（本仓 C++17）。
+    bool hasCheckbox = false;
+};
+
+// 对位基准 dialogs.ts:23 IBaseDialogOptions。
+struct IBaseDialogOptions
+{
+    DialogType type = DialogType::None;
+    QString title;
+    QString message;
+    QString detail; // 基准为 string | IMarkdownString，C++ 降级纯文本
+    ICheckbox checkbox;
+    bool hasCheckbox = false; // checkbox 是否指定：决定结果里 checkboxChecked 是否有效
+};
+
+// 对位基准 dialogs.ts:63 IConfirmation（extends IBaseDialogOptions）。
+struct IConfirmation : IBaseDialogOptions
+{
+    QString primaryButton; // 默认 Yes
+    QString cancelButton;  // 默认 Cancel
+};
+
+// 对位基准 dialogs.ts:76 IConfirmationResult。
+struct IConfirmationResult : ICheckboxResult
+{
+    bool confirmed = false;
+};
+
+// 对位基准 dialogs.ts:97 IInputElement。
+struct IInputElement
+{
+    enum class Type
+    {
+        Text,
+        Password,
+    };
+    Type type = Type::Text;
+    QString value;
+    QString placeholder;
+};
+
+// 对位基准 dialogs.ts:88 IInput（extends IConfirmation）。
+struct IInput : IConfirmation
+{
+    QList<IInputElement> inputs;
+};
+
+// 对位基准 dialogs.ts:103 IInputResult。
+struct IInputResult : IConfirmationResult
+{
+    QStringList values; // 对应 inputs 顺序
+};
+
+// 对位基准 dialogs.ts:115 IPromptBaseButton / 124 IPromptButton。
+// C++ 承载：run(checkbox) 返回 int（按钮结果序号），调用方在闭包里携带自己的 T。
+struct IPromptButton
+{
+    QString label;
+    std::function<int(const ICheckboxResult &)> run;
+};
+
+// 对位基准 dialogs.ts:128 IPromptCancelButton。
+struct IPromptCancelButton
+{
+    QString label; // 默认 Cancel
+    std::function<int(const ICheckboxResult &)> run;
+};
+
+// 对位基准 dialogs.ts:137 IPrompt<T>。
+struct IPrompt : IBaseDialogOptions
+{
+    QList<IPromptButton> buttons;     // 默认 OK
+    IPromptCancelButton cancelButton; // cancelConfigured 决定是否存在
+    bool cancelConfigured = false;    // true 时展示取消按钮
+};
+
+// 对位基准 dialogs.ts:160 IPromptResult<T> / 168 IPromptResultWithCancel / 172 IAsyncPromptResult。
+// C++ 承载：Promise<T> → int 结果（同步），无 distinction。
+struct IPromptResult : ICheckboxResult
+{
+    int result = -1; // 被按按钮的序号；-1 表示无（等价基准 undefined）
+};
+
+// 对位基准 dialogs.ts:184 IDialogResult（联合类型）。C++ 用 variant 承载三种结果。
+struct IDialogResult
+{
+    enum class Kind
+    {
+        Confirmation,
+        Input,
+        Prompt,
+    };
+    Kind kind = Kind::Confirmation;
+    IConfirmationResult confirmation;
+    IInputResult input;
+    IPromptResult prompt;
+};
+
+// 对位基准 dialogs.ts:17 IDialogArgs（model.show 的入参变体）。
+struct IDialogArgs
+{
+    enum class Kind
+    {
+        Confirm,
+        Prompt,
+        Input,
+        About,
+    };
+    Kind kind = Kind::Confirm;
+    IConfirmation confirmation;
+    IPrompt prompt;
+    IInput input;
+};
+
+// 对位基准 dialogs.ts:477 IDialogService。
+//
+// 事件承载：onWillShowDialog / onDidShowDialog 的订阅返回撤销句柄（Event<void> → 回调+IDisposable）。
 class IDialogService
 {
 public:
     virtual ~IDialogService() = default;
 
-    // 是/否确认。返回 true = 用户确认；headless 默认实现返回 false。
-    virtual bool confirm(const QString &message, const QString &title = QString()) = 0;
+    // 对位基准 hasDialog：是否有模态对话框正在展示或排队。
+    virtual bool hasDialog() const = 0;
 
-    // 单向提示（无返回值）。
-    virtual void show(const QString &message, Severity severity, const QString &title = QString()) = 0;
+    // 对位基准 onWillShowDialog / onDidShowDialog（Event<void>）。
+    using DialogListener = std::function<void()>;
+    virtual std::unique_ptr<base::IDisposable> onWillShowDialog(DialogListener listener) = 0;
+    virtual std::unique_ptr<base::IDisposable> onDidShowDialog(DialogListener listener) = 0;
 
-    void info(const QString &message, const QString &title = QString()) { show(message, Severity::Info, title); }
-    void warn(const QString &message, const QString &title = QString()) { show(message, Severity::Warning, title); }
-    void error(const QString &message, const QString &title = QString()) { show(message, Severity::Error, title); }
+    // 对位基准 confirm(confirmation): Promise<IConfirmationResult> → 同步 IConfirmationResult。
+    virtual IConfirmationResult confirm(const IConfirmation &confirmation) = 0;
+
+    // 便捷重载（本仓承载差异，兼容旧调用点）：从 message/title 构造 IConfirmation。
+    IConfirmationResult confirm(const QString &message, const QString &title = QString())
+    {
+        IConfirmation c;
+        c.message = message;
+        c.title = title;
+        return confirm(c);
+    }
+
+    // 对位基准 prompt<T>(prompt): Promise<IPromptResult<T>> → 同步 IPromptResult。
+    virtual IPromptResult prompt(const IPrompt &prompt) = 0;
+
+    // 对位基准 input(input): Promise<IInputResult> → 同步 IInputResult。
+    virtual IInputResult input(const IInput &input) = 0;
+
+    // 对位基准 info/warn/error(message, detail?): Promise<void> → 同步 void。
+    void info(const QString &message, const QString &detail = QString())
+    {
+        promptFromSeverity(Severity::Info, message, detail);
+    }
+    void warn(const QString &message, const QString &detail = QString())
+    {
+        promptFromSeverity(Severity::Warning, message, detail);
+    }
+    void error(const QString &message, const QString &detail = QString())
+    {
+        promptFromSeverity(Severity::Error, message, detail);
+    }
+
+    // 对位基准 about(): Promise<void> → 同步 void。
+    virtual void about() = 0;
+
+    // 旧便捷重载（本仓承载差异）：show(message, severity, title) 委托 prompt。
+    void show(const QString &message, Severity severity, const QString &title = QString())
+    {
+        promptFromSeverity(severity, message, QString(), title);
+    }
+
+private:
+    void promptFromSeverity(Severity severity, const QString &message, const QString &detail,
+                            const QString &title = QString())
+    {
+        IPrompt p;
+        p.type = severity == Severity::Error     ? DialogType::Error
+                 : severity == Severity::Warning ? DialogType::Warning
+                                                 : DialogType::Info;
+        p.message = message;
+        p.detail = detail;
+        p.title = title;
+        prompt(p);
+    }
 };
 
 } // namespace nextpilot::plotscope::dialogs

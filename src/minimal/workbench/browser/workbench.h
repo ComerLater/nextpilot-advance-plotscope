@@ -4,6 +4,7 @@
 #include "platform/storage/common/storage.h"
 #include "platform/workspace/common/workspace.h"
 #include "platform/notification/common/notification.h"
+#include "platform/dialogs/common/dialogs.h"
 
 #include "workbench/common/contributions.h"
 
@@ -57,6 +58,9 @@ class InstantiationService;
 } // namespace nextpilot::plotscope::instantiation
 namespace nextpilot::plotscope::workspace {
 class WorkspaceService;
+}
+namespace nextpilot::plotscope::workbench {
+class QtDialogHandler;
 }
 namespace nextpilot::plotscope::environment {
 class EnvironmentService;
@@ -424,6 +428,10 @@ private:
     storage::IStorageService *m_storageService = nullptr;
     workspace::IWorkspaceContextService *m_workspaceService = nullptr;
     notification::INotificationService *m_notificationService = nullptr;
+    dialogs::IDialogService *m_dialogService = nullptr;
+    // 真实模态对话框渲染器（VSCode browser 层 DialogsCenter 对位）：订阅 DialogService
+    // 的 willShow，把 model 的对话框用 QMessageBox/QInputDialog 渲染并同步写回结果。
+    std::unique_ptr<QtDialogHandler> m_dialogHandler;
     settings::ConfigurationService *m_configurationSpecs = nullptr;
     bool m_started = false;
 

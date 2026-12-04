@@ -105,13 +105,83 @@ static void testDialogs()
 {
     using namespace nextpilot::plotscope::dialogs;
     DialogService dlg;
-    // headless 契约：confirm 恒安全默认 false，show/info/warn/error 为 no-op（不崩即可）。
-    CHECK(!dlg.confirm("sure?"));
-    CHECK(!dlg.confirm("say yes", "title"));
+    // headless 契约：无 UI handler 时 confirm 安全默认 false（对位基准 skipDialogs 的安全侧）。
+    CHECK(!dlg.confirm("sure?").confirmed);
+    CHECK(!dlg.confirm("say yes", "title").confirmed);
     dlg.info("hello");
     dlg.warn("w2");
     dlg.error("e2");
     dlg.show("raw", Severity::Warning);
+
+    // 1:1 契约：结构化 IConfirmation / IConfirmationResult + checkbox 回传。
+    IConfirmation c;
+    c.message = QStringLiteral("保存更改?");
+    c.title = QStringLiteral("退出");
+    c.type = DialogType::Question;
+    c.primaryButton = QStringLiteral("保存");
+    c.cancelButton = QStringLiteral("放弃");
+    c.checkbox.label = QStringLiteral("不再询问");
+    c.checkbox.checked = true;
+    c.hasCheckbox = true;
+    IConfirmationResult cr = dlg.confirm(c);
+    CHECK(!cr.confirmed);       // headless 默认
+    CHECK(cr.hasCheckbox);      // checkbox 定义被带回
+    CHECK(!cr.checkboxChecked); // headless 默认未勾选兑现
+
+    // hasDialog / onWillShowDialog / onDidShowDialog（Event<void> → 回调+撤销句柄）。
+    int willCount = 0, didCount = 0;
+    auto willSub = dlg.onWillShowDialog([&]() { ++willCount; });
+    auto didSub = dlg.onDidShowDialog([&]() { ++didCount; });
+    CHECK(willSub != nullptr && didSub != nullptr);
+    CHECK(!dlg.hasDialog()); // show 后同步兑现，队列空
+    dlg.confirm(c);
+    CHECK(willCount == 1);
+    CHECK(didCount == 1);
+    willSub->dispose();
+    didSub->dispose();
+    dlg.confirm(c);
+    CHECK(willCount == 1); // 退订后不再触发
+    CHECK(didCount == 1);
+
+    // prompt / input / about 全链路（headless 安全默认不崩）。
+    IPrompt p;
+    p.message = QStringLiteral("选择");
+    IPromptButton b;
+    b.label = QStringLiteral("确定");
+    b.run = [](const ICheckboxResult &) { return 0; };
+    p.buttons.append(b);
+    CHECK(dlg.prompt(p).result == -1); // headless：无按钮被按
+    IInput in;
+    in.message = QStringLiteral("输入名字");
+    IInputElement el;
+    el.value = QStringLiteral("默认");
+    in.inputs.append(el);
+    CHECK(dlg.input(in).values.isEmpty()); // headless：无输入
+    dlg.about();
+
+    // UI handler 结果注入：订阅 willShow 时同步把结果写回 model item.close()。
+    {
+        DialogService injected;
+        auto sub = injected.onWillShowDialog([&]() {
+            if (injected.model().dialogs().isEmpty())
+                return;
+            auto item = injected.model().dialogs().first();
+            IDialogResult r;
+            r.kind = IDialogResult::Kind::Confirmation;
+            r.confirmation.confirmed = true;
+            r.confirmation.hasCheckbox = item.args.confirmation.hasCheckbox;
+            r.confirmation.checkboxChecked = true;
+            item.close(r);
+        });
+        IConfirmation c2;
+        c2.message = QStringLiteral("注入确认");
+        c2.hasCheckbox = true;
+        auto r2 = injected.confirm(c2);
+        CHECK(r2.confirmed);          // UI 注入的结果生效
+        CHECK(r2.checkboxChecked);    // checkbox 回传
+        CHECK(!injected.hasDialog()); // close 后出队
+    }
+
     CHECK(ServiceTypeTag<IDialogService>::value() == "dialogService");
     // Severity.fromValue（severity.ts:26）：解析 error/warning/warn/info，其余 Ignore。
     using nextpilot::plotscope::foundation::Severity;

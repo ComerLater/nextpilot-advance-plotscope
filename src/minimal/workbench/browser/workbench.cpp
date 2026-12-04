@@ -8,6 +8,8 @@
 #include "workbench/services/themes/browser/workbenchThemeService.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench.h"
+#include "workbench/browser/dialogs/qtDialogHandler.h"
+#include "workbench/services/dialogs/common/dialogService.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取三个视图注册表需要完整类型。
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -230,6 +232,11 @@ void Workbench::startup()
     m_storageService = accessor.get(Extensions::StorageService);
     m_workspaceService = accessor.get(Extensions::WorkspaceService);
     m_notificationService = accessor.get(Extensions::NotificationService);
+    m_dialogService = accessor.get(Extensions::DialogService);
+    // 注入真实模态对话框渲染器（VSCode browser 层对话框展示对位）：GUI 有 Widgets，
+    // 订阅 DialogService.onWillShowDialog，把 model 的对话框弹成 QMessageBox/QInputDialog。
+    if (auto *concreteDialogService = dynamic_cast<dialogs::DialogService *>(m_dialogService))
+        m_dialogHandler = std::make_unique<QtDialogHandler>(concreteDialogService, this);
     // 命令服务先取：容器按创建逆序 dispose，扩展析构会 dispose 自己注册命令的 IDisposable
     // （HelloExtension::dispose -> m_commandRegistration->dispose()），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
@@ -1061,10 +1068,19 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     if (op == QStringLiteral("workbench.action.showAboutDialog"))
     {
         // 身份文案走 IProductConfiguration（19a/19b）：工作台只拼装，不写死产品名或业务用途描述。
+        // 展示经 IDialogService（对位基准 DialogService.about() 经 model.show 出队），
+        // 由注入的 QtDialogHandler 用 QMessageBox 渲染；headless 无 handler 时安全降级。
         const QString aboutName = m_spec.displayName;
         const QString aboutVersion = m_spec.version.isEmpty() ? QString() : QStringLiteral(" v%1").arg(m_spec.version);
         const QString purpose = m_spec.aboutText.isEmpty() ? QString() : QStringLiteral(" — ") + m_spec.aboutText;
-        QMessageBox::about(this, tr("关于 %1").arg(aboutName), aboutName + aboutVersion + purpose);
+        if (m_dialogService)
+        {
+            dialogs::IPrompt about;
+            about.type = dialogs::DialogType::Info;
+            about.title = tr("关于 %1").arg(aboutName);
+            about.message = aboutName + aboutVersion + purpose;
+            m_dialogService->prompt(about);
+        }
         return true;
     }
     if (op == QStringLiteral("file.saveLayout") || op == QStringLiteral("layout.save"))
