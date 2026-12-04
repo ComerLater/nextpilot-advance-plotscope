@@ -561,9 +561,9 @@ void ScriptModule::registerWorkbenchActions(nextpilot::plotscope::uischema::IScr
 
 ScriptModule::~ScriptModule() = default;
 
-ContributesDoc ScriptModule::contributes() const
+IExtensionContributions ScriptModule::contributes() const
 {
-    ContributesDoc c;
+    IExtensionContributions c;
 
     {
         ThemeTokenSpec t;

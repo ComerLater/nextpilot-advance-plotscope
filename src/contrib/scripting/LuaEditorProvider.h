@@ -13,7 +13,7 @@ namespace nextpilot::plotscope::script {
 
 class LuaEditorWidget;
 
-class LuaEditorProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class LuaEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     explicit LuaEditorProvider(nextpilot::plotscope::commands::ICommandService &commands);

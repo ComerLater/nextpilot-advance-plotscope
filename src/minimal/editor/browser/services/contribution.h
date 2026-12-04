@@ -5,7 +5,7 @@
 // 真实模型（按本仓实现核对）：
 //   - 扩展身份是 IExtensionDescription（workbench/services/extensions/common/
 //     IExtensionDescription.h）：`identifier` + `contributes` 字段；
-//   - `contributes` 由 ContributionParser 解析成 ContributesDoc（与 VSCode package.json
+//   - `contributes` 由 ContributionParser 解析成 IExtensionContributions（与 VSCode package.json
 //     的 contributes 同形），本文件只定义其中的纯数据 struct；
 //   - 挂载/撤销归 IExtensionService（activateByEvent / deactivateExtension），
 //     按 identifier 整批撤；minimal 构建内没有单独的包清单，也没有挂载中转层。
@@ -14,7 +14,7 @@
 // 是字段，不是虚函数；provider 由登记方按扩展 identifier 写入，各结构的写入方见字段注释。
 //
 // 扩展作者要做的事只有两件：
-//   1. 声明 contributes（ContributesDoc 的 JSON 形状，见 ContributionParser.h）；
+//   1. 声明 contributes（IExtensionContributions 的 JSON 形状，见 ContributionParser.h）；
 //   2. 经 IExtensionService / BuiltinExtensions 登记并激活；卸载走 deactivateExtension。
 //
 // 查询方读解析后的声明表（ViewsRegistry / MenuRegistry / StatusbarService …）；

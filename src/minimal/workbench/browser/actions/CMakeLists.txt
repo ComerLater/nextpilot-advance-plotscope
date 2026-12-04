@@ -3,8 +3,6 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 # ps_workbench_actions：VSCode workbench/browser/actions 的壳级动作声明。
 # 只有骨架动作（文件/视图/帮助），业务动作由各 contrib 贡献。
 add_library(ps_workbench_actions STATIC
-    workbenchActions.cpp
-    workbenchActions.h
     # 阶段3：按 VSCode browser/actions/ 基准文件归位，Action2 风格（逐批迁移）。
     layoutActions.cpp
     layoutActions.h

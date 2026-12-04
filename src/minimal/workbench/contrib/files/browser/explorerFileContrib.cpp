@@ -77,9 +77,9 @@ QString fileExplorerContainerId() { return QStringLiteral("workbench.explorer");
 QString textEditorViewType() { return QStringLiteral("workbench.editor.text"); }
 QString fileExplorerOwner() { return QString::fromLatin1(kOwner); }
 
-ContributesDoc fileExplorerContributes()
+IExtensionContributions fileExplorerContributes()
 {
-    ContributesDoc doc;
+    IExtensionContributions doc;
     doc.owner = fileExplorerOwner();
     doc.viewContainers << activityContainer() << sidebarContainer();
     doc.views << fileView();
@@ -135,7 +135,7 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     const QString owner = fileExplorerOwner();
     // 声明先于 provider：registerEditor 要求 viewType 已声明。
     // 两块先各自 validate 再写（整份登记或整份拒绝），失败即早退，不留半挂载。
-    const ContributesDoc doc = fileExplorerContributes();
+    const IExtensionContributions doc = fileExplorerContributes();
     if (!m_declarations->validate(doc, owner) || !m_editorResolver->validate(doc, owner))
     {
         m_declarations = nullptr;

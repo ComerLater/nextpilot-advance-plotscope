@@ -681,10 +681,10 @@ void PlotModule::initialize(InstantiationService &services)
     reg(QStringLiteral("plot.layout.load"), m_handler);
 }
 
-ContributesDoc PlotModule::contributes() const
+IExtensionContributions PlotModule::contributes() const
 {
     // A8b-M2 裁定 52441074：声明式数据（单一通道）。字段无损复用既有纯数据类型。
-    ContributesDoc c;
+    IExtensionContributions c;
 
     // 语义色 token（验收 8）：兜底色对齐历史硬编码实色，token 接管不改变外观。
     {

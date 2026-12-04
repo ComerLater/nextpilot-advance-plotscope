@@ -1,30 +1,41 @@
 #pragma once
 
+// 对位 VSCode platform/quickinput/common/quickAccess.ts：
+// IQuickAccessProvider / IQuickAccessProviderDescriptor / IQuickAccessRegistry /
+// QuickAccessRegistry / Extensions / DefaultQuickAccessFilterValue 集中于此。
+// C++ 承载：TS 的 provider ctor 工厂用 LambdaQuickAccessProvider（闭包）适配，
+// 属语言差异，不改契约名与机制语义。
+
 #include "platform/quickinput/browser/commandsQuickAccess.h"
 
 #include <functional>
 
 namespace nextpilot::plotscope::workbench {
 
-// 快速访问 provider（对位 VSCode `IQuickAccessProvider`）：同一面板按输入前缀分派数据源。
-// - prefix()      ：触发前缀，如 ">"（命令）、":"（行号）；default provider 返回空串。
-// - placeholder() ：切换到该模式时输入框的提示文案。
-// - provide()     ：按去前缀后的 query 实时产出候选，面板负责打分排序。
-//
+// 对位基准 quickAccess.ts:107 DefaultQuickAccessFilterValue。
+enum class DefaultQuickAccessFilterValue
+{
+    PRESERVE = 0,
+    LAST = 1
+};
+
+// 快速访问 provider（基准 quickAccess.ts:120 IQuickAccessProvider）。
+// 同一面板按输入前缀分派数据源；C++ 侧把 provide() 收敛为按 query 产出候选，
+// 打分排序仍由 CommandPalette 统一负责。
 // 面板持 provider 裸指针，所有权归注册方（Workbench），不随面板析构。
-class QuickAccessProvider
+class IQuickAccessProvider
 {
 public:
-    virtual ~QuickAccessProvider() = default;
+    virtual ~IQuickAccessProvider() = default;
 
     virtual QString prefix() const = 0;
     virtual QString placeholder() const = 0;
     virtual QList<CommandPalette::Item> provide(const QString &query) = 0;
 };
 
-// lambda 适配器：让工作台用闭包注册 default / > / : 三个 provider，
-// 不必为每种模式造一个子类。对位 VSCode 各 contrib 注册自己的 provider 实例。
-class LambdaQuickAccessProvider final : public QuickAccessProvider
+// lambda 适配器（语言差异：TS 直接注册 ctor，C++ 用闭包具名化），
+// 让工作台以闭包注册 default / > / : 三个 provider，不必各造一个子类。
+class LambdaQuickAccessProvider final : public IQuickAccessProvider
 {
 public:
     LambdaQuickAccessProvider(QString prefix, QString placeholder,

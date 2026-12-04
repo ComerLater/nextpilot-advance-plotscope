@@ -1,8 +1,10 @@
 #pragma once
 
 // 对位 vscode.workbench/common/editor/editorInput.ts：编辑器契约集合。
-// IResourceEditorInput / IEditorInput / IEditorProvider 三个契约在基准同属 editorInput 主题，
-// 按 1:1 归并到同一文件（基准 editorInput.ts 含多个契约类）；类名保持 PascalCase，语义/签名不变。
+// IResourceEditorInput（基准 editor.ts:94）/ EditorInput（基准 editorInput.ts:61 的 abstract
+// class，去掉 I 前缀对齐）/ CustomTextEditorProvider（基准扩展 API 契约 vscode.CustomTextEditorProvider，
+// extHostCustomEditors.ts:189 registerCustomEditorProvider 的 provider 形）三个契约
+// 在基准同属 editorInput 主题，按 1:1 归并到同一文件；语义/签名与基准对位。
 
 #include <QString>
 #include <functional>
@@ -30,12 +32,12 @@ inline bool operator==(const IResourceEditorInput &a, const IResourceEditorInput
     return a.resource == b.resource && a.mime == b.mime;
 }
 
-// 对位 vscode.IEditorInput：一个资源的身份与共享模型。
+// 对位 vscode.EditorInput：一个资源的身份与共享模型。
 // 同一资源在多个组各开一份视图时，视图共享同一个输入；模型归输入，视图只管页面。
-class IEditorInput
+class EditorInput
 {
 public:
-    virtual ~IEditorInput() = default;
+    virtual ~EditorInput() = default;
 
     // 资源身份（resource + mime）；label 只用于页签显示，不参与同一性。
     virtual IResourceEditorInput resource() const = 0;
@@ -46,34 +48,34 @@ public:
     virtual void setDirtyCallback(std::function<void(bool)> callback) { (void)callback; }
 };
 
-// A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomEditorProvider 对位，IKXXJ2 正文）。
+// A8b-M3-a 第 2 笔（registry 层，对位 vscode.Disposable）：编辑器提供者契约（vscode.CustomTextEditorProvider 对位，IKXXJ2 正文）。
 // 工作台持有表（EditorResolverService 运行层），扩展经 registerEditor 注册；
 // 工作台只拿不透明控件，不解释业务。
 //
 // 四语义（正文 §3.0.5）：isDirty / setDirtyCallback / saveAs / readonly——
 // 工作台据此管脏标记、另存、只读页签；热退出与备份显式不做。
-class IEditorProvider
+class CustomTextEditorProvider
 {
 public:
-    virtual ~IEditorProvider() = default;
+    virtual ~CustomTextEditorProvider() = default;
 
     // 能否打开该资源（selector 声明匹配之外的运行层裁决，扩展自定）。
     virtual bool canOpen(const IResourceEditorInput &ref) const = 0;
     // 创建编辑器控件；工作台只拿不透明 QWidget*（只对内置扩展有效，外置扩展归 A5b）。
     virtual QWidget *createEditor(const IResourceEditorInput &ref, QWidget *parent) = 0;
 
-    // ---- 模型 / 视图分离（对位 vscode `IEditorProvider.createEditorInput` / `createEditor`）----
+    // ---- 模型 / 视图分离（对位 vscode `CustomTextEditorProvider.createEditorInput` / `createEditor`）----
     // 资源 → 共享输入（模型）：同一资源在多个组各开一页时共用一份。默认 nullptr = 不支持共享，
     // 工作台退化为「一资源一视图」（再次打开聚焦已有页签）。
     // 实现了本口的 provider：同一 ref 只在第一份视图时调一次；第二个组再开走 createView。
     // 该资源的视图全部关掉后输入由工作台丢弃，再打开重新调本口（模型不常驻）。
-    virtual std::shared_ptr<IEditorInput> createInput(const IResourceEditorInput &ref)
+    virtual std::shared_ptr<EditorInput> createInput(const IResourceEditorInput &ref)
     {
         Q_UNUSED(ref);
         return nullptr;
     }
     // 由共享输入建一页视图。默认委托 createEditor，既有 provider 不改也能编译。
-    virtual QWidget *createView(const std::shared_ptr<IEditorInput> &input, const IResourceEditorInput &ref,
+    virtual QWidget *createView(const std::shared_ptr<EditorInput> &input, const IResourceEditorInput &ref,
                                 QWidget *parent)
     {
         Q_UNUSED(input);

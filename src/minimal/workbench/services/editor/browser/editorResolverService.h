@@ -16,23 +16,23 @@ namespace nextpilot::plotscope::workbench {
 class EditorResolverService final : public IEditorResolverService
 {
 public:
-    bool validate(const ContributesDoc &doc, const QString &owner) const override;
-    void declare(const ContributesDoc &doc, const QString &owner) override;
+    bool validate(const IExtensionContributions &doc, const QString &owner) const override;
+    void declare(const IExtensionContributions &doc, const QString &owner) override;
     void undeclare(const QString &owner) override;
 
     QList<ContributedCustomEditor> allCustomEditors() const override { return m_editors; }
     QList<ContributedCustomEditor> customEditorsOf(const QString &owner) const override;
     QString editorOwner(const QString &viewType) const override;
 
-    std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, IEditorProvider *provider,
+    std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, CustomTextEditorProvider *provider,
                                                       const QString &owner) override;
-    IEditorProvider *providerFor(const QString &viewType) const override;
+    CustomTextEditorProvider *providerFor(const QString &viewType) const override;
     QString resolveEditor(const IResourceEditorInput &ref) const override;
 
 private:
     struct ProviderEntry
     {
-        IEditorProvider *provider = nullptr; // 借用，不拥有
+        CustomTextEditorProvider *provider = nullptr; // 借用，不拥有
         QString owner;
         bool disposed = false;
     };

@@ -47,7 +47,7 @@ void spin(int timeoutMs = 400)
 }
 
 // 只实现 createEditor（不实现 createInput）= 不支持共享；计数用来看有没有造第二份。
-class NoInputProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class NoInputProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
@@ -131,7 +131,7 @@ TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
     part.install();
 
     nextpilot::plotscope::workbench::EditorResolverService resolver;
-    nextpilot::plotscope::workbench::ContributesDoc doc;
+    nextpilot::plotscope::workbench::IExtensionContributions doc;
     doc.owner = QStringLiteral("test.noinput");
     nextpilot::plotscope::workbench::ContributedCustomEditor editor;
     editor.viewType = QStringLiteral("test.noinput.editor");

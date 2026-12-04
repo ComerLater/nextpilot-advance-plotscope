@@ -21,7 +21,7 @@ QString refKeyOf(const IResourceEditorInput &ref) { return ref.resource + QLatin
 
 // 对位 vscode 的 text file input：一个文件一份模型（文本 + 脏态 + 保存），
 // 多组视图共享它；每个视图仍持有自己的页面文档，内容由 provider 对齐。
-class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::IEditorInput
+class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::EditorInput
 {
 public:
     explicit TextFileInput(const IResourceEditorInput &ref) : m_ref(ref) {}
@@ -130,7 +130,7 @@ TextEditorProvider::TextFileInput *TextEditorProvider::inputFor(const IResourceE
     return static_cast<TextFileInput *>(m_inputs.value(refKeyOf(ref)).get());
 }
 
-std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput>
+std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
 TextEditorProvider::createInput(const IResourceEditorInput &ref)
 {
     const QString key = refKeyOf(ref);
@@ -148,7 +148,7 @@ TextEditorProvider::createInput(const IResourceEditorInput &ref)
     return input;
 }
 
-QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> &in,
+QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotscope::workbench::EditorInput> &in,
                                         const IResourceEditorInput &ref, QWidget *parent)
 {
     const QString key = refKeyOf(ref);

@@ -16,7 +16,7 @@ class IConfigurationService;
 
 namespace nextpilot::plotscope::workbench::settings {
 
-class SettingsEditor2 final : public nextpilot::plotscope::workbench::IEditorProvider
+class SettingsEditor2 final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     static QString viewType() { return QStringLiteral("workbench.editor.settings2"); }

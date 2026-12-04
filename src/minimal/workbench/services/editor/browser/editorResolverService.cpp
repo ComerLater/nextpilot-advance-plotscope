@@ -40,7 +40,7 @@ bool globMatch(const QString &pattern, const QString &text)
 }
 } // namespace
 
-bool EditorResolverService::validate(const ContributesDoc &doc, const QString &owner) const
+bool EditorResolverService::validate(const IExtensionContributions &doc, const QString &owner) const
 {
     if (owner.isEmpty())
         return false;
@@ -55,7 +55,7 @@ bool EditorResolverService::validate(const ContributesDoc &doc, const QString &o
     return true;
 }
 
-void EditorResolverService::declare(const ContributesDoc &doc, const QString &owner)
+void EditorResolverService::declare(const IExtensionContributions &doc, const QString &owner)
 {
     if (owner.isEmpty())
         return;
@@ -74,8 +74,8 @@ void EditorResolverService::undeclare(const QString &owner)
             m_editors.removeAt(i);
 }
 
-std::unique_ptr<IDisposable> EditorResolverService::registerEditor(const QString &viewType, IEditorProvider *provider,
-                                                                   const QString &owner)
+std::unique_ptr<IDisposable>
+EditorResolverService::registerEditor(const QString &viewType, CustomTextEditorProvider *provider, const QString &owner)
 {
     if (viewType.isEmpty() || provider == nullptr || owner.isEmpty())
         return nullptr;
@@ -105,7 +105,7 @@ std::unique_ptr<IDisposable> EditorResolverService::registerEditor(const QString
     return std::make_unique<Handle>(this, viewType);
 }
 
-IEditorProvider *EditorResolverService::providerFor(const QString &viewType) const
+CustomTextEditorProvider *EditorResolverService::providerFor(const QString &viewType) const
 {
     auto it = m_providers.constFind(viewType);
     return it == m_providers.constEnd() ? nullptr : it.value().provider;

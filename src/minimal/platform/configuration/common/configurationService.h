@@ -75,10 +75,10 @@ public:
     explicit ConfigurationService(nextpilot::plotscope::configuration::ConfigurationService &settings);
 
     // 扩展 manifest 的 contributes.configuration 声明面。owner 用于卸载时整批撤。
-    void declare(const QString &owner, const QList<nextpilot::plotscope::workbench::ConfigurationNode> &specs);
+    void declare(const QString &owner, const QList<nextpilot::plotscope::workbench::IConfigurationNode> &specs);
     void undeclare(const QString &owner);
 
-    QList<nextpilot::plotscope::workbench::ConfigurationNode> configurations() const override;
+    QList<nextpilot::plotscope::workbench::IConfigurationNode> configurations() const override;
     void setUserValue(const QString &key, const QJsonValue &value) override;
     void setWorkspaceValue(const QString &key, const QJsonValue &value) override;
     void setDocumentValue(const QString &key, const QJsonValue &value) override;
@@ -89,8 +89,8 @@ public:
 
 private:
     nextpilot::plotscope::configuration::ConfigurationService &m_settings;
-    QList<nextpilot::plotscope::workbench::ConfigurationNode> m_specs;
-    QHash<QString, QList<nextpilot::plotscope::workbench::ConfigurationNode>> m_extensionSpecs;
+    QList<nextpilot::plotscope::workbench::IConfigurationNode> m_specs;
+    QHash<QString, QList<nextpilot::plotscope::workbench::IConfigurationNode>> m_extensionSpecs;
 };
 
 } // namespace nextpilot::plotscope::workbench::settings

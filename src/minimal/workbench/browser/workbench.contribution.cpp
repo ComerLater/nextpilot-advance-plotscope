@@ -1,8 +1,7 @@
-#include "workbench/browser/actions/workbenchActions.h"
+#include "workbench/browser/workbench.contribution.h"
 
 #include "platform/commands/common/commands.h"
 
-#include "platform/actions/common/actions.h"
 #include "platform/actions/common/actions.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
@@ -192,9 +191,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("info"), QString(), 0, QStringLiteral("app.shell"));
 }
 
-workbench::ContributesDoc shellContributes()
+workbench::IExtensionContributions shellContributes()
 {
-    workbench::ContributesDoc doc;
+    workbench::IExtensionContributions doc;
     doc.owner = QStringLiteral("app.skeleton");
     applyWorkbenchContributions(
         [&doc](const QString &id, const QString &label, int order) {

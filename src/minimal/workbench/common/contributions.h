@@ -5,6 +5,7 @@
 // C++ 三类合一（基准同 ts），头源分离保留 contributions.cpp。
 
 #include "platform/instantiation/common/instantiationService.h"
+#include "platform/configuration/common/configurationRegistry.h" // IConfigurationNode / IConfigurationPropertySchema（归位基准）
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/editor/editorInput.h"
 #include "editor/browser/services/contribution.h"
@@ -238,44 +239,11 @@ struct ContributedCustomEditor
     QString owner;    // 声明者归属（parse 不填；EditorResolverService::declare 时写）
 };
 
-// contributes.configuration[] —— 设置属性声明（设置 UI 归工作台 Settings editor）。
-// key 是全局扁平点号键（如 "plot.lineWidth"）；scope 缺省 window（VSCode ConfigurationScope
-// 六值域）；字段白名单 §4.1，禁 tab/section/horizontal 布局节点——排版归工作台（§5）。
-struct ConfigurationPropertySchema
-{
-    QString key;  // settings 存储键原文（点号键或 app/ 前缀键皆可；parser 内去重，
-                  // 跨 owner 由 ExtensionRegistry mount 诊断）
-    QString type; // boolean | number | string | object | array（enum 用 enumValues 表达）
-    QJsonValue defaultValue;
-    QStringList enumValues;
-    QStringList enumDescriptions;
-    double minimum = 0.0; // hasMinimum/hasMaximum 区分「未给」与「给了 0」（数值控件用）
-    bool hasMinimum = false;
-    double maximum = 0.0;
-    bool hasMaximum = false;
-    QString pattern;
-    QString description;
-    QString markdownDescription;
-    QString scope; // VSCode ConfigurationScope 六值（缺省 window），参与合并分层
-    int order = 0;
-    QString editPresentation; // "multiline" → 多行控件（§5）
-    QString category;         // §3.0.7：设置目录分组标题
-};
-
-// 一组设置（VSCode contributes.configuration 的一个条目）：设置目录按 (order, title) 排。
-struct ConfigurationNode
-{
-    // 对位基准 IConfigurationNode.id?（configurationRegistry.ts:368）；基准 TOC 以
-    // g.id === anchorId 定位分组（settingsEditor2.ts:1666），本仓 openSettings(section) 沿用同一语义。
-    QString id;
-    QString title;
-    QString iconId;
-    int order = 0;
-    QList<ConfigurationPropertySchema> properties; // 只留整条校验通过的属性
-};
+// IConfigurationPropertySchema / IConfigurationNode 已按 1:1 归位到基准
+// platform/configuration/common/configurationRegistry.h，经顶部 include 暴露，语义/字段名不变。
 
 // 一个 owner 解析后的 contributes 表（全文唯一名）。
-struct ContributesDoc
+struct IExtensionContributions
 {
     QString owner;
     QList<ContributedCommand> commands;
@@ -291,7 +259,7 @@ struct ContributesDoc
     QList<ContributedCustomEditor> customEditors;
 
     // M3-b 新增（M3-a 恒为空，向后兼容）。
-    QList<ConfigurationNode> configurations;
+    QList<IConfigurationNode> configurations;
 
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
@@ -324,7 +292,7 @@ struct ParseResult
 {
     bool ok = true; // 无 issue 才为 true
     QList<ParseIssue> issues;
-    ContributesDoc doc;
+    IExtensionContributions doc;
 };
 
 // 单次解析、无副作用。contributes 为已取出的 contributes 对象，owner 为声明者 id。

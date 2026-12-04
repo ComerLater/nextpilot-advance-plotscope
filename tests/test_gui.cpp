@@ -408,7 +408,7 @@ int main(int argc, char *argv[])
             {
                 return {};
             }
-            nextpilot::plotscope::registry::IEditorProvider *providerFor(const QString &) const override
+            nextpilot::plotscope::registry::CustomTextEditorProvider *providerFor(const QString &) const override
             {
                 return nullptr;
             }
@@ -933,7 +933,7 @@ int main(int argc, char *argv[])
         // 内置 5 点没有 auxiliary——测试自声明一个 auxiliary 容器 + 视图 + provider，
         // 验证 auxiliary → SecondarySidebar 的映射（工作台只读 area，不按 id 特判）。
         namespace reg_ns = nextpilot::plotscope::registry;
-        reg_ns::ContributesDoc auxDoc;
+        reg_ns::IExtensionContributions auxDoc;
         auxDoc.owner = QStringLiteral("probe.aux");
         reg_ns::ContributedViewContainer auxContainer;
         auxContainer.id = QStringLiteral("probe.auxbar");

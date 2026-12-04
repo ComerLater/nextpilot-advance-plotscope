@@ -12,7 +12,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 #     statusbar/             StatusbarPart
 #     views/                 ViewPane / ViewContainerModel
 #     TitlebarPart             顶部 chrome（SARibbon 选型；VSCode TitlebarPart 对位）
-#   actions/                 workbenchActions
+#   workbench.contribution   工作台骨架 contributes 声明（VSCode browser/workbench.contribution.ts）
+#   actions/                 骨架 Action2（layoutActions，VSCode browser/actions/layoutActions.ts）
 #   ../services/themes/      WorkbenchThemeService（VSCode workbench/services/themes）
 #
 # 约束：不设 DockManager / RibbonManager 这类零价值转发层；ADS 与 SARibbon 的能力
@@ -72,6 +73,8 @@ add_library(ps_workbench_browser OBJECT
     ../services/views/common/viewContainerModel.h
     workbench.cpp
     workbench.h
+    workbench.contribution.cpp
+    workbench.contribution.h
     ../workbench.common.main.cpp
     ../workbench.common.main.h
     ../services/views/browser/viewsService.cpp
@@ -124,7 +127,7 @@ add_library(ps_workbench_browser OBJECT
     ../../platform/quickinput/browser/commandsQuickAccess.h
     ../../base/common/fuzzyScorer.cpp
     ../../base/common/fuzzyScorer.h
-    ../../platform/quickinput/browser/quickInput.h
+    ../../platform/quickinput/common/quickAccess.h
     ../contrib/keybindings/browser/keybindings.contribution.cpp
     ../contrib/keybindings/browser/keybindings.contribution.h
     # 业务对话框/面板都已迁出外壳，归各自的 contributions 声明；外壳只通过命令/意图触发。

@@ -50,7 +50,7 @@ void waitForSync(int timeoutMs = 800)
         }                                                                                                              \
     } while (0)
 
-class RejectingProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class RejectingProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return false; }
@@ -60,7 +60,7 @@ public:
     }
 };
 
-class AcceptingProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class AcceptingProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
@@ -71,9 +71,9 @@ public:
 };
 
 // 壳侧多实例契约用的桩 provider：不走任何业务，只数调用次数并给出可区分视图。
-// 输入/视图都按 IEditorInput 边界实现，用来钉住 EditorService 的「createInput 一次、
+// 输入/视图都按 EditorInput 边界实现，用来钉住 EditorService 的「createInput 一次、
 // createView 每多一组一次」语义，业务 provider 是否接入不影响这条。
-class StubSharedInput final : public nextpilot::plotscope::workbench::IEditorInput
+class StubSharedInput final : public nextpilot::plotscope::workbench::EditorInput
 {
 public:
     explicit StubSharedInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) : m_ref(ref) {}
@@ -83,7 +83,7 @@ private:
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
 };
 
-class SharedStubProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class SharedStubProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &) const override { return true; }
@@ -92,13 +92,13 @@ public:
         return nullptr;
     }
 
-    std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput>
+    std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
     createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override
     {
         ++inputCalls;
         return std::make_shared<StubSharedInput>(ref);
     }
-    QWidget *createView(const std::shared_ptr<nextpilot::plotscope::workbench::IEditorInput> &input,
+    QWidget *createView(const std::shared_ptr<nextpilot::plotscope::workbench::EditorInput> &input,
                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override
     {
         Q_UNUSED(ref);
@@ -146,7 +146,7 @@ int main(int argc, char **argv)
     {
         using namespace nextpilot::plotscope::workbench;
         EditorResolverService resolver;
-        ContributesDoc doc;
+        IExtensionContributions doc;
         doc.owner = QStringLiteral("test.rejecting");
         ContributedCustomEditor editor;
         editor.viewType = QStringLiteral("test.rejecting.editor");
@@ -201,7 +201,7 @@ int main(int argc, char **argv)
 
     // 输入类型不符：createView 用 dynamic_cast 拒绝，不落到 static_cast 的 UB。
     {
-        class ForeignInput final : public nextpilot::plotscope::workbench::IEditorInput
+        class ForeignInput final : public nextpilot::plotscope::workbench::EditorInput
         {
         public:
             explicit ForeignInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) : m_ref(ref) {}
@@ -447,7 +447,7 @@ int main(int argc, char **argv)
     {
         using namespace nextpilot::plotscope::workbench;
         EditorResolverService *resolver = workbench->editorResolver();
-        ContributesDoc stubDoc;
+        IExtensionContributions stubDoc;
         stubDoc.owner = QStringLiteral("test.shared.editor");
         ContributedCustomEditor stub;
         stub.viewType = QStringLiteral("test.shared.editor.stub");
@@ -502,7 +502,7 @@ int main(int argc, char **argv)
     {
         using namespace nextpilot::plotscope::workbench;
         EditorResolverService *resolver = workbench->editorResolver();
-        ContributesDoc doc;
+        IExtensionContributions doc;
         doc.owner = QStringLiteral("test.second.editor");
         ContributedCustomEditor second;
         second.viewType = QStringLiteral("test.second.editor.text");

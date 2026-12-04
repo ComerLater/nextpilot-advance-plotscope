@@ -14,7 +14,7 @@ namespace nextpilot::plotscope::commands {
 class ICommandService;
 }
 namespace nextpilot::plotscope::workbench {
-class IEditorProvider;
+class CustomTextEditorProvider;
 class IWorkbenchContributionsRegistry;
 class ViewsRegistry;
 class EditorResolverService;
@@ -27,7 +27,7 @@ namespace nextpilot::plotscope::workbench::settings {
 
 // 设置贡献的视图声明面：customEditor。命令元数据在 initialize 里与 handler 一起登记。
 // 对位 VSCode `settings.contribution.ts` 的 `registerWorkbenchContribution2` 自包含声明。
-ContributesDoc settingsContributes();
+IExtensionContributions settingsContributes();
 
 // 把 Settings 作为 workbench contribution 登记到 Starting 阶段；重复 id 返回 false。
 
@@ -48,7 +48,7 @@ private:
     ConfigurationService *m_configuration = nullptr;
     nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
-    std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_provider;
+    std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_providerRegistration;
     bool m_commandRegistered = false;
 };

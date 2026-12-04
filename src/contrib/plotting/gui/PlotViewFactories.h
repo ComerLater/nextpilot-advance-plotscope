@@ -12,7 +12,7 @@
 //
 // 调用时序（gui_main / test_gui）：App 构造（模块登记）→ 本函数 → MainWindow::build。
 //
-// 生命周期：IEditorProvider 是借用指针（ViewRegistry 不拥有），本 TU 用静态
+// 生命周期：CustomTextEditorProvider 是借用指针（ViewRegistry 不拥有），本 TU 用静态
 // unique_ptr 持有，进程存续期与 Application 一致（ViewRegistry 无 unmount "plot"
 // 的路径；若未来有，须先接管所有权再撤）。
 

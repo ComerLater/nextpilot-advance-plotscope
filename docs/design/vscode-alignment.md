@@ -56,7 +56,7 @@
 | `StatusBarItem` / `createStatusBarItem`                                                                            | `vscode.StatusBarItem` / `vscode.window.createStatusBarItem`                                                             | 《API 参考》StatusBarItem                                                                                                           | ✅                                                                                                                   |
 | `contributes.customEditors`                                                                                        | 同名                                                                                                                     | 《扩展清单》`contributes.customEditors`（`viewType`/`displayName`/`selector` 均必填）                                               | ✅                                                                                                                   |
 | `CustomEditorProvider` / `registerCustomEditorProvider`                                                            | 同名                                                                                                                     | 《API 参考》CustomEditorProvider                                                                                                    | ✅                                                                                                                   |
-| `contributes.configuration` / `ConfigurationNode` / `ConfigurationPropertySchema`                                  | `contributes.configuration`（扁平 `properties` 点号键）                                                                  | 《扩展清单》`contributes.configuration`                                                                                             | ✅                                                                                                                   |
+| `contributes.configuration` / `IConfigurationNode` / `IConfigurationPropertySchema`                                | `contributes.configuration`（扁平 `properties` 点号键）                                                                  | 《扩展清单》`contributes.configuration`；`vs/platform/configuration/common/configurationRegistry.ts`                                | ✅                                                                                                                   |
 | `IConfigurationService`                                                                                            | `IConfigurationService`                                                                                                  | `vs/platform/configuration/common/configuration.ts`                                                                                 | ✅                                                                                                                   |
 | `SettingsEditorWidget`（viewType `workbench.editor.settings2`）                                                    | `SettingsEditor2`（editor pane ID = `'workbench.editor.settings2'`；input typeId 是 `'workbench.input.settings2'`）      | `vs/workbench/contrib/preferences/browser/settingsEditor2.ts`；`vs/workbench/services/preferences/common/preferencesEditorInput.ts` | ✅                                                                                                                   |
 | `workbench.action.openSettings`                                                                                    | 同名（内置命令）                                                                                                         | 《API 参考》commands / `vs/workbench/contrib/preferences/browser/preferencesContribution.ts`                                        | ✅                                                                                                                   |
@@ -81,12 +81,12 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 ## 3. 无 VSCode 对位（仓内类型，注释里必须标注“无 VSCode 对位”）
 
-| 本项目                 | 说明                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Subscription`         | 事件退订的仓内映射（`= QMetaObject::Connection`）；VSCode 订阅返回 `Disposable`。落点 `src/minimal/base/common/Subscription.h` |
-| `ConfigurationNode.id` | 配置分组稳定 id，供 `openSettings(section)` 精确聚焦；VSCode 的 `contributes.configuration` 只有 `title`。                     |
+| 本项目                  | 说明                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Subscription`          | 事件退订的仓内映射（`= QMetaObject::Connection`）；VSCode 订阅返回 `Disposable`。落点 `src/minimal/base/common/Subscription.h` |
+| `IConfigurationNode.id` | 配置分组稳定 id，供 `openSettings(section)` 精确聚焦；VSCode 的 `contributes.configuration` 只有 `title`。                     |
 
-> 说明：`ResourceRef`、`ContributionParser` 已按铁律删除（前者并入 `IEditorInput` 对位形态，后者并入 `contributions.ts` 的 `contributes` 纯数据，仅在注释中留“并入自”字样）；`IconRegistry` 不是自造——基准 `platform/theme/common/iconRegistry.ts` 有同名对位物，已从本表移除。
+> 说明：`ResourceRef`、`ContributionParser` 已按铁律删除（前者并入 `EditorInput` 对位形态，后者并入 `contributions.ts` 的 `contributes` 纯数据，仅在注释中留“并入自”字样）；`IconRegistry` 不是自造——基准 `platform/theme/common/iconRegistry.ts` 有同名对位物，已从本表移除。
 
 ## 4. 值域字符串
 
@@ -137,16 +137,16 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 - 激活组：`CDockManager::focusedDockWidgetChanged` 与各组 `CDockAreaWidget::currentChanged` 双路同步；命中已有页签时先激活它所在的组再置前。
 - 范围外：组布局的持久化恢复。
 
-### 同文档多视图（IEditorInput）
+### 同文档多视图（EditorInput）
 
 同一资源（如一个脚本文件）可以在两个组各开一份视图，两视图共享同一份模型。
 
-- 身份与模型：`IEditorInput`（`workbench/common/editor/IEditorInput.h`）持有共享模型与脏态，同一性只认 `uri + mime`（`title` 只作页签显示名）；一个资源一个输入，多视图共用。
-- 契约：`IEditorProvider::createInput()` 默认返回 `nullptr`（不支持共享，退化为「一资源一视图」）；`createView()` 默认委托 `createEditor`，既有 provider 不改也能编译。
+- 身份与模型：`EditorInput`（`workbench/common/editor/editorInput.h`）持有共享模型与脏态，同一性只认 `uri + mime`（`title` 只作页签显示名）；一个资源一个输入，多视图共用。
+- 契约：`CustomTextEditorProvider::createInput()` 默认返回 `nullptr`（不支持共享，退化为「一资源一视图」）；`createView()` 默认委托 `createEditor`，既有 provider 不改也能编译。
 - 归属：输入类型由 provider 自持（`createView` 用 `dynamic_cast` 校验，类型不符返回空），服务层缓存键带 `viewType`，同一资源换 provider 不复用上一家的模型。
 - 服务层：`EditorService` 按「资源键 → 共享输入」「资源键 → 视图列表」两级索引；落点组已有该资源视图则置前，已在别的组且支持共享则用同一个输入再建一份视图，不支持共享维持旧行为；所有视图关闭后丢弃输入，下次打开重新读盘。
 - 内置文本编辑器：`TextFileInput` 持文本与脏态，`TextFileEditor` 只作视图；视图编辑后 provider 把内容对齐到其余视图（各视图仍持有自己的页面文档），保存走文件、保存后同资源所有视图一起清脏。
-- 壳侧行为：工作台只认 `IEditorProvider::createInput` / `createView` 这两个口——同一 ref 输入建一次、每多一组建一份视图；同一组重复打开聚焦已有页签；不实现 `createInput` 的 provider 退化为「一资源一视图」。视图是否还开着按「在不在某个组里」判定（页签关掉后控件可能只是隐藏），全部关掉即丢弃输入，再打开重新建模型。壳不认识仪表、画布、曲线这些业务概念。
+- 壳侧行为：工作台只认 `CustomTextEditorProvider::createInput` / `createView` 这两个口——同一 ref 输入建一次、每多一组建一份视图；同一组重复打开聚焦已有页签；不实现 `createInput` 的 provider 退化为「一资源一视图」。视图是否还开着按「在不在某个组里」判定（页签关掉后控件可能只是隐藏），全部关掉即丢弃输入，再打开重新建模型。壳不认识仪表、画布、曲线这些业务概念。
 - 保存通知：视图 Ctrl+S 与 provider `save(ref)` 收敛到同一路径，保存只由 `savedCallback` 一个通道通知——更新共享模型、对齐落盘内容、同资源所有视图一起清脏，`dirtyCallback` 只负责报脏。
 - 同步细节：模型随每次内容变化即时更新，视图间对齐按 150ms 防抖；对齐只替换不同的中段，保留其余视图的选区（anchor/position）与撤销栈（对位 VSCode「多视图共享模型、各自视图态独立」）。
 - 范围外：画布（`plot.workspace` / `plot.instrument`）的多实例**接入**另立卡——壳侧口子已就绪，缺的是业务 provider 实现 `createInput`/`createView`（画布文档状态要先从面板组件抽成模型）。

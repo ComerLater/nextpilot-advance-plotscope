@@ -38,9 +38,9 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
 // registerViewContainer + registerViews（各 contrib 自包含声明与装配）；本仓把
 // 声明集中在此 TU，作为 core.workbench 内置扩展登记。原独立文件
 // BuiltinWorkbenchViews.cpp 因基准无此概念而并入本 TU（落位表 §5 归并去向）。
-ContributesDoc builtinWorkbenchViewContributes()
+IExtensionContributions builtinWorkbenchViewContributes()
 {
-    ContributesDoc doc;
+    IExtensionContributions doc;
     doc.owner = QStringLiteral("core.workbench");
 
     ContributedViewContainer panel;

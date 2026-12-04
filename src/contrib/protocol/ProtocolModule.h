@@ -27,7 +27,7 @@ public:
 
     nextpilot::plotscope::workbench::IExtensionDescription description() const override;
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
-    nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
+    nextpilot::plotscope::workbench::IExtensionContributions contributes() const override;
 
 private:
     // 协议意图处理器（校验/试算/模板库）：headless 也注册，GUI 按钮最终也走它。

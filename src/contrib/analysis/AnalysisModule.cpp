@@ -329,9 +329,9 @@ void AnalysisModule::initialize(InstantiationService &services)
     reg(QStringLiteral("analysis.favorite"), m_handler);
 }
 
-ContributesDoc AnalysisModule::contributes() const
+IExtensionContributions AnalysisModule::contributes() const
 {
-    ContributesDoc c;
+    IExtensionContributions c;
     c.ribbonPages.append(RibbonPageDescriptor{QStringLiteral("ribbon.page.analysis"), QStringLiteral("分析"), 6});
     c.ribbonGroups.append(RibbonGroupDescriptor{QStringLiteral("ribbon.group.analysis.apps"), QStringLiteral("应用库"),
                                                 QStringLiteral("ribbon.page.analysis"), 0});

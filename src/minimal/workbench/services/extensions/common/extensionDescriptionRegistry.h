@@ -11,7 +11,7 @@
 //   dependencies    ↔ IExtensionDescription.extensionDependencies（依赖的 identifier）
 //   activationEvents↔ IExtensionDescription.activationEvents（"*" / "onStartupFinished" /
 //                     "onCommand:<id>"）
-//   contributes     ↔ package.json 的 contributes 字段（ContributesDoc 纯数据）
+//   contributes     ↔ package.json 的 contributes 字段（IExtensionContributions 纯数据）
 //
 // 工厂/激活入口不塞进 description：注册 API 走 ExtensionRegistry::registerBuiltinExtension，
 // 激活归装配层 ExtensionService（对位 AbstractExtensionService.activateExtension）。
@@ -32,7 +32,7 @@ struct IExtensionDescription
     bool isBuiltin = true;
     QStringList dependencies;     // 依赖的 identifier（取代旧 provides/requires 能力名）
     QStringList activationEvents; // "*" / "onStartupFinished" / "onCommand:<id>"
-    ContributesDoc contributes;   // 唯一一份 UI 声明；owner 即 identifier
+    IExtensionContributions contributes; // 唯一一份 UI 声明；owner 即 identifier
 };
 
 // 从已登记扩展描述聚合 Ribbon 页/组声明（纯数据；VSCode 口径：工作台只读 contributes）。

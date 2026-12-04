@@ -8,7 +8,7 @@
 #include "workbench/common/contributions.h"
 
 #include "platform/quickinput/browser/commandsQuickAccess.h"
-#include "platform/quickinput/browser/quickInput.h"
+#include "platform/quickinput/common/quickAccess.h"
 #include "platform/configuration/common/configuration.h"
 #include "log/common/logService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
@@ -365,11 +365,11 @@ private:
     CommandPalette *m_commandPalette = nullptr;
     // 快速访问 provider（对位 VSCode IQuickAccessProvider）：default / ">" 命令 / ":" 行号 /
     // "@" 符号 / "%" 文件搜索。面板只持有裸指针，所有权归这里的 unique_ptr。
-    std::unique_ptr<QuickAccessProvider> m_defaultProvider;
-    std::unique_ptr<QuickAccessProvider> m_commandsProvider;
-    std::unique_ptr<QuickAccessProvider> m_gotoProvider;
-    std::unique_ptr<QuickAccessProvider> m_symbolsProvider;
-    std::unique_ptr<QuickAccessProvider> m_filesProvider;
+    std::unique_ptr<IQuickAccessProvider> m_defaultProvider;
+    std::unique_ptr<IQuickAccessProvider> m_commandsProvider;
+    std::unique_ptr<IQuickAccessProvider> m_gotoProvider;
+    std::unique_ptr<IQuickAccessProvider> m_symbolsProvider;
+    std::unique_ptr<IQuickAccessProvider> m_filesProvider;
     QList<QAction *> m_keybindingActions;
     QString m_pendingChordCommand;
     int m_chordToken = 0;

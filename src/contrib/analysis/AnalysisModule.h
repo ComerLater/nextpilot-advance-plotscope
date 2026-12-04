@@ -22,7 +22,7 @@ public:
 
     nextpilot::plotscope::workbench::IExtensionDescription description() const override;
     void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
-    nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
+    nextpilot::plotscope::workbench::IExtensionContributions contributes() const override;
 
 private:
     class Handler;

@@ -21,7 +21,10 @@ QString EditorService::editorViewTypeFor(const IResourceEditorInput &ref) const
     return m_resolver.resolveEditor(ref);
 }
 
-IEditorProvider *EditorService::providerFor(const QString &viewType) const { return m_resolver.providerFor(viewType); }
+CustomTextEditorProvider *EditorService::providerFor(const QString &viewType) const
+{
+    return m_resolver.providerFor(viewType);
+}
 
 QWidget *EditorService::openEditor(const QString &viewType, const IResourceEditorInput &ref)
 {
@@ -29,7 +32,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
         return nullptr;
     // parent = 中央区宿主；不留浮窗再 reparent。
     QWidget *parent = m_layout ? m_layout->dockHost(m_window, m_editor) : m_window;
-    IEditorProvider *provider = m_resolver.providerFor(viewType);
+    CustomTextEditorProvider *provider = m_resolver.providerFor(viewType);
     if (provider == nullptr || !provider->canOpen(ref))
         return nullptr;
 
@@ -60,7 +63,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
             elsewhere = view;
     if (elsewhere)
     {
-        std::shared_ptr<IEditorInput> input = m_inputByRef.value(refKey);
+        std::shared_ptr<EditorInput> input = m_inputByRef.value(refKey);
         if (!input)
         {
             if (m_editor)
@@ -86,7 +89,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
     }
 
     // 首次打开：支持共享时先建输入，再由输入建视图。
-    std::shared_ptr<IEditorInput> input = provider->createInput(ref);
+    std::shared_ptr<EditorInput> input = provider->createInput(ref);
     QWidget *widget = input ? provider->createView(input, ref, parent) : provider->createEditor(ref, parent);
     if (!widget)
         return nullptr;

@@ -21,7 +21,7 @@ namespace {
 int g_failed = 0;
 
 // M3-a：假编辑器 provider（不构造控件，仅验证注册/匹配/撤销链路）。
-class FakeEditorProvider final : public IEditorProvider
+class FakeEditorProvider final : public CustomTextEditorProvider
 {
 public:
     bool canOpen(const IResourceEditorInput &) const override { return true; }
@@ -47,7 +47,7 @@ public:
         }                                                                                                              \
     } while (0)
 
-ContributesDoc doc(const char *json, const QString &owner)
+IExtensionContributions doc(const char *json, const QString &owner)
 {
     auto obj = QJsonDocument::fromJson(QByteArray(json)).object();
     return parseContributes(obj, owner).doc;

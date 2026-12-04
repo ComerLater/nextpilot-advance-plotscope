@@ -198,10 +198,10 @@ int main(int argc, char *argv[])
     IExtensionDescription configDesc;
     configDesc.identifier = QStringLiteral("test.config");
     configDesc.activationEvents = {QStringLiteral("*")};
-    ConfigurationNode configSpec;
+    IConfigurationNode configSpec;
     configSpec.id = QStringLiteral("test.config");
     configSpec.title = QStringLiteral("测试配置");
-    ConfigurationPropertySchema configProp;
+    IConfigurationPropertySchema configProp;
     configProp.key = QStringLiteral("test.setting");
     configProp.type = QStringLiteral("string");
     configProp.defaultValue = QStringLiteral("on");
@@ -481,10 +481,10 @@ int main(int argc, char *argv[])
     unactivatedStatus.id = QStringLiteral("test.unactivated.status");
     unactivatedStatus.entry.text = QStringLiteral("未激活");
     unactivatedDesc.contributes.statuses.append(unactivatedStatus);
-    ConfigurationNode unactivatedConfig;
+    IConfigurationNode unactivatedConfig;
     unactivatedConfig.id = QStringLiteral("test.unactivated.settings");
     unactivatedConfig.title = QStringLiteral("未激活配置");
-    ConfigurationPropertySchema unactivatedProp;
+    IConfigurationPropertySchema unactivatedProp;
     unactivatedProp.key = QStringLiteral("test.unactivated.setting");
     unactivatedProp.type = QStringLiteral("string");
     unactivatedConfig.properties.append(unactivatedProp);

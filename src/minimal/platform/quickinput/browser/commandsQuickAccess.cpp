@@ -1,6 +1,6 @@
 #include "platform/quickinput/browser/commandsQuickAccess.h"
 #include "base/common/fuzzyScorer.h"
-#include "platform/quickinput/browser/quickInput.h"
+#include "platform/quickinput/common/quickAccess.h"
 
 #include <QApplication>
 #include <QDebug>
@@ -111,7 +111,7 @@ void CommandPalette::setActivationHandler(std::function<void(const QString &)> h
     m_activationHandler = std::move(handler);
 }
 
-void CommandPalette::registerProvider(QuickAccessProvider *provider)
+void CommandPalette::registerProvider(IQuickAccessProvider *provider)
 {
     if (!provider)
         return;
@@ -124,7 +124,7 @@ void CommandPalette::registerProvider(QuickAccessProvider *provider)
     m_providers.insert(provider->prefix(), provider);
 }
 
-QuickAccessProvider *CommandPalette::providerForPrefix(const QString &prefix) const
+IQuickAccessProvider *CommandPalette::providerForPrefix(const QString &prefix) const
 {
     auto it = m_providers.constFind(prefix);
     return it == m_providers.constEnd() ? nullptr : it.value();
@@ -174,7 +174,7 @@ void CommandPalette::openWithPrefix(const QString &prefix, const QString &title)
             title.isEmpty() ? (prefix == QStringLiteral(">") ? QStringLiteral("命令面板") : QStringLiteral("快速切换"))
                             : title);
 
-    QuickAccessProvider *provider = providerForPrefix(prefix);
+    IQuickAccessProvider *provider = providerForPrefix(prefix);
     if (m_input)
     {
         m_input->setPlaceholderText(provider ? provider->placeholder() : QStringLiteral("输入命令名或关键字…"));
@@ -259,7 +259,7 @@ void CommandPalette::rebuild()
     const QString prefix = detectPrefix(m_input->text(), &providerQuery);
     m_mode = modeForPrefix(prefix);
 
-    QuickAccessProvider *provider = providerForPrefix(prefix);
+    IQuickAccessProvider *provider = providerForPrefix(prefix);
     QList<Item> candidates = provider ? provider->provide(providerQuery) : m_items;
 
     QList<ScoredItem> scored;

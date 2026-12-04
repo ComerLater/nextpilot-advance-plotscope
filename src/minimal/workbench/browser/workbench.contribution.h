@@ -33,6 +33,6 @@ void registerWorkbenchActions(nextpilot::plotscope::workbench::MenuRegistry &men
 // 工作台骨架的 contributes 文档（owner = app.skeleton）：页/组与 registerWorkbenchActions 的
 // 动作归属同源，经 ExtensionRegistry::mountContribution 进 contributes 数据面；
 // 工作台从此不再独占一条插槽通道。
-nextpilot::plotscope::workbench::ContributesDoc shellContributes();
+nextpilot::plotscope::workbench::IExtensionContributions shellContributes();
 
 } // namespace nextpilot::plotscope::workbench

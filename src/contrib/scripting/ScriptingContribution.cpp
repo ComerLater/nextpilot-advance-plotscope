@@ -21,7 +21,7 @@ ScriptingContribution::ScriptingContribution(const nextpilot::plotscope::instant
     if (!commands || !m_registry)
         return;
 
-    nextpilot::plotscope::workbench::ContributesDoc doc;
+    nextpilot::plotscope::workbench::IExtensionContributions doc;
     nextpilot::plotscope::workbench::ContributedCustomEditor editor;
     editor.viewType = QString::fromLatin1(kLuaViewType);
     editor.displayName = QStringLiteral("Lua Script");

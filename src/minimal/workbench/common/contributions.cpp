@@ -685,7 +685,7 @@ ParseResult parseContributes(const QJsonObject &contributes, const QString &owne
                              QStringLiteral("properties 缺失或非法，拒该节点"));
                     continue;
                 }
-                ConfigurationNode spec;
+                IConfigurationNode spec;
                 spec.id = obj.value(QStringLiteral("id")).toString();
                 spec.title = obj.value(QStringLiteral("title")).toString();
                 spec.iconId = obj.value(QStringLiteral("iconId")).toString();
@@ -724,7 +724,7 @@ ParseResult parseContributes(const QJsonObject &contributes, const QString &owne
                                  QStringLiteral("缺 type（或类型不符），跳过该条"));
                         continue;
                     }
-                    ConfigurationPropertySchema prop;
+                    IConfigurationPropertySchema prop;
                     prop.key = p.key();
                     prop.type = typeV.toString();
                     prop.defaultValue = pobj.value(QStringLiteral("default"));

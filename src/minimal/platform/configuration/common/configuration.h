@@ -1,6 +1,6 @@
 #pragma once
 
-#include "workbench/common/contributions.h" // ConfigurationNode（纯数据）
+#include "platform/configuration/common/configurationRegistry.h" // ConfigurationScope / IConfigurationNode（归位基准）
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QJsonObject>
@@ -11,20 +11,8 @@
 
 namespace nextpilot::plotscope::configuration {
 
-// 键的作用域。三种性质不同的东西，但走同一个存储。
-//
-//   Application 用户偏好，跨工作区（主题、语言、默认目录、启用的扩展）
-//   Workspace   会话状态，可恢复（窗口几何、dock 排列、最近打开的源）
-//   Resource    具体资源（文件/工作区），可分享（plot 布局、曲线样式、时间窗）
-//
-// 分域不是为了隔离数据，而是为了让"何时存、何时恢复、要不要跟随用户"
-// 这件事有明确归属。
-enum class ConfigurationScope
-{
-    Application,
-    Workspace,
-    Resource
-};
+// ConfigurationScope 已按 1:1 归位到基准 platform/configuration/common/configurationRegistry.h，
+// 经顶部 include 暴露，枚举值不变。
 
 // ConfigurationService 实现（底层持久化存储）见 configurationService.h/.cpp。
 // VSCode `configuration.ts` 只留接口，实现类在 `configurationService.ts`；本文件对齐前者。
@@ -72,7 +60,7 @@ public:
     virtual ~IConfigurationService() = default;
 
     // 设置目录（声明面读回，跨 owner；目录排序 (order, title) 归工作台/渲染层）。
-    virtual QList<nextpilot::plotscope::workbench::ConfigurationNode> configurations() const = 0;
+    virtual QList<nextpilot::plotscope::workbench::IConfigurationNode> configurations() const = 0;
 
     // 分层写入：value 为 Undefined 即清除该层覆盖。只落 ConfigurationService，别无出口；
     // 未声明键允许写入（残留值保留但不生效 + 诊断）。

@@ -48,7 +48,7 @@ int g_failed = 0;
     } while (0)
 
 // A8b-M3-a 第 2 笔：假 "web" provider（§9 h 判据）——工作台不改一行即可打开网页页签。
-class FakeWebProvider final : public nextpilot::plotscope::registry::IEditorProvider
+class FakeWebProvider final : public nextpilot::plotscope::registry::CustomTextEditorProvider
 {
 public:
     bool canOpen(const nextpilot::plotscope::registry::IResourceEditorInput &ref) const override
@@ -94,7 +94,7 @@ int main(int argc, char *argv[])
         "statusbar":[{"id":"hello.status","side":"right","priority":30,"text":"示例: --","commandId":"hello.say"}]
     })";
     auto obj = QJsonDocument::fromJson(QByteArray(manifest)).object();
-    ContributesDoc doc = parseContributes(obj, QStringLiteral("plotscope.helloworld")).doc;
+    IExtensionContributions doc = parseContributes(obj, QStringLiteral("plotscope.helloworld")).doc;
     CHECK((*static_cast<nextpilot::plotscope::registry::ExtensionRegistry *>(
                application.context().registryTree().find(nextpilot::plotscope::registry::RegistryKind::Extension)))
               .mountContribution(doc));

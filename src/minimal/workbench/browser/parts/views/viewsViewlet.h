@@ -17,6 +17,6 @@ namespace nextpilot::plotscope::workbench {
 bool registerWorkbenchViews(instantiation::InstantiationService *services);
 // 声明半：panel 容器与 output/markers/repl 三个内置视图；provider 由 registerWorkbenchViews 装。
 // 三者对位 VSCode 内置 contrib（output / markers / debug），数据源同为 Workbench 消息流。
-ContributesDoc builtinWorkbenchViewContributes();
+IExtensionContributions builtinWorkbenchViewContributes();
 
 } // namespace nextpilot::plotscope::workbench

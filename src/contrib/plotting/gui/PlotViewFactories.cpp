@@ -39,7 +39,7 @@ namespace {
 // 复用语义（§7 判据）：同一 ref（uri 相等）复用同一页签（provider 内 uri → 面板
 // 缓存，destroyed 兜底清空）；不同 ref 各开一页签——EditorServiceAdapter 每次都调
 // createEditor，复用归 provider（2a 定死的语义分层）。
-class WorkspaceEditorProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class WorkspaceEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     WorkspaceEditorProvider(nextpilot::plotscope::context::AppContext &appCtx,
@@ -82,7 +82,7 @@ public:
 //
 // kind 的取数/渲染语义归 InstrumentView（面板创建后经 plot.instrument.setKind
 // viewAction 切换——与 Ribbon gallery、脚本共用同一条意图路径）。
-class InstrumentEditorProvider final : public nextpilot::plotscope::workbench::IEditorProvider
+class InstrumentEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
     InstrumentEditorProvider(nextpilot::plotscope::context::AppContext &appCtx,
@@ -172,7 +172,7 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
     // 声明代码物理在本 TU（modules/plot/gui，plot 模块目录）——plot 自声明，
     // 工作台不代声明（A2c 打回线 1）；工作台只负责在本函数被调用时提供 services。
     {
-        nextpilot::plotscope::workbench::ContributesDoc doc;
+        nextpilot::plotscope::workbench::IExtensionContributions doc;
         doc.owner = owner;
 
         nextpilot::plotscope::workbench::ContributedViewContainer sidebar;

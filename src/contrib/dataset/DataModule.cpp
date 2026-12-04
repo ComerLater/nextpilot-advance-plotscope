@@ -184,9 +184,9 @@ QList<UiAction> DataModule::sourceGalleryActions(const QVector<QPair<QString, QS
     return buildSourceGalleryActions(metas);
 }
 
-ContributesDoc DataModule::contributes() const
+IExtensionContributions DataModule::contributes() const
 {
-    ContributesDoc c;
+    IExtensionContributions c;
 
     {
         ThemeTokenSpec t;

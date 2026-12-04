@@ -41,7 +41,7 @@ public:
                   nextpilot::plotscope::workbench::IStatusbarService *statusbar) override;
     // 卸载：注销本模块注册的 view action，避免留下指向已销毁实例的闭包。
     void onDetach() override;
-    nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
+    nextpilot::plotscope::workbench::IExtensionContributions contributes() const override;
 
     // 纯数据派生：按已装载的格式驱动生成"来源"画廊条目——每个驱动一条"文件格式"，
     // 前四条再进"常用"组。条目集合严格等于入参驱动列表的派生，工作台里不保留常量表。

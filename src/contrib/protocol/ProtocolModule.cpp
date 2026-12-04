@@ -50,9 +50,9 @@ void ProtocolModule::initialize(InstantiationService &services)
         reg(op, m_handler);
 }
 
-ContributesDoc ProtocolModule::contributes() const
+IExtensionContributions ProtocolModule::contributes() const
 {
-    ContributesDoc c;
+    IExtensionContributions c;
     c.ribbonPages.append(RibbonPageDescriptor{QStringLiteral("ribbon.page.protocol"), QStringLiteral("协议"), 5});
     c.ribbonGroups.append(RibbonGroupDescriptor{QStringLiteral("ribbon.group.protocol.editor"),
                                                 QStringLiteral("编辑器"), QStringLiteral("ribbon.page.protocol"), 0});

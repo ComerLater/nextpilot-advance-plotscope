@@ -27,7 +27,7 @@
 namespace nextpilot::plotscope::workbench::settings {
 
 namespace {
-using nextpilot::plotscope::workbench::ConfigurationPropertySchema;
+using nextpilot::plotscope::workbench::IConfigurationPropertySchema;
 namespace wb = nextpilot::plotscope::workbench;
 
 // 行标题：● 标记（已修改）+ key。
@@ -158,7 +158,7 @@ bool SettingsEditorWidget::focusSection(const QString &section)
         return false;
     }
 
-    // section 是 ConfigurationNode.id（对位基准 IConfigurationNode.id / TOC anchorId），
+    // section 是 IConfigurationNode.id（基准 TOC anchorId），
     // 不是 category 显示标题——按 id 精确匹配 spec，命中后聚焦该组（用其属性 category 过滤行）。
     bool hit = false;
     QString matchedCategory;
@@ -227,7 +227,7 @@ QString SettingsEditorWidget::firstSetLayer(const QString &key) const
     return QStringLiteral("默认");
 }
 
-bool SettingsEditorWidget::matchesFilter(const ConfigurationPropertySchema &prop) const
+bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &prop) const
 {
     // 目录过滤：第 0 行 = 全部；否则按标题精确匹配所属组。
     const int toc = m_toc->currentRow();
@@ -281,7 +281,7 @@ void SettingsEditorWidget::rebuild()
     // 无 category 的属性散排在最后（保持声明序）。标题行不进 m_rows（不计可见行数）。
     struct Entry
     {
-        ConfigurationPropertySchema prop;
+        IConfigurationPropertySchema prop;
     };
     const auto configs = m_svc->configurations();
     m_ownerTitleByKey.clear();

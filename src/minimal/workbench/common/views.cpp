@@ -64,7 +64,7 @@ ViewContainerLocation toViewContainerLocation(const QString &name)
 
 namespace nextpilot::plotscope::workbench {
 
-bool ViewsRegistry::validate(const ContributesDoc &doc, const QString &owner) const
+bool ViewsRegistry::validate(const IExtensionContributions &doc, const QString &owner) const
 {
     if (owner.isEmpty())
         return false;
@@ -88,7 +88,7 @@ bool ViewsRegistry::validate(const ContributesDoc &doc, const QString &owner) co
     return true;
 }
 
-void ViewsRegistry::declare(const ContributesDoc &doc, const QString &owner)
+void ViewsRegistry::declare(const IExtensionContributions &doc, const QString &owner)
 {
     if (owner.isEmpty())
         return;

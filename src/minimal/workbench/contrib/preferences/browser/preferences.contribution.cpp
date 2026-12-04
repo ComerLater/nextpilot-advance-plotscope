@@ -28,9 +28,9 @@ constexpr const char *kOpenSettingsCommand = "workbench.action.openSettings";
 
 } // namespace
 
-ContributesDoc settingsContributes()
+IExtensionContributions settingsContributes()
 {
-    ContributesDoc doc;
+    IExtensionContributions doc;
     doc.owner = QString::fromLatin1(kOwner);
 
     ContributedCustomEditor editor;
@@ -85,7 +85,7 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
 
     const QString owner = QString::fromLatin1(kOwner);
     // 声明先于 provider：registerEditor 要求 viewType 已声明；两块先校验再写，失败即早退。
-    const ContributesDoc doc = settingsContributes();
+    const IExtensionContributions doc = settingsContributes();
     if (!declarations->validate(doc, owner) || !editorResolver->validate(doc, owner))
     {
         qWarning() << "[PreferencesActionsContribution] 设置声明未登记（全局 id 冲突）";

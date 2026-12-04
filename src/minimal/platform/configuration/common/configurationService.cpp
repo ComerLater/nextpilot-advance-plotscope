@@ -212,17 +212,17 @@ namespace nextpilot::plotscope::workbench::settings {
 namespace {
 using nextpilot::plotscope::configuration::ConfigurationScope;
 using nextpilot::plotscope::workbench::ConfigurationInspect;
-using nextpilot::plotscope::workbench::ConfigurationNode;
-using nextpilot::plotscope::workbench::ConfigurationPropertySchema;
+using nextpilot::plotscope::workbench::IConfigurationNode;
+using nextpilot::plotscope::workbench::IConfigurationPropertySchema;
 
-ConfigurationNode builtinSpec()
+IConfigurationNode builtinSpec()
 {
-    ConfigurationNode spec;
+    IConfigurationNode spec;
     spec.id = QStringLiteral("core.settings");
     spec.title = QStringLiteral("通用");
     spec.order = 0;
 
-    ConfigurationPropertySchema theme;
+    IConfigurationPropertySchema theme;
     theme.key = QStringLiteral("app/theme");
     theme.type = QStringLiteral("string");
     theme.defaultValue = QStringLiteral("light");
@@ -231,7 +231,7 @@ ConfigurationNode builtinSpec()
     theme.scope = QStringLiteral("application");
     spec.properties.append(theme);
 
-    ConfigurationPropertySchema recovery;
+    IConfigurationPropertySchema recovery;
     recovery.key = QStringLiteral("app/startup.recovery");
     recovery.type = QStringLiteral("string");
     recovery.defaultValue = QStringLiteral("layout");
@@ -249,16 +249,16 @@ ConfigurationService::ConfigurationService(nextpilot::plotscope::configuration::
 {
 }
 
-QList<ConfigurationNode> ConfigurationService::configurations() const
+QList<IConfigurationNode> ConfigurationService::configurations() const
 {
-    QList<ConfigurationNode> all = m_specs;
+    QList<IConfigurationNode> all = m_specs;
     for (const auto &specs : m_extensionSpecs)
         all.append(specs);
     return all;
 }
 
 void ConfigurationService::declare(const QString &owner,
-                                   const QList<nextpilot::plotscope::workbench::ConfigurationNode> &specs)
+                                   const QList<nextpilot::plotscope::workbench::IConfigurationNode> &specs)
 {
     if (owner.isEmpty() || specs.isEmpty())
         return;

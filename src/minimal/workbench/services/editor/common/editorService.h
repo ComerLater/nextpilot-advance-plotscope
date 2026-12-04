@@ -33,7 +33,7 @@ public:
     virtual QString editorViewTypeFor(const workbench::IResourceEditorInput &ref) const = 0;
 
     // 按 viewType 取 provider（未注册返回 nullptr；借用指针）。
-    virtual nextpilot::plotscope::workbench::IEditorProvider *providerFor(const QString &viewType) const = 0;
+    virtual nextpilot::plotscope::workbench::CustomTextEditorProvider *providerFor(const QString &viewType) const = 0;
 
     // 打开编辑器内容（VSCode 对位 `IEditorService.openEditor`）：工作台侧实现负责
     // createEditor 转发与中央区摆放；viewType 未注册或 provider 拒开返回 nullptr。

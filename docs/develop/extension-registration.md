@@ -14,7 +14,7 @@
 
 - `registerWorkbenchContribution(id, descriptor, phase)`；进程级登记用 `registerWorkbenchContribution2(id, descriptor, phase)`。
 - 没有 `ExtensionDescription`、`activationEvents`、`contributes` 集中清单。
-- 声明面与 provider 都在 `initialize(InstantiationService&)` 里完成：`declare()` 声明 `commands` / `views` / `customEditors` / `configuration`，再注册 `IEditorProvider` / `IViewProvider`。
+- 声明面与 provider 都在 `initialize(InstantiationService&)` 里完成：`declare()` 声明 `commands` / `views` / `customEditors` / `configuration`，再注册 `CustomTextEditorProvider` / `IViewProvider`。
 - `dispose()` 撤销自己注册的东西；工作台按注册逆序回收。
 - id 是稳定身份，重复 id 拒绝登记并返回 false。
 

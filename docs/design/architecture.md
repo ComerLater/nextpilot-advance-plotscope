@@ -54,7 +54,7 @@ gui_main
        └─ 设置编辑器
 ```
 
-编辑器打开链路：视图或命令产生 `ResourceRef` → `EditorService` 按 `viewType` 找 `IEditorProvider` → provider 建编辑器并挂到 `EditorPart`。工作台不认业务文档类型。
+编辑器打开链路：视图或命令产生 `ResourceRef` → `EditorService` 按 `viewType` 找 `CustomTextEditorProvider` → provider 建编辑器并挂到 `EditorPart`。工作台不认业务文档类型。
 
 设置链路：owner 只声明 configuration 属性；`ConfigurationService` 合并默认值、用户值和 workspace 值并落盘；`SettingsEditorProvider` 只渲染和写回，不持有产品策略。
 
@@ -64,7 +64,7 @@ gui_main
 
 - **命令**：命令 id 稳定，声明走 `CommandRegistry` / `MenuRegistry`，不另立 provider。
 - **配置**：属性元数据扁平声明，user/workspace scope 由壳持久化，owner 不直接写文件。
-- **编辑器**：中央区按 `IEditorProvider` + `ResourceRef` 接入；内置文本编辑器只做查看、修改、保存，不做 LSP、补全、符号表。
+- **编辑器**：中央区按 `CustomTextEditorProvider` + `ResourceRef` 接入；内置文本编辑器只做查看、修改、保存，不做 LSP、补全、符号表。
 - **产品身份**：只来自 `ProductConfiguration`；壳内无产品常量、无产品分支。
 - **可见性**：`when` 表达式固定在 Shell / Panel / View 三层，另加 overlay。
 
@@ -605,7 +605,7 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
 - **`contributes.customEditors`**：`{viewType, displayName, selector[{mime|filenamePattern}], priority}`。
   字段口径照 VSCode schema——`selector` 是必填（缺失/非数组/全条目非法 → 整条拒载 + 诊断，
   且校验先于 id 占坑，被拒条目不占 `viewType` 名额）；`viewType` 跨 owner 全局唯一，先到者保留。
-- **运行层注册**：`IEditorProvider`（`canOpen/createEditor/save` + 四语义
+- **运行层注册**：`CustomTextEditorProvider`（`canOpen/createEditor/save` + 四语义
   `isDirty/setDirtyCallback/saveAs/readonly`）经 `registerEditorProvider(viewType, provider, owner)`
   注册，防冒名——owner ≠ 声明者拒；返回 `IDisposable` 句柄可撤销。
   资源 → 编辑器匹配：selector 命中（mime 精确 / filenamePattern glob 大小写不敏感）且
@@ -622,14 +622,14 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
 - **viewType 核源码定死** `workbench.editor.settings2`（VSCode `SettingsEditor2.ID`；
   以 VSCode 源码为准）。owner `core.settings`
   经 M3-a 的 `registerEditorProvider` 注册——无第二注册面，工作台内无 id 特判。
-- **`contributes.configuration`**：`ConfigurationNode` + 扁平点号键 `ConfigurationPropertySchema`
+- **`contributes.configuration`**：`IConfigurationNode` + 扁平点号键 `IConfigurationPropertySchema`（归位 `platform/configuration/common/configurationRegistry.h`）
   （字段白名单 §4.1 + `category`）；禁 `tab/section/horizontal` 布局节点（排版归工作台）；
   属性键进共用 `seenIds`、**整条校验通过后再占坑**（被拒不占、后到递补）。
 - **`IConfigurationService`**（`workbench/common`，对位
   vs/platform/configuration 的同名服务）：minimal 只带 `core.settings` 的「通用」组，
   实现 `src/minimal/workbench/contrib/settings/browser/ConfigurationService`，
   持久化直接走壳的 `ConfigurationService`；完整产品若接业务声明，由 contributions
-  提供 `ConfigurationNode`，不再走 assembly 中间层。
+  提供 `IConfigurationNode`，不再走 assembly 中间层。
 - **Settings editor 归 minimal 壳**（`src/minimal/workbench/contrib/settings`）；
   **中央区只认 editor**（§3.0.12）：新入口一律 `IEditorService::openEditor`；
   内置命令 `workbench.action.openSettings` 的执行体即打开 settings 编辑器页签
@@ -700,7 +700,7 @@ Workbench Contribution 没有 `contributes` manifest，不走这条 binder：声
 
 `src/contrib/scripting` 不是内置扩展，是普通 workbench contribution：在自己的 TU 里用
 `registerWorkbenchContribution2("core.scripting", ...)` 做进程级登记，`initialize()` 里声明
-`script.lua` customEditor 并注册 `IEditorProvider`。`plotscope-minimal` 不链它；`plotscope`
+`script.lua` customEditor 并注册 `CustomTextEditorProvider`。`plotscope-minimal` 不链它；`plotscope`
 产品目标复用同一份 `gui_main.cpp`，只在链接面多链 `ps_contrib_scripting`。入口不 include
 scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支。
 

@@ -30,7 +30,7 @@ int g_failed = 0;
         }                                                                                                              \
     } while (0)
 
-ContributesDoc doc(const char *json, const QString &owner)
+IExtensionContributions doc(const char *json, const QString &owner)
 {
     auto obj = QJsonDocument::fromJson(QByteArray(json)).object();
     return registry::parseContributes(obj, owner).doc; // 测试输入均合法

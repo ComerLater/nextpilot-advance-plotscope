@@ -11,8 +11,8 @@
 // 仓内差异（写明白，避免当成 VSCode 全量能力）：
 // - 只处理 `contributes.customEditors`；不做默认编辑器关联（default editor association）
 //   与 `workbench.editorAssociations` 设置。
-// - `resolveEditor` 直接返回 viewType：本仓没有 `EditorInput` / `ResolvedEditor` 抽象，
-//   选中的编辑器由 `IEditorService` 消费。
+// - `resolveEditor` 直接返回 viewType（字符串），不构造 `EditorInput` 对象：解析层与
+//   模型层分离，选中的 viewType 由 `IEditorService` 消费并建对应 `EditorInput`。
 
 #include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
@@ -32,10 +32,10 @@ public:
     virtual ~IEditorResolverService() = default;
 
     // customEditor viewType 跨 owner 全局唯一。与既有声明冲突时返回 false 并告警。
-    virtual bool validate(const ContributesDoc &doc, const QString &owner) const = 0;
+    virtual bool validate(const IExtensionContributions &doc, const QString &owner) const = 0;
 
     // 调用方负责先 validate。
-    virtual void declare(const ContributesDoc &doc, const QString &owner) = 0;
+    virtual void declare(const IExtensionContributions &doc, const QString &owner) = 0;
 
     // 按 owner 整批撤声明；provider 由持有方在 unmount 时调 `unregisterEditor`。
     virtual void undeclare(const QString &owner) = 0;
@@ -46,10 +46,10 @@ public:
 
     // 对位 `IEditorResolverService.registerEditor`：owner 必须等于该 viewType 的声明者
     //（防冒名），未声明一律拒；返回句柄，dispose 即撤该条。
-    virtual std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, IEditorProvider *provider,
-                                                              const QString &owner) = 0;
+    virtual std::unique_ptr<base::IDisposable>
+    registerEditor(const QString &viewType, CustomTextEditorProvider *provider, const QString &owner) = 0;
     // 对位 `getEditors(resource)` 的注册面：按 viewType 取 provider（未注册返回 nullptr）。
-    virtual IEditorProvider *providerFor(const QString &viewType) const = 0;
+    virtual CustomTextEditorProvider *providerFor(const QString &viewType) const = 0;
     // 对位 `resolveEditor`：按 selector（mime / filenamePattern）与 priority 取 viewType。
     virtual QString resolveEditor(const IResourceEditorInput &ref) const = 0;
 };

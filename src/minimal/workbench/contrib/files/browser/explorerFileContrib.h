@@ -10,7 +10,7 @@ namespace nextpilot::plotscope::base {
 class IDisposable;
 }
 namespace nextpilot::plotscope::workbench {
-class IEditorProvider;
+class CustomTextEditorProvider;
 class IThemeService;
 class IWorkbenchContributionsRegistry;
 class ViewsRegistry;
@@ -58,7 +58,7 @@ private:
     nextpilot::plotscope::workbench::ViewProviderService *m_providers = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
-    std::unique_ptr<nextpilot::plotscope::workbench::IEditorProvider> m_textProvider;
+    std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_textProvider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_textRegistration;
 };
 

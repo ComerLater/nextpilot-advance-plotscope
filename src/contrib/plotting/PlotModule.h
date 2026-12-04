@@ -32,7 +32,7 @@ public:
     void onAttach(nextpilot::plotscope::workbench::IViewsService *views,
                   nextpilot::plotscope::workbench::IEditorService *editor,
                   nextpilot::plotscope::workbench::IStatusbarService *statusbar) override;
-    nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
+    nextpilot::plotscope::workbench::IExtensionContributions contributes() const override;
 
 private:
     class Handler;

@@ -58,7 +58,7 @@ struct NativeExtensionCandidate
     QString version;
     QString mainFilePath; // 规范化后的绝对路径；空 = 纯声明扩展（hasNative == false）
     QStringList activationEvents;
-    ContributesDoc contributes;
+    IExtensionContributions contributes;
     NativeCapability native;
     bool hasNative = false;
 };

@@ -45,7 +45,7 @@ public:
                   nextpilot::plotscope::workbench::IStatusbarService *statusbar) override;
     // 卸载：注销统一变换求值器。
     void onDetach() override;
-    nextpilot::plotscope::workbench::ContributesDoc contributes() const override;
+    nextpilot::plotscope::workbench::IExtensionContributions contributes() const override;
     ~ScriptModule() override;
 
 private:

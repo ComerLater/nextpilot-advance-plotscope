@@ -1,6 +1,6 @@
 #include "workbench/services/extensions/common/extensions.h"
 #include "workbench/browser/workbench.h"
-#include "workbench/browser/actions/workbenchActions.h"
+#include "workbench/browser/workbench.contribution.h"
 #include "workbench/browser/parts/views/viewsViewlet.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
@@ -133,7 +133,7 @@ namespace nextpilot::plotscope::workbench {
 void registerStandardBuiltinExtensions(Workbench &workbench)
 {
     IExtensionDescription shellDescription;
-    ContributesDoc shellDoc = shellContributes();
+    IExtensionContributions shellDoc = shellContributes();
     shellDoc.owner = QStringLiteral("core.workbench.shell");
     shellDescription.identifier = shellDoc.owner;
     shellDescription.name = QStringLiteral("Workbench Shell");
