@@ -6,9 +6,11 @@
 // `vscode.window.registerWebviewViewProvider` 的消费面 + `viewsContainers` 查询。
 
 #include "workbench/common/contributions.h" // IView / IViewContainer（纯数据）
+#include "base/common/lifecycle.h"          // base::IDisposable
 #include "platform/instantiation/common/instantiation.h"
 
 #include <functional>
+#include <memory>
 
 class QWidget;
 
@@ -47,10 +49,12 @@ public:
     // 视图声明（未命中返回 owner 为空的默认值；用 owner 判空）。
     virtual nextpilot::plotscope::workbench::IView viewForId(const QString &viewId) const = 0;
 
-    // 装配口（A2d 第⑤步）：呈现层装配 TU 经本接口注册 provider——工作台/模块侧
-    // 都不再直查具体 registry（先到者为准；owner 参与卸载与校验）。
-    virtual bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
-                                      const QString &owner) = 0;
+    // 装配口：呈现层装配 TU 经本接口注册 provider——工作台/模块侧都不再直查具体 registry。
+    // 对位基准 IWebviewViewService.register(viewType, resolver): IDisposable，返回可撤销句柄
+    // 只撤本次注册；owner 参与卸载与校验（本仓扩展）。幂等（重复注册返回空操作 disposable）。
+    virtual std::unique_ptr<nextpilot::plotscope::base::IDisposable>
+    registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
+                         const QString &owner) = 0;
 
     // 对位基准 openView<T>(id, focus?): Promise<T|null>。C++ 承载：同步返回 QWidget*
     // （Promise → 同步、T extends IView → QWidget，语言差异）；focus=true 时置前聚焦。

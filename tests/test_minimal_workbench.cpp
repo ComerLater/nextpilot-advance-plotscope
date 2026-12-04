@@ -10,6 +10,7 @@
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/contrib/preferences/browser/settingsWidgets.h"
 #include "base/common/fuzzyScorer.h"
+#include "workbench/common/views.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/search/common/searchService.h"
@@ -73,6 +74,47 @@ int main(int argc, char *argv[])
         // queryLower 参数生效：传入小写缓存与内部计算等价（大小写不敏感匹配）。
         CHECK(scoreFuzzy(exact, QStringLiteral("SET"), QStringLiteral("set"), true) ==
               fuzzy(QStringLiteral("set"), exact));
+        // E12：对位基准 FuzzyScore=[score, positions]——命中时输出升序匹配位置。
+        {
+            QList<int> positions;
+            const int score = scoreFuzzy(exact, QStringLiteral("sett"), QStringLiteral("sett"), true, &positions);
+            CHECK(score >= 0);
+            CHECK(positions.size() == 4);
+            // positions 是匹配字符在 target 中的下标，必须升序且指向正确字符。
+            CHECK(positions.first() == 0);
+            for (int i = 1; i < positions.size(); ++i)
+                CHECK(positions.at(i) > positions.at(i - 1));
+            for (const int pos : positions)
+                CHECK(exact.at(pos).toLower() == QStringLiteral("sett").at(positions.indexOf(pos)).toLower());
+            // 不匹配时不写回 positions。
+            QList<int> unmatched{42};
+            CHECK(scoreFuzzy(exact, QStringLiteral("zzzz"), QStringLiteral("zzzz"), true, &unmatched) < 0);
+            CHECK(unmatched.size() == 1 && unmatched.first() == 42);
+        }
+    }
+
+    // E11：对位基准 IWebviewViewService.register(viewType, resolver): IDisposable——
+    // register 返回可撤销句柄，撤销只删本次注册；幂等重复注册返回非空空操作句柄。
+    {
+        ViewProviderService providers;
+        const ViewFactory factory = [](Workbench &, commands::ICommandService &, QWidget *) -> QWidget * {
+            return nullptr;
+        };
+        auto reg = providers.registerProvider(QStringLiteral("test.view"), factory, QStringLiteral("test.owner"));
+        CHECK(reg != nullptr);
+        CHECK(providers.provider(QStringLiteral("test.view")) != nullptr);
+        // 幂等：重复注册非空，不改原 entry。
+        auto dup = providers.registerProvider(QStringLiteral("test.view"), factory, QStringLiteral("other.owner"));
+        CHECK(dup != nullptr);
+        CHECK(providers.provider(QStringLiteral("test.view"))->owner == QStringLiteral("test.owner"));
+        // 精确撤销：显式 dispose 本次句柄后 provider 消失（IDisposable 析构不撤销，须 dispose）。
+        reg->dispose();
+        CHECK(providers.provider(QStringLiteral("test.view")) == nullptr);
+        // 重复注册返回的是空操作句柄：dispose 不影响已撤销的 view（空操作）。
+        dup->dispose();
+        CHECK(providers.provider(QStringLiteral("test.view")) == nullptr);
+        // 非法参数返回 nullptr（C++ 承载基准的抛错）。
+        CHECK(providers.registerProvider(QString(), factory, QStringLiteral("x")) == nullptr);
     }
 
     product::IProductConfiguration spec;

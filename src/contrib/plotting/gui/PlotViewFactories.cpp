@@ -217,8 +217,9 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
     // ---- 注册半 ----
     bool ok = true;
     // plot.properties（A2c 表 A：sidebar；PropertyPanel 已迁 modules/plot/gui）。
-    ok &=
-        providers->add(QStringLiteral("plot.properties"), &nextpilot::plotscope::workbench::createPropertyPanel, owner);
+    // 对位基准 register(): IDisposable；一次性装配的 provider 随进程存活，只判注册成功。
+    ok &= providers->registerProvider(QStringLiteral("plot.properties"),
+                                      &nextpilot::plotscope::workbench::createPropertyPanel, owner) != nullptr;
     // plot.instrument（editor；声明已在本函数落）。
     if (!instrumentProvider())
         instrumentProvider().reset(new InstrumentEditorProvider(*appCtx, *executor));

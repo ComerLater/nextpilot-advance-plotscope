@@ -71,9 +71,10 @@ IView ViewsService::viewForId(const QString &viewId) const
     return IView{};
 }
 
-bool ViewsService::registerViewProvider(const QString &viewId, ViewFactory factory, const QString &owner)
+std::unique_ptr<base::IDisposable> ViewsService::registerViewProvider(const QString &viewId, ViewFactory factory,
+                                                                      const QString &owner)
 {
-    return m_providers.add(viewId, std::move(factory), owner);
+    return m_providers.registerProvider(viewId, std::move(factory), owner);
 }
 
 int ViewsService::closeViewsOfOwner(const QString &owner)

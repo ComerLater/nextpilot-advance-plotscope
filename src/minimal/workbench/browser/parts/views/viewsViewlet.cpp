@@ -27,10 +27,12 @@ bool registerWorkbenchViews(instantiation::InstantiationService *services)
         return false;
 
     const QString owner = QStringLiteral("core.workbench");
+    // 对位基准 IWebviewViewService.register(): IDisposable；core 内置 provider 随进程存活，
+    // 返回的 disposable 由框架持有（工作台多次启动幂等），此处只需判注册成功。
     bool ok = true;
-    ok &= providers->add(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner);
-    ok &= providers->add(QStringLiteral("workbench.panel.markers"), &createMarkersView, owner);
-    ok &= providers->add(QStringLiteral("workbench.panel.repl"), &createReplView, owner);
+    ok &= providers->registerProvider(QStringLiteral("workbench.panel.output"), &createOutputPanel, owner) != nullptr;
+    ok &= providers->registerProvider(QStringLiteral("workbench.panel.markers"), &createMarkersView, owner) != nullptr;
+    ok &= providers->registerProvider(QStringLiteral("workbench.panel.repl"), &createReplView, owner) != nullptr;
     return ok;
 }
 

@@ -147,13 +147,13 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     m_declarations->declare(doc, owner);
     m_editorResolver->declare(doc, owner);
 
-    const bool viewRegistered = m_providers->add(
+    m_viewRegistration = m_providers->registerProvider(
         fileExplorerViewId(),
         [root](Workbench &workbench, ICommandService &, QWidget *parent) {
             return new ExplorerViewPaneContainer(workbench, root, parent);
         },
         owner);
-    if (!viewRegistered)
+    if (!m_viewRegistration)
     {
         rollback(owner);
         qWarning() << "files: File Explorer view provider 注册失败，已回滚声明";
@@ -185,6 +185,8 @@ void ExplorerViewletViewsContribution::rollback(const QString &owner)
 
 void ExplorerViewletViewsContribution::dispose()
 {
+    // 对位基准 register 返回的 IDisposable：精确撤销本次 view provider 注册。
+    m_viewRegistration.reset();
     m_textRegistration.reset();
     m_textProvider.reset();
     rollback(fileExplorerOwner());

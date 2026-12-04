@@ -217,15 +217,29 @@ ViewsRegistry &viewsRegistry()
 
 namespace nextpilot::plotscope::workbench {
 
-bool ViewProviderService::add(const QString &viewId, ViewFactory factory, const QString &owner)
+std::unique_ptr<base::IDisposable> ViewProviderService::registerProvider(const QString &viewId, ViewFactory factory,
+                                                                         const QString &owner)
 {
     if (viewId.isEmpty() || !factory)
-        return false;
-    // 先到者为准：工作台可多次启动，同一 provider 重复注册不改工厂，按成功处理。
+        return nullptr; // C++ 承载基准的"非法参数抛错"：以 nullptr 作失败信号，调用点已有 bool 判据
+
+    // 幂等（破坏 headless 承载调整）：工作台可多次启动，同一 provider 重复注册不改工厂，
+    // 返回空操作 disposable（非空，按成功处理）。基准 IWebviewViewService.register 对重复
+    // viewType 抛错，但本仓无 Node/Electron 激活边界，多实例启停需要幂等，否则二次启动即崩。
     if (m_providers.contains(viewId))
-        return true;
-    m_providers.insert(viewId, ProviderEntry{std::move(factory), owner});
-    return true;
+        return base::toDisposable([] {});
+
+    // 对位基准 webviewViewService.ts:106-117：存 resolver 后返回只删本次的 disposable。
+    const quint64 token = m_nextToken++;
+    m_providers.insert(viewId, ProviderEntry{std::move(factory), owner, token});
+    auto disposable = base::toDisposable([this, viewId, token]() {
+        auto it = m_providers.find(viewId);
+        if (it != m_providers.end() && it.value().token == token)
+            m_providers.erase(it);
+    });
+    // 对位基准 `_onNewResolverRegistered.fire({ viewType })`：本仓无等待唤醒的消费者，
+    // 不造空事件（功能裁剪登记），但注册契约保持 IDisposable 形态。
+    return disposable;
 }
 
 int ViewProviderService::unregisterOwner(const QString &owner)

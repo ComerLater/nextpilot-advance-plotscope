@@ -5,6 +5,7 @@
 //   ViewsRegistry（本文件）/ ViewProviderService（本文件）/ EditorResolverService（独立文件）。
 
 #include "workbench/common/contributions.h"
+#include "base/common/lifecycle.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/services/views/common/viewsService.h"
@@ -13,6 +14,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <memory>
 
 // 视图容器位置（VSCode 对位 `ViewContainerLocation`，
 // `src/vs/workbench/common/views.ts`）。
@@ -60,9 +62,19 @@ ViewContainerLocation toViewContainerLocation(const QString &name);
 
 } // namespace nextpilot::plotscope::workbench
 
-// view provider 服务（对位 IWebviewViewService / ITreeViewService：二者都是 *Service，
-// provider 注册是服务成员方法 register/registerTreeDataProvider，不在 ViewsRegistry 里）。
-// 本仓无 webview/tree 之分，合为一个 QWidget factory service。
+// view provider 服务。对位 VSCode `IWebviewViewService`（webviewViewService.ts:72-95）：
+//   register(viewType, resolver): IDisposable —— 返回可撤销句柄，撤销只删本次注册的那一条。
+// 本仓无 webview/tree 之分（破坏 headless + 语言差异豁免，见 vscode-alignment E4/E7），
+// 以 QWidget factory 承载 resolver；注册契约与基准 register 1:1：返回 IDisposable。
+//
+// E11 整改（否决豁免）：原 `add(...): bool`（先到者为准 + owner 整批撤）是自造契约，
+// 已改为基准 `register(...): IDisposable`。撤销粒度由 token 精确控制（对位基准
+// `toDisposable(() => this._resolvers.delete(viewType))`）。
+//
+// 本仓扩展（登记，非基准）：`unregisterOwner` 保留——无 Node/Electron 的同进程 contribution
+// 卸载需按 owner 整批撤（对位基准各 contrib 的 dispose/extension 停用链路）；`register` 重复
+// 同一 viewId 时返回空操作 disposable 而非基准的 throw，因工作台可多次启动需幂等（破坏
+// headless 承载调整）。这两点是 C++/headless 承载差异，非语义偏离。
 namespace nextpilot::plotscope::workbench {
 
 class ViewProviderService
@@ -73,11 +85,15 @@ public:
     struct ProviderEntry
     {
         ViewFactory factory;
-        QString owner; // 注册者，卸载时按它整批撤
+        QString owner;     // 注册者，卸载时按它整批撤（本仓扩展）
+        quint64 token = 0; // 本次注册唯一标识，供返回的 IDisposable 精确撤销
         bool valid() const { return factory != nullptr; }
     };
 
-    bool add(const QString &viewId, ViewFactory factory, const QString &owner);
+    // 对位基准 `IWebviewViewService.register(viewType, resolver): IDisposable`。
+    std::unique_ptr<base::IDisposable> registerProvider(const QString &viewId, ViewFactory factory,
+                                                        const QString &owner);
+    // 本仓扩展：按 owner 整批撤（headless 同进程卸载链路）。
     int unregisterOwner(const QString &owner);
     const ProviderEntry *provider(const QString &viewId) const;
     QWidget *create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,
@@ -85,6 +101,7 @@ public:
 
 private:
     QHash<QString, ProviderEntry> m_providers;
+    quint64 m_nextToken = 1;
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -43,8 +43,9 @@ public:
     QList<nextpilot::plotscope::workbench::IView> viewsInContainer(const QString &containerId) const override;
     nextpilot::plotscope::workbench::IViewContainer containerForId(const QString &containerId) const override;
     nextpilot::plotscope::workbench::IView viewForId(const QString &viewId) const override;
-    bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
-                              const QString &owner) override;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable>
+    registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
+                         const QString &owner) override;
     QWidget *openView(const QString &viewId, bool focus = false) override;
     void closeView(const QString &viewId) override;
     bool isViewVisible(const QString &viewId) const override;

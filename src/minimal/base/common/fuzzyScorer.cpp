@@ -29,8 +29,12 @@ bool isCamelStart(const QString &text, int index)
 
 } // namespace
 
-int scoreFuzzy(const QString &target, const QString &query, const QString &queryLower, bool allowNonContiguousMatches)
+int scoreFuzzy(const QString &target, const QString &query, const QString &queryLower, bool allowNonContiguousMatches,
+               QList<int> *outPositions)
 {
+    // 对位基准 FuzzyScore 的 positions 分量：一维贪心扫描命中的 target 下标天然升序，
+    // 与基准 positions.reverse() 还原后的正序一致。仅在完全匹配时写回。
+    QList<int> positions;
     const QString q = query.trimmed();
     // queryLower 由调用方预计算传入（对位基准缓存参数），内部不再 toLower；
     // 若调用方传空则就地兜底，保证与 q 长度一致（防御性，正常路径不会触发）。
@@ -75,12 +79,15 @@ int scoreFuzzy(const QString &target, const QString &query, const QString &query
         // 每个命中至少贡献 kMatchBase：gap 惩罚只压低质量，不把有效匹配变成负分，
         // 保证 -1 是唯一的不匹配哨兵（调用方以 score<0 过滤）。
         score += qMax(bonus, kMatchBase);
+        positions.append(ti);
         previousMatch = ti;
         ++qi;
     }
 
     if (qi < qLen)
         return -1; // 子序列都没走完 → 不匹配
+    if (outPositions)
+        *outPositions = positions; // 与基准 FuzzyScore=[score, positions] 对齐
     return score;
 }
 

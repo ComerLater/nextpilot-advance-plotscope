@@ -60,6 +60,7 @@ private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_textProvider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_textRegistration;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_viewRegistration;
 };
 
 } // namespace nextpilot::plotscope::workbench::files
