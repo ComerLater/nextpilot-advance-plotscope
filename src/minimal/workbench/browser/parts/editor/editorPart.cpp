@@ -15,7 +15,11 @@ namespace nextpilot::plotscope::workbench {
 namespace {
 const QString kEditorDockObjectName = QStringLiteral("ps.dock.editor");
 const QString kCentralTabObjectPrefix = QStringLiteral("ps.dock.central.tab.");
-const QString kPlaceholderText = QStringLiteral("暂无打开的视图");
+// 对齐 VSCode 基准 `workbench.startupEditor` 默认 `welcomePage`：空窗口启动也会
+// 打开一个 Welcome 编辑器 tab（startupPage.ts「Always open Welcome page for first-launch」）。
+// 故首组占位不再是隐藏标签栏的 watermark，而是一个可见的"欢迎"tab。
+const QString kPlaceholderText = QStringLiteral("欢迎");
+const QString kWelcomeHint = QStringLiteral("选择 Ribbon 上的命令，或从命令面板开始");
 constexpr int kEditorMinWidth = 320;
 constexpr int kEditorMinHeight = 300;
 } // namespace
@@ -36,11 +40,21 @@ void EditorPart::attach(ads::CDockManager *dock)
 
 QWidget *EditorPart::placeholderWidget()
 {
-    auto *placeholder = new QLabel(kPlaceholderText);
-    placeholder->setAlignment(Qt::AlignCenter);
+    // Welcome 起始页：一个居中的引导标签，作为"欢迎"tab 的内容。对标 VSCode 空窗口
+    // 启动打开的 Welcome editor（startupEditor=welcomePage），不引入复杂欢迎页贡献。
+    auto *placeholder = new QWidget;
     placeholder->setObjectName(QStringLiteral("ps.editor.placeholder"));
-    auto *layout = new QHBoxLayout(placeholder);
+    auto *layout = new QVBoxLayout(placeholder);
     layout->setContentsMargins(24, 24, 24, 24);
+    layout->setAlignment(Qt::AlignCenter);
+    auto *heading = new QLabel(kPlaceholderText);
+    heading->setAlignment(Qt::AlignCenter);
+    heading->setObjectName(QStringLiteral("ps.editor.placeholder.heading"));
+    auto *hint = new QLabel(kWelcomeHint);
+    hint->setAlignment(Qt::AlignCenter);
+    hint->setObjectName(QStringLiteral("ps.editor.placeholder.hint"));
+    layout->addWidget(heading);
+    layout->addWidget(hint);
     return placeholder;
 }
 
@@ -68,7 +82,9 @@ ads::CDockWidget *EditorPart::newDock(QWidget *content, const QString &title, co
 void EditorPart::installFirstGroup()
 {
     QWidget *content = m_content ? m_content : placeholderWidget();
-    m_editorDock = new ads::CDockWidget(m_dock, QStringLiteral("主视图"));
+    // 对齐 VSCode Welcome tab：空窗口启动的占位 tab 标题为"欢迎"。真实内容到达后
+    // setContent() 会把它改写成实际 title。
+    m_editorDock = new ads::CDockWidget(m_dock, m_content ? QStringLiteral("主视图") : kPlaceholderText);
     m_editorDock->setObjectName(kEditorDockObjectName);
     content->setMinimumWidth(kEditorMinWidth);
     // 编辑器区高度下限：底部面板可拖高，但不能把画布挤成一条缝。
@@ -85,10 +101,11 @@ void EditorPart::installFirstGroup()
     if (auto *area = m_dock->addDockWidget(ads::CenterDockWidgetArea, m_editorDock))
     {
         // 对齐 VSCode 基准 `workbench.editor.showTabs: multiple`（默认值：每个编辑器显示为
-        // tab，即使组内只有一个也显示标签栏）。ADS 的 HideSingleWidgetTitleBar 会在
-        // "单 widget 且无 titleBarActions"时把整条标签栏藏掉，所以只有空组占位态才隐藏，
-        // 一旦是真实内容就显示。tab 栏本身由 ADS 停靠系统承载（停靠系统属豁免项）。
-        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, m_content == nullptr);
+        // tab，即使组内只有一个也显示标签栏）与 `workbench.startupEditor: welcomePage`
+        // （空窗口启动打开 Welcome tab）。首组占位本身就是"欢迎"tab，是真实可见的编辑器，
+        // 故标签栏一概显示；ADS 的 HideSingleWidgetTitleBar 会藏掉单 widget 的标签栏，这里
+        // 必须关掉。tab 栏本身由 ADS 停靠系统承载（停靠系统属豁免项）。
+        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
         // 中央区页签只允许拖到其它中央组；侧边栏与浮窗一律拦回。
         area->setAllowedAreas(ads::CenterDockWidgetArea);
         adoptGroup(area, m_editorDock, m_content == nullptr);

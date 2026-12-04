@@ -39,15 +39,17 @@ int main(int argc, char **argv)
     part.attach(&dock);
     part.install();
 
-    // 对齐 VSCode 基准 showTabs=multiple（默认：每个编辑器显示为 tab，即使组内只有一个）。
-    // 空组占位态（watermark）隐藏标签栏；放入真实内容后必须显示标签栏——这是用户可见的
-    // "editor 标签栏"，与绘图工作区内部的 Figure 页签是两条不同的栏。
-    check(part.editorDock() != nullptr, "placeholder editor dock installed");
+    // 对齐 VSCode 基准 showTabs=multiple（默认：每个编辑器显示为 tab，即使组内只有一个）
+    // 与 startupEditor=welcomePage（空窗口启动打开 Welcome tab）：首组占位就是"欢迎"tab，
+    // 标签栏从一开始就必须可见——这是用户可见的 "editor 标签栏"，与绘图工作区内部的
+    // Figure 页签是两条不同的栏。
+    check(part.editorDock() != nullptr, "welcome editor dock installed");
+    check(part.editorDock()->windowTitle() == QStringLiteral("欢迎"), "welcome tab title");
     ads::CDockAreaWidget *firstArea = part.editorDock()->dockAreaWidget();
     check(firstArea != nullptr && firstArea->titleBar() != nullptr, "central area title bar exists");
     // 用 isHidden() 而非 isVisible()：测试窗口未 show()，整棵树 isVisible() 恒 false，
     // isHidden() 只反映标题栏自身被 setVisible(false/true) 设置的显隐标志。
-    check(firstArea && firstArea->titleBar()->isHidden(), "empty group hides tab bar (watermark)");
+    check(firstArea && !firstArea->titleBar()->isHidden(), "welcome tab shows tab bar from startup");
 
     // 先开画布：它成为首个中央内容（content() 记住的就是它）。
     auto *canvas = new QWidget;

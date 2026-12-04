@@ -267,11 +267,15 @@ void BrowserTitlebarPart::rebuild()
                 if (!whenVisible(when))
                     continue;
 
+                // iconId 是合并后的结果（item.icon 优先，否则 meta->icon）；回退到
+                // 资源图标时必须判断这个合并值，而不是 meta->icon——菜单项自带 icon、
+                // 命令元数据 icon 为空时（如 declareShell 命令被 add 抬到 Ribbon），
+                // 旧判断会让 ico 保持 null，按钮退化成纯文字。
                 const QString iconId = item.icon.isEmpty() ? meta->icon : item.icon;
                 QIcon ico;
                 if (auto contribution = workbench::IconRegistry::instance().getIcon(iconId))
                     ico = contribution->defaults;
-                if (ico.isNull() && !meta->icon.isEmpty())
+                if (ico.isNull() && !iconId.isEmpty())
                     ico = iconFor(iconId);
 
                 const bool checkable = item.checkable || meta->checkable;

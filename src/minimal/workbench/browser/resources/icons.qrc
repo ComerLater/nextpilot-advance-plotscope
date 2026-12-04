@@ -4,6 +4,8 @@
     <file alias="plot_refresh.svg">icons/plot_refresh.svg</file>
     <file alias="data_table.svg">icons/data_table.svg</file>
     <file alias="view_panel.svg">icons/view_panel.svg</file>
+    <file alias="layoutSidebarRight.svg">icons/layoutSidebarRight.svg</file>
+    <file alias="file_save.svg">icons/file_save.svg</file>
     <file alias="file_open.svg">icons/file_open.svg</file>
     <file alias="record.svg">icons/record.svg</file>
     <file alias="theme_toggle.svg">icons/theme_toggle.svg</file>
