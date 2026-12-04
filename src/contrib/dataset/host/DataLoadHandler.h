@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "SettingsStore.h"
 #include "IngestPipeline.h"
 #include "DatasetRegistry.h"

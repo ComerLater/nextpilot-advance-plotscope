@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "DataSource.h"
 #include "DatasetRegistry.h"
 #include "base/common/errors.h"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "Selection.h"
 #include "Transform.h"
 #include "FilterOps.h"

@@ -24,17 +24,17 @@
 namespace {
 
 using nextpilot::plotscope::commands::ICommandService;
-using nextpilot::plotscope::foundation::Result;
 
 class FakeCommandService final : public ICommandService
 {
 public:
     // 对位基准 ICommandService：只有 executeCommand（注册归 CommandsRegistry 单例）。
-    Result<QVariant> executeCommand(const QString &id, const QVariantMap &args) override
+    // 成功返回有效 QVariant；不支持的命令返回 invalid（对位 Promise.reject/undefined）。
+    QVariant executeCommand(const QString &id, const QVariantMap &args) override
     {
         if (id == QStringLiteral("test.echo"))
             return QVariant(args);
-        return nextpilot::plotscope::foundation::fail(QStringLiteral("eunsupported"), QStringLiteral("no command"));
+        return QVariant();
     }
 };
 

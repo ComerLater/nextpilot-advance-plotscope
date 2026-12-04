@@ -1,6 +1,7 @@
 #include "workbench/browser/actions/layoutActions.h"
 
 #include "workbench/services/layout/browser/layoutService.h"
+#include <stdexcept>
 
 namespace nextpilot::plotscope::workbench {
 
@@ -30,17 +31,16 @@ const IAction2Options &ToggleSidebarVisibilityAction::descriptor() const
     return m_desc;
 }
 
-foundation::Result<QVariant> ToggleSidebarVisibilityAction::run(const instantiation::ServicesAccessor &accessor,
-                                                                const QVariantMap &)
+QVariant ToggleSidebarVisibilityAction::run(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     // 对位 layoutActions.ts:382-394：accessor.get(IWorkbenchLayoutService) → isVisible →
     // setPartHidden。本仓无 screen-reader alert，statusbar 提示由 runShellAction 兼容路径保留。
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
-        return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
+        throw std::runtime_error("IWorkbenchLayoutService unavailable");
     const bool visible = layout->isVisible(Parts::Sidebar);
     layout->setPartHidden(visible, Parts::Sidebar);
-    return foundation::Result<QVariant>{QVariant(!visible)};
+    return QVariant(!visible);
 }
 
 void registerLayoutActions(commands::CommandsRegistry &commands, MenuRegistry &menus,

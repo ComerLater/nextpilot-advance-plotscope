@@ -210,14 +210,16 @@ struct IAction2Options
     QList<RibbonActionMenuItem> menu;
 };
 
-// 对位 `abstract class Action2`（actions.ts:815-818）：desc + run(accessor, args)。
+// 对位 `abstract class Action2`（actions.ts:815-818）：desc + run(accessor, ...args): void。
+// 基准 run 返回 void（副作用即结果），抛异常即失败；C++ 承载返回 QVariant
+// （有效值 = 结果，invalid = void/失败），不引入基准没有的 Result 包装。
 class Action2
 {
 public:
     virtual ~Action2() = default;
     virtual const IAction2Options &descriptor() const = 0;
-    virtual ::nextpilot::plotscope::foundation::Result<QVariant>
-    run(const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args) = 0;
+    virtual QVariant run(const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor,
+                         const QVariantMap &args) = 0;
 };
 
 // 对位 `registerAction2(ctor)`（actions.ts:821-874）：descriptor 拆成命令 handler

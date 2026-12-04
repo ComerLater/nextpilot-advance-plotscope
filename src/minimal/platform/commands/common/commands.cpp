@@ -2,6 +2,8 @@
 
 #include <QDebug>
 
+#include <exception>
+
 namespace nextpilot::plotscope::commands {
 
 bool CommandsRegistry::registerCommand(const QString &id, CommandHandler handler)
@@ -32,35 +34,37 @@ bool CommandsRegistry::hasHandler(const QString &id) const
     return m_handlers.contains(id) || m_accessorHandlers.contains(id);
 }
 
-bool CommandsRegistry::executeById(const QString &id, const QVariantMap &args,
-                                   nextpilot::plotscope::foundation::Result<QVariant> *out, QString *error) const
+QVariant CommandsRegistry::executeById(const QString &id, const QVariantMap &args, QString *error) const
 {
+    // 对位基准 `_tryExecuteCommand`（commandService.ts:92-105）：
+    //   - 未注册：Promise.reject(new Error(`command '${id}' not found`)) → C++ 返回 invalid QVariant
+    //   - handler 抛异常：catch → re-reject → C++ 返回 invalid QVariant，消息经 error 带回
+    //   - 成功：Promise.resolve(result) → C++ 返回有效 QVariant
     // registerAction2 通道优先：handler 首参需要 ServicesAccessor（对位 VSCode）。
     const auto aIt = m_accessorHandlers.constFind(id);
-    if (aIt != m_accessorHandlers.constEnd())
-    {
-        const ::nextpilot::plotscope::instantiation::ServicesAccessor accessor =
-            m_accessorProvider ? m_accessorProvider() : ::nextpilot::plotscope::instantiation::ServicesAccessor{};
-        const nextpilot::plotscope::foundation::Result<QVariant> result = (*aIt)(accessor, args);
-        if (out)
-            *out = result;
-        if (!result.ok() && error)
-            *error = result.error().message;
-        return result.ok();
-    }
     const auto it = m_handlers.constFind(id);
-    if (it == m_handlers.constEnd())
+    if (aIt == m_accessorHandlers.constEnd() && it == m_handlers.constEnd())
     {
         if (error)
-            *error = QStringLiteral("命令未注册 handler: %1").arg(id);
-        return false;
+            *error = QStringLiteral("command '%1' not found").arg(id);
+        return QVariant();
     }
-    const nextpilot::plotscope::foundation::Result<QVariant> result = (*it)(args);
-    if (out)
-        *out = result;
-    if (!result.ok() && error)
-        *error = result.error().message;
-    return result.ok();
+    try
+    {
+        if (aIt != m_accessorHandlers.constEnd())
+        {
+            const ::nextpilot::plotscope::instantiation::ServicesAccessor accessor =
+                m_accessorProvider ? m_accessorProvider() : ::nextpilot::plotscope::instantiation::ServicesAccessor{};
+            return (*aIt)(accessor, args);
+        }
+        return (*it)(args);
+    }
+    catch (const std::exception &e)
+    {
+        if (error)
+            *error = QString::fromUtf8(e.what());
+        return QVariant();
+    }
 }
 
 QStringList CommandsRegistry::commandIds() const
@@ -107,8 +111,10 @@ const ICommandMetadata *CommandsRegistry::getCommandMetadata(const QString &id) 
 bool CommandsRegistry::execute(const QString &id, QString *error)
 {
     // VSCode 口径：命令的可执行面就是它的 handler；条件由菜单元数据在入口求值。
-    nextpilot::plotscope::foundation::Result<QVariant> out{QVariant()};
-    return executeById(id, {}, &out, error);
+    // 有 handler 即视为已执行（结果有效性由调用方按需读取）。
+    const bool found = hasHandler(id);
+    (void)executeById(id, {}, error);
+    return found;
 }
 
 CommandsRegistry &commandsRegistry()

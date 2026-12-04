@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "AIToolsHandler.h"
 #include "IWorkspace.h"
 

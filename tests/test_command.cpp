@@ -175,7 +175,7 @@ static void testCache()
         const QString id = QStringLiteral("plot.cursor.%1").arg(i);
         CHECK(registry.registerCommand(id, [&hits](const QVariantMap &) {
             ++hits;
-            return nextpilot::plotscope::foundation::Result<QVariant>(QVariant(true));
+            return QVariant(true);
         }));
         QString error;
         CHECK(keys.whenExpr(when, &error).isValid());
@@ -246,9 +246,8 @@ static void testKeybindings()
 static void testCommandMetadata()
 {
     CommandsRegistry registry;
-    CHECK(registry.registerCommand(QStringLiteral("workbench.action.openSettings"), [](const QVariantMap &) {
-        return nextpilot::plotscope::foundation::Result<QVariant>(QVariant(true));
-    }));
+    CHECK(registry.registerCommand(QStringLiteral("workbench.action.openSettings"),
+                                   [](const QVariantMap &) { return QVariant(true); }));
 
     ICommandMetadata open;
     open.id = QStringLiteral("workbench.action.openSettings");
@@ -275,8 +274,8 @@ static void testCommandMetadata()
     // 对位基准 ICommandService 只有 executeCommand：注册/元数据都在 CommandsRegistry（上方已验），
     // 门面只做执行派发。这里验证门面 executeCommand 走同一张 handler 表。
     CommandService service(registry);
-    nextpilot::plotscope::foundation::Result<QVariant> executed = service.executeCommand(open.id, {});
-    CHECK(executed.ok() && executed.value().toBool()); // 门面 executeCommand 走同一张 handler 表
+    const QVariant executed = service.executeCommand(open.id, {});
+    CHECK(executed.isValid() && executed.toBool()); // 门面 executeCommand 走同一张 handler 表
 }
 
 int main()

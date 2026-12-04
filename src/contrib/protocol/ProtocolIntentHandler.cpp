@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "ProtocolIntentHandler.h"
 #include "ErrorCodes.h"
 

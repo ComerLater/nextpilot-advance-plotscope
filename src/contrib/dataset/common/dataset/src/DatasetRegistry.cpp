@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "DatasetRegistry.h"
 #include "ErrorCodes.h"
 

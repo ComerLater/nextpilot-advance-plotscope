@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "DataSource.h"
 #include "Registry.h"
 #include "RegistryNode.h"

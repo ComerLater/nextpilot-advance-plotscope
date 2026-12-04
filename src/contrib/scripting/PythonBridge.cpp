@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "PythonBridge.h"
 
 #include "ErrorCodes.h"

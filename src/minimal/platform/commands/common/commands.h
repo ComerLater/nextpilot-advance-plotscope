@@ -24,7 +24,10 @@
 
 namespace nextpilot::plotscope::commands {
 
-using CommandHandler = std::function<nextpilot::plotscope::foundation::Result<QVariant>(const QVariantMap &args)>;
+// 对位基准 `ICommandHandler = (accessor, ...args) => R`：handler 直接返回值，抛异常即失败。
+// C++ 同步承载：返回 QVariant（成功值；invalid 对位基准 undefined），失败抛 std::exception。
+// 基准无 Result 包装（见 src/vs/platform/commands/common/commands.ts:31）。
+using CommandHandler = std::function<QVariant(const QVariantMap &args)>;
 
 // VSCode `ICommandHandlerDescription`：命令的展示元数据（不是菜单项）。
 struct ICommandMetadata
@@ -42,16 +45,17 @@ struct ICommandMetadata
     std::function<QString()> disabledReason;
 };
 
-// 对位基准 `ICommandService`（commands.ts:22-27）：只有 executeCommand。注册归
-// CommandsRegistry（模块级单例，基准同口径），元数据和 when 求值也都不在服务接口上。
-// 本仓把 register/metadata 从接口移除——那些是 CommandsRegistry 的职责，经其单例访问。
+// 对位基准 `ICommandService.executeCommand<R>(commandId, ...args): Promise<R | undefined>`
+// （commands.ts:22-27、workbench/services/commands/common/commandService.ts:52）。
+// C++ 无 Promise，同步承载为返回 QVariant：成功是有效值；未注册/异常返回 invalid
+// QVariant（对位 reject/undefined），异常经 foundation::onUnexpectedError 上报。
+// 注册归 CommandsRegistry（模块级单例，基准同口径），元数据/when 都不在服务接口上。
 class ICommandService
 {
 public:
     virtual ~ICommandService() = default;
 
-    virtual nextpilot::plotscope::foundation::Result<QVariant> executeCommand(const QString &id,
-                                                                              const QVariantMap &args) = 0;
+    virtual QVariant executeCommand(const QString &id, const QVariantMap &args) = 0;
 };
 
 } // namespace nextpilot::plotscope::commands
@@ -103,7 +107,7 @@ using CommandHandler = ::nextpilot::plotscope::commands::CommandHandler;
 
 // VSCode `ICommandHandler`（commands.ts）的 handler 形态：首参是 ServicesAccessor，
 // 供 registerAction2 注册的 action.run(accessor, args) 取服务。
-using AccessorCommandHandler = std::function<nextpilot::plotscope::foundation::Result<QVariant>(
+using AccessorCommandHandler = std::function<QVariant(
     const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args)>;
 
 class CommandsRegistry
@@ -123,8 +127,9 @@ public:
     void setAccessorProvider(AccessorProvider provider) { m_accessorProvider = std::move(provider); }
 
     // 只按 handler 执行（VSCode 口径：没注册 handler 的命令不可执行）。
-    bool executeById(const QString &id, const QVariantMap &args,
-                     nextpilot::plotscope::foundation::Result<QVariant> *out, QString *error) const;
+    // 对位基准 `_tryExecuteCommand`（commandService.ts:92-105）：返回 handler 的结果；
+    // 未注册或抛异常返回 invalid QVariant，并用 QString* 带回诊断消息（C++ 承载）。
+    QVariant executeById(const QString &id, const QVariantMap &args, QString *error = nullptr) const;
 
     // 已登记 handler 的 id，排序后返回。
     QStringList commandIds() const;

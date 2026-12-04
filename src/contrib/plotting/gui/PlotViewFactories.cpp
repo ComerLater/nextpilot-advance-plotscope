@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "PlotViewFactories.h"
 
 #include "PlotCommands.h"

@@ -16,7 +16,7 @@ class ToggleSidebarVisibilityAction final : public Action2
 {
 public:
     const IAction2Options &descriptor() const override;
-    foundation::Result<QVariant> run(const instantiation::ServicesAccessor &accessor, const QVariantMap &args) override;
+    QVariant run(const instantiation::ServicesAccessor &accessor, const QVariantMap &args) override;
 
 private:
     mutable IAction2Options m_desc; // 首次 descriptor() 惰性填充（含菜单位置）

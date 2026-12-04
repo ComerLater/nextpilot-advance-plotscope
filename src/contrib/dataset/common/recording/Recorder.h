@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "RecordingFormat.h"
 #include "base/common/errors.h"
 #include "Sink.h"

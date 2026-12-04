@@ -45,8 +45,9 @@ public:
     }
 
     // ---- ICommandService（基准只有 executeCommand）----
-    nextpilot::plotscope::foundation::Result<QVariant> executeCommand(const QString &id,
-                                                                      const QVariantMap &args) override;
+    // 对位基准 Promise<R | undefined>：成功返回有效 QVariant；失败返回 invalid QVariant
+    // 并经 foundation::onUnexpectedError 上报（C++ 无 Promise.reject 的等价承载）。
+    QVariant executeCommand(const QString &id, const QVariantMap &args) override;
 
 private:
     CommandsRegistry &m_registry;

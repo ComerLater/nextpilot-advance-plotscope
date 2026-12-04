@@ -16,6 +16,7 @@
 // objectRemoved(QVariant)（带 key，拍板 3）；具体子类用自己的 Q_OBJECT 保留
 // 旧具名信号（datasetAdded 等），与基类信号并存（测试零改动）。
 
+#include "contrib/common/result.h"
 #include "Registry.h"
 #include "RegistryNode.h"
 #include "base/common/errors.h"

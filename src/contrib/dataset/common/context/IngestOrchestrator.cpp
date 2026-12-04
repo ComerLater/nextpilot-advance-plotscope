@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "IngestOrchestrator.h"
 #include "ErrorCodes.h"
 

@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "BatchRunner.h"
 #include "Intent.h"
 

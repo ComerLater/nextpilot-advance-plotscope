@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "IngestPipeline.h"
 #include "ErrorCodes.h"
 

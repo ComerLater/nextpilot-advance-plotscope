@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "WorkspaceModule.h"
 
 #include "ExtensionRegistration.h"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "Dataset.h"
 #include "IByteSource.h"
 #include "base/common/errors.h"

@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "LuaEngine.h"
 
 extern "C" {
@@ -620,7 +621,12 @@ Result<QVariant> LuaEngine::executeCommand(const QString &id, const QVariantMap 
 {
     if (!m_commands)
         return fail(err::Unsupported, QStringLiteral("命令服务不可用"));
-    return m_commands->executeCommand(id, args);
+    // ICommandService::executeCommand 按基准返回 QVariant：invalid = 失败（Promise.reject 承载）。
+    // 这里转回 contrib 脚本层的 Result 语义，保持 app.call 的失败分支可用。
+    const QVariant out = m_commands->executeCommand(id, args);
+    if (!out.isValid())
+        return fail(err::Unsupported, QStringLiteral("命令执行失败: %1").arg(id));
+    return Result<QVariant>(out);
 }
 
 Result<void> LuaEngine::runString(const QByteArray &source, const QString &chunkName)

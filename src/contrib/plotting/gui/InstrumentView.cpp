@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "InstrumentView.h"
 #include "IWorkspace.h"
 

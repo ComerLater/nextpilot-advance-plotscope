@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "AppContext.h"
 #include "IIntentExecutor.h"
 #include "Intent.h"

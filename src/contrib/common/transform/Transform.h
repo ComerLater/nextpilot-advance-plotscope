@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "ParamSpec.h"
 #include "Registry.h"
 #include "base/common/errors.h"

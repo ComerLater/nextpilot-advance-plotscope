@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "PythonHandler.h"
 
 #include "Dataset.h"

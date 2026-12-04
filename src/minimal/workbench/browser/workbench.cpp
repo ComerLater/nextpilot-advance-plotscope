@@ -11,6 +11,7 @@
 #include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <cstdio>
+#include <stdexcept>
 
 #include "workbench/services/editor/browser/editorService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
@@ -370,12 +371,10 @@ void Workbench::declareViewToggleCommands()
                 (void)commandRegistry.addCommandMetadata(toggle);
                 const QString toggleId = a.id;
                 commandRegistry.registerCommand(toggleId, [this, toggleId](const QVariantMap &) {
-                    using nextpilot::plotscope::foundation::Result;
                     QString error;
-                    if (runShellAction(toggleId, &error))
-                        return Result<QVariant>(QVariant(true));
-                    return Result<QVariant>(
-                        nextpilot::plotscope::foundation::fail(QStringLiteral("E_COMMAND_FAILED"), error));
+                    if (!runShellAction(toggleId, &error))
+                        throw std::runtime_error(error.isEmpty() ? "shell command failed" : error.toStdString());
+                    return QVariant(true);
                 });
 
                 // 元数据就位后再挂菜单项，避免 menuChanged 触发的首次 rebuild 读到无元数据项。
@@ -553,14 +552,14 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     commands::commandsRegistry().registerCommand(QStringLiteral("theme.set"), [this](const QVariantMap &args) {
         const QString name = args.value(QStringLiteral("theme"), QStringLiteral("light")).toString();
         m_theme->setTheme(name == QStringLiteral("dark") ? theme::ColorScheme::DARK : theme::ColorScheme::LIGHT);
-        return Result<QVariant>(m_theme->currentName());
+        return QVariant(m_theme->currentName());
     });
     commands::commandsRegistry().registerCommand(QStringLiteral("theme.toggle"), [this](const QVariantMap &) {
         m_theme->toggle();
-        return Result<QVariant>(m_theme->currentName());
+        return QVariant(m_theme->currentName());
     });
     commands::commandsRegistry().registerCommand(
-        QStringLiteral("theme.get"), [this](const QVariantMap &) { return Result<QVariant>(m_theme->currentName()); });
+        QStringLiteral("theme.get"), [this](const QVariantMap &) { return QVariant(m_theme->currentName()); });
 
     // 2.2) 「文件 → 设置」= 工作台内置 Settings editor 页签（非模态对话框）。
     //   直接走基准命令 workbench.action.openSettings（由 PreferencesActionsContribution 注册真实 handler），
@@ -609,11 +608,10 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             QVariantMap args;
             if (!actionData.isEmpty())
                 args.insert(QStringLiteral("data"), actionData);
-            QVariant value;
-            Result<QVariant> result(value);
             QString error;
-            if (m_commands->executeById(actionId, args, &result, &error) && !result)
-                m_parts.statusbar->showMessage(QStringLiteral("动作失败: %1").arg(result.error().message));
+            const QVariant result = m_commands->executeById(actionId, args, &error);
+            if (!result.isValid())
+                m_parts.statusbar->showMessage(QStringLiteral("动作失败: %1").arg(error));
             return;
         }
         // 2) 模块呈现层的对话框启动器（按 id 触发；未注册即未命中）。
@@ -640,9 +638,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             m_parts.statusbar->showMessage(QStringLiteral("动作未声明意图: %1").arg(actionId));
             return;
         }
-        const Result<QVariant> r = m_commandService->executeCommand(commandId, params);
-        if (!r)
-            m_parts.statusbar->showMessage(QStringLiteral("动作失败: %1").arg(r.error().message));
+        (void)m_commandService->executeCommand(commandId, params);
     };
     m_dispatch = dispatcher;
     m_parts.ribbon->setCommandDispatcher(dispatcher);
@@ -1090,13 +1086,11 @@ void Workbench::registerShellCommands()
     // 命令声明归 actions/contributes（provider=app.shell）；工作台只按 id 挂路由：
     // 不在这里维护命令 id/标题/分类表，避免第二份事实源。
     auto route = [this](const QString &commandId) {
-        using nextpilot::plotscope::foundation::Result;
         m_commands->registerCommand(commandId, [this, commandId](const QVariantMap &) {
             QString error;
-            if (runShellAction(commandId, &error))
-                return Result<QVariant>(QVariant(true));
-            return Result<QVariant>(nextpilot::plotscope::foundation::fail(
-                QStringLiteral("E_COMMAND_FAILED"), error.isEmpty() ? QStringLiteral("shell 命令执行失败") : error));
+            if (!runShellAction(commandId, &error))
+                throw std::runtime_error(error.isEmpty() ? "shell command failed" : error.toStdString());
+            return QVariant(true);
         });
     };
 

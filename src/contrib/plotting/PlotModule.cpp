@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "ErrorCodes.h"
 #include "ExtensionRegistration.h"
 #include "DerivedSeriesStore.h"

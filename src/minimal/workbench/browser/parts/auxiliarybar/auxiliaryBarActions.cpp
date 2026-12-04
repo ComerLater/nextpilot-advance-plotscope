@@ -1,6 +1,7 @@
 #include "workbench/browser/parts/auxiliarybar/auxiliaryBarActions.h"
 
 #include "workbench/services/layout/browser/layoutService.h"
+#include <stdexcept>
 
 namespace nextpilot::plotscope::workbench {
 
@@ -28,16 +29,15 @@ const IAction2Options &ToggleAuxiliaryBarAction::descriptor() const
     return m_desc;
 }
 
-foundation::Result<QVariant> ToggleAuxiliaryBarAction::run(const instantiation::ServicesAccessor &accessor,
-                                                           const QVariantMap &)
+QVariant ToggleAuxiliaryBarAction::run(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     // 对位 auxiliaryBarActions.ts：accessor.get(IWorkbenchLayoutService) → toggleSecondarySideBar。
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
-        return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
+        throw std::runtime_error("IWorkbenchLayoutService unavailable");
     const bool visible = layout->isVisible(Parts::AuxiliaryBar);
     layout->setPartHidden(visible, Parts::AuxiliaryBar);
-    return foundation::Result<QVariant>{QVariant(!visible)};
+    return QVariant(!visible);
 }
 
 void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus,

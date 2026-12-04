@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "DataLoadHandler.h"
 #include "Intent.h"
 #include "ErrorCodes.h"

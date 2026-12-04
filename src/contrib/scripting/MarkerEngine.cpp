@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "MarkerEngine.h"
 
 extern "C" {

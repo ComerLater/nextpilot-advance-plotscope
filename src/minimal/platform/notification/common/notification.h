@@ -2,13 +2,16 @@
 
 // VSCode `INotificationService`（platform/notification/common/notification.ts）的最小对位。
 //
-// 官方 Severity 只有 Info/Warning/Error，status 是独立方法而非一个等级；本接口对齐该口径。
+// Severity 对位基准 notification.ts:15 `export import Severity = BaseSeverity`：
+// 直接复用 base/common/severity.h 的 foundation::Severity（含 Ignore 的完整四值），
+// 不再自造第二套三值枚举（此前丢 Ignore 属自造简化物）。status 是独立方法而非等级。
 // 实现通过 didNotify 信号推送（对位官方 onDidAddNotification 事件），UI 层订阅渲染。
 // 载荷是纯数据（无 QWidget），platform 层 headless 可测。不负责显示时长/进度条/按钮的 UI
 // 呈现，也不在 platform 层保留通知历史——那属 workbench 层职责（官方 NotificationsModel）。
 // 默认实现 NotificationService 在 workbench/services/notification/common/notificationService.h（基准分两文件）。
 
 #include "platform/instantiation/common/instantiation.h"
+#include "base/common/severity.h"
 
 #include <QDateTime>
 #include <QString>
@@ -16,12 +19,8 @@
 
 namespace nextpilot::plotscope::notification {
 
-enum class Severity
-{
-    Info,
-    Warning,
-    Error
-};
+// 对位基准 notification.ts:15 export import Severity = BaseSeverity。
+using nextpilot::plotscope::foundation::Severity;
 
 struct INotification
 {

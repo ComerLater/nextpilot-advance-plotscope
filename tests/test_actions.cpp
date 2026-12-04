@@ -145,12 +145,11 @@ int main(int argc, char **argv)
             IAction2Options d;
             int *seen;
             const IAction2Options &descriptor() const override { return d; }
-            foundation::Result<QVariant> run(const instantiation::ServicesAccessor &accessor,
-                                             const QVariantMap &) override
+            QVariant run(const instantiation::ServicesAccessor &accessor, const QVariantMap &) override
             {
                 if (accessor.get(instantiation::ServiceIdentifier<void>{"probe"}) == nullptr)
                     ++*seen; // accessor 可用（lookup 缺省返回空，但对象本身的 get 可调）
-                return foundation::Result<QVariant>{QVariant(42)};
+                return QVariant(42);
             }
         } action;
         action.d.id = QStringLiteral("test.action2");
@@ -173,9 +172,8 @@ int main(int argc, char **argv)
         OK(keybindings.sequenceFor(QStringLiteral("test.action2")) == QStringLiteral("Ctrl+2"),
            "Action2 注册键位规则（对位 registerKeybindingRule）");
 
-        foundation::Result<QVariant> out{QVariant()};
-        OK(commands.executeById(QStringLiteral("test.action2"), {}, &out, nullptr) && out.value().toInt() == 42,
-           "Action2 命令可执行且 run 结果回传");
+        const QVariant out = commands.executeById(QStringLiteral("test.action2"), {});
+        OK(out.isValid() && out.toInt() == 42, "Action2 命令可执行且 run 结果回传");
         OK(accessorSeen == 1, "Action2 run 收到可用 accessor");
 
         // 重名保护（对位基准 if (getCommand(id)) throw）：同 id 再注册应被拒。

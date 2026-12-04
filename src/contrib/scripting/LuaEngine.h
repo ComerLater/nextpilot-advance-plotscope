@@ -1,5 +1,6 @@
 #pragma once
 
+#include "contrib/common/result.h"
 #include "base/common/errors.h"
 #include "platform/commands/common/commands.h"
 

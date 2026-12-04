@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "HelloExtension.h"
 
 #include "base/common/errors.h"
@@ -58,7 +59,7 @@ HelloExtension::HelloExtension(const nextpilot::plotscope::instantiation::Servic
             [](const nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &) {
                 if (auto *statusbar = accessor.get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
                     statusbar->flash(QStringLiteral("hello from extension"));
-                return Result<QVariant>(QVariant(QStringLiteral("hello")));
+                return QVariant(QStringLiteral("hello"));
             }))
         qWarning() << "[HelloExtension] registerCommand failed: hello.say";
 }

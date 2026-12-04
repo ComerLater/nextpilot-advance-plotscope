@@ -18,7 +18,6 @@ namespace nextpilot::plotscope::workbench::settings {
 
 using nextpilot::plotscope::commands::ICommandMetadata;
 using nextpilot::plotscope::commands::ICommandService;
-using nextpilot::plotscope::foundation::Result;
 using nextpilot::plotscope::instantiation::InstantiationService;
 
 namespace {
@@ -126,24 +125,21 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
         [](const instantiation::ServicesAccessor &accessor, const QVariantMap &args) {
             auto *editors = accessor.get(Extensions::EditorService);
             if (!editors)
-                return Result<QVariant>(nextpilot::plotscope::foundation::Error{QStringLiteral("NoEditorService"),
-                                                                                QStringLiteral("编辑器服务未就绪")});
+                throw std::runtime_error("IEditorService unavailable");
             IResourceEditorInput ref{QStringLiteral("settings:"), QStringLiteral("application/json"),
                                      QStringLiteral("设置")};
             QWidget *page = editors->openEditor(SettingsEditor2::viewType(), ref);
             if (!page)
-                return nextpilot::plotscope::foundation::Result<QVariant>(nextpilot::plotscope::foundation::Error{
-                    QStringLiteral("NoView"), QStringLiteral("设置编辑器未能打开")});
+                throw std::runtime_error("settings editor could not open");
 
             const QString section = args.value(QStringLiteral("section")).toString();
             if (!section.isEmpty())
             {
                 auto *settings = qobject_cast<SettingsEditorWidget *>(page);
                 if (!settings || !settings->focusSection(section))
-                    return Result<QVariant>(nextpilot::plotscope::foundation::Error{
-                        QStringLiteral("FocusFailed"), QStringLiteral("设置分组聚焦失败")});
+                    throw std::runtime_error("settings section focus failed");
             }
-            return Result<QVariant>(QVariant(true));
+            return QVariant(true);
         });
     if (!m_commandRegistered)
         qWarning() << "[PreferencesActionsContribution] 命令注册失败: workbench.action.openSettings";

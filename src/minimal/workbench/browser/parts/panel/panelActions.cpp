@@ -1,6 +1,7 @@
 #include "workbench/browser/parts/panel/panelActions.h"
 
 #include "workbench/services/layout/browser/layoutService.h"
+#include <stdexcept>
 
 namespace nextpilot::plotscope::workbench {
 
@@ -30,18 +31,17 @@ const IAction2Options &TogglePanelAction::descriptor() const
     return m_desc;
 }
 
-foundation::Result<QVariant> TogglePanelAction::run(const instantiation::ServicesAccessor &accessor,
-                                                    const QVariantMap &)
+QVariant TogglePanelAction::run(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     // 对位 panelActions.ts：accessor.get(IWorkbenchLayoutService) → isVisible → setPartHidden。
     // 本仓"空壳首次 Ctrl+J 先建 Output"逻辑在 IWorkbenchLayoutService::setPartHidden(Panel)
     // 内承载，action 层保持基准语义（不掺本仓特例）。
     auto *layout = accessor.get(Extensions::LayoutService);
     if (!layout)
-        return foundation::fail(QStringLiteral("E_NO_LAYOUT_SERVICE"), QStringLiteral("布局服务不可用"));
+        throw std::runtime_error("IWorkbenchLayoutService unavailable");
     const bool visible = layout->isVisible(Parts::Panel);
     layout->setPartHidden(visible, Parts::Panel);
-    return foundation::Result<QVariant>{QVariant(!visible)};
+    return QVariant(!visible);
 }
 
 void registerPanelActions(commands::CommandsRegistry &commands, MenuRegistry &menus,

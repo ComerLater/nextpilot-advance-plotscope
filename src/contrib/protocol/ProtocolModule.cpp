@@ -1,3 +1,4 @@
+#include "contrib/common/result.h"
 #include "ProtocolModule.h"
 #include "ExtensionRegistration.h"
 #include "Intent.h"
