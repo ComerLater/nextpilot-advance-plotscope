@@ -280,9 +280,12 @@ public:
     std::unique_ptr<EditorGroupModel> clone() const;
     ISerializedEditorGroupModel serialize() const;
 
-    // 脏/标签/能力变化由外部转发（基准 registerEditorListeners 重发 EditorInput 事件）。
-    // 本仓 EditorInput 只有脏态回调，故只提供 dirty 转发的对位入口。
+    // 脏/标签/能力/销毁变化由外部转发（基准 registerEditorListeners 重发 EditorInput 事件）。
+    // 本仓 EditorInput 事件由宿主经这四个入口注入，逐一 fire 对应的 GroupModelChangeKind。
     void notifyEditorDirty(const EditorInputPtr &editor);
+    void notifyEditorLabel(const EditorInputPtr &editor);
+    void notifyEditorCapabilities(const EditorInputPtr &editor);
+    void notifyEditorWillDispose(const EditorInputPtr &editor);
 
 private:
     // ---- listeners（对位基准 Emitter）----

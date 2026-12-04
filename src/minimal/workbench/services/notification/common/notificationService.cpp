@@ -81,6 +81,31 @@ void NotificationService::persistFilters()
     m_storage->store(PER_SOURCE_FILTER_KEY, root, storage::StorageScope::Application);
 }
 
+storage::StorageScope NotificationService::toStorageScope(const INeverShowAgainOptions &options) const
+{
+    // 对位基准 notificationService.ts:245 toStorageScope。
+    switch (options.scope)
+    {
+        case NeverShowAgainScope::Workspace: return storage::StorageScope::Workspace;
+        case NeverShowAgainScope::Profile: return storage::StorageScope::Profile;
+        case NeverShowAgainScope::Application:
+        default: return storage::StorageScope::Application;
+    }
+}
+
+bool NotificationService::neverShowAgainDismissed(const QString &id, storage::StorageScope scope) const
+{
+    // 对位基准 storageService.getBoolean(id, scope)：已选过 "Don't Show Again" → 静默。
+    return m_storage && m_storage->getBoolean(id, scope, false);
+}
+
+void NotificationService::storeNeverShowAgain(const QString &id, storage::StorageScope scope)
+{
+    // 对位基准 storageService.store(id, true, scope, StorageTarget.USER)。
+    if (m_storage)
+        m_storage->store(id, QJsonValue(true), scope);
+}
+
 void NotificationService::setFilter(NotificationsFilter filter)
 {
     m_model.setFilter(filter);
@@ -125,19 +150,64 @@ std::unique_ptr<INotificationHandle> NotificationService::notify(const INotifica
     if (filter == NotificationsFilter::Error && item.severity != Severity::Error)
         item.priority = NotificationPriority::Silent;
 
+    // 对位基准 notificationService.ts:196-234 的 neverShowAgain 处理。
+    // 用间接 handle 槽承载闭包对 handle 的延迟引用（TS 的 let 变量在 run 时才解引用）。
+    auto handleSlot = std::make_shared<INotificationHandle *>(nullptr);
+    if (item.neverShowAgain.has_value())
+    {
+        const INeverShowAgainOptions &nsa = *item.neverShowAgain;
+        const storage::StorageScope scope = toStorageScope(nsa);
+        // 用户已选过 "Don't Show Again" → 返回 NoOpNotification（对位基准 204-207）。
+        if (neverShowAgainDismissed(nsa.id, scope))
+            return std::make_unique<NoOpNotification>();
+
+        INotificationChoice action;
+        action.label = QStringLiteral("Don't Show Again");
+        action.run = [handleSlot, id = nsa.id, scope, this]() {
+            if (*handleSlot)
+                (*handleSlot)->close();     // 先关通知（对位基准 215）
+            storeNeverShowAgain(id, scope); // 再记住选择（对位基准 218）
+        };
+        if (!nsa.isSecondary)
+            item.actions.primary.prepend(action); // primary 动作排最前（对位基准 228）
+        else
+            item.actions.secondary.append(action); // secondary 动作排最后（对位基准 230）
+    }
+
+    auto handle = m_model.addNotification(item);
+    *handleSlot = handle.get();
     Q_EMIT didNotify(item); // 本仓承载：对位 onDidAddNotification
-    return m_model.addNotification(item);
+    return handle;
 }
 
 std::unique_ptr<INotificationHandle> NotificationService::prompt(Severity severity, const QString &message,
                                                                  const QList<PromptChoice> &choices,
                                                                  const IPromptOptions &options)
 {
+    // 对位基准 notificationService.ts:258-284 的 neverShowAgain 处理。
+    QList<PromptChoice> effectiveChoices = choices;
+    if (options.neverShowAgain.has_value())
+    {
+        const INeverShowAgainOptions &nsa = *options.neverShowAgain;
+        const storage::StorageScope scope = toStorageScope(nsa);
+        if (neverShowAgainDismissed(nsa.id, scope))
+            return std::make_unique<NoOpNotification>();
+
+        PromptChoice action;
+        action.label = QStringLiteral("Don't Show Again");
+        action.run = [id = nsa.id, scope, this]() { storeNeverShowAgain(id, scope); };
+        action.isSecondary = nsa.isSecondary;
+        if (!nsa.isSecondary)
+            effectiveChoices.prepend(action); // primary 排最前
+        else
+            effectiveChoices.append(action); // secondary 排最后
+    }
+
     INotification n;
     n.severity = severity;
     n.message = message;
     // 对位基准 prompt：choices → primary（非 secondary）/secondary 行为。
-    for (const auto &choice : choices)
+    for (const auto &choice : effectiveChoices)
     {
         INotificationChoice c;
         c.label = choice.label;
@@ -165,8 +235,7 @@ std::unique_ptr<INotificationHandle> NotificationService::prompt(Severity severi
     return handle;
 }
 
-std::unique_ptr<base::IDisposable> NotificationService::status(const QString &message,
-                                                               const IStatusMessageOptions &options)
+std::unique_ptr<IStatusHandle> NotificationService::status(const QString &message, const IStatusMessageOptions &options)
 {
     auto handle = m_model.showStatusMessage(message, options);
 

@@ -159,6 +159,25 @@ struct StatusMessageViewItem
     notification::IStatusMessageOptions options;
 };
 
+// 对位基准 IStatusHandle：close() 清除当前 status 消息。C++ 用闭包承载 close。
+class StatusMessageHandle final : public notification::IStatusHandle
+{
+public:
+    explicit StatusMessageHandle(std::function<void()> onClose) : m_onClose(std::move(onClose)) {}
+    void close() override
+    {
+        if (m_onClose)
+        {
+            auto fn = std::move(m_onClose);
+            m_onClose = nullptr;
+            fn();
+        }
+    }
+
+private:
+    std::function<void()> m_onClose;
+};
+
 // 对位基准 INotificationsModel。
 class NotificationsModel
 {
@@ -177,9 +196,9 @@ public:
     // 对位基准 addNotification(notification): INotificationHandle。
     std::unique_ptr<notification::INotificationHandle> addNotification(const notification::INotification &notification);
 
-    // 对位基准 showStatusMessage(message, options): IStatusHandle → C++ IDisposable。
-    std::unique_ptr<base::IDisposable> showStatusMessage(const QString &message,
-                                                         const notification::IStatusMessageOptions &options = {});
+    // 对位基准 showStatusMessage(message, options): IStatusHandle。
+    std::unique_ptr<notification::IStatusHandle>
+    showStatusMessage(const QString &message, const notification::IStatusMessageOptions &options = {});
 
     // 对位基准 setFilter / removeFilter（global + per-source）。
     void setFilter(notification::NotificationsFilter global);

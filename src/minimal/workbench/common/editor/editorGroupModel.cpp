@@ -672,6 +672,36 @@ void EditorGroupModel::notifyEditorDirty(const EditorInputPtr &editor)
                                 std::nullopt});
 }
 
+void EditorGroupModel::notifyEditorLabel(const EditorInputPtr &editor)
+{
+    // 对位基准 registerEditorListeners → editor.onDidChangeLabel → EDITOR_LABEL。
+    const int editorIndex = indexOf(editor);
+    if (editorIndex < 0)
+        return;
+    fire(IGroupModelChangeEvent{GroupModelChangeKind::EditorLabel, editor, editorIndex, std::nullopt, std::nullopt,
+                                std::nullopt});
+}
+
+void EditorGroupModel::notifyEditorCapabilities(const EditorInputPtr &editor)
+{
+    // 对位基准 registerEditorListeners → editor.onDidChangeCapabilities → EDITOR_CAPABILITIES。
+    const int editorIndex = indexOf(editor);
+    if (editorIndex < 0)
+        return;
+    fire(IGroupModelChangeEvent{GroupModelChangeKind::EditorCapabilities, editor, editorIndex, std::nullopt,
+                                std::nullopt, std::nullopt});
+}
+
+void EditorGroupModel::notifyEditorWillDispose(const EditorInputPtr &editor)
+{
+    // 对位基准 registerEditorListeners → Event.once(editor.onWillDispose) → EDITOR_WILL_DISPOSE。
+    const int editorIndex = indexOf(editor);
+    if (editorIndex < 0)
+        return;
+    fire(IGroupModelChangeEvent{GroupModelChangeKind::EditorWillDispose, editor, editorIndex, std::nullopt,
+                                std::nullopt, std::nullopt});
+}
+
 std::unique_ptr<EditorGroupModel> EditorGroupModel::clone() const
 {
     // 对位基准 clone()：createInstance 分配新 id，随后只复制 editors/mru/preview/

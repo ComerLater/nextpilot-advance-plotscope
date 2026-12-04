@@ -12,6 +12,8 @@
 #include "platform/environment/common/environmentService.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
+#include "platform/storage/common/storage.h"
+#include "platform/storage/common/storageService.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/telemetry/common/telemetry.h"
@@ -23,6 +25,7 @@
 #include <QFile>
 #include <QList>
 #include <QString>
+#include <QTemporaryDir>
 #include <QStringList>
 #include <QTemporaryDir>
 
@@ -148,6 +151,59 @@ static void testNotification()
     CHECK(last.actions.primary.size() == 1);
     last.actions.primary.first().run();
     CHECK(chosen == 1);
+
+    // 1:1 契约：IStatusHandle —— status() 返回真实句柄，close() 清状态消息（对位基准 IStatusHandle.close）。
+    auto statusHandle = ns.status(QStringLiteral("status-handle"));
+    CHECK(statusHandle != nullptr);
+    CHECK(ns.model().statusMessage() != nullptr);
+    statusHandle->close();
+    statusHandle->close(); // 幂等
+    CHECK(ns.model().statusMessage() == nullptr);
+
+    // 1:1 契约：neverShowAgain 整族（NeverShowAgainScope / INeverShowAgainOptions / 持久化去重）。
+    // 用真实 StorageService（SQLite）验证"选过一次后不再显示"整条链路。
+    using namespace nextpilot::plotscope::storage;
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    {
+        StorageService storage(dir.path());
+        NotificationService persisted(&storage);
+        // NoOp 分支提前返回、不发 didNotify；用计数统一验证 notify/prompt 的去重。
+        int notifyCount = 0;
+        QObject::connect(&persisted, &NotificationService::didNotify, [&](const INotification &) { ++notifyCount; });
+
+        INotification once;
+        once.severity = Severity::Info;
+        once.message = QStringLiteral("只显示一次");
+        once.neverShowAgain =
+            INeverShowAgainOptions{QStringLiteral("once.id"), false, NeverShowAgainScope::Application};
+        auto h1 = persisted.notify(once);
+        CHECK(h1 != nullptr);
+        CHECK(notifyCount == 1);
+        // 首条通知带 "Don't Show Again" primary 动作（排最前）。
+        // 注意：run() 会 close 通知并令 model 回收 item，故先拷贝 action 再调用，
+        // 避免持有已释放 item 的引用（对位 Qt 通知关闭即回收的生命周期）。
+        const auto data = persisted.model().notifications().last()->data();
+        CHECK(!data.actions.primary.isEmpty());
+        CHECK(data.actions.primary.first().label == QStringLiteral("Don't Show Again"));
+        auto neverAction = data.actions.primary.first();
+        // 点击动作 → 关通知 + 把选择持久化到 SQLite。
+        neverAction.run();
+
+        // 再次 notify 同一 id → 命中 storage，返回 NoOpNotification（不发 didNotify）。
+        auto h2 = persisted.notify(once);
+        CHECK(h2 != nullptr);
+        CHECK(notifyCount == 1); // NoOp：未真正显示
+
+        // prompt 路径同样去重：已 dismissed → NoOp（不发 didNotify）。
+        IPromptOptions popts;
+        popts.neverShowAgain =
+            INeverShowAgainOptions{QStringLiteral("once.id"), false, NeverShowAgainScope::Application};
+        auto ph = persisted.prompt(Severity::Warning, QStringLiteral("p"),
+                                   {{QStringLiteral("Go"), []() {}, false, false, {}}}, popts);
+        CHECK(ph != nullptr);
+        CHECK(notifyCount == 1); // NoOp：未真正显示
+    }
 }
 
 static void testDialogs()

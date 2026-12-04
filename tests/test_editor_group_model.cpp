@@ -260,6 +260,31 @@ int main(int argc, char **argv)
         CHECK(hasKind(events, GroupModelChangeKind::GroupActive));
     }
 
+    // ---- editor label/capabilities/willDispose 转发事件（对位基准 registerEditorListeners）----
+    {
+        EditorGroupModel model;
+        IEditorOpenOptions pinned;
+        pinned.pinned = true;
+        pinned.active = true;
+        auto e = model.openEditor(in(QStringLiteral("x")), pinned).editor;
+        std::vector<IGroupModelChangeEvent> events;
+        auto sub = model.onDidModelChange([&](const IGroupModelChangeEvent &ev) { events.push_back(ev); });
+        model.notifyEditorLabel(e);
+        model.notifyEditorCapabilities(e);
+        model.notifyEditorWillDispose(e);
+        model.notifyEditorDirty(e);
+        CHECK(hasKind(events, GroupModelChangeKind::EditorLabel));
+        CHECK(hasKind(events, GroupModelChangeKind::EditorCapabilities));
+        CHECK(hasKind(events, GroupModelChangeKind::EditorWillDispose));
+        CHECK(hasKind(events, GroupModelChangeKind::EditorDirty));
+        // 事件带正确的 editor 与 index。
+        for (const auto &ev : events)
+        {
+            CHECK(ev.editor.has_value());
+            CHECK(ev.editorIndex.has_value() && *ev.editorIndex == 0);
+        }
+    }
+
     // ---- IDisposable 撤销 ----
     {
         EditorGroupModel model;

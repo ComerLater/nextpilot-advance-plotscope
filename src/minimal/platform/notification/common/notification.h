@@ -7,8 +7,9 @@
 //   INotificationSource / INotificationProperties / INotification / INotificationActions
 //   INotificationProgress / INotificationHandle / IStatusHandle
 //   IPromptChoice / IPromptChoiceWithMenu / IPromptOptions / IStatusMessageOptions
+//   INotificationProperties（neverShowAgain）/ NeverShowAgainScope / INeverShowAgainOptions
 //   INotificationSourceFilter / INotificationService
-//   NoOpNotification / NoOpProgress
+//   NoOpNotification / NoOpProgress / NoOpStatusHandle
 //
 // C++ 承载差异（合法例外，登记见 vscode-alignment.md）：
 //   - NotificationMessage(string|Error|NotificationText) → QString（富文本降级纯文本）。
@@ -29,6 +30,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace nextpilot::plotscope::notification {
@@ -49,6 +51,23 @@ enum class NotificationsFilter
 {
     Off = 0, // 无过滤
     Error,   // 仅错误通知可见（其余静默）
+};
+
+// 对位基准 notification.ts:76 NeverShowAgainScope。
+// 决定 "Don't Show Again" 的选择持久化到哪个 StorageScope。
+enum class NeverShowAgainScope
+{
+    Workspace = 0, // 当前工作区（WORKSPACE）
+    Profile,       // 同一 profile 的所有工作区（PROFILE）
+    Application,   // 跨所有 profile（APPLICATION，基准默认）
+};
+
+// 对位基准 notification.ts:96 INeverShowAgainOptions。
+struct INeverShowAgainOptions
+{
+    QString id;               // 持久化 key（必填）
+    bool isSecondary = false; // true → 放入 secondary 动作
+    NeverShowAgainScope scope = NeverShowAgainScope::Application;
 };
 
 // 对位基准 notification.ts:117 INotificationSource。
@@ -90,6 +109,9 @@ struct INotification
     bool sticky = false;    // sticky 通知不自动移除
     NotificationPriority priority = NotificationPriority::Default;
     INotificationActions actions;
+    // 对位基准 INotificationProperties.neverShowAgain：非空时通知服务加 "Don't Show Again"
+    // 动作并持久化选择（见 notificationService.notify）。
+    std::optional<INeverShowAgainOptions> neverShowAgain;
 };
 
 // 对位基准 notification.ts:222 INotificationProgress。
@@ -119,10 +141,20 @@ public:
     virtual std::unique_ptr<base::IDisposable> onDidChangeVisibility(std::function<void(bool)>) { return nullptr; }
 };
 
+// 对位基准 notification.ts:290 IStatusHandle（仅 close():void）。
+class IStatusHandle
+{
+public:
+    virtual ~IStatusHandle() = default;
+    virtual void close() = 0;
+};
+
 // 对位基准 notification.ts:388 INotificationService 的 prompt/status 便捷选项。
 struct IPromptOptions
 {
-    std::function<void()> onCancel; // 未选任何 choice 而关闭时回调
+    std::function<void()> onCancel; // 未选任何 choice 而关闭时回调（对位基准 IPromptOptions.onCancel）
+    // 对位基准 IPromptOptions extends INotificationProperties.neverShowAgain。
+    std::optional<INeverShowAgainOptions> neverShowAgain;
 };
 
 struct IStatusMessageOptions
@@ -159,6 +191,13 @@ public:
 
 private:
     NoOpProgress m_progress;
+};
+
+// 对位基准 NoOpNotification 在 status 场景的空实现：close 无副作用。
+class NoOpStatusHandle final : public IStatusHandle
+{
+public:
+    void close() override {}
 };
 
 // 对位基准 notification.ts:388 INotificationService。
@@ -210,9 +249,9 @@ public:
                                                         const QList<PromptChoice> &choices,
                                                         const IPromptOptions &options = {}) = 0;
 
-    // 对位基准 status(message, options?): IStatusHandle → C++ IDisposable 撤销句柄。
-    virtual std::unique_ptr<base::IDisposable> status(const QString &message,
-                                                      const IStatusMessageOptions &options = {}) = 0;
+    // 对位基准 status(message, options?): IStatusHandle。
+    virtual std::unique_ptr<IStatusHandle> status(const QString &message,
+                                                  const IStatusMessageOptions &options = {}) = 0;
 };
 
 } // namespace nextpilot::plotscope::notification

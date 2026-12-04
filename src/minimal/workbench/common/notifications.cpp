@@ -362,7 +362,7 @@ void NotificationsModel::removeNotification(NotificationViewItem *item)
     delete item;
 }
 
-std::unique_ptr<base::IDisposable>
+std::unique_ptr<notification::IStatusHandle>
 NotificationsModel::showStatusMessage(const QString &message, const notification::IStatusMessageOptions &options)
 {
     m_statusMessage = std::make_unique<StatusMessageViewItem>();
@@ -372,7 +372,7 @@ NotificationsModel::showStatusMessage(const QString &message, const notification
         if (entry.second)
             entry.second();
     // IStatusHandle.close → 清除当前状态消息。
-    return base::toDisposable([this]() {
+    return std::make_unique<StatusMessageHandle>([this]() {
         if (m_statusMessage)
         {
             m_statusMessage.reset();

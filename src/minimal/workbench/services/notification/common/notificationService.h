@@ -37,8 +37,7 @@ public:
     std::unique_ptr<INotificationHandle> prompt(Severity severity, const QString &message,
                                                 const QList<PromptChoice> &choices,
                                                 const IPromptOptions &options = {}) override;
-    std::unique_ptr<base::IDisposable> status(const QString &message,
-                                              const IStatusMessageOptions &options = {}) override;
+    std::unique_ptr<IStatusHandle> status(const QString &message, const IStatusMessageOptions &options = {}) override;
 
 Q_SIGNALS:
     // 本仓承载：对位官方 onDidAddNotification，兼容既有订阅测试。
@@ -47,6 +46,12 @@ Q_SIGNALS:
 private:
     void loadFilters();
     void persistFilters();
+
+    // 对位基准 NotificationService.toStorageScope(options)：neverShowAgain.scope → StorageScope。
+    storage::StorageScope toStorageScope(const INeverShowAgainOptions &options) const;
+    // 对位基准 notify/prompt 里 neverShowAgain 的持久化 key 判定。
+    bool neverShowAgainDismissed(const QString &id, storage::StorageScope scope) const;
+    void storeNeverShowAgain(const QString &id, storage::StorageScope scope);
 
     workbench::NotificationsModel m_model;
     storage::IStorageService *m_storage = nullptr; // 借用，生命周期归服务容器

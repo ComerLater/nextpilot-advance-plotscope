@@ -259,3 +259,15 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
   只落 ADS 快照与其版本；ADS 本身是基准没有的豁免项。
 - `titlebar.ribbonPage` 是 SARibbon 页签下标，基准无对应键；与 `layout.*` 一并登记在 §3「无 VSCode 对位」，不占 `workbench.` 前缀。
 - 不迁移上一版 `state/application.json` / `state/workspace.json`：仓库自建自用，无外部存量。
+
+## 11. 审计补齐（1:1 缺口回收，2026-12）
+
+严格 1:1 审计发现三处「枚举/注释声称对位、实现却缩减」的缺口，已全部正面补齐，不新增豁免项：
+
+| 缺口                        | 基准出处                                                                                                                      | 补齐内容                                                                                                                                                                                                                                                                                                 | 状态 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `neverShowAgain` 整族缺失   | `platform/notification/common/notification.ts:76/96`、`workbench/services/notification/common/notificationService.ts:196-284` | 新增 `NeverShowAgainScope` / `INeverShowAgainOptions`，`INotification` 与 `IPromptOptions` 补 `neverShowAgain` 字段；`NotificationService.notify/prompt` 实现"已选过则 NoOp"判定 + "Don't Show Again" 动作注入（primary 前置/secondary 后置），选择经 `toStorageScope` 持久化到 SQLite `IStorageService` | ✅   |
+| `IStatusHandle` 无名无实    | `platform/notification/common/notification.ts:290`                                                                            | 定义真实 `IStatusHandle`（`close()`），`status()`/`showStatusMessage()` 返回它（不再降级 `IDisposable`），新增 `StatusMessageHandle` / `NoOpStatusHandle`                                                                                                                                                | ✅   |
+| EditorGroupModel 三个死事件 | `workbench/common/editor/editorGroupModel.ts:438-489`（`registerEditorListeners`）                                            | 新增 `notifyEditorLabel` / `notifyEditorCapabilities` / `notifyEditorWillDispose` 转发入口，让 `EditorLabel` / `EditorCapabilities` / `EditorWillDispose` 三个 `GroupModelChangeKind` 真正可 fire（对位基准重发 EditorInput 事件）                                                                       | ✅   |
+
+补齐后全仓不再有"声明对位但从不 fire"的枚举值；`neverShowAgain` 的持久化走真实 storage（单测用 `QTemporaryDir` + `StorageService` 校验整条去重链路）。
