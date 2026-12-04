@@ -92,10 +92,11 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 以下两项基准有对位机制，但 C++/Qt 无对应能力，用承载形式实现，功能结果一致。登记在此避免后续审计按“基准无此名”重复误报：
 
-| 本项目                | 基准对位                                                                                                            | 为何不删/不拆                                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ViewFactory`         | 基准视图用 `SyncDescriptor<View>` + `IViewDescriptorService.registerViews`（`common/views.ts:612`）声明式实例化     | 基准 `SyncDescriptor` 只承载无参 ctor，无法注入本仓创建 QWidget 所需的 `Workbench&`/`ICommandService&`/父控件三上下文；C++ 用 `std::function` 工厂承载 |
-| `ViewProviderService` | 基准拆为 `IWebviewViewService`（`webviewViewService.ts:74`）+ `ITreeViewService`（`treeView.ts`）两个 provider 服务 | 本仓无 webview/tree 之分，视图统一是 QWidget；强拆会造两个空壳服务（违反“不自造”），故合并为一个 service 风格 id（已登记卡面形式差异第 4 条）          |
+| 本项目                        | 基准对位                                                                                                                                                                            | 为何不删/不拆                                                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ViewFactory`                 | 基准视图用 `SyncDescriptor<View>` + `IViewDescriptorService.registerViews`（`common/views.ts:612`）声明式实例化                                                                     | 基准 `SyncDescriptor` 只承载无参 ctor，无法注入本仓创建 QWidget 所需的 `Workbench&`/`ICommandService&`/父控件三上下文；C++ 用 `std::function` 工厂承载                       |
+| `ViewProviderService`         | 基准拆为 `IWebviewViewService`（`webviewViewService.ts:74`）+ `ITreeViewService`（`treeView.ts`）两个 provider 服务                                                                 | 本仓无 webview/tree 之分，视图统一是 QWidget；强拆会造两个空壳服务（违反“不自造”），故合并为一个 service 风格 id（已登记卡面形式差异第 4 条）                                |
+| `EnvironmentService::Options` | 基准 `NativeEnvironmentService` 构造函数接收 `(NativeParsedArgs, INativeEnvironmentPaths, IProductService)` 三个 DI 依赖（`platform/environment/common/environmentService.ts:310`） | TS 以对象字面量/注入传参，C++ 需具名聚合类型承载同样的启动路径与开关字段；类型为类内嵌套，作用域限定 `EnvironmentService::Options`，不与基准任何文件级类型重名，不构成新抽象 |
 
 ## 4. 值域字符串
 

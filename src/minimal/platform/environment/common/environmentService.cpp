@@ -2,6 +2,6 @@
 
 namespace nextpilot::plotscope::environment {
 
-EnvironmentService::EnvironmentService(IEnvironmentOptions options) : m_options(std::move(options)) {}
+EnvironmentService::EnvironmentService(Options options) : m_options(std::move(options)) {}
 
 } // namespace nextpilot::plotscope::environment

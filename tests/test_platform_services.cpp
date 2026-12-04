@@ -65,8 +65,8 @@ static void testWorkspace()
 static void testEnvironment()
 {
     using namespace nextpilot::plotscope::environment;
-    EnvironmentService env(EnvironmentService::IEnvironmentOptions{QStringLiteral("/app"), QStringLiteral("/data"),
-                                                                   QStringLiteral("/ext"), true});
+    EnvironmentService env(
+        EnvironmentService::Options{QStringLiteral("/app"), QStringLiteral("/data"), QStringLiteral("/ext"), true});
     CHECK(env.appRoot() == "/app");
     CHECK(env.userDataDir() == "/data");
     CHECK(env.extensionsDir() == "/ext");
@@ -188,7 +188,7 @@ static void testAccessorIntegration()
 {
     using namespace nextpilot::plotscope;
     workspace::WorkspaceService ws;
-    environment::EnvironmentService env(environment::EnvironmentService::IEnvironmentOptions{});
+    environment::EnvironmentService env(environment::EnvironmentService::Options{});
     notification::NotificationService ns;
     dialogs::DialogService dlg;
     telemetry::NullTelemetryServiceShape tm;

@@ -8,23 +8,25 @@ namespace nextpilot::plotscope::environment {
 class EnvironmentService final : public IEnvironmentService
 {
 public:
-    // 构造参数载体。基准 environmentService.ts 无此类（构造由 INativeEnvironmentPaths
-    // 等注入），本仓为 C++ 聚合传参而立；避免裸 Options 占用通用词，取具名 IEnvironmentOptions。
-    struct IEnvironmentOptions
+    // 构造参数载体：基准 environmentService.ts 的构造函数接收
+    // (NativeParsedArgs, INativeEnvironmentPaths, IProductService) 三个注入依赖，C++ 侧以聚合
+    // struct 承载同类输入。类内嵌套，作用域限定为 EnvironmentService::Options，不与基准任何
+    // 文件级类型重名——属语言承载差异（AGENTS.md 豁免第 6 条），已登记 vscode-alignment.md。
+    struct Options
     {
         QString appRoot;
         QString userDataDir;
         QString extensionsDir;
         bool isDevelopment = false;
     };
-    explicit EnvironmentService(IEnvironmentOptions options);
+    explicit EnvironmentService(Options options);
     QString appRoot() const override { return m_options.appRoot; }
     QString userDataDir() const override { return m_options.userDataDir; }
     QString extensionsDir() const override { return m_options.extensionsDir; }
     bool isDevelopment() const override { return m_options.isDevelopment; }
 
 private:
-    const IEnvironmentOptions m_options;
+    const Options m_options;
 };
 
 } // namespace nextpilot::plotscope::environment

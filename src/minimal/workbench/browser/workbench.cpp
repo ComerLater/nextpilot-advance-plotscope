@@ -196,7 +196,7 @@ void Workbench::startup()
     std::shared_ptr<const instantiation::IDescriptor> environmentDescriptor =
         std::make_shared<instantiation::SyncDescriptor<environment::IEnvironmentService>>(
             [this, settingsDir](const instantiation::ServicesAccessor &) {
-                return new environment::EnvironmentService(environment::EnvironmentService::IEnvironmentOptions{
+                return new environment::EnvironmentService(environment::EnvironmentService::Options{
                     QCoreApplication::applicationDirPath(), settingsDir,
                     m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
             });
