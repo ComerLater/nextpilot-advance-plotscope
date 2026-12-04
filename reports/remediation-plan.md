@@ -274,3 +274,28 @@
 - **纯 Ribbon 产物改名明确标识**：MenuSpec→RibbonMenu（基准 menubar 标题由控件持有、不进 MenuRegistry）、Action2MenuItem→RibbonActionMenuItem（基准是内联匿名类型 `{id:MenuId}&Omit<IMenuItem,'command'>`，C++ 需具名，含 label/icon/large 扩展）。
 - MenuRegistry 存储/接口改用派生类（appendMenuItem/getMenuItems → RibbonMenuItem；menus/menuGroupsOf → RibbonMenu/RibbonMenuGroup）。
 - 全仓聚合初始化点改构造函数（C++17 派生类不能平铺聚合初始化基类字段）：workbench.cpp、AnalysisModule.cpp、workbenchActions.cpp、extensionService.cpp、test_actions.cpp、test_gui.cpp、titlebarPart.cpp、viewPane.cpp。
+
+## 轮15：皮肤色表 1:1 复刻基准（2026-12-04）
+
+用户铁律："皮肤色表完全照抄 VSCode 的""一比一""凡是不满足的全改，不保留旧机制"。本轮把自造 ThemeTokens 静态查表彻底删除，按基准 1:1 重建。
+
+### 照抄的三层机制（对位基准原文）
+
+1. **colorUtils.h/.cpp**（对位 colorUtils.ts）：ColorIdentifier/ColorDefaults(light/dark/hcDark/hcLight)/ColorValue/ColorTransform(9 种 op)/ColorContribution/IColorRegistry/ColorRegistry(registerColor/deregisterColor/getColors/resolveDefaultColor/updateDefaultColor)/全局 colorRegistry + registerColor/getColorRegistry/executeTransform/resolveColorValue/transform 函数族(darken/lighten/transparent/withOpacity/opaque/oneOf/ifDefinedThenElse/lessProminent) + Color 算法(HSL lighten/darken、RGBA mix/makeOpaque、WCAG 相对亮度)。用 QColor 承载基准 Color 值类型（QtGui 平台形式差异，headless 可链）。
+2. **colors/\*.cpp**（对位 colors/*.ts）：baseColors/editorColors/miscColors/chartsColors 四个文件，ColorId 名 + 色值逐条照抄基准真实定义（foreground=#616161/#CCCCCC、editor.background=#ffffff/#1E1E1E、focusBorder=#0090F1/#007FD4、charts.red/blue/green 等）。hcDark/hcLight 因无高对比表裁剪为空（内容可裁剪，同 ColorScheme 裁剪）。无自造 colors.cpp 聚合文件（聚合入口并入 colorUtils.cpp，对位 colorRegistry.ts 的 export *）。
+3. **IColorTheme.getColor(id,useDefault?)**（对位 themeService.ts:40）：WorkbenchThemeService 实现 theme::IColorTheme(type/getColor/defines)，解析照抄基准——主题覆盖(扩展 contributes.colors/themeTokens)优先，未命中回退 ColorRegistry.resolveDefaultColor。
+
+### 自造 token 名/色值全删（零旧机制）
+
+本仓自造 token（window/panel/base/text/textDim/textMuted/border/grid/accent/accentText/selection*/state*/editor*/语法 scope）全部替换为基准真实 ColorId：
+
+- window→editor.background、panel→dropdown.background、base→input.background、text→foreground、textDim→descriptionForeground、textMuted→disabledForeground、border/grid→tree.indentGuidesStroke、accent→focusBorder、accentText→button.foreground、selection→list.activeSelectionBackground、selectionText→list.activeSelectionForeground。
+- stateError→errorForeground、stateWarn→editorWarning.foreground；语法 scope(keyword/string/comment/...)用基准 TextMate scope 名 + Dark+/Light+ 默认色值（本仓原色值即照抄基准，保留）。
+- QSS 占位符 $(token)、palette()、语法高亮、markersView/repl/outputView/layout/titlebar/MenuIcons/PlotThumbnails/GridPickPopup/AxesView 全部改基准 ColorId。
+- theme.h 只留 ColorScheme/ThemeTypeSelector/isDark/isHighContrast（照抄 theme.ts），ThemeTokens 类删除。
+
+### 验收
+
+- 双配置 build-ccache/build-debug + ctest 32/32 全绿。
+- 测试 ps_theme_service 补基准机制断言：registerColor 注册、resolveDefaultColor 按主题解析、useDefault=false、defines、未知 token 哨兵。
+- 目录判据：colorUtils + colors/{base,editor,misc,charts}Colors 均在基准有同路径 .ts；零自造色表类名；零自造 token 名/旧色值残留。

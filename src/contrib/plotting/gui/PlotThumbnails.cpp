@@ -18,7 +18,7 @@ QColor ink(const QColor &c) { return WorkbenchThemeService::adaptColor(c, Workbe
 QColor panelBg()
 {
     // token 用 "panel"（WorkbenchThemeService 对未知 token 返回洋红 #FF00FF，误用即缩略图发紫）。
-    return WorkbenchThemeService::themeColor(QStringLiteral("panel"));
+    return WorkbenchThemeService::themeColor(QStringLiteral("dropdown.background"));
 }
 } // namespace
 

@@ -2486,13 +2486,13 @@ int main(int argc, char *argv[])
         CHECK(tm->current() == theme::ColorScheme::LIGHT); // 缺省浅色
 
         // 同一 token 两套主题必须给出不同颜色（色表真的分了深浅）。
-        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("text")) !=
-              Theme::color(theme::ColorScheme::DARK, QStringLiteral("text")));
-        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("window")) !=
-              Theme::color(theme::ColorScheme::DARK, QStringLiteral("window")));
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("foreground")) !=
+              Theme::color(theme::ColorScheme::DARK, QStringLiteral("foreground")));
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("editor.background")) !=
+              Theme::color(theme::ColorScheme::DARK, QStringLiteral("editor.background")));
         // §12.1 契约 token 齐全；未知 token 给洋红告警色。
-        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("textDim")).isValid());
-        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("textMuted")).isValid());
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("descriptionForeground")).isValid());
+        CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("disabledForeground")).isValid());
         CHECK(Theme::color(theme::ColorScheme::LIGHT, QStringLiteral("no_such_token")) ==
               QColor(QStringLiteral("#FF00FF")));
         // 数据语义色：不同系列index、不同主题都可读且不越界。
@@ -2519,7 +2519,7 @@ int main(int argc, char *argv[])
         CHECK(*changedCount == 1);
         // 全局 QSS 真的应用到 QApplication。
         CHECK(!qApp->styleSheet().isEmpty());
-        CHECK(qApp->styleSheet().contains(Theme::color(theme::ColorScheme::DARK, QStringLiteral("text")).name()));
+        CHECK(qApp->styleSheet().contains(Theme::color(theme::ColorScheme::DARK, QStringLiteral("foreground")).name()));
 
         // theme.toggle 意图：切回浅色。
         Intent toggle;

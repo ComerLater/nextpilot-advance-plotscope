@@ -3,6 +3,7 @@
 
 #include "workbenchThemeService.h"
 #include "platform/theme/common/themeService.h"
+#include "platform/theme/common/colorUtils.h"
 #include "platform/configuration/common/configuration.h"
 #include "platform/configuration/common/configurationService.h"
 
@@ -49,7 +50,9 @@ int main(int argc, char **argv)
     check(theme.currentTheme() == QStringLiteral("dark"), "setTheme dark");
     check(changes == 1 && lastId == QStringLiteral("dark"), "onDidChangeTheme id");
 
-    for (const char *token : {"window", "panel", "border", "accent", "accentText", "text", "textDim", "textMuted"})
+    // ColorId 对位基准 colors/*.ts（registerColor 注册，IColorTheme.getColor 解析）。
+    for (const char *token : {"editor.background", "dropdown.background", "tree.indentGuidesStroke", "focusBorder",
+                              "button.foreground", "foreground", "descriptionForeground", "disabledForeground"})
     {
         const QColor color = service->color(QString::fromLatin1(token));
         check(color.isValid() && color != QColor(QStringLiteral("#FF00FF")), "builtin token color valid");
@@ -59,6 +62,35 @@ int main(int argc, char **argv)
     const QString qss = theme.styleSheet();
     check(!qss.contains(QStringLiteral("SARibbonBar")), "theme qss has no SARibbonBar selector");
     check(!qss.contains(QStringLiteral("ads--")), "theme qss has no ADS selector");
+
+    // ---- 基准色表机制断言（ColorRegistry + IColorTheme.getColor）----
+    namespace themeApi = nextpilot::plotscope::theme;
+    themeApi::ensureBuiltinColors(); // 幂等
+
+    // registerColor 注册 + resolveDefaultColor 按 theme.type 解析（对位 colorUtils.ts:220）。
+    themeApi::ColorDefaults custom;
+    custom.light = themeApi::ColorValue{QColor(QStringLiteral("#010203"))};
+    custom.dark = themeApi::ColorValue{QColor(QStringLiteral("#040506"))};
+    themeApi::registerColor("test.custom", custom, "test only");
+    const auto lightDefault = themeApi::resolveDefaultColorForScheme(themeApi::ColorScheme::LIGHT, "test.custom");
+    const auto darkDefault = themeApi::resolveDefaultColorForScheme(themeApi::ColorScheme::DARK, "test.custom");
+    check(lightDefault.has_value() && *lightDefault == QColor(QStringLiteral("#010203")), "resolveDefaultColor light");
+    check(darkDefault.has_value() && *darkDefault == QColor(QStringLiteral("#040506")), "resolveDefaultColor dark");
+
+    // 基准真实 ColorId 已注册（1:1 对位 colors/*.ts）。
+    check(themeApi::resolveDefaultColorForScheme(themeApi::ColorScheme::DARK, "foreground").has_value(),
+          "baseline foreground registered");
+    check(themeApi::resolveDefaultColorForScheme(themeApi::ColorScheme::DARK, "editor.background").has_value(),
+          "baseline editor.background registered");
+
+    // IColorTheme.getColor：useDefault=false 在未覆盖时返回空（对位 themeService.ts:55）。
+    check(!theme.getColor("foreground", false).has_value(), "getColor useDefault=false no override");
+    check(theme.getColor("foreground", true).has_value(), "getColor useDefault=true fallback");
+    check(!theme.defines("foreground"), "defines false for registry default");
+
+    // 未知 token 哨兵（本仓诊断契约：洋红，一眼可见）。
+    check(theme.color(QStringLiteral("no_such_token")) == QColor(QStringLiteral("#FF00FF")),
+          "unknown token magenta sentinel");
 
     QObject::disconnect(connection);
     theme.setTheme(QStringLiteral("light"));

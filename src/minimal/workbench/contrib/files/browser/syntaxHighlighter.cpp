@@ -1,6 +1,7 @@
 #include "syntaxHighlighter.h"
 
 #include "platform/theme/common/theme.h"
+#include "platform/theme/common/colorUtils.h"
 #include "editor/common/languages/supports/tokenization.h"
 #include "platform/theme/common/themeService.h"
 
@@ -112,10 +113,9 @@ QColor SyntaxHighlighter::colorOf(const QString &token) const
 {
     if (m_theme)
         return m_theme->color(token);
-    // 没有主题服务时按 palette 推断当前主题；取色仍只走 ThemeTokens。
-    using nextpilot::plotscope::theme::ThemeTokens;
+    // 无主题服务时按 palette 推断主题，走 ColorRegistry 默认色（对位 IColorTheme.getColor）。
     const theme::ColorScheme theme = isDarkPalette() ? theme::ColorScheme::DARK : theme::ColorScheme::LIGHT;
-    return ThemeTokens::color(theme, token);
+    return theme::resolveDefaultColorForScheme(theme, token).value_or(QColor(QStringLiteral("#FF00FF")));
 }
 
 void SyntaxHighlighter::refreshTheme()

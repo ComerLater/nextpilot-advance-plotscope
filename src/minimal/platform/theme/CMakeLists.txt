@@ -7,6 +7,12 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui)
 add_library(ps_theme STATIC
     common/theme.cpp
     common/theme.h
+    common/colorUtils.cpp
+    common/colorUtils.h
+    common/colors/baseColors.cpp
+    common/colors/editorColors.cpp
+    common/colors/miscColors.cpp
+    common/colors/chartsColors.cpp
     common/iconRegistry.cpp
     common/iconRegistry.h
     ../../editor/common/languages/supports/tokenization.cpp

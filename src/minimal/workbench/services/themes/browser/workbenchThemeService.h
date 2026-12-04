@@ -3,10 +3,13 @@
 #include "platform/configuration/common/configuration.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/theme/common/theme.h"
+#include "platform/theme/common/colorUtils.h"
 #include "workbench/services/themes/common/workbenchThemeService.h"
 #include "base/common/errors.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
+
+#include <optional>
 
 #include <QColor>
 #include <QMap>
@@ -19,7 +22,7 @@ namespace nextpilot::plotscope::workbench {
 // 主题管理：语义 token -> 双主题色值 -> QSS，一条链收口。
 //
 // 边界（契约 D6 / c6）：
-//   · **纯 token 层在 platform/theme/common**（ThemeTokens）：双主题色表、纯取色函数、
+//   · **纯 token 层在 platform/theme/common**（ColorRegistry）：基准色表注册机制、默认色解析、
 //     系列分类色与可读性适配——无状态、无 Widgets，只依赖 QtGui 值类型。
 //   · **本类留在 workbench**：当前主题状态与 Settings 持久化、扩展包兜底色、
 //     QSS/palette 生成、themeChanged 信号与 theme.* 意图认领；静态取色入口
@@ -27,14 +30,16 @@ namespace nextpilot::plotscope::workbench {
 //
 // 设计：
 //   · **token 化**：颜色以语义 token 表达（text / textDim / accent ...），
-//     十六进制色值只在 platform/theme/common 的 ThemeTokens 出现一次；
+//     十六进制色值只在 platform/theme/common/colors 的 registerColor 调用里出现一次；
 //     视图代码一律 WorkbenchThemeService::color(token) / styleSheet()，符合根 AGENTS §12.1。
 //   · **不认识第三方**：WorkbenchThemeService 只产出 token/色/QSS 并发 themeChanged；
 //     SARibbon / ADS 的换肤由绑定器订阅 themeChanged 自己套用（ARCHITECTURE §7：
 //     只有绑定器知道 SARibbon/ADS）。于是 core/host 与 GUI 第三方都不污染。
 //   · **走命令**：theme.set / theme.toggle / theme.get 由 Workbench 注册命令，
 //     与 CLI/脚本同一条命令路径；本类只提供纯操作。
-class WorkbenchThemeService final : public QObject, public IWorkbenchThemeService
+class WorkbenchThemeService final : public QObject,
+                                    public IWorkbenchThemeService,
+                                    public nextpilot::plotscope::theme::IColorTheme
 {
     Q_OBJECT
 public:
@@ -50,6 +55,14 @@ public:
     void setTheme(const QString &id) override;
     QColor color(const QString &token) const override;
     QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &themeId)> listener) override;
+
+    // --- theme::IColorTheme（对位 themeService.ts:40 IColorTheme）---
+    // 本类即当前 IColorTheme：type/getColor/defines。getColor 照抄基准——
+    // 主题覆盖（扩展 contributes.colors）优先，未命中回退 ColorRegistry.resolveDefaultColor。
+    nextpilot::plotscope::theme::ColorScheme type() const override;
+    std::optional<QColor> getColor(const nextpilot::plotscope::theme::ColorIdentifier &id,
+                                   bool useDefault = true) const override;
+    bool defines(const nextpilot::plotscope::theme::ColorIdentifier &id) const override;
 
     // --- 当前主题状态 ---
     Theme current() const { return m_current; }
@@ -77,9 +90,9 @@ public:
 
     // --- token 取色（§12.1：UI 颜色的唯一来源）---
     // 当前主题（含扩展包兜底色）见上方 IWorkbenchThemeService::color。
-    // 以下三个静态入口委托 theme::ThemeTokens（纯函数，可测试）。
+    // 静态入口委托 theme::ColorRegistry + IColorTheme（对位基准取色机制，可测试）。
     static QColor color(Theme theme, const QString &token); // 指定主题
-    static QColor seriesColor(int index, Theme theme);      // 数据语义色集中定义
+    static QColor seriesColor(int index, Theme theme);      // 数据语义色（charts.* 系列）
     static QColor adaptColor(const QColor &c, Theme theme); // 按主题微调色，保证可读
 
     // --- 进程级当前主题（供 delegate 绘制时取色）---

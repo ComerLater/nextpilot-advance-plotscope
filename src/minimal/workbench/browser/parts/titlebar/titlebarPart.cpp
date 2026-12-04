@@ -48,12 +48,12 @@ void BrowserTitlebarPart::applyTheme(const nextpilot::plotscope::workbench::IThe
 {
     if (!m_bar)
         return;
-    const QString panel = theme.color(QStringLiteral("panel")).name();
-    const QString border = theme.color(QStringLiteral("border")).name();
-    const QString textDim = theme.color(QStringLiteral("textDim")).name();
-    const QString text = theme.color(QStringLiteral("text")).name();
-    const QString accent = theme.color(QStringLiteral("accent")).name();
-    const QString accentText = theme.color(QStringLiteral("accentText")).name();
+    const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
+    const QString border = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
+    const QString textDim = theme.color(QStringLiteral("descriptionForeground")).name();
+    const QString text = theme.color(QStringLiteral("foreground")).name();
+    const QString accent = theme.color(QStringLiteral("focusBorder")).name();
+    const QString accentText = theme.color(QStringLiteral("button.foreground")).name();
     // SARibbon 专属覆盖：设给 SARibbonBar 自身（它自绘，全局 QSS 压不住）。
     // 选择器归本部件，WorkbenchThemeService 只提供 token 实色。
     m_bar->setStyleSheet(QStringLiteral(R"(

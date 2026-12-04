@@ -19,7 +19,7 @@ constexpr qreal kScale = 2.0;
 QColor ink()
 {
     // 一律走 token：切主题后重画即可，不依赖位图资源。
-    return WorkbenchThemeService::themeColor(QStringLiteral("text"));
+    return WorkbenchThemeService::themeColor(QStringLiteral("foreground"));
 }
 
 void drawBookmark(QPainter &p)

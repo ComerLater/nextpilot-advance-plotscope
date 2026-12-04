@@ -19,7 +19,7 @@ namespace nextpilot::plotscope::workbench::files {
 class SyntaxHighlighter final : public QSyntaxHighlighter
 {
 public:
-    // theme 为空时按应用 palette 判断主题、直接取 ThemeTokens；有线时经 IThemeService 取当前色。
+    // theme 为空时按应用 palette 判断主题、直接取 ColorRegistry；有线时经 IThemeService 取当前色。
     SyntaxHighlighter(QTextDocument *document, const QString &path, IThemeService *theme = nullptr);
 
     // 主题变更后重算格式并重刷（对位 VSCode tokenTheme 变更后的 re-tokenize）。

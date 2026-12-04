@@ -853,7 +853,7 @@ void AxesView::applyPalette()
         axis.setLabelColor(pal.color(QPalette::WindowText));
         // 网格色走语义 token plot.grid：主题未登记时跟随平台调色板
         // （保持明暗主题自适应；单值写死会在另一套主题下串色）。
-        const QColor gridToken = workbench::WorkbenchThemeService::resolvedColor(QStringLiteral("plot.grid"));
+        const QColor gridToken = workbench::WorkbenchThemeService::resolvedColor(QStringLiteral("charts.lines"));
         axis.setGridInk(gridToken.isValid() && gridToken != kUnknownTokenColor ? gridToken
                                                                                : pal.color(QPalette::Light));
     }

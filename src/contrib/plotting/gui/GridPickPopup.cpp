@@ -47,10 +47,10 @@ void GridPickGrid::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, false);
 
-    const QColor base = token("base");
-    const QColor border = token("border");
-    const QColor accent = token("accent");
-    const QColor dim = token("textDim");
+    const QColor base = token("input.background");
+    const QColor border = token("tree.indentGuidesStroke");
+    const QColor accent = token("focusBorder");
+    const QColor dim = token("descriptionForeground");
 
     for (int r = 1; r <= kMax; ++r)
     {
@@ -120,7 +120,7 @@ GridPickPopup::GridPickPopup(QWidget *parent) : QFrame(parent, Qt::Popup)
     m_hint->setObjectName(QStringLiteral("gridPickHint"));
     // 次要信息色：提示不该和格子抢视觉焦点（主题切换时 palette 也会跟着变）。
     QPalette pal = m_hint->palette();
-    pal.setColor(QPalette::WindowText, token("textDim"));
+    pal.setColor(QPalette::WindowText, token("descriptionForeground"));
     m_hint->setPalette(pal);
     lay->addWidget(m_hint);
 
@@ -155,8 +155,8 @@ void GridPickPopup::paintEvent(QPaintEvent *)
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     QPainterPath path;
     path.addRoundedRect(r, 4, 4);
-    p.fillPath(path, token("panel"));
-    p.setPen(QPen(token("border"), 1));
+    p.fillPath(path, token("dropdown.background"));
+    p.setPen(QPen(token("tree.indentGuidesStroke"), 1));
     p.drawPath(path);
 }
 

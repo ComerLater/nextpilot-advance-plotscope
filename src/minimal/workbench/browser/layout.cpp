@@ -185,12 +185,12 @@ QWidget *Layout::dockHost(QMainWindow *window, EditorPart *editor)
 
 void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
-    const QString panel = theme.color(QStringLiteral("panel")).name();
-    const QString border = theme.color(QStringLiteral("border")).name();
-    const QString window = theme.color(QStringLiteral("window")).name();
-    const QString accent = theme.color(QStringLiteral("accent")).name();
-    const QString textMuted = theme.color(QStringLiteral("textMuted")).name();
-    const QString text = theme.color(QStringLiteral("text")).name();
+    const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
+    const QString border = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
+    const QString window = theme.color(QStringLiteral("editor.background")).name();
+    const QString accent = theme.color(QStringLiteral("focusBorder")).name();
+    const QString textMuted = theme.color(QStringLiteral("disabledForeground")).name();
+    const QString text = theme.color(QStringLiteral("foreground")).name();
     // ADS 自带 default_linux.css 用 palette 画容器与页签，与 token 面板底色不同源。
     // 这里按 token 生成一套，四个停靠组统一为「未选中灰底、选中面板底 + 主色下划线」。
     const QString qss = QStringLiteral(R"(

@@ -49,10 +49,10 @@ namespace {
 QString severityColor(const WorkbenchThemeService &theme, const QString &level)
 {
     if (level == QStringLiteral("error"))
-        return theme.color(QStringLiteral("stateError")).name();
+        return theme.color(QStringLiteral("errorForeground")).name();
     if (level == QStringLiteral("warn"))
-        return theme.color(QStringLiteral("stateWarn")).name();
-    return theme.color(QStringLiteral("textDim")).name();
+        return theme.color(QStringLiteral("editorWarning.foreground")).name();
+    return theme.color(QStringLiteral("descriptionForeground")).name();
 }
 
 // 问题面板只收 Warning/Error（对位 VSCode Problems 默认过滤）。

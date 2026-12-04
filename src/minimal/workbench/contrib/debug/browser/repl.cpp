@@ -69,7 +69,7 @@ void Repl::appendMessage(const QString &level, const QString &source, const QStr
         return;
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
     const WorkbenchThemeService *theme = m_workbench.themeManager();
-    const QString color = theme ? theme->color(QStringLiteral("textMuted")).name() : QStringLiteral("#888888");
+    const QString color = theme ? theme->color(QStringLiteral("disabledForeground")).name() : QStringLiteral("#888888");
     m_view->appendHtml(
         QStringLiteral("<span style=\"color:%1\">[%2]</span> %3").arg(color, stamp, text.toHtmlEscaped()));
     if (!locator.isEmpty())

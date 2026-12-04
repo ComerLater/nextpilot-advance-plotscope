@@ -1,5 +1,6 @@
 #include "workbenchThemeService.h"
 #include "platform/theme/common/theme.h"
+#include "platform/theme/common/colorUtils.h"
 
 #include "platform/configuration/common/configuration.h"
 #include "platform/configuration/common/configurationService.h"
@@ -10,6 +11,7 @@
 #include <QList>
 #include <QStyleFactory>
 
+#include <optional>
 #include <utility>
 
 using namespace nextpilot::plotscope::foundation;
@@ -25,87 +27,89 @@ WorkbenchThemeService *currentInstance() { return s_instances.isEmpty() ? nullpt
 } // namespace
 
 namespace {
-// palette() 用到的内置 token 名（色表本体在 theme::ThemeTokens，这里只留取色键名）。
-const QString kWindow = QStringLiteral("window");
-const QString kPanel = QStringLiteral("panel");
-const QString kBase = QStringLiteral("base");
-const QString kText = QStringLiteral("text");
-const QString kTextDim = QStringLiteral("textDim");
-const QString kTextMuted = QStringLiteral("textMuted");
-const QString kBorder = QStringLiteral("border");
-const QString kAccent = QStringLiteral("accent");
-const QString kAccentText = QStringLiteral("accentText");
+namespace themeApi = nextpilot::plotscope::theme;
+
+// palette() 用到的 ColorId（对位 VSCode colors/*.ts 真实 ColorId；色表本体在 ColorRegistry）。
+const QString kEditorBg = QStringLiteral("editor.background");
+const QString kPanel = QStringLiteral("dropdown.background");
+const QString kInputBg = QStringLiteral("input.background");
+const QString kForeground = QStringLiteral("foreground");
+const QString kDescriptionFg = QStringLiteral("descriptionForeground");
+const QString kDisabledFg = QStringLiteral("disabledForeground");
+const QString kIndentGuide = QStringLiteral("tree.indentGuidesStroke");
+const QString kFocusBorder = QStringLiteral("focusBorder");
+const QString kButtonFg = QStringLiteral("button.foreground");
 
 // QSS 模板：颜色一律写成 $(token) 占位符，渲染时由 mapStyleSheet 替换。
 // 遵守根 AGENTS §12.2：不给 QWidget 通配背景，只给顶层容器与明确命名的面板；
 // 子控件默认透明，避免 QLabel 在 dock 选中行上盖出色块。
 const QString kGlobalQss = QStringLiteral(R"(
 QMainWindow, QDialog {
-    background: $(window);
-    color: $(text);
+    background: $(editor.background);
+    color: $(foreground);
 }
 QWidget#dockPanel, QFrame#panel {
-    background: $(panel);
-    color: $(text);
+    background: $(dropdown.background);
+    color: $(foreground);
 }
 QMenu, QToolTip {
-    background: $(panel);
-    color: $(text);
-    border: 1px solid $(border);
+    background: $(dropdown.background);
+    color: $(foreground);
+    border: 1px solid $(tree.indentGuidesStroke);
 }
 QLabel, QCheckBox, QRadioButton, QGroupBox {
-    color: $(text);
+    color: $(foreground);
 }
 QLabel[secondary="true"], QLabel#textDim {
-    color: $(textDim);
+    color: $(descriptionForeground);
 }
 QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
-    background: $(base);
-    color: $(text);
-    border: 1px solid $(border);
+    background: $(input.background);
+    color: $(foreground);
+    border: 1px solid $(tree.indentGuidesStroke);
     border-radius: 3px;
     padding: 2px 4px;
-    selection-background-color: $(selection);
-    selection-color: $(selectionText);
+    selection-background-color: $(list.activeSelectionBackground);
+    selection-color: $(list.activeSelectionForeground);
 }
 QPushButton {
-    background: $(panel);
-    color: $(text);
-    border: 1px solid $(border);
+    background: $(dropdown.background);
+    color: $(foreground);
+    border: 1px solid $(tree.indentGuidesStroke);
     border-radius: 3px;
     padding: 4px 10px;
 }
-QPushButton:hover { border-color: $(accent); }
+QPushButton:hover { border-color: $(focusBorder); }
 QPushButton:checked, QPushButton:pressed {
-    background: $(accent);
-    color: $(accentText);
+    background: $(focusBorder);
+    color: $(button.foreground);
 }
 QTreeWidget, QTreeView, QTableView, QListView {
-    background: $(base);
-    color: $(text);
-    border: 1px solid $(border);
-    gridline-color: $(grid);
-    selection-background-color: $(selection);
-    selection-color: $(selectionText);
+    background: $(input.background);
+    color: $(foreground);
+    border: 1px solid $(tree.indentGuidesStroke);
+    gridline-color: $(tree.indentGuidesStroke);
+    selection-background-color: $(list.activeSelectionBackground);
+    selection-color: $(list.activeSelectionForeground);
 }
 QHeaderView::section {
-    background: $(panel);
-    color: $(textDim);
+    background: $(dropdown.background);
+    color: $(descriptionForeground);
     border: 0;
-    border-bottom: 1px solid $(border);
+    border-bottom: 1px solid $(tree.indentGuidesStroke);
     padding: 3px 6px;
 }
 QScrollBar:vertical, QScrollBar:horizontal {
-    background: $(panel);
+    background: $(dropdown.background);
 }
 QScrollBar::handle {
-    background: $(border);
+    background: $(tree.indentGuidesStroke);
     border-radius: 3px;
 }
-QScrollBar::handle:hover { background: $(textMuted); }
+QScrollBar::handle:hover { background: $(disabledForeground); }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
-QStatusBar { color: $(textDim); }
-QSplitter::handle { background: $(border); }
+QStatusBar { color: $(descriptionForeground); }
+QSplitter::handle { background: $(tree.indentGuidesStroke); }
 )");
 
 QString themeName(WorkbenchThemeService::Theme theme)
@@ -118,6 +122,8 @@ QString themeName(WorkbenchThemeService::Theme theme)
 WorkbenchThemeService::WorkbenchThemeService(ConfigurationService &settings, QObject *parent)
     : QObject(parent), m_settings(settings)
 {
+    // 对位 colorRegistry.ts 模块加载即注册所有 colors/*。
+    themeApi::ensureBuiltinColors();
     m_current = load();
     if (!s_instances.isEmpty())
         qWarning() << "[WorkbenchThemeService] multiple instances; static delegate follows the newest one";
@@ -264,43 +270,67 @@ void WorkbenchThemeService::unregisterExtensionTokens(const QString &owner)
     rebuildExtensionTokens();
 }
 
-QColor WorkbenchThemeService::color(const QString &token) const
+// ---- theme::IColorTheme（对位 themeService.ts IColorTheme）----
+
+themeApi::ColorScheme WorkbenchThemeService::type() const { return m_current; }
+
+bool WorkbenchThemeService::defines(const themeApi::ColorIdentifier &id) const
 {
-    const QColor base = color(m_current, token);
-    // 内置色优先：table() 命中即返回；没命中才看包声明的兜底色。
-    if (base != QColor(QStringLiteral("#FF00FF")))
-        return base;
-    auto tokenIt = m_extTokens.constFind(token);
+    // 基准 defines：主题是否显式给出该色（覆盖注册表默认）。本仓：扩展 contributes 命中即定义。
+    return m_extTokens.contains(id) || m_extColors.contains(id);
+}
+
+std::optional<QColor> WorkbenchThemeService::getColor(const themeApi::ColorIdentifier &id, bool useDefault) const
+{
+    // 对位基准 IColorTheme.getColor：主题覆盖优先；未命中且 useDefault 则回退 registry defaults。
+    // 主题覆盖 1：扩展语义 token（兜底色）
+    auto tokenIt = m_extTokens.constFind(id);
     if (tokenIt != m_extTokens.constEnd())
         return tokenIt.value();
-    auto colorIt = m_extColors.constFind(token);
+    // 主题覆盖 2：扩展 contributes.colors（dark/light 双值）
+    auto colorIt = m_extColors.constFind(id);
     if (colorIt != m_extColors.constEnd())
-        return m_current == theme::ColorScheme::DARK ? colorIt.value().second : colorIt.value().first;
-    return base;
+        return m_current == themeApi::ColorScheme::DARK ? colorIt.value().second : colorIt.value().first;
+    if (!useDefault)
+        return std::nullopt;
+    // 回退：ColorRegistry 默认色（基准 resolveDefaultColor）。
+    return themeApi::getColorRegistry().resolveDefaultColor(id, *this);
+}
+
+QColor WorkbenchThemeService::color(const QString &token) const
+{
+    // 便捷包装（本仓 IThemeService::color 返回 QColor）：委托 getColor，未知色给洋红哨兵。
+    return getColor(token).value_or(QColor(QStringLiteral("#FF00FF")));
 }
 
 QColor WorkbenchThemeService::color(Theme theme, const QString &token)
 {
-    return theme::ThemeTokens::color(theme, token);
+    // 指定主题离线解析：按 scheme 查 registry defaults。
+    return themeApi::resolveDefaultColorForScheme(theme, token).value_or(QColor(QStringLiteral("#FF00FF")));
 }
 
 QColor WorkbenchThemeService::seriesColor(int index, Theme theme)
 {
-    return theme::ThemeTokens::seriesColor(index, theme);
+    // 数据系列色（charts.* 系列）：按索引循环取基准 charts 色板。
+    static const char *kSeries[] = {"charts.blue",   "charts.red",    "charts.green", "charts.orange",
+                                    "charts.purple", "charts.yellow", "charts.lines", "charts.foreground"};
+    const QString id = QString::fromLatin1(kSeries[((index % 8) + 8) % 8]);
+    const QColor base = themeApi::resolveDefaultColorForScheme(theme, id).value_or(QColor());
+    return adaptColor(base, theme);
 }
 
 QColor WorkbenchThemeService::adaptColor(const QColor &c, Theme theme)
 {
-    return theme::ThemeTokens::adaptColor(c, theme);
+    // 按主题微调保证可读：对位基准 lessProminent/lighten/darken 的 HSL 变换。
+    return theme == themeApi::ColorScheme::DARK ? themeApi::colorLighten(c, 0.18) : themeApi::colorDarken(c, 0.12);
 }
 
 QString WorkbenchThemeService::mapStyleSheet(const QString &fragment) const
 {
     QString out = fragment;
-    // 遍历整套色表，把 $(token) 换成当前主题实色。
-    const auto &t = theme::ThemeTokens::table(m_current);
-    for (auto it = t.constBegin(); it != t.constEnd(); ++it)
-        out.replace(QStringLiteral("$(") + it.key() + QStringLiteral(")"), it.value().name());
+    // 遍历 registry 全部 ColorContribution，把 $(ColorId) 换成当前主题实色。
+    for (const themeApi::ColorContribution &c : themeApi::getColorRegistry().getColors())
+        out.replace(QStringLiteral("$(") + c.id + QStringLiteral(")"), color(c.id).name());
     return out;
 }
 
@@ -310,25 +340,25 @@ QPalette WorkbenchThemeService::palette() const
 {
     // Fusion 风格完全服从 palette，故画布/SARibbon 等吃 palette 的控件靠它换肤。
     QPalette p;
-    p.setColor(QPalette::Window, color(kWindow));
-    p.setColor(QPalette::WindowText, color(kText));
-    p.setColor(QPalette::Base, color(kBase));
+    p.setColor(QPalette::Window, color(kEditorBg));
+    p.setColor(QPalette::WindowText, color(kForeground));
+    p.setColor(QPalette::Base, color(kInputBg));
     p.setColor(QPalette::AlternateBase, color(kPanel));
-    p.setColor(QPalette::Text, color(kText));
+    p.setColor(QPalette::Text, color(kForeground));
     p.setColor(QPalette::Button, color(kPanel));
-    p.setColor(QPalette::ButtonText, color(kText));
-    p.setColor(QPalette::Light, color(kTextDim));
+    p.setColor(QPalette::ButtonText, color(kForeground));
+    p.setColor(QPalette::Light, color(kDescriptionFg));
     p.setColor(QPalette::Midlight, color(kPanel));
-    p.setColor(QPalette::Mid, color(kBorder));
-    p.setColor(QPalette::Dark, color(kWindow));
-    p.setColor(QPalette::Highlight, color(kAccent));
-    p.setColor(QPalette::HighlightedText, color(kAccentText));
+    p.setColor(QPalette::Mid, color(kIndentGuide));
+    p.setColor(QPalette::Dark, color(kEditorBg));
+    p.setColor(QPalette::Highlight, color(kFocusBorder));
+    p.setColor(QPalette::HighlightedText, color(kButtonFg));
     p.setColor(QPalette::ToolTipBase, color(kPanel));
-    p.setColor(QPalette::ToolTipText, color(kText));
-    p.setColor(QPalette::PlaceholderText, color(kTextMuted));
-    p.setColor(QPalette::Disabled, QPalette::Text, color(kTextMuted));
-    p.setColor(QPalette::Disabled, QPalette::ButtonText, color(kTextMuted));
-    p.setColor(QPalette::Disabled, QPalette::WindowText, color(kTextMuted));
+    p.setColor(QPalette::ToolTipText, color(kForeground));
+    p.setColor(QPalette::PlaceholderText, color(kDisabledFg));
+    p.setColor(QPalette::Disabled, QPalette::Text, color(kDisabledFg));
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, color(kDisabledFg));
+    p.setColor(QPalette::Disabled, QPalette::WindowText, color(kDisabledFg));
     return p;
 }
 

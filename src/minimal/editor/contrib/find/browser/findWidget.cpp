@@ -3,6 +3,7 @@
 #include "editor/contrib/find/browser/findController.h"
 #include "workbench/browser/parts/editor/textEditor.h"
 #include "platform/theme/common/theme.h"
+#include "platform/theme/common/colorUtils.h"
 
 #include <QApplication>
 
@@ -162,13 +163,14 @@ void FindWidget::find(bool backwards)
 void FindWidget::setStatus(const QString &text, bool warn)
 {
     m_status->setText(text);
-    using ::nextpilot::plotscope::theme::ThemeTokens;
     const theme::ColorScheme theme = QApplication::palette().color(QPalette::Window).lightness() < 128
                                          ? theme::ColorScheme::DARK
                                          : theme::ColorScheme::LIGHT;
     QPalette palette = m_status->palette();
-    palette.setColor(QPalette::WindowText,
-                     warn ? ThemeTokens::color(theme, QStringLiteral("stateError")) : palette.text().color());
+    // 基准 errorForeground（error 语义色）。
+    const QColor errorFg =
+        theme::resolveDefaultColorForScheme(theme, QStringLiteral("errorForeground")).value_or(QColor());
+    palette.setColor(QPalette::WindowText, warn ? errorFg : palette.text().color());
     m_status->setPalette(palette);
 }
 

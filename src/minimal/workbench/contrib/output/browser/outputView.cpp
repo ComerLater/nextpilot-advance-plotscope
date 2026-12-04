@@ -22,12 +22,12 @@ namespace {
 QString levelColor(const WorkbenchThemeService &theme, const QString &level)
 {
     if (level == QStringLiteral("error"))
-        return theme.color(QStringLiteral("stateError")).name();
+        return theme.color(QStringLiteral("errorForeground")).name();
     if (level == QStringLiteral("warn"))
-        return theme.color(QStringLiteral("stateWarn")).name();
+        return theme.color(QStringLiteral("editorWarning.foreground")).name();
     if (level == QStringLiteral("debug"))
-        return theme.color(QStringLiteral("textMuted")).name();
-    return theme.color(QStringLiteral("textDim")).name();
+        return theme.color(QStringLiteral("disabledForeground")).name();
+    return theme.color(QStringLiteral("descriptionForeground")).name();
 }
 
 QString renderLine(const WorkbenchThemeService &theme, const QString &level, const QString &source, const QString &text,
@@ -44,7 +44,8 @@ QString renderLine(const WorkbenchThemeService &theme, const QString &level, con
     return QStringLiteral("<span style=\"color:%1\">[%2]</span> "
                           "<span style=\"color:%3\">%4</span> "
                           "<span style=\"color:%1\">%5</span>%6")
-        .arg(theme.color(QStringLiteral("textMuted")).name(), stamp, color, source.toHtmlEscaped(), body, tail);
+        .arg(theme.color(QStringLiteral("disabledForeground")).name(), stamp, color, source.toHtmlEscaped(), body,
+             tail);
 }
 
 } // namespace

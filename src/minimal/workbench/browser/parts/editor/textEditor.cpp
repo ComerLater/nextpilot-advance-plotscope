@@ -5,6 +5,7 @@
 #include "editor/browser/viewParts/lineNumbers/lineNumbers.h"
 #include "workbench/contrib/files/browser/syntaxHighlighter.h"
 #include "platform/theme/common/theme.h"
+#include "platform/theme/common/colorUtils.h"
 #include "platform/theme/common/themeService.h"
 
 #include <QApplication>
@@ -30,7 +31,7 @@ const QString kOpenBrackets = QStringLiteral("([{\"");
 const QString kCloseBrackets = QStringLiteral(")]}\"");
 
 // 无 VSCode 对位：VSCode 由 IColorTheme 给出当前主题；本仓 contrib 层拿不到主题服务，
-// 先按应用 palette 亮度判断，取色仍走 ThemeTokens 的 ColorId。
+// 先按应用 palette 亮度判断，取色仍走 ColorRegistry 的 ColorId。
 ::nextpilot::plotscope::theme::ColorScheme themeOfPalette()
 {
     using ::nextpilot::plotscope::theme::ColorScheme;
@@ -165,11 +166,9 @@ QColor AbstractTextEditor::colorOf(const QString &token) const
 {
     if (m_themeService)
         return m_themeService->color(token);
-    // 没有主题服务时按 palette 推断；错色也好过洋红哨兵，取色仍只走 ThemeTokens。
-    using nextpilot::plotscope::theme::ColorScheme;
-    using nextpilot::plotscope::theme::ThemeTokens;
-    const ColorScheme theme = themeOfPalette();
-    return ThemeTokens::color(theme, token);
+    // 无主题服务时按 palette 推断主题，走 ColorRegistry 默认色（对位 IColorTheme.getColor）。
+    const theme::ColorScheme theme = themeOfPalette();
+    return theme::resolveDefaultColorForScheme(theme, token).value_or(QColor(QStringLiteral("#FF00FF")));
 }
 
 int AbstractTextEditor::lineNumbersWidth() const
