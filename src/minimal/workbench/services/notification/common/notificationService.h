@@ -16,7 +16,7 @@ class NotificationService final : public QObject, public INotificationService
 public:
     explicit NotificationService(QObject *parent = nullptr);
 
-    void notify(Severity severity, const QString &message, const QString &source = QString()) override;
+    std::unique_ptr<INotificationHandle> notify(const INotification &notification) override;
 
 Q_SIGNALS:
     void didNotify(const INotification &notification);

@@ -543,7 +543,7 @@ int main(int argc, char *argv[])
             CHECK(helloGone); // core.settings 通用组仍在，扩展组消失
             const auto ins = cfgSvc->inspect(QStringLiteral("hello.verbose"));
             CHECK(!ins.declared);
-            CHECK(ins.effective.type() == QJsonValue::Undefined); // 残留不生效
+            CHECK(ins.value.type() == QJsonValue::Undefined); // 残留不生效
             // 值写在键原文空间：用户数据保留、但不按前缀误报为残留诊断。
             CHECK(application.context().settings().contains(application.context().settings().scopedKey(
                 nextpilot::plotscope::context::SettingsScope::App, QStringLiteral("hello.verbose"))));

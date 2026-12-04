@@ -53,16 +53,6 @@ bool PanelPart::toggleBottomPanel()
     return toggleArea(m_dockOf ? m_dockOf(reg::ViewContainerLocation::Panel) : nullptr);
 }
 
-bool PanelPart::auxZoneVisible() const
-{
-    return areaVisible(m_dockOf ? m_dockOf(reg::ViewContainerLocation::AuxiliaryBar) : nullptr);
-}
-
-bool PanelPart::toggleAuxZone()
-{
-    return toggleArea(m_dockOf ? m_dockOf(reg::ViewContainerLocation::AuxiliaryBar) : nullptr);
-}
-
 QWidget *PanelPart::panelWidget(reg::ViewContainerLocation location) const
 {
     ads::CDockWidget *dock = m_dockOf ? m_dockOf(location) : nullptr;

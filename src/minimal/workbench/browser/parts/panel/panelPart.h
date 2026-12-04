@@ -38,11 +38,9 @@ public:
 
     void attach(DockLookup dockOf, DocksLookup docksOf);
 
-    // 底部 Panel（Ctrl+J）/ 右侧辅助栏（Ctrl+Alt+B）。
+    // 底部 Panel（Ctrl+J）。右侧辅助栏已拆到独立 AuxiliaryBarPart（对位 VSCode 分 Part）。
     bool bottomPanelVisible() const;
     bool toggleBottomPanel();
-    bool auxZoneVisible() const;
-    bool toggleAuxZone();
 
     int panelCount() const { return m_panelCount ? m_panelCount() : 0; }
     void setPanelCount(std::function<int()> count) { m_panelCount = std::move(count); }

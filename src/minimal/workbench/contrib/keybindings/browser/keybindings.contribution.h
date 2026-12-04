@@ -18,7 +18,7 @@ namespace nextpilot::plotscope::workbench {
 using commands::CommandsRegistry;
 using commands::KeybindingConflict;
 using commands::KeybindingsRegistry;
-using ICommandMetadata = commands::ICommandMetadata;
+using CommandPresentation = commands::CommandPresentation;
 
 // 快捷键编辑器：逐条命令改当前序列，留空恢复默认。
 class KeybindingDialog : public QDialog

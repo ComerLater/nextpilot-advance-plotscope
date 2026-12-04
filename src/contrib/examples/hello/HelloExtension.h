@@ -29,6 +29,7 @@ public:
 
 private:
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_commandRegistration;
 };
 
 } // namespace nextpilot::plotscope::contrib::examples

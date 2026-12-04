@@ -1,6 +1,8 @@
 #pragma once
 
 #include "workbench/common/contributions.h"
+#include <memory>
+#include "base/common/lifecycle.h"
 
 #include <QStringList>
 
@@ -29,5 +31,6 @@ private:
     // 卸载时按 id 注销本模块注册的命令，避免命令表指向已销毁 handler。
     void onDetach() override;
     nextpilot::plotscope::workbench::ICommands *m_cmds = nullptr;
-    QStringList m_commandIds;
+    // 持有 registerCommand 返回的 IDisposable：dispose 即撤销本次注册（基准 1:1 撤销机制）。
+    QList<std::shared_ptr<base::IDisposable>> m_commandRegistrations;
 };

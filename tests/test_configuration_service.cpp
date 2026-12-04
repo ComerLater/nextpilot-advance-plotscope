@@ -89,7 +89,7 @@ int main(int argc, char **argv)
         CHECK(ins.workspace.set && ins.workspace.value.toDouble() == 7.0);
         CHECK(ins.document.set && ins.document.value.toDouble() == 9.0);
         CHECK(ins.defaultValue.toDouble() == 2.0);
-        CHECK(ins.effective.toDouble() == 9.0);
+        CHECK(ins.value.toDouble() == 9.0);
     }
     // 持久化只走 SettingsStore：值落在声明键原文（无 config/ 影子命名空间）。
     CHECK(settings.contains(settings.scopedKey(context::SettingsScope::Document, QStringLiteral("plot.lineWidth"))));
@@ -100,10 +100,10 @@ int main(int argc, char **argv)
     {
         const auto ins = svc.inspect(QStringLiteral("plot.lineWidth"));
         CHECK(!ins.user.set && !ins.workspace.set && !ins.document.set);
-        CHECK(ins.effective.toDouble() == 2.0); // 回落声明默认值
+        CHECK(ins.value.toDouble() == 2.0); // 回落声明默认值
         const auto untouched = svc.inspect(QStringLiteral("plot.accent"));
         CHECK(untouched.user.set && untouched.user.value.toString() == QStringLiteral("red"));
-        CHECK(untouched.effective.toString() == QStringLiteral("red"));
+        CHECK(untouched.value.toString() == QStringLiteral("red"));
     }
     // set Undefined = 清该层覆盖（reset 的单层形式）。
     svc.setDocumentValue(QStringLiteral("plot.lineWidth"), QJsonValue(9.0));
@@ -120,7 +120,7 @@ int main(int argc, char **argv)
         const auto ins = svc.inspect(QStringLiteral("plot.accent"));
         CHECK(!ins.declared);
         CHECK(ins.declaredOwner.isEmpty());
-        CHECK(ins.effective.type() == QJsonValue::Undefined); // 回落（无默认值可回）
+        CHECK(ins.value.type() == QJsonValue::Undefined); // 回落（无默认值可回）
         // 用户数据不删：残留值仍在键原文空间（无 config/ 影子键）。
         CHECK(settings.contains(settings.scopedKey(context::SettingsScope::App, QStringLiteral("plot.accent"))));
     }
@@ -180,7 +180,7 @@ int main(int argc, char **argv)
         {
             const auto ins = svc.inspect(QStringLiteral("s.application"));
             CHECK(ins.workspace.set && ins.workspace.value.toDouble() == 50.0);
-            CHECK(ins.user.set && ins.effective.toDouble() == 11.0);
+            CHECK(ins.user.set && ins.value.toDouble() == 11.0);
             CHECK(ins.scope == QLatin1String("application"));
         }
         svc.reset(QStringLiteral("s.application"));
@@ -209,7 +209,7 @@ int main(int argc, char **argv)
         svc.setUserValue(QStringLiteral("n.key"), QJsonValue(QJsonValue::Null));
         const auto ins = svc.inspect(QStringLiteral("n.key"));
         CHECK(ins.user.set);                             // null = 该层显式设置（重置语义），不是未设置
-        CHECK(ins.effective.type() == QJsonValue::Null); // 覆盖默认值 "d"
+        CHECK(ins.value.type() == QJsonValue::Null);     // 覆盖默认值 "d"
         svc.reset(QStringLiteral("n.key"));
         CHECK(toolbox.unmountContribution(QStringLiteral("n")));
     }

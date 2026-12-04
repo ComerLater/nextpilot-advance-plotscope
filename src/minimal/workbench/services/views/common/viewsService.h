@@ -52,9 +52,18 @@ public:
     virtual bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
                                       const QString &owner) = 0;
 
-    // 打开视图内容（VSCode 对位 `IViewsService.openView`）：工作台侧实现负责
-    // 创建（工厂经 registerViewProvider 注册）与摆放，未注册返回 nullptr。
-    virtual QWidget *openView(const QString &viewId) = 0;
+    // 对位基准 openView<T>(id, focus?): Promise<T|null>。C++ 承载：同步返回 QWidget*
+    // （Promise → 同步、T extends IView → QWidget，语言差异）；focus=true 时置前聚焦。
+    virtual QWidget *openView(const QString &viewId, bool focus = false) = 0;
+
+    // 对位基准 closeView(id)：关闭单个已打开视图。
+    virtual void closeView(const QString &viewId) = 0;
+
+    // 对位基准 isViewVisible(id)：视图是否已打开且可见。
+    virtual bool isViewVisible(const QString &viewId) const = 0;
+
+    // 对位基准 getActiveViewWithId(id)：已打开的活实例（未打开返回 nullptr）。
+    virtual QWidget *getActiveViewWithId(const QString &viewId) const = 0;
 
     // owner 反激活/卸载时关闭它已打开的视图：撤 dock、侧栏页登记与活实例簿记。
     // 返回实际关闭数量；声明面由调用方随后 `ViewsRegistry::undeclare(owner)` 撤。

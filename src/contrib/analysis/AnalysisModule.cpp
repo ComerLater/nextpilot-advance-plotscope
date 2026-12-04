@@ -129,16 +129,16 @@ public:
         m_menus->removeMenuItems(m_menuId, m_menuOwner);
         int order = 100;
         for (const QString &app : recents())
-            m_menus->appendMenuItem(m_menuId,
-                                    nextpilot::plotscope::workbench::RibbonMenuItem{
-                                        makeEntry(app, QStringLiteral("最近使用"), order++),
-                                        QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
+            (void)m_menus->appendMenuItem(m_menuId,
+                                          nextpilot::plotscope::workbench::RibbonMenuItem{
+                                              makeEntry(app, QStringLiteral("最近使用"), order++),
+                                              QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
         order = 200;
         for (const QString &app : favorites())
-            m_menus->appendMenuItem(m_menuId,
-                                    nextpilot::plotscope::workbench::RibbonMenuItem{
-                                        makeEntry(app, QStringLiteral("收藏"), order++),
-                                        QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
+            (void)m_menus->appendMenuItem(m_menuId,
+                                          nextpilot::plotscope::workbench::RibbonMenuItem{
+                                              makeEntry(app, QStringLiteral("收藏"), order++),
+                                              QStringLiteral("ribbon.group.analysis.apps"), QString(), m_menuOwner});
     }
 
 public:
@@ -322,9 +322,10 @@ void AnalysisModule::initialize(InstantiationService &services)
                             nextpilot::plotscope::workbench::MenuId::menubar(QStringLiteral("ribbon.page.analysis")),
                             kDynamicProvider);
     auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
-        m_commandIds.append(id);
-        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        m_commandRegistrations.append(std::shared_ptr<base::IDisposable>(
+            nextpilot::plotscope::commands::commandsRegistry()
+                .registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id))
+                .release()));
     };
     reg(QStringLiteral("analysis.run"), m_handler);
     reg(QStringLiteral("analysis.favorite"), m_handler);
@@ -374,9 +375,10 @@ IExtensionContributions AnalysisModule::contributes() const
 
 void AnalysisModule::onDetach()
 {
-    for (const QString &id : m_commandIds)
-        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
-    m_commandIds.clear();
+    for (const auto &registration : m_commandRegistrations)
+        if (registration)
+            registration->dispose();
+    m_commandRegistrations.clear();
 }
 
 #include "AnalysisModule.moc"

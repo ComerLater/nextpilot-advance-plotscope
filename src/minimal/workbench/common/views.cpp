@@ -152,6 +152,59 @@ QList<IView> ViewsRegistry::viewsIn(const QString &containerId) const
     return out;
 }
 
+// === 基准命名薄壳实现（对位 IViewContainersRegistry / IViewsRegistry）===
+QList<IViewContainer> ViewsRegistry::getViewContainers(ViewContainerLocation location) const
+{
+    QList<IViewContainer> out;
+    const QString area = viewContainerLocationName(location);
+    for (const auto &c : m_containers)
+        if (toViewContainerLocation(c.area) == location || c.area == area)
+            out.append(c);
+    return out;
+}
+
+IViewContainer ViewsRegistry::registerViewContainer(const IViewContainer &descriptor, ViewContainerLocation location,
+                                                    const QString &owner)
+{
+    IViewContainer c = descriptor;
+    c.owner = owner;
+    if (c.area.isEmpty())
+        c.area = viewContainerLocationName(location);
+    m_containers.append(c);
+    if (!m_ownerOrder.contains(owner))
+        m_ownerOrder.append(owner);
+    return c;
+}
+
+void ViewsRegistry::deregisterViewContainer(const IViewContainer &container, const QString &owner)
+{
+    for (int i = m_containers.size() - 1; i >= 0; --i)
+        if (m_containers.at(i).id == container.id && (owner.isEmpty() || m_containers.at(i).owner == owner))
+            m_containers.removeAt(i);
+}
+
+void ViewsRegistry::registerViews(const QList<IView> &views, const IViewContainer &container, const QString &owner)
+{
+    for (auto v : views)
+    {
+        v.container = container.id;
+        v.owner = owner;
+        m_views.append(v);
+    }
+    if (!m_ownerOrder.contains(owner))
+        m_ownerOrder.append(owner);
+}
+
+void ViewsRegistry::deregisterViews(const QList<IView> &views, const IViewContainer &container)
+{
+    for (const auto &v : views)
+        for (int i = m_views.size() - 1; i >= 0; --i)
+            if (m_views.at(i).id == v.id && m_views.at(i).container == container.id)
+                m_views.removeAt(i);
+}
+
+QList<IView> ViewsRegistry::getViews(const IViewContainer &container) const { return viewsIn(container.id); }
+
 ViewsRegistry &viewsRegistry()
 {
     // 对位 VSCode `Registry.as<IViewsRegistry>(Extensions.ViewsRegistry)`：进程级单例，

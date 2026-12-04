@@ -56,22 +56,44 @@ public:
     template <typename T, typename = std::enable_if_t<std::is_base_of_v<IDisposable, std::decay_t<T>>>>
     T *add(T *disposable)
     {
-        if (disposable)
-            m_disposables.emplace_back(disposable);
+        if (!disposable)
+            return disposable;
+        if (m_isDisposed)
+        {
+            // 对位基准 add()：已 dispose 时入参立即释放（避免泄漏）。
+            disposable->dispose();
+            return disposable;
+        }
+        m_disposables.emplace_back(disposable);
         return disposable;
     }
 
     template <typename T, typename = std::enable_if_t<std::is_base_of_v<IDisposable, std::decay_t<T>>>>
     std::shared_ptr<T> add(std::shared_ptr<T> disposable)
     {
-        if (disposable)
-            m_disposables.emplace_back(disposable);
+        if (!disposable)
+            return disposable;
+        if (m_isDisposed)
+        {
+            disposable->dispose();
+            return disposable;
+        }
+        m_disposables.emplace_back(disposable);
         return disposable;
     }
 
+    // 对位基准 dispose()：幂等（_isDisposed 短路），标记后 clear 内容。
     void dispose() override
     {
-        // 对位基准 clear()：先清空容器再逐个释放，避免重入。
+        if (m_isDisposed)
+            return;
+        m_isDisposed = true;
+        clear();
+    }
+
+    // 对位基准 clear()：只释放内容，不标记 disposed（可继续 add）。
+    void clear()
+    {
         auto disposables = std::move(m_disposables);
         m_disposables.clear();
         for (auto &d : disposables)
@@ -79,11 +101,11 @@ public:
                 d->dispose();
     }
 
-    void clear() { dispose(); }
-    bool isDisposed() const { return m_disposables.empty(); }
+    bool isDisposed() const { return m_isDisposed; }
 
 private:
     std::vector<std::shared_ptr<IDisposable>> m_disposables;
+    bool m_isDisposed = false;
 };
 
 // 对位基准 lifecycle.ts:565 MutableDisposable：持有可替换的单个 IDisposable。
@@ -94,26 +116,33 @@ public:
     MutableDisposable(const MutableDisposable &) = delete;
     MutableDisposable &operator=(const MutableDisposable &) = delete;
 
+    // 对位基准 MutableDisposable.value setter：已 dispose 或与当前值相等时为 no-op。
     void set(std::shared_ptr<T> value)
     {
+        if (m_isDisposed || value == m_value)
+            return;
         if (m_value)
             m_value->dispose();
         m_value = std::move(value);
     }
 
-    T *value() const { return m_value.get(); }
+    T *value() const { return m_isDisposed ? nullptr : m_value.get(); }
 
-    void clear()
+    void clear() { set(nullptr); }
+
+    void dispose() override
     {
+        if (m_isDisposed)
+            return;
+        m_isDisposed = true;
         if (m_value)
             m_value->dispose();
         m_value.reset();
     }
 
-    void dispose() override { clear(); }
-
 private:
     std::shared_ptr<T> m_value;
+    bool m_isDisposed = false;
 };
 
 // 对位基准 lifecycle.ts:526 Disposable：register/dispose 成对，派生类经 register 托管。

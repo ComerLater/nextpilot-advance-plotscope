@@ -91,6 +91,7 @@ class IThemeService;
 class IExtensionService;
 class IExtensionService;
 class IViewsService;
+class IViewDescriptorService;
 class IEditorService;
 }
 
@@ -114,6 +115,7 @@ using commands::KeybindingConflict;
 using commands::KeybindingsRegistry;
 
 class ActivitybarPart;
+class AuxiliaryBarPart;
 class EditorPart;
 class Layout;
 class PanelPart;
@@ -226,10 +228,14 @@ public:
     ActivitybarPart *activitybarPart() const { return m_parts.activitybar.get(); }
     SidebarPart *sidebarPart() const { return m_parts.sidebar.get(); }
     PanelPart *panelPart() const { return m_parts.panel.get(); }
+    AuxiliaryBarPart *auxiliaryBarPart() const { return m_parts.auxiliaryBar.get(); }
     EditorPart *editorPart() const { return m_parts.editor.get(); }
     ViewPane *viewPane() const { return m_parts.viewPane.get(); }
     // 工作台内工作台服务（诊断/测试用；模块侧按名字从服务容器取，不从这里伸手）。
     nextpilot::plotscope::workbench::IViewsService *viewsService() const { return m_viewsService; }
+    // 对位 VSCode IViewDescriptorService（视图描述查询面，ViewsService 的第二接口子对象）。
+    // 实现在 .cpp（ViewsService 在此为不完整类型，static_cast 到第二基类需完整定义）。
+    nextpilot::plotscope::workbench::IViewDescriptorService *viewDescriptorService() const;
     // 组合根持有的三个独立视图注册表（对位基准三个 registry/service，无聚合 facade）。
     nextpilot::plotscope::workbench::ViewsRegistry *viewsRegistry() const { return m_viewsRegistry; }
     nextpilot::plotscope::workbench::ViewProviderService *viewProviderService() const { return m_viewProviderService; }
@@ -351,6 +357,7 @@ private:
         std::unique_ptr<ActivitybarPart> activitybar;
         std::unique_ptr<SidebarPart> sidebar;
         std::unique_ptr<PanelPart> panel;
+        std::unique_ptr<AuxiliaryBarPart> auxiliaryBar;
         std::unique_ptr<EditorPart> editor;
         std::unique_ptr<StatusbarPart> statusbar;
         std::unique_ptr<ViewPane> viewPane;

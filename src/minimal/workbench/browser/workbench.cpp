@@ -36,6 +36,7 @@
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
 #include "parts/panel/panelPart.h"
+#include "parts/auxiliarybar/auxiliaryBarPart.h"
 #include "parts/titlebar/titlebarPart.h"
 #include "parts/sidebar/sidebarPart.h"
 #include "parts/views/viewPane.h"
@@ -106,7 +107,7 @@
 
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::workbench;
-using nextpilot::plotscope::commands::ICommandMetadata;
+using nextpilot::plotscope::commands::CommandPresentation;
 using namespace nextpilot::plotscope::product;
 using nextpilot::plotscope::configuration::ConfigurationScope;
 using nextpilot::plotscope::storage::StorageScope;
@@ -229,8 +230,8 @@ void Workbench::startup()
     m_storageService = accessor.get(Extensions::StorageService);
     m_workspaceService = accessor.get(Extensions::WorkspaceService);
     m_notificationService = accessor.get(Extensions::NotificationService);
-    // 命令服务先取：容器按创建逆序 dispose，扩展析构会反注册自己的命令
-    // （HelloExtension::dispose -> unregisterCommand），必须早于命令服务销毁。
+    // 命令服务先取：容器按创建逆序 dispose，扩展析构会 dispose 自己注册命令的 IDisposable
+    // （HelloExtension::dispose -> m_commandRegistration->dispose()），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));
     m_extensionService = accessor.get(Extensions::ExtensionService);
     // 三个 Registry 走模块级/进程级单例访问器（对位 VSCode export const / Registry.as / INSTANCE），
@@ -364,13 +365,13 @@ void Workbench::declareViewToggleCommands()
                 if (!m_commandService)
                     continue;
                 auto &commandRegistry = m_commandService->registry();
-                ICommandMetadata toggle;
+                CommandPresentation toggle;
                 toggle.id = a.id;
                 toggle.title = a.label;
                 toggle.category = QStringLiteral("视图");
                 toggle.icon = a.icon;
                 toggle.provider = QStringLiteral("app.shell");
-                (void)commandRegistry.addCommandMetadata(toggle);
+                (void)commandRegistry.addCommandPresentation(toggle);
                 const QString toggleId = a.id;
                 commandRegistry.registerCommand(toggleId, [this, toggleId](const QVariantMap &) {
                     QString error;
@@ -382,12 +383,12 @@ void Workbench::declareViewToggleCommands()
                 // 元数据就位后再挂菜单项，避免 menuChanged 触发的首次 rebuild 读到无元数据项。
                 const QString pageId = groupPage.value(a.slotId);
                 if (!pageId.isEmpty())
-                    m_menuRegistry->appendMenuItem(
+                    (void)m_menuRegistry->appendMenuItem(
                         nextpilot::plotscope::workbench::MenuId::menubar(pageId),
                         nextpilot::plotscope::workbench::RibbonMenuItem{a.id, a.slotId, QString(), QVariant(), a.order,
                                                                         QStringLiteral("core.workbench")});
                 // 对位基准：动态命令显式贡献到 MenuId.CommandPalette，供命令面板按贡献点收集。
-                m_menuRegistry->appendMenuItem(
+                (void)m_menuRegistry->appendMenuItem(
                     nextpilot::plotscope::workbench::MenuId::commandPalette(),
                     nextpilot::plotscope::workbench::RibbonMenuItem{a.id, QString(), QString(), QVariant(), 0,
                                                                     QStringLiteral("core.workbench")});
@@ -425,6 +426,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_parts.activitybar = std::make_unique<ActivitybarPart>();
     m_parts.sidebar = std::make_unique<SidebarPart>();
     m_parts.panel = std::make_unique<PanelPart>();
+    m_parts.auxiliaryBar = std::make_unique<AuxiliaryBarPart>();
     m_parts.editor = std::make_unique<EditorPart>();
     m_parts.statusbar = std::make_unique<StatusbarPart>();
     m_parts.viewPane = std::make_unique<ViewPane>();
@@ -448,11 +450,16 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             return m_layout->docksByArea().value(location);
         });
     m_parts.panel->setPanelCount([this]() { return int(m_layout->panels().size()); });
+    // 辅助栏 Part 独立持有显隐契约（对位 VSCode AuxiliaryBarPart），停靠仍走 Layout。
+    m_parts.auxiliaryBar->attach([this](nextpilot::plotscope::workbench::ViewContainerLocation location) {
+        return m_layout->panels().value(location, nullptr);
+    });
     // 状态栏由 QMainWindow 懒建；读数与写入面归 StatusbarPart。
     m_parts.statusbar->attach(statusBar());
     for (Part *part : {static_cast<Part *>(m_parts.ribbon.get()), static_cast<Part *>(m_parts.activitybar.get()),
                        static_cast<Part *>(m_parts.sidebar.get()), static_cast<Part *>(m_parts.panel.get()),
-                       static_cast<Part *>(m_parts.editor.get()), static_cast<Part *>(m_parts.statusbar.get())})
+                       static_cast<Part *>(m_parts.auxiliaryBar.get()), static_cast<Part *>(m_parts.editor.get()),
+                       static_cast<Part *>(m_parts.statusbar.get())})
         m_layout->registerPart(part);
     // ADS 建好后的通栏拼装（ActivityBarCompositeBar | dock 容器）归 Workbench（本窗口）。
     m_layout->setDockCreatedHandler([this]() { ensureActivityShell(); });
@@ -802,7 +809,7 @@ bool Workbench::isVisible(Parts part) const
     {
         case Parts::Sidebar: return m_parts.sidebar ? m_parts.sidebar->visible() : false;
         case Parts::Panel: return m_parts.panel ? m_parts.panel->bottomPanelVisible() : false;
-        case Parts::AuxiliaryBar: return m_parts.panel ? m_parts.panel->auxZoneVisible() : false;
+        case Parts::AuxiliaryBar: return m_parts.auxiliaryBar ? m_parts.auxiliaryBar->isVisible() : false;
         case Parts::Activitybar:
         case Parts::Editor:
         case Parts::Statusbar:
@@ -836,8 +843,8 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
             break;
         }
         case Parts::AuxiliaryBar:
-            if (m_parts.panel)
-                m_parts.panel->toggleAuxZone();
+            if (m_parts.auxiliaryBar)
+                (void)m_parts.auxiliaryBar->toggle();
             break;
         default: return false;
     }
@@ -934,13 +941,15 @@ void Workbench::buildCommandLayer()
         {"workbench.action.splitEditor", "Ctrl+\\", ""},
     };
     for (const DefaultBinding &binding : kDefaults)
-        m_keybindings->setDefault(QString::fromLatin1(binding.id), QString::fromLatin1(binding.sequence),
-                                  QString::fromLatin1(binding.when));
+        (void)m_keybindings->registerKeybindingRule(
+            QString::fromLatin1(binding.id), QString::fromLatin1(binding.sequence), QString::fromLatin1(binding.when));
+    // 对位基准 commandsQuickAccess.ts:281 ShowAllCommandsAction 的 secondary:[F1]。
+    m_keybindings->registerSecondary(QStringLiteral("workbench.action.showCommands"), QStringLiteral("F1"));
 
     const QStringList activities = m_parts.activitybar->activityIds();
     for (int i = 0; i < activities.size() && i < 9; ++i)
-        m_keybindings->setDefault(QStringLiteral("activity.activate.%1").arg(activities.at(i)),
-                                  QStringLiteral("Ctrl+%1").arg(i + 1));
+        (void)m_keybindings->registerKeybindingRule(QStringLiteral("activity.activate.%1").arg(activities.at(i)),
+                                                    QStringLiteral("Ctrl+%1").arg(i + 1));
 
     applyKeybindingConfig();
     rebuildKeybindingActions();
@@ -1107,9 +1116,9 @@ void Workbench::registerShellCommands()
         });
     };
 
-    for (const ICommandMetadata &command : m_commands->commandMetadata())
+    for (const CommandPresentation &command : m_commands->commandPresentations())
     {
-        if (command.provider != QStringLiteral("app.shell") || m_commands->contains(command.id))
+        if (command.provider != QStringLiteral("app.shell") || m_commands->hasHandler(command.id))
             continue;
         route(command.id);
     }
@@ -1121,20 +1130,21 @@ void Workbench::registerShellCommands()
         const ActivityItem spec = m_parts.activitybar->activitySpec(activityId);
         const QString label = spec.id.isEmpty() ? activityId : spec.label;
         const QString id = QStringLiteral("activity.activate.%1").arg(activityId);
-        if (m_commands->contains(id))
+        if (m_commands->hasHandler(id))
             continue;
-        ICommandMetadata command;
+        CommandPresentation command;
         command.id = id;
         command.title = QStringLiteral("转到 %1").arg(label);
         command.category = QStringLiteral("导航");
         command.provider = QStringLiteral("app.shell");
-        (void)m_commands->addCommandMetadata(command);
+        (void)m_commands->addCommandPresentation(command);
         route(id);
         // 对位基准：动态命令显式贡献到 MenuId.CommandPalette，供命令面板按贡献点收集。
         if (m_menuRegistry)
-            m_menuRegistry->appendMenuItem(nextpilot::plotscope::workbench::MenuId::commandPalette(),
-                                           nextpilot::plotscope::workbench::RibbonMenuItem{
-                                               id, QString(), QString(), QVariant(), 0, QStringLiteral("app.shell")});
+            (void)m_menuRegistry->appendMenuItem(
+                nextpilot::plotscope::workbench::MenuId::commandPalette(),
+                nextpilot::plotscope::workbench::RibbonMenuItem{id, QString(), QString(), QVariant(), 0,
+                                                                QStringLiteral("app.shell")});
     }
 }
 
@@ -1195,7 +1205,7 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
         if (id.isEmpty())
             continue;
         // 只贡献但未声明元数据的命令不入面板（对位基准 action.item.title 缺失时跳过）。
-        const ICommandMetadata *command = m_commands->getCommandMetadata(id);
+        const CommandPresentation *command = m_commands->getCommandPresentation(id);
         if (!command)
             continue;
 
@@ -1468,7 +1478,7 @@ bool Workbench::executeCommand(const QString &id, QString *error)
     QString reason;
     if (m_menuRegistry)
     {
-        const ICommandMetadata *meta = m_commands->getCommandMetadata(id);
+        const CommandPresentation *meta = m_commands->getCommandPresentation(id);
         if (meta && !meta->when.isEmpty() &&
             !commands::contextKeyService().whenExpr(meta->when).evaluate(commands::contextKeyService()))
             reason = QStringLiteral("命令当前不可用: %1").arg(meta->when);
@@ -1573,7 +1583,7 @@ void Workbench::rebuildKeybindingActions()
     const QStringList ids = m_keybindings->commandIds();
     for (const QString &id : ids)
     {
-        if (!m_commands->contains(id))
+        if (!m_commands->hasHandler(id))
             continue;
         const QString sequence = m_keybindings->sequenceFor(id);
         if (sequence.isEmpty() || KeybindingsRegistry::isChord(sequence))
@@ -1582,19 +1592,26 @@ void Workbench::rebuildKeybindingActions()
         if (id == QStringLiteral("workbench.action.nextEditor") ||
             id == QStringLiteral("workbench.action.closeActiveEditor"))
             continue;
-        if (used.contains(sequence))
-            continue; // 冲突的第二个绑定不注册；Palette 会标“(冲突)”
-        used.insert(sequence);
-
         // 全局快捷键载体不是动作栏视图项（基准 keybindings 不走 ActionBar），直接建 QAction，
         // 由 Workbench 父子树持有，避免把它误登记进 ActionBar 账本。
-        auto *action = new QAction(this);
-        action->setObjectName(QStringLiteral("command.action.%1").arg(id));
-        action->setShortcut(QKeySequence(sequence));
-        action->setShortcutContext(Qt::WindowShortcut);
-        addAction(action);
-        connect(action, &QAction::triggered, this, [this, id]() { (void)executeCommand(id); });
-        m_keybindingActions.append(action);
+        // primary + secondary 并列注册（对位基准 keybinding.secondary，如 showCommands 的 F1）。
+        auto installShortcut = [this, &used, id](const QString &seq) {
+            if (seq.isEmpty() || KeybindingsRegistry::isChord(seq))
+                return;
+            if (used.contains(seq))
+                return; // 冲突的绑定不注册；Palette 会标“(冲突)”
+            used.insert(seq);
+            auto *action = new QAction(this);
+            action->setObjectName(QStringLiteral("command.action.%1").arg(id));
+            action->setShortcut(QKeySequence(seq));
+            action->setShortcutContext(Qt::WindowShortcut);
+            addAction(action);
+            connect(action, &QAction::triggered, this, [this, id]() { (void)executeCommand(id); });
+            m_keybindingActions.append(action);
+        };
+        installShortcut(sequence);
+        for (const QString &secondary : m_keybindings->secondariesFor(id))
+            installShortcut(secondary);
     }
 }
 
@@ -1657,7 +1674,7 @@ bool Workbench::eventFilter(QObject *watched, QEvent *event)
             }
             return SARibbonMainWindow::eventFilter(watched, event);
         }
-        if (m_commands->contains(id))
+        if (m_commands->hasHandler(id))
         {
             (void)executeCommand(id);
             return true;
@@ -1683,7 +1700,7 @@ bool Workbench::eventFilter(QObject *watched, QEvent *event)
         if (!KeybindingsRegistry::isChord(it.value()))
             continue;
         const QStringList steps = KeybindingsRegistry::chordSteps(it.value());
-        if (steps.size() == 2 && steps.at(0) == sequence && m_commands->contains(it.key()))
+        if (steps.size() == 2 && steps.at(0) == sequence && m_commands->hasHandler(it.key()))
         {
             m_pendingChordCommand = it.key();
             const int token = ++m_chordToken;
@@ -2014,6 +2031,12 @@ Workbench::ContributionDump Workbench::contributionDump() const
         }
     }
     return out;
+}
+
+// 对位 VSCode IViewDescriptorService getter（ViewsService 在此有完整定义，可 static_cast 第二基类）。
+IViewDescriptorService *Workbench::viewDescriptorService() const
+{
+    return m_views ? static_cast<IViewDescriptorService *>(m_views) : nullptr;
 }
 
 } // namespace nextpilot::plotscope::workbench

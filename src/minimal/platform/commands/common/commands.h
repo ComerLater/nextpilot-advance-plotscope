@@ -1,60 +1,110 @@
 #pragma once
 
-// commands.h —— 对位 VSCode src/vs/platform/commands/common/commands.ts。
-// 该文件在基准同时定义 ICommandService(commands.ts:22) / ICommandMetadata / CommandsRegistry(commands.ts:67)。
-// 本仓按管理员 52586169 第1步把 CommandsRegistry.h 并入此处，不另立文件。
-// 类名/方法签名保持 PascalCase 不变。
-
-// VSCode `ICommandService` 对位：命令的注册、执行与元数据都在 platform/commands，
-// 不再由 workbench 的 ICommands 反向定义（platform 不认识 workbench）。
+// commands.h —— 对位 VSCode src/vs/platform/commands/common/commands.ts（1:1）。
 //
-// 命令 = handler（`CommandsRegistry`）+ 展示元数据（同 id 空间）；元数据只描述
-// 标题/分类/图标/when/shortcut，供菜单、命令面板、快捷键编辑器读取。
+// 该文件在基准同时定义 ICommandService(commands.ts:22) / ICommand(commands.ts:33) /
+// ICommandMetadata(commands.ts:39) / ICommandRegistry(commands.ts:58) / CommandsRegistry(commands.ts:67)。
+// 本仓按管理员 52586169 第1步把 CommandsRegistry.h 并入此处，不另立文件。
+// 类名/方法签名保持 PascalCase；语义、字段、契约逐条对位基准，不保留自造简化物。
+//
+// === 对位关系（commands.ts 行号）===
+//   ICommandService.executeCommand        → commands.ts:22-27
+//   ICommandHandler                        → commands.ts:31
+//   ICommand { id, handler, metadata }     → commands.ts:33-37
+//   ICommandMetadata { description,args,returns } → commands.ts:39-56
+//   ICommandRegistry.onDidRegisterCommand  → commands.ts:59
+//   ICommandRegistry.registerCommand(id,handler) → commands.ts:60
+//   ICommandRegistry.registerCommand(ICommand)   → commands.ts:61
+//   ICommandRegistry.registerCommandAlias  → commands.ts:62
+//   ICommandRegistry.getCommand            → commands.ts:63
+//   ICommandRegistry.getCommands           → commands.ts:64
+//   CommandsRegistry                       → commands.ts:67-147
+//
+// === 语言差异 / 合法豁免（在对齐表单点登记）===
+//   - ICommandMetadata.description：基准 ILocalizedString|string → QString（C++ 无本地化对象）。
+//   - args[].constraint：基准 TypeConstraint(string|Function) → QString（类型名，执行期不宜传函数）。
+//   - args[].schema：基准 IJSONSchema → QJsonObject。
+//   - 参数校验 validateConstraints：基准在 registerCommand 内包装 handler；本仓在注册时
+//     把校验编进 handler（见 commands.cpp），语义一致。
+//   - 展示元数据（title/icon/when/shortcut/...）：基准不在本文件，分散在
+//     contributes.commands/menus/keybindings，由 MenuRegistry/KeybindingsRegistry 承载；
+//     本仓为 Ribbon + 命令面板呈现聚合成 CommandPresentation（SARibbon 合法豁免），
+//     与基准 ICommandMetadata（参数校验）彻底分离，不再同名异义。
 
 #include "base/common/errors.h"
+#include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
+// 本仓 when 求值基础设施（contextKeyService 单例）的承载点；历史由本头文件提供，
+// 大量工作台代码依赖此传递 include。非基准契约，属 C++ 承载语言差异。
+#include "platform/contextkey/browser/contextKeyService.h"
+#include "platform/contextkey/common/contextkey.h"
 
+#include <QHash>
+#include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 #include <QVariantMap>
 
 #include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
 
 namespace nextpilot::plotscope::commands {
 
-// 对位基准 `ICommandHandler = (accessor, ...args) => R`：handler 直接返回值，抛异常即失败。
-// C++ 同步承载：返回 QVariant（成功值；invalid 对位基准 undefined），失败抛 std::exception。
-// 基准无 Result 包装（见 src/vs/platform/commands/common/commands.ts:31）。
+// 对位基准 `ICommandHandler = (accessor, ...args) => R`（commands.ts:31）：
+// handler 首参是 ServicesAccessor，供 registerAction2 注册的 action.run(accessor, args) 取服务。
+// C++ 同步承载：返回 QVariant（invalid 对位基准 undefined），失败抛 std::exception。
+using AccessorCommandHandler = std::function<QVariant(
+    const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args)>;
+
+// 便捷形态：无 accessor 的 handler（本仓大量注册点用不到服务）。对位基准
+// `registerCommand(id, handler)` 的 handler 同样首参 accessor，这里在注册时补一个忽略
+// accessor 的包装，统一存成 AccessorCommandHandler。
 using CommandHandler = std::function<QVariant(const QVariantMap &args)>;
 
-// VSCode `ICommandHandlerDescription`：命令的展示元数据（不是菜单项）。
-struct ICommandMetadata
+// 对位基准 `ICommandMetadata.args[]` 的单个参数描述（commands.ts:48-54）。
+struct ICommandArgument
 {
-    QString id;
-    QString title;
-    QString category;
-    QString icon;
-    QString when;
-    QString shortcut;
-    QString provider;
-    bool checkable = false; // 切换态按钮（网格/边框/图例/工具模式）
-    bool large = false;     // 显式主入口（Ribbon 大按钮）
-    QString galleryGroup;   // 非空则进图库，按组名聚合
-    std::function<QString()> disabledReason;
+    QString name;
+    bool isOptional = false;
+    QString description;
+    QString constraint; // 对位 TypeConstraint（string|Function）→ 类型名字符串（语言差异）
+    QJsonObject schema; // 对位 IJSONSchema → QJsonObject
 };
 
-// 对位基准 `ICommandService.executeCommand<R>(commandId, ...args): Promise<R | undefined>`
-// （commands.ts:22-27、workbench/services/commands/common/commandService.ts:52）。
+// 对位基准 `ICommandMetadata`（commands.ts:39-56）：命令的**参数校验元数据**，
+// 不是展示元数据。基准用途：API 命令、键位提示、命令面板搜索的语义描述。
+struct ICommandMetadata
+{
+    QString description;          // ILocalizedString|string → QString
+    QList<ICommandArgument> args; // 可选；非空时注册期包装 handler 做参数校验
+    QString returns;
+};
+
+// 对位基准 `ICommand`（commands.ts:33-37）：id + handler + 可选 metadata 合一。
+struct ICommand
+{
+    QString id;
+    AccessorCommandHandler handler;
+    std::shared_ptr<const ICommandMetadata> metadata; // metadata?: ICommandMetadata | null
+};
+
+// 对位基准 `ICommandsMap = Map<string, ICommand>`（commands.ts:29）。
+// C++ 用 QMap 承载，键为 command id。
+using ICommandsMap = QMap<QString, ICommand>;
+
+// 对位基准 `ICommandService`（commands.ts:22-27）：命令执行服务。
+// 注册/元数据/列表都归 CommandsRegistry（模块级单例，基准同口径），服务接口只有执行。
 // C++ 无 Promise，同步承载为返回 QVariant：成功是有效值；未注册/异常返回 invalid
 // QVariant（对位 reject/undefined），异常经 foundation::onUnexpectedError 上报。
-// 注册归 CommandsRegistry（模块级单例，基准同口径），元数据/when 都不在服务接口上。
 class ICommandService
 {
 public:
     virtual ~ICommandService() = default;
-
     virtual QVariant executeCommand(const QString &id, const QVariantMap &args) = 0;
 };
 
@@ -73,85 +123,106 @@ constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench
 
-// 命令唯一注册表（纯数据 + 求值，无 Widgets）。
-//
-// 契约（D7 / D8 / D15）：
-//   - 命令的权威清单只在这里；Ribbon 组、命令面板、上下文菜单、键位、视图标题栏都只是**挂载点**。
-//   - `when` 在装载期编译成不可变表达式树并缓存，运行期只求值、不再解析字符串。
-//   - 上下文分 Global / Panel / View 三层作用域（见 ContextKeyService），内层覆盖外层。
-//   - 解析失败的 when 折成恒假并留 error，调用方把它送进诊断面板，不静默通过。
-//
-// 命令＝描述 + handler（VSCode 口径）：`contributes.commands` 给描述，
-// `registerCommand(id, handler)` 给可执行面；两者同一个 id 空间，缺 handler 即不可执行。
-// command 库保持纯契约：不认识业务意图层、不链 contrib、无 Widgets。
-
-#include "base/common/errors.h"
-
-#include <QHash>
-#include <QList>
-#include <QString>
-#include <QStringList>
-#include <QVariant>
-#include <QVariantMap>
-
-#include <functional>
-#include <utility>
-
-#include "platform/contextkey/browser/contextKeyService.h"
-#include "platform/contextkey/common/contextkey.h"
-
 namespace nextpilot::plotscope::commands {
 
-// VSCode `CommandsRegistry.registerCommand` 的 handler 形态：入参即 args，返回结果。
-using CommandHandler = ::nextpilot::plotscope::commands::CommandHandler;
+// === SARibbon / 命令面板呈现豁免（详见文件头）===
+// 基准命令的 title/category/icon 来自 contributes.commands，when 来自 contributes.menus，
+// shortcut 来自 contributes.keybindings，分三处声明；本仓 C++ 无 package.json，命令由代码
+// 注册，故把命令的"呈现面"聚合为一条独立记录，与基准 ICommandMetadata（参数校验）分离。
+// 该类型与下面四个 API 属 SARibbon 合法豁免，已在 docs/design/vscode-alignment.md 登记。
+struct CommandPresentation
+{
+    QString id;
+    QString title;
+    QString category;
+    QString icon;
+    QString when;
+    QString shortcut;
+    QString provider;       // 声明者归属（卸载按 provider 整批撤销）
+    bool checkable = false; // 切换态按钮（网格/边框/图例/工具模式）
+    bool large = false;     // 显式主入口（Ribbon 大按钮）
+    QString galleryGroup;   // 非空则进图库，按组名聚合
+    std::function<QString()> disabledReason;
+};
 
-// VSCode `ICommandHandler`（commands.ts）的 handler 形态：首参是 ServicesAccessor，
-// 供 registerAction2 注册的 action.run(accessor, args) 取服务。
-using AccessorCommandHandler = std::function<QVariant(
-    const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args)>;
-
+// 对位基准 `ICommandRegistry`（commands.ts:58-65）+ `CommandsRegistry`（commands.ts:67-147）。
+// 内部用 QHash<id, QList<Entry>> 承载基准 LinkedList<ICommand>：registerCommand 用 prepend
+// （对位 unshift = 后注册优先），dispose 只移除本次注册的那一条（对位 removeFn），空链表删 key。
 class CommandsRegistry
 {
 public:
-    // VSCode `CommandsRegistry.registerCommand`：id → handler，先到者为准；
-    // 与描述表共用同一个 id 空间，不再有第二张执行表。
-    bool registerCommand(const QString &id, CommandHandler handler);
-    // registerAction2 通道：handler 首参为 ServicesAccessor（对位 VSCode ICommandHandler）。
-    bool registerCommand(const QString &id, AccessorCommandHandler handler);
-    bool unregisterCommand(const QString &id);
-    bool hasHandler(const QString &id) const;
+    // 对位基准 `onDidRegisterCommand: Event<string>`（commands.ts:59,71-72）。
+    // 注册命令时 fire(id)。返回 IDisposable，dispose 撤销该监听。
+    using CommandListener = std::function<void(const QString &commandId)>;
+    std::unique_ptr<base::IDisposable> onDidRegisterCommand(CommandListener listener);
 
-    // 组合根注入：执行 accessor handler 时用它构造 ServicesAccessor（对位 VSCode
+    // 对位基准 `registerCommand(id, handler): IDisposable`（commands.ts:60）。
+    // 便捷形态：handler 无 accessor，注册时包装成 ICommand。
+    std::unique_ptr<base::IDisposable> registerCommand(const QString &id, CommandHandler handler);
+    // 对位基准 `registerCommand(id, handler)` 的 accessor 形态（本仓补充，供 registerAction2）。
+    std::unique_ptr<base::IDisposable> registerCommand(const QString &id, AccessorCommandHandler handler);
+    // 对位基准 `registerCommand(command: ICommand): IDisposable`（commands.ts:61）。
+    // metadata.args 非空时在注册期包装 handler 做参数校验（对位 commands.ts:87-98）。
+    std::unique_ptr<base::IDisposable> registerCommand(const ICommand &command);
+
+    // 对位基准 `registerCommandAlias(oldId, newId): IDisposable`（commands.ts:62,125-127）：
+    // 注册 oldId 的 handler，转发到 newId —— 基准经 accessor.get(ICommandService).executeCommand。
+    std::unique_ptr<base::IDisposable> registerCommandAlias(const QString &oldId, const QString &newId);
+
+    // 对位基准 `getCommand(id): ICommand | undefined`（commands.ts:63,129-135）：取最近注册的一条。
+    std::optional<ICommand> getCommand(const QString &id) const;
+    // 对位基准 `getCommands(): ICommandsMap`（commands.ts:64,137-146）：每个 id 取其最近一条。
+    ICommandsMap getCommands() const;
+
+    // ---- 以下为 C++ 承载的执行面（基准归在 ICommandService，本仓 registry 内实现同口径）----
+
+    // 组合根注入：执行 accessor handler 时用它构造 ServicesAccessor（对位基准
     // 命令执行时从 InstantiationService 拿 accessor）。旧 CommandHandler 不需要它。
     using AccessorProvider = std::function<::nextpilot::plotscope::instantiation::ServicesAccessor()>;
     void setAccessorProvider(AccessorProvider provider) { m_accessorProvider = std::move(provider); }
 
-    // 只按 handler 执行（VSCode 口径：没注册 handler 的命令不可执行）。
     // 对位基准 `_tryExecuteCommand`（commandService.ts:92-105）：返回 handler 的结果；
     // 未注册或抛异常返回 invalid QVariant，并用 QString* 带回诊断消息（C++ 承载）。
     QVariant executeById(const QString &id, const QVariantMap &args, QString *error = nullptr) const;
 
-    // 已登记 handler 的 id，排序后返回。
+    // 是否已注册 handler（对位基准 `getCommand(id) !== undefined`）。
+    bool hasHandler(const QString &id) const { return getCommand(id).has_value(); }
+    // 已登记 handler 的 id，排序后返回（对位 getCommands().keys()）。
     QStringList commandIds() const;
-    bool contains(const QString &id) const { return hasHandler(id); }
-    int count() const { return m_handlers.size() + m_accessorHandlers.size(); }
-
-    // 命令展示元数据：与 handler 同 id 空间、同一张命令表的另一半。
-    bool addCommandMetadata(const ICommandMetadata &metadata);
-    int removeCommandMetadata(const QString &owner);
-    // 指针指向内部 QList 元素，增删元数据后失效；仅用于即时读取。
-    const ICommandMetadata *getCommandMetadata(const QString &id) const;
-    QList<ICommandMetadata> commandMetadata() const { return m_metadata; }
 
     // 只执行 handler（对位基准：命令表不求值 when、不持有上下文）。
     // 可见性/条件由命令元数据在工作台入口经 contextKeyService() 求值。
     bool execute(const QString &id, QString *error = nullptr);
 
+    // ---- SARibbon / 命令面板呈现豁免 API（详见 CommandPresentation）----
+    bool addCommandPresentation(const CommandPresentation &presentation);
+    int removeCommandPresentations(const QString &provider);
+    const CommandPresentation *getCommandPresentation(const QString &id) const;
+    QList<CommandPresentation> commandPresentations() const { return m_presentations; }
+
 private:
-    QHash<QString, CommandHandler> m_handlers;
-    QHash<QString, AccessorCommandHandler> m_accessorHandlers;
+    struct Entry
+    {
+        quint64 token = 0;
+        ICommand command;
+    };
+    QHash<QString, QList<Entry>> m_commands; // 对位 LinkedList<ICommand>，prepend = 后注册优先
+    quint64 m_nextToken = 1;
     AccessorProvider m_accessorProvider;
-    QList<ICommandMetadata> m_metadata;
+
+    struct ListenerEntry
+    {
+        quint64 token = 0;
+        CommandListener listener;
+    };
+    QList<ListenerEntry> m_didRegisterListeners;
+    quint64 m_nextListenerToken = 1;
+
+    QList<CommandPresentation> m_presentations; // 呈现豁免表
+
+    // 参数校验（对位 commands.ts:87-98 的 validateConstraints 包装）。
+    static AccessorCommandHandler withArgumentValidation(AccessorCommandHandler handler,
+                                                         const ICommandMetadata &metadata);
 };
 
 // 对位 VSCode `export const CommandsRegistry`：模块级单例，不是服务。

@@ -29,7 +29,8 @@ class EditorPart;
 class Layout;
 class SidebarPart;
 
-class ViewsService final : public nextpilot::plotscope::workbench::IViewsService
+class ViewsService final : public nextpilot::plotscope::workbench::IViewsService,
+                           public nextpilot::plotscope::workbench::IViewDescriptorService
 {
 public:
     ViewsService(nextpilot::plotscope::workbench::ViewsRegistry &declarations,
@@ -44,8 +45,22 @@ public:
     nextpilot::plotscope::workbench::IView viewForId(const QString &viewId) const override;
     bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
                               const QString &owner) override;
-    QWidget *openView(const QString &viewId) override;
+    QWidget *openView(const QString &viewId, bool focus = false) override;
+    void closeView(const QString &viewId) override;
+    bool isViewVisible(const QString &viewId) const override;
+    QWidget *getActiveViewWithId(const QString &viewId) const override;
     int closeViewsOfOwner(const QString &owner) override;
+
+    // IViewDescriptorService（对位 VSCode 视图描述查询面，委托 m_declarations）。
+    QList<nextpilot::plotscope::workbench::IViewContainer> viewContainers() const override;
+    nextpilot::plotscope::workbench::IViewContainer getViewContainerById(const QString &id) const override;
+    QList<nextpilot::plotscope::workbench::IViewContainer>
+    getViewContainersByLocation(nextpilot::plotscope::workbench::ViewContainerLocation location) const override;
+    nextpilot::plotscope::workbench::ViewContainerLocation
+    getDefaultViewContainerLocation(const nextpilot::plotscope::workbench::IViewContainer &container) const override;
+    nextpilot::plotscope::workbench::IView getViewDescriptorById(const QString &id) const override;
+    nextpilot::plotscope::workbench::IViewContainer getViewContainerByViewId(const QString &viewId) const override;
+    nextpilot::plotscope::workbench::ViewContainerLocation getViewLocationById(const QString &viewId) const override;
 
     // `contributes.views[].when` 求值器由工作台注入；未注入时按“空 when 恒真”处理。
     using WhenEvaluator = std::function<bool(const QString &)>;

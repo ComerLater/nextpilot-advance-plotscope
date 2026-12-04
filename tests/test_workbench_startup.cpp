@@ -50,7 +50,7 @@ int main(int argc, char *argv[])
 
     CHECK(window->windowTitle() == spec.displayName);
     CHECK(window->commandRegistry() != nullptr);
-    CHECK(window->commandRegistry()->count() > 0);
+    CHECK(window->commandRegistry()->getCommands().size() > 0);
     CHECK(window->menuWidget() != nullptr);
     CHECK(window->services() != nullptr);
     CHECK(window->viewsService() != nullptr);

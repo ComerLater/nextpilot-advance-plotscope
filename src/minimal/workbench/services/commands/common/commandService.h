@@ -35,7 +35,8 @@ public:
 
     // registerAction2 通道：对位 VSCode ICommandHandler（首参 ServicesAccessor）。
     // 组合根注入 accessor provider，供进程级命令表执行 accessor handler 时取服务。
-    bool registerAction(const QString &id, AccessorCommandHandler handler)
+    // registerCommand 返回 IDisposable（对位基准），dispose 即撤销本次注册。
+    std::unique_ptr<base::IDisposable> registerAction(const QString &id, AccessorCommandHandler handler)
     {
         return m_registry.registerCommand(id, std::move(handler));
     }

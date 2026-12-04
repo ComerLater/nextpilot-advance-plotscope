@@ -125,9 +125,10 @@ void ScriptModule::initialize(InstantiationService &services)
     };
     m_handler = new Handler(capsRef.executor(), capsRef.recorder(), viewDispatcher, this);
     auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
-        m_commandIds.append(id);
-        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        m_commandRegistrations.append(std::shared_ptr<base::IDisposable>(
+            nextpilot::plotscope::commands::commandsRegistry()
+                .registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id))
+                .release()));
     };
     reg(QStringLiteral("script.run"), m_handler);
 
@@ -649,9 +650,10 @@ void ScriptModule::onDetach()
         m_caps->unregisterViewActionsWithPrefix(QStringLiteral("script."));
         m_caps->unregisterViewActionsWithPrefix(QStringLiteral("data.batch."));
     }
-    for (const QString &id : m_commandIds)
-        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
-    m_commandIds.clear();
+    for (const auto &registration : m_commandRegistrations)
+        if (registration)
+            registration->dispose();
+    m_commandRegistrations.clear();
 }
 
 void ScriptModule::onAttach(nextpilot::plotscope::workbench::IViewsService *views,

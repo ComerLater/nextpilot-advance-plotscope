@@ -267,34 +267,74 @@ void ConfigurationService::declare(const QString &owner,
 
 void ConfigurationService::undeclare(const QString &owner) { m_extensionSpecs.remove(owner); }
 
-void ConfigurationService::setUserValue(const QString &key, const QJsonValue &value)
+// 对位基准 updateValue(key, value)：不指定 target 时，Undefined 清所有可写层（重置），
+// 否则写用户层（基准默认 target=USER）。
+void ConfigurationService::updateValue(const QString &key, const QJsonValue &value)
 {
     if (key.isEmpty())
         return;
     if (value.isUndefined())
+    {
         m_settings.remove(key);
+        m_settings.removeScoped(ConfigurationScope::Workspace, key);
+        m_settings.removeScoped(ConfigurationScope::Resource, key);
+    }
     else
         m_settings.setValue(key, value.toVariant());
 }
 
-void ConfigurationService::setWorkspaceValue(const QString &key, const QJsonValue &value)
+// 对位基准 updateValue(key, value, target)：按 target 落对应层；Undefined 清该层。
+// 三层映射（E9 豁免）：Application/User/UserLocal/UserRemote→user 层，Workspace→workspace，
+// WorkspaceFolder→document；Default/Memory 无独立存储层（功能裁剪），回落 user 层。
+void ConfigurationService::updateValue(const QString &key, const QJsonValue &value, ConfigurationTarget target)
 {
     if (key.isEmpty())
         return;
-    if (value.isUndefined())
-        m_settings.removeScoped(ConfigurationScope::Workspace, key);
-    else
-        m_settings.setScopedValue(ConfigurationScope::Workspace, key, value.toVariant());
+    bool clear = value.isUndefined();
+    switch (target)
+    {
+        case ConfigurationTarget::Workspace:
+            if (clear)
+                m_settings.removeScoped(ConfigurationScope::Workspace, key);
+            else
+                m_settings.setScopedValue(ConfigurationScope::Workspace, key, value.toVariant());
+            break;
+        case ConfigurationTarget::WorkspaceFolder:
+            if (clear)
+                m_settings.removeScoped(ConfigurationScope::Resource, key);
+            else
+                m_settings.setScopedValue(ConfigurationScope::Resource, key, value.toVariant());
+            break;
+        case ConfigurationTarget::Application:
+        case ConfigurationTarget::User:
+        case ConfigurationTarget::UserLocal:
+        case ConfigurationTarget::UserRemote:
+        case ConfigurationTarget::Default:
+        case ConfigurationTarget::Memory:
+        default:
+            if (clear)
+                m_settings.remove(key);
+            else
+                m_settings.setValue(key, value.toVariant());
+            break;
+    }
 }
 
-void ConfigurationService::setDocumentValue(const QString &key, const QJsonValue &value)
+// 对位基准 onDidChangeConfiguration: Event<IConfigurationChangeEvent>。
+// C++ 承载：订阅底层 configuration::ConfigurationService 的 changed 信号，转发为事件对象；
+// 返回 IDisposable 句柄（dispose 断开连接，对齐基准订阅返回 Disposable）。
+std::unique_ptr<base::IDisposable>
+ConfigurationService::onDidChangeConfiguration(std::function<void(const ConfigurationChangeEvent &)> listener)
 {
-    if (key.isEmpty())
-        return;
-    if (value.isUndefined())
-        m_settings.removeScoped(ConfigurationScope::Resource, key);
-    else
-        m_settings.setScopedValue(ConfigurationScope::Resource, key, value.toVariant());
+    QMetaObject::Connection conn =
+        QObject::connect(&m_settings, &nextpilot::plotscope::configuration::ConfigurationService::changed, &m_settings,
+                         [listener](int, const QString &key) {
+                             ConfigurationChangeEvent event;
+                             event.source = ConfigurationTarget::User;
+                             event.change.keys = {key};
+                             listener(event);
+                         });
+    return base::toDisposable([conn]() mutable { QObject::disconnect(conn); });
 }
 
 namespace {
@@ -310,7 +350,8 @@ QJsonValue layerValue(const nextpilot::plotscope::configuration::ConfigurationSe
 }
 } // namespace
 
-QJsonValue ConfigurationService::effectiveValue(const QString &key) const
+// 对位基准 getValue<T>()：合并读 document ← workspace ← user ← 声明默认值。
+QJsonValue ConfigurationService::getValue(const QString &key) const
 {
     bool declared = false;
     QString scope = QStringLiteral("application");
@@ -370,10 +411,11 @@ ConfigurationInspect ConfigurationService::inspect(const QString &key) const
         ins.document.value = layerValue(m_settings, ConfigurationScope::Resource, key);
         ins.document.set = true;
     }
-    ins.effective = effectiveValue(key);
+    ins.value = getValue(key);
     return ins;
 }
 
+// 单键复位：清三层覆盖（基准由 updateValue(key, Undefined) 承载；本仓保留便捷私有实现）。
 void ConfigurationService::reset(const QString &key)
 {
     if (key.isEmpty())
@@ -381,6 +423,22 @@ void ConfigurationService::reset(const QString &key)
     m_settings.remove(key);
     m_settings.removeScoped(ConfigurationScope::Workspace, key);
     m_settings.removeScoped(ConfigurationScope::Resource, key);
+}
+
+// 对位基准 reloadConfiguration(target?)：从磁盘重载。
+void ConfigurationService::reloadConfiguration(ConfigurationTarget) { m_settings.load(); }
+
+// 对位基准 keys()：所有层的键（去重）。
+QStringList ConfigurationService::keys() const { return m_settings.keys(); }
+
+// 对位基准 getConfigurationData()：配置数据快照（QJsonObject 承载 IConfigurationData，语言差异）。
+QJsonObject ConfigurationService::getConfigurationData() const
+{
+    QJsonObject out;
+    const QStringList all = m_settings.keys();
+    for (const auto &key : all)
+        out.insert(key, getValue(key));
+    return out;
 }
 
 QList<nextpilot::plotscope::workbench::IConfigurationService::Diagnostic> ConfigurationService::diagnostics() const

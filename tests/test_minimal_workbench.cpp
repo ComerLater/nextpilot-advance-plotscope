@@ -20,6 +20,7 @@
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QLineEdit>
 #include <QDir>
 #include <QFileInfo>
@@ -165,14 +166,16 @@ int main(int argc, char *argv[])
 
         // 分层写入不再互相冒充：workspace/document 各自落层，application 作用域不参与合并。
         settings::ConfigurationService layered(window->configuration());
-        layered.setWorkspaceValue(QStringLiteral("app/startup.recovery"), QStringLiteral("off"));
-        layered.setDocumentValue(QStringLiteral("app/startup.recovery"), QStringLiteral("full"));
+        layered.updateValue(QStringLiteral("app/startup.recovery"), QStringLiteral("off"),
+                            ConfigurationTarget::Workspace);
+        layered.updateValue(QStringLiteral("app/startup.recovery"), QStringLiteral("full"),
+                            ConfigurationTarget::WorkspaceFolder);
         const auto layeredInspect = layered.inspect(QStringLiteral("app/startup.recovery"));
         CHECK(!layeredInspect.user.set);
         CHECK(layeredInspect.workspace.set);
         CHECK(layeredInspect.document.set);
-        CHECK(layered.effectiveValue(QStringLiteral("app/startup.recovery")).toString() == QStringLiteral("layout"));
-        layered.reset(QStringLiteral("app/startup.recovery"));
+        CHECK(layered.getValue(QStringLiteral("app/startup.recovery")).toString() == QStringLiteral("layout"));
+        layered.updateValue(QStringLiteral("app/startup.recovery"), QJsonValue::Undefined);
         const auto resetInspect = layered.inspect(QStringLiteral("app/startup.recovery"));
         CHECK(!resetInspect.workspace.set);
         CHECK(!resetInspect.document.set);

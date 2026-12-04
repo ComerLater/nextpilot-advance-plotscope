@@ -50,7 +50,7 @@ private:
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_providerRegistration;
-    bool m_commandRegistered = false;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_commandRegistration;
 };
 
 } // namespace nextpilot::plotscope::workbench::settings

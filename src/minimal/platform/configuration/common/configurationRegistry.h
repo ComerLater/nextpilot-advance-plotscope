@@ -6,12 +6,15 @@
 // 归位到基准 configurationRegistry 对应文件；namespace 归属差异属 C++ / TS 语言
 // 差异（TS module vs C++ namespace），保留原 namespace 以免破坏语义与消费者。
 
+#include "base/common/lifecycle.h" // IDisposable（Event 订阅句柄，语言差异承载）
+
 #include <QHash>
 #include <QJsonValue>
 #include <QString>
 #include <QStringList>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace nextpilot::plotscope::configuration {
@@ -93,17 +96,20 @@ class IConfigurationRegistry
 public:
     virtual ~IConfigurationRegistry() = default;
 
-    virtual IConfigurationNode registerConfiguration(const IConfigurationNode &configuration) = 0;
-    virtual void registerConfigurations(const QList<IConfigurationNode> &configurations, bool validate = false) = 0;
+    // 对位基准 registerConfiguration(configuration, validate=true)。
+    virtual IConfigurationNode registerConfiguration(const IConfigurationNode &configuration, bool validate = true) = 0;
+    // 对位基准 registerConfigurations(configurations, validate=true)。
+    virtual void registerConfigurations(const QList<IConfigurationNode> &configurations, bool validate = true) = 0;
     virtual void deregisterConfigurations(const QList<IConfigurationNode> &configurations) = 0;
     virtual void registerOverrideIdentifiers(const QStringList &identifiers) = 0;
     virtual QList<IConfigurationNode> getConfigurations() const = 0;
     virtual QHash<QString, IRegisteredConfigurationPropertySchema> getConfigurationProperties() const = 0;
     virtual QStringList getOverrideIdentifiers() const = 0;
 
-    // 对位基准 onDidSchemaChange: Event<void>，C++ 用回调列表承载。
+    // 对位基准 onDidSchemaChange: Event<void>。C++ 承载：订阅返回 IDisposable 句柄
+    // （对齐基准 Event 订阅返回 Disposable），dispose 撤销本次订阅。
     using SchemaChangeCallback = std::function<void()>;
-    virtual void onDidSchemaChange(SchemaChangeCallback callback) = 0;
+    virtual std::unique_ptr<base::IDisposable> onDidSchemaChange(SchemaChangeCallback callback) = 0;
 };
 
 // 对位基准 configurationRegistry.ts:ConfigurationRegistry 的 C++ 轻量实现（单例，
@@ -113,14 +119,14 @@ class ConfigurationRegistry final : public IConfigurationRegistry
 public:
     static ConfigurationRegistry &instance();
 
-    IConfigurationNode registerConfiguration(const IConfigurationNode &configuration) override;
-    void registerConfigurations(const QList<IConfigurationNode> &configurations, bool validate = false) override;
+    IConfigurationNode registerConfiguration(const IConfigurationNode &configuration, bool validate = true) override;
+    void registerConfigurations(const QList<IConfigurationNode> &configurations, bool validate = true) override;
     void deregisterConfigurations(const QList<IConfigurationNode> &configurations) override;
     void registerOverrideIdentifiers(const QStringList &identifiers) override;
     QList<IConfigurationNode> getConfigurations() const override;
     QHash<QString, IRegisteredConfigurationPropertySchema> getConfigurationProperties() const override;
     QStringList getOverrideIdentifiers() const override;
-    void onDidSchemaChange(SchemaChangeCallback callback) override;
+    std::unique_ptr<base::IDisposable> onDidSchemaChange(SchemaChangeCallback callback) override;
 
 private:
     ConfigurationRegistry() = default;
@@ -128,7 +134,9 @@ private:
 
     QList<IConfigurationNode> m_nodes;
     QStringList m_overrideIdentifiers;
-    std::vector<SchemaChangeCallback> m_schemaChangeCallbacks;
+    // 带唯一 id 的回调表：dispose 句柄可按 id 撤销本次订阅（对齐基准 Event 语义）。
+    std::vector<std::pair<quint64, SchemaChangeCallback>> m_schemaChangeCallbacks;
+    quint64 m_nextCallbackId = 1;
 };
 
 } // namespace nextpilot::plotscope::workbench

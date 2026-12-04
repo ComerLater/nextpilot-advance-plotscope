@@ -99,14 +99,15 @@ int ViewsService::closeViewsOfOwner(const QString &owner)
     return closed;
 }
 
-QWidget *ViewsService::openView(const QString &viewId)
+// 对位基准 openView<T>(id, focus?)：C++ 同步承载，focus=true 时置前聚焦。
+QWidget *ViewsService::openView(const QString &viewId, bool focus)
 {
     if (viewId.isEmpty())
         return nullptr;
     // 已开复用：同一 viewId 有活实例 → 置前返回，不重复 dock。
     if (QWidget *existing = m_open.value(viewId))
     {
-        if (m_layout)
+        if (focus && m_layout)
             m_layout->focusPanel(existing);
         return existing;
     }
@@ -162,7 +163,57 @@ QWidget *ViewsService::openView(const QString &viewId)
         }
     }
     m_open.insert(viewId, widget);
+    if (focus && m_layout)
+        m_layout->focusPanel(widget);
     return widget;
+}
+
+// 对位基准 closeView(id)：关闭单个已打开视图（撤 dock / 侧栏页 / 簿记）。
+void ViewsService::closeView(const QString &viewId)
+{
+    auto it = m_open.find(viewId);
+    if (it == m_open.end())
+        return;
+    if (m_layout)
+        (void)m_layout->removeDock(viewId);
+    if (m_sidebar && m_sidebar->isLeftPage(viewId))
+        m_sidebar->unregisterPage(viewId);
+    m_open.erase(it);
+}
+
+// 对位基准 isViewVisible(id)：已打开且 widget 存活即视为可见。
+bool ViewsService::isViewVisible(const QString &viewId) const { return m_open.value(viewId) != nullptr; }
+
+// 对位基准 getActiveViewWithId(id)：已打开的活实例（未打开返回 nullptr）。
+QWidget *ViewsService::getActiveViewWithId(const QString &viewId) const { return m_open.value(viewId); }
+
+// === IViewDescriptorService 实现（对位 VSCode 视图描述查询面，委托 m_declarations）===
+QList<IViewContainer> ViewsService::viewContainers() const { return m_declarations.allContainers(); }
+
+IViewContainer ViewsService::getViewContainerById(const QString &id) const { return containerForId(id); }
+
+QList<IViewContainer> ViewsService::getViewContainersByLocation(ViewContainerLocation location) const
+{
+    return m_declarations.getViewContainers(location);
+}
+
+ViewContainerLocation ViewsService::getDefaultViewContainerLocation(const IViewContainer &container) const
+{
+    return toViewContainerLocation(container.area);
+}
+
+IView ViewsService::getViewDescriptorById(const QString &id) const { return viewForId(id); }
+
+IViewContainer ViewsService::getViewContainerByViewId(const QString &viewId) const
+{
+    const IView view = viewForId(viewId);
+    return view.owner.isEmpty() ? IViewContainer{} : containerForId(view.container);
+}
+
+ViewContainerLocation ViewsService::getViewLocationById(const QString &viewId) const
+{
+    const IViewContainer container = getViewContainerByViewId(viewId);
+    return container.id.isEmpty() ? ViewContainerLocation::Sidebar : toViewContainerLocation(container.area);
 }
 
 } // namespace nextpilot::plotscope::workbench

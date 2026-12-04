@@ -6,14 +6,15 @@ namespace nextpilot::plotscope::notification {
 
 NotificationService::NotificationService(QObject *parent) : QObject(parent) {}
 
-void NotificationService::notify(Severity severity, const QString &message, const QString &source)
+// 对位基准 notify(notification): INotificationHandle。
+std::unique_ptr<INotificationHandle> NotificationService::notify(const INotification &notification)
 {
-    INotification item;
-    item.severity = severity;
-    item.message = message;
-    item.source = source;
-    item.timestampMs = QDateTime::currentMSecsSinceEpoch();
+    INotification item = notification;
+    if (item.timestampMs == 0)
+        item.timestampMs = QDateTime::currentMSecsSinceEpoch();
     Q_EMIT didNotify(item);
+    // 本仓无通知中心 UI（状态栏投影），返回 NoOp 句柄（对位基准 NoOpNotification）。
+    return std::make_unique<NoOpNotification>();
 }
 
 } // namespace nextpilot::plotscope::notification

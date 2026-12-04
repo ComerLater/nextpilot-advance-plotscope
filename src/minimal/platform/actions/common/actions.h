@@ -146,9 +146,21 @@ class MenuRegistry : public QObject
 public:
     explicit MenuRegistry(QObject *parent = nullptr);
 
-    // `MenuRegistry.appendMenuItem(menuId, item)`：VSCode 原签名；item.owner 用于卸载时整批撤销。
-    // 同 menuId 同 id 先到者为准。存 RibbonMenuItem（含基准 IMenuItem 契约 + Ribbon 呈现扩展）。
-    void appendMenuItem(const QString &menuId, const RibbonMenuItem &item);
+    // 对位基准 IMenuRegistryChangeEvent（actions.ts:474）：C++ 承载 Set 为 QStringList，
+    // has(id) 语义与基准一致。
+    struct MenuRegistryChangeEvent
+    {
+        QStringList ids;
+        bool has(const QString &id) const { return ids.contains(id); }
+    };
+
+    // `MenuRegistry.appendMenuItem(menu, item): IDisposable`：VSCode 原签名，返回句柄 dispose
+    // 撤销本次登记；item.owner 另用于卸载时整批撤销。同 menuId 同 id 先到者为准。
+    // 存 RibbonMenuItem（含基准 IMenuItem 契约 + Ribbon 呈现扩展）。
+    std::unique_ptr<base::IDisposable> appendMenuItem(const QString &menuId, const RibbonMenuItem &item);
+
+    // 对位基准 appendMenuItems(items): IDisposable。
+    std::unique_ptr<base::IDisposable> appendMenuItems(const QList<std::pair<QString, RibbonMenuItem>> &items);
 
     // 撤销某 owner 在 menuId 下的登记（扩展卸载路径）。
     int removeMenuItems(const QString &menuId, const QString &owner);
@@ -166,8 +178,9 @@ public:
     QList<RibbonMenu> menus() const;
     QList<RibbonMenuGroup> menuGroupsOf(const QString &menuId) const;
 
-    // `onDidChangeMenu`：只在该 menuId 变更时回调。
-    QMetaObject::Connection onDidChangeMenu(const QString &menuId, std::function<void()> listener);
+    // 对位基准 onDidChangeMenu: Event<IMenuRegistryChangeEvent>。C++ 承载：订阅返回 IDisposable
+    // 句柄，listener 收到变更事件（含 menuId 集合，可 .has(id) 过滤）。
+    std::unique_ptr<base::IDisposable> onDidChangeMenu(std::function<void(const MenuRegistryChangeEvent &)> listener);
 
 signals:
     void menuChanged(const QString &menuId);

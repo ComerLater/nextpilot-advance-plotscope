@@ -8,8 +8,9 @@ ConfigurationRegistry &ConfigurationRegistry::instance()
     return self;
 }
 
-IConfigurationNode ConfigurationRegistry::registerConfiguration(const IConfigurationNode &configuration)
+IConfigurationNode ConfigurationRegistry::registerConfiguration(const IConfigurationNode &configuration, bool validate)
 {
+    (void)validate; // 字段白名单校验在 contributes 解析层完成（对位基准 validate 参数语义）。
     m_nodes.push_back(configuration);
     fireSchemaChanged();
     return configuration;
@@ -64,16 +65,27 @@ QHash<QString, IRegisteredConfigurationPropertySchema> ConfigurationRegistry::ge
 
 QStringList ConfigurationRegistry::getOverrideIdentifiers() const { return m_overrideIdentifiers; }
 
-void ConfigurationRegistry::onDidSchemaChange(SchemaChangeCallback callback)
+std::unique_ptr<base::IDisposable> ConfigurationRegistry::onDidSchemaChange(SchemaChangeCallback callback)
 {
-    m_schemaChangeCallbacks.push_back(std::move(callback));
+    const quint64 id = m_nextCallbackId++;
+    m_schemaChangeCallbacks.emplace_back(id, std::move(callback));
+    return base::toDisposable([this, id]() {
+        for (auto it = m_schemaChangeCallbacks.begin(); it != m_schemaChangeCallbacks.end(); ++it)
+            if (it->first == id)
+            {
+                m_schemaChangeCallbacks.erase(it);
+                break;
+            }
+    });
 }
 
 void ConfigurationRegistry::fireSchemaChanged()
 {
-    for (const SchemaChangeCallback &callback : m_schemaChangeCallbacks)
-        if (callback)
-            callback();
+    // 快照遍历：回调内 dispose 订阅不会使当前迭代失效。
+    auto snapshot = m_schemaChangeCallbacks;
+    for (const auto &entry : snapshot)
+        if (entry.second)
+            entry.second();
 }
 
 } // namespace nextpilot::plotscope::workbench

@@ -22,15 +22,39 @@ namespace nextpilot::plotscope::workbench {
 
 MenuRegistry::MenuRegistry(QObject *parent) : QObject(parent) {}
 
-void MenuRegistry::appendMenuItem(const QString &menuId, const RibbonMenuItem &item)
+// 对位基准 appendMenuItem(menu, item): IDisposable。返回句柄 dispose 撤销本次登记。
+std::unique_ptr<base::IDisposable> MenuRegistry::appendMenuItem(const QString &menuId, const RibbonMenuItem &item)
 {
     if (menuId.isEmpty() || item.command.isEmpty())
-        return;
+        return base::toDisposable([] {});
     for (const RibbonMenuItem &e : m_items.value(menuId))
         if (menuItemActionId(e) == menuItemActionId(item))
-            return; // 先到者为准（同 action 键不重复出项；command 可被多个入口引用）
+            return base::toDisposable([] {}); // 先到者为准（同 action 键不重复出项）
     m_items[menuId].append(item);
     emit menuChanged(menuId);
+    const QString actionId = menuItemActionId(item);
+    return base::toDisposable([this, menuId, actionId]() {
+        QList<RibbonMenuItem> &list = m_items[menuId];
+        for (int i = list.size() - 1; i >= 0; --i)
+            if (menuItemActionId(list.at(i)) == actionId)
+            {
+                list.removeAt(i);
+                emit menuChanged(menuId);
+                break;
+            }
+    });
+}
+
+std::unique_ptr<base::IDisposable> MenuRegistry::appendMenuItems(const QList<std::pair<QString, RibbonMenuItem>> &items)
+{
+    auto store = std::make_shared<base::DisposableStore>();
+    for (const auto &entry : items)
+    {
+        std::unique_ptr<base::IDisposable> h = appendMenuItem(entry.first, entry.second);
+        if (h)
+            store->add(std::shared_ptr<base::IDisposable>(std::move(h)));
+    }
+    return base::toDisposable([store]() { store->dispose(); });
 }
 
 int MenuRegistry::removeMenuItems(const QString &menuId, const QString &owner)
@@ -157,12 +181,15 @@ QList<RibbonMenuGroup> MenuRegistry::menuGroupsOf(const QString &menuId) const
     return out;
 }
 
-QMetaObject::Connection MenuRegistry::onDidChangeMenu(const QString &menuId, std::function<void()> listener)
+// 对位基准 onDidChangeMenu: Event<IMenuRegistryChangeEvent>。返回 IDisposable 撤销订阅。
+std::unique_ptr<base::IDisposable>
+MenuRegistry::onDidChangeMenu(std::function<void(const MenuRegistryChangeEvent &)> listener)
 {
-    return connect(this, &MenuRegistry::menuChanged, this, [menuId, listener](const QString &changed) {
-        if (changed == menuId && listener)
-            listener();
+    QMetaObject::Connection conn = connect(this, &MenuRegistry::menuChanged, this, [listener](const QString &changed) {
+        if (listener)
+            listener(MenuRegistryChangeEvent{{changed}});
     });
+    return base::toDisposable([conn]() mutable { QObject::disconnect(conn); });
 }
 
 MenuRegistry &menuRegistry()
@@ -178,10 +205,11 @@ class Action2Registration final : public ::nextpilot::plotscope::base::IDisposab
 {
 public:
     Action2Registration(::nextpilot::plotscope::commands::CommandsRegistry *commands, MenuRegistry *menus,
-                        ::nextpilot::plotscope::commands::KeybindingsRegistry *keybindings, QString commandId,
-                        QString owner, QStringList menuIds)
-        : m_commands(commands), m_menus(menus), m_keybindings(keybindings), m_commandId(std::move(commandId)),
-          m_owner(std::move(owner)), m_menuIds(std::move(menuIds))
+                        std::unique_ptr<base::IDisposable> commandRegistration,
+                        std::unique_ptr<base::IDisposable> keybindingRegistration, QString owner, QStringList menuIds)
+        : m_commands(commands), m_menus(menus), m_commandRegistration(std::move(commandRegistration)),
+          m_keybindingRegistration(std::move(keybindingRegistration)), m_owner(std::move(owner)),
+          m_menuIds(std::move(menuIds))
     {
     }
 
@@ -190,24 +218,24 @@ public:
         if (m_disposed)
             return;
         m_disposed = true;
+        // 对位基准 registerCommand 返回的 disposable：只撤销本次注册的那一条命令。
+        if (m_commandRegistration)
+            m_commandRegistration->dispose();
         if (m_commands)
-        {
-            m_commands->unregisterCommand(m_commandId);
-            m_commands->removeCommandMetadata(m_owner);
-        }
+            m_commands->removeCommandPresentations(m_owner);
         if (m_menus)
             for (const QString &menuId : m_menuIds)
                 m_menus->removeMenuItems(menuId, m_owner);
-        // 对位基准 registerKeybindingRule 返回的 disposable：撤销 Action2 注册的键位。
-        if (m_keybindings)
-            m_keybindings->removeDefault(m_commandId);
+        // 对位基准 registerKeybindingRule 返回的 disposable：撤销本次注册的键位。
+        if (m_keybindingRegistration)
+            m_keybindingRegistration->dispose();
     }
 
 private:
     ::nextpilot::plotscope::commands::CommandsRegistry *m_commands;
     MenuRegistry *m_menus;
-    ::nextpilot::plotscope::commands::KeybindingsRegistry *m_keybindings;
-    QString m_commandId;
+    std::unique_ptr<base::IDisposable> m_commandRegistration;
+    std::unique_ptr<base::IDisposable> m_keybindingRegistration;
     QString m_owner;
     QStringList m_menuIds;
     bool m_disposed = false;
@@ -237,7 +265,7 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
 
     const QString owner = desc.id;
 
-    ::nextpilot::plotscope::commands::ICommandMetadata metadata;
+    ::nextpilot::plotscope::commands::CommandPresentation metadata;
     metadata.id = desc.id;
     metadata.title = desc.title;
     metadata.category = desc.category;
@@ -245,17 +273,20 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
     metadata.when = desc.when;
     metadata.shortcut = desc.shortcut;
     metadata.provider = owner;
-    commands.addCommandMetadata(metadata);
+    commands.addCommandPresentation(metadata);
 
-    commands.registerCommand(desc.id, [action](const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor,
-                                               const QVariantMap &args) { return action->run(accessor, args); });
+    // 对位基准 registerCommand 返回 disposable，由 Action2Registration 持有，dispose 时撤销本次注册。
+    std::unique_ptr<base::IDisposable> commandRegistration = commands.registerCommand(
+        desc.id, [action](const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor,
+                          const QVariantMap &args) { return action->run(accessor, args); });
 
     // keybinding（对位基准 actions.ts:852-867 的 registerKeybindingRule）：descriptor 有
     // shortcut 时注册一条默认键位规则。when 取 precondition——基准是
     // `ContextKeyExpr.and(command.precondition, keybinding.when)`，本仓 shortcut 为单一
     // 字符串、无独立 keybinding.when，等价于 and(precondition, "") = precondition。
+    std::unique_ptr<base::IDisposable> keybindingRegistration;
     if (!desc.shortcut.isEmpty())
-        keybindings.setDefault(desc.id, desc.shortcut, desc.when);
+        keybindingRegistration = keybindings.registerKeybindingRule(desc.id, desc.shortcut, desc.when);
 
     QStringList menuIds;
     for (const RibbonActionMenuItem &mi : desc.menu)
@@ -266,7 +297,7 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
         RibbonMenuItem item(desc.id, mi.group, mi.when.isEmpty() ? desc.when : mi.when, QVariant(), mi.order, owner,
                             mi.label.isEmpty() ? desc.title : mi.label, mi.icon.isEmpty() ? desc.icon : mi.icon,
                             QString(), false, mi.large);
-        menus.appendMenuItem(mi.menuId, item);
+        (void)menus.appendMenuItem(mi.menuId, item);
         menuIds.append(mi.menuId);
     }
 
@@ -280,13 +311,14 @@ registerAction2(Action2 *action, ::nextpilot::plotscope::commands::CommandsRegis
     // when 取 precondition（metadata 已登记，命令面板按 metadata.when 求值）。
     if (desc.f1)
     {
-        menus.appendMenuItem(MenuId::commandPalette(),
-                             RibbonMenuItem(desc.id, QString(), desc.when, QVariant(), 0, owner));
+        (void)menus.appendMenuItem(MenuId::commandPalette(),
+                                   RibbonMenuItem(desc.id, QString(), desc.when, QVariant(), 0, owner));
         menuIds.append(MenuId::commandPalette());
     }
     menuIds.removeDuplicates();
 
-    return new Action2Registration(&commands, &menus, &keybindings, desc.id, owner, std::move(menuIds));
+    return new Action2Registration(&commands, &menus, std::move(commandRegistration), std::move(keybindingRegistration),
+                                   owner, std::move(menuIds));
 }
 
 } // namespace nextpilot::plotscope::workbench

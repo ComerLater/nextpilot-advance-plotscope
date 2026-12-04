@@ -43,9 +43,10 @@ void ProtocolModule::initialize(InstantiationService &services)
     m_handler = new ProtocolIntentHandler(this);
     m_cmds = cmds;
     auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
-        m_commandIds.append(id);
-        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        m_commandRegistrations.append(std::shared_ptr<base::IDisposable>(
+            nextpilot::plotscope::commands::commandsRegistry()
+                .registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id))
+                .release()));
     };
     for (const QString &op : ProtocolIntentHandler::supportedOps())
         reg(op, m_handler);
@@ -85,9 +86,10 @@ IExtensionContributions ProtocolModule::contributes() const
 
 void ProtocolModule::onDetach()
 {
-    for (const QString &id : m_commandIds)
-        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
-    m_commandIds.clear();
+    for (const auto &registration : m_commandRegistrations)
+        if (registration)
+            registration->dispose();
+    m_commandRegistrations.clear();
 }
 
 #include "ProtocolModule.moc"

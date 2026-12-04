@@ -17,7 +17,7 @@
 
 namespace nextpilot::plotscope::workbench::settings {
 
-using nextpilot::plotscope::commands::ICommandMetadata;
+using nextpilot::plotscope::commands::CommandPresentation;
 using nextpilot::plotscope::commands::ICommandService;
 using nextpilot::plotscope::instantiation::InstantiationService;
 
@@ -110,24 +110,24 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
         return;
     }
 
-    ICommandMetadata metadata;
+    CommandPresentation metadata;
     metadata.id = QString::fromLatin1(kOpenSettingsCommand);
     metadata.title = QStringLiteral("打开设置");
     metadata.category = QStringLiteral("首选项");
     metadata.provider = owner;
-    if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
+    if (!nextpilot::plotscope::commands::commandsRegistry().addCommandPresentation(metadata))
         qWarning() << "[PreferencesActionsContribution] 命令元数据登记失败:" << metadata.id;
 
     // 对位基准 openSettings 是 Action2 f1：显式贡献到 MenuId.CommandPalette，
     // 命令面板按贡献点收集（不再全量遍历命令注册表）。
-    menuRegistry().appendMenuItem(MenuId::commandPalette(),
-                                  RibbonMenuItem(QString::fromLatin1(kOpenSettingsCommand), QString(), QString(),
-                                                 QVariant(), 0, QString::fromLatin1(kOwner)));
+    (void)menuRegistry().appendMenuItem(MenuId::commandPalette(),
+                                        RibbonMenuItem(QString::fromLatin1(kOpenSettingsCommand), QString(), QString(),
+                                                       QVariant(), 0, QString::fromLatin1(kOwner)));
 
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册。对位 VSCode `ICommandHandler`：handler 首参是 ServicesAccessor，执行时现取服务，
     // 不捕获构造期的 InstantiationService 引用（消除悬空）。
-    m_commandRegistered = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+    m_commandRegistration = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
         QString::fromLatin1(kOpenSettingsCommand),
         [](const instantiation::ServicesAccessor &accessor, const QVariantMap &args) {
             auto *editors = accessor.get(Extensions::EditorService);
@@ -148,19 +148,19 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
             }
             return QVariant(true);
         });
-    if (!m_commandRegistered)
+    if (!m_commandRegistration)
         qWarning() << "[PreferencesActionsContribution] 命令注册失败: workbench.action.openSettings";
 }
 
 void PreferencesActionsContribution::dispose()
 {
-    if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
-                                   QString::fromLatin1(kOpenSettingsCommand)))
-        qWarning() << "[PreferencesActionsContribution] 命令注销失败，可能仍留有旧 handler";
-    m_commandRegistered = false;
-    // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
+    // registerCommand 返回 disposable：dispose 即撤销本次注册（基准 1:1 撤销机制）。
+    if (m_commandRegistration)
+        m_commandRegistration->dispose();
+    m_commandRegistration.reset();
+    // removeCommandPresentations(owner) 按 metadata.provider 过滤（不是按 command id）；
     // 构造期 metadata.provider = core.settings，所以这里传 owner 是正确的。
-    nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(QString::fromLatin1(kOwner));
+    nextpilot::plotscope::commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
 
     m_providerRegistration.reset(); // 先从 registry 移除借用引用
     m_provider.reset();             // 再销毁 provider，避免裸指针悬空

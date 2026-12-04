@@ -4062,8 +4062,8 @@ int main(int argc, char *argv[])
         CHECK(ok);
 
         KeybindingsRegistry bindings{};
-        bindings.setDefault(QStringLiteral("one"), QStringLiteral("Ctrl+B"));
-        bindings.setDefault(QStringLiteral("two"), QStringLiteral("Ctrl+B"));
+        (void)bindings.registerKeybindingRule(QStringLiteral("one"), QStringLiteral("Ctrl+B"));
+        (void)bindings.registerKeybindingRule(QStringLiteral("two"), QStringLiteral("Ctrl+B"));
         CHECK(bindings.sequenceFor(QStringLiteral("one")) == QStringLiteral("Ctrl+B"));
         const QList<KeybindingConflict> conflicts = bindings.conflicts();
         CHECK(conflicts.size() == 1);

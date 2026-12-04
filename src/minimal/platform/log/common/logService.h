@@ -81,7 +81,9 @@ public:
     void warn(const QString &text, const QString &source = QStringLiteral("log"));
     void error(const QString &text, const QString &source = QStringLiteral("log"));
 
-    // 消息即时落进内存缓冲，无需额外 flush（对位 ILogger.flush 的空实现）。
+    // 对位基准 ILogger.flush()。基准转发给底层 ILogger（文件/多 recipient）；本仓无底层
+    // logger 分层——消息写入即进 m_messages 内存缓冲，输出/问题/调试面板直接读 all()，
+    // "确保持久化"语义已由内存缓冲承载，故为空实现（C++ 承载差异，合法例外）。
     void flush() {}
 
 private:

@@ -71,7 +71,10 @@ int main(int argc, char **argv)
         OK(registry.getMenuItems(menu).at(0).command == QStringLiteral("ap.plot.pitch"), "先到者为准");
 
         int calls = 0;
-        registry.onDidChangeMenu(menu, [&calls]() { ++calls; });
+        (void)registry.onDidChangeMenu([&calls, menu](const MenuRegistry::MenuRegistryChangeEvent &event) {
+            if (event.has(menu))
+                ++calls;
+        });
         registry.appendMenuItem(menu,
                                 RibbonMenuItem{QStringLiteral("ap.data.open"), QStringLiteral("ribbon.group.data"),
                                                QString(), QVariant(), 3, QStringLiteral("p2")});
@@ -193,7 +196,7 @@ int main(int argc, char **argv)
         base::IDisposable *reg = registerAction2(&action, commands, menus, keybindings);
         OK(reg != nullptr, "registerAction2 返回 disposable");
         OK(commands.hasHandler(QStringLiteral("test.action2")), "Action2 注册命令 handler");
-        OK(commands.getCommandMetadata(QStringLiteral("test.action2")) != nullptr, "Action2 注册命令元数据");
+        OK(commands.getCommandPresentation(QStringLiteral("test.action2")) != nullptr, "Action2 注册命令元数据");
         OK(menus.getMenuItems(mi.menuId).size() == 1, "Action2 登记菜单项");
         OK(menus.getMenuItems(mi.menuId).first().command == QStringLiteral("test.action2"), "菜单项指向命令 id");
         // f1 贡献点（对位基准 if(f1) appendMenuItem(MenuId.CommandPalette, ...)）：
@@ -213,7 +216,7 @@ int main(int argc, char **argv)
 
         reg->dispose();
         OK(!commands.hasHandler(QStringLiteral("test.action2")), "dispose 撤销命令 handler");
-        OK(commands.getCommandMetadata(QStringLiteral("test.action2")) == nullptr, "dispose 撤销元数据");
+        OK(commands.getCommandPresentation(QStringLiteral("test.action2")) == nullptr, "dispose 撤销元数据");
         OK(menus.getMenuItems(mi.menuId).isEmpty(), "dispose 撤销菜单项");
         OK(menus.getMenuItems(MenuId::commandPalette()).isEmpty(), "dispose 撤销命令面板贡献点项");
         OK(keybindings.sequenceFor(QStringLiteral("test.action2")).isEmpty(), "dispose 撤销键位规则");

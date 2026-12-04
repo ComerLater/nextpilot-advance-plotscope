@@ -95,7 +95,7 @@ int main(int argc, char *argv[])
             std::fprintf(stderr, "--list-extensions 需要 --extensions-dir 或 PS_EXTENSIONS_DIR\n");
             return 2;
         }
-        return nextpilot::plotscope::workbench::ExtensionManagementCLI::ls(extRoot);
+        return nextpilot::plotscope::workbench::ExtensionManagementCLI::listExtensions(extRoot, true);
     }
 
     const QStringList folders = parser.positionalArguments();

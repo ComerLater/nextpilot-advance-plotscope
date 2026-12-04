@@ -113,7 +113,7 @@ int SettingsEditorWidget::visibleSettingCount() const
 
 void SettingsEditorWidget::setSettingValue(const QString &key, const QJsonValue &value)
 {
-    m_svc->setUserValue(key, value);
+    m_svc->updateValue(key, value, wb::ConfigurationTarget::User);
     // 只就地刷新该行的标记与来源层：控件写回发生在自己的信号回调里，
     // 此时整表重建会 delete sender，Qt 明令禁止。行外的 refresh() 才走全量重建。
     for (Row &row : m_rows)
@@ -326,7 +326,7 @@ void SettingsEditorWidget::rebuild()
             lay->addWidget(keyLabel, 0);
 
             // 控件按元数据生成（§5）。
-            const QJsonValue cur = m_svc->effectiveValue(prop.key);
+            const QJsonValue cur = m_svc->getValue(prop.key);
             QWidget *ctl = nullptr;
             if (prop.type == QLatin1String("boolean"))
             {
@@ -399,7 +399,7 @@ void SettingsEditorWidget::rebuild()
             auto *resetBtn = new QPushButton(QStringLiteral("重置"), row);
             resetBtn->setToolTip(QStringLiteral("恢复 %1 的默认值").arg(prop.key));
             connect(resetBtn, &QPushButton::clicked, this, [this, key = prop.key]() {
-                m_svc->reset(key);
+                m_svc->updateValue(key, QJsonValue::Undefined);
                 // 同样不重建：只更新该行；Modified 过滤下已回默认的行直接隐藏。
                 for (Row &row : m_rows)
                 {
@@ -432,7 +432,7 @@ void SettingsEditorWidget::rebuildJson()
     QJsonObject obj;
     for (const auto &cfg : m_svc->configurations())
         for (const auto &prop : cfg.properties)
-            obj.insert(prop.key, m_svc->effectiveValue(prop.key));
+            obj.insert(prop.key, m_svc->getValue(prop.key));
     m_jsonView->setPlainText(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented)));
 }
 } // namespace nextpilot::plotscope::workbench::settings

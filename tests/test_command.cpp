@@ -15,6 +15,7 @@
 #include <QVariant>
 
 #include <cstdio>
+#include <memory>
 
 using namespace nextpilot::plotscope::commands;
 
@@ -173,10 +174,11 @@ static void testCache()
     for (int i = 0; i < 5; ++i)
     {
         const QString id = QStringLiteral("plot.cursor.%1").arg(i);
-        CHECK(registry.registerCommand(id, [&hits](const QVariantMap &) {
+        (void)registry.registerCommand(id, [&hits](const QVariantMap &) {
             ++hits;
             return QVariant(true);
-        }));
+        });
+        CHECK(registry.getCommand(id).has_value()); // registerCommand 注册后 getCommand 可见
         QString error;
         CHECK(keys.whenExpr(when, &error).isValid());
         CHECK(error.isEmpty());
@@ -208,11 +210,11 @@ static void testCache()
 static void testKeybindings()
 {
     KeybindingsRegistry bindings;
-    bindings.setDefault(QStringLiteral("file.save"), QStringLiteral("Ctrl+S"));
-    bindings.setDefault(QStringLiteral("file.export"), QStringLiteral("Ctrl+S")); // 故意冲突
-    bindings.setDefault(QStringLiteral("view.palette"), QStringLiteral("Ctrl+K, Ctrl+P"));
-    bindings.setDefault(QStringLiteral("workbench.action.nextEditor"), QStringLiteral("Ctrl+Tab"),
-                        QStringLiteral("!editor.multiTab"));
+    (void)bindings.registerKeybindingRule(QStringLiteral("file.save"), QStringLiteral("Ctrl+S"));
+    (void)bindings.registerKeybindingRule(QStringLiteral("file.export"), QStringLiteral("Ctrl+S")); // 故意冲突
+    (void)bindings.registerKeybindingRule(QStringLiteral("view.palette"), QStringLiteral("Ctrl+K, Ctrl+P"));
+    (void)bindings.registerKeybindingRule(QStringLiteral("workbench.action.nextEditor"), QStringLiteral("Ctrl+Tab"),
+                                          QStringLiteral("!editor.multiTab"));
 
     CHECK(bindings.sequenceFor(QStringLiteral("file.save")) == QStringLiteral("Ctrl+S"));
 
@@ -239,43 +241,109 @@ static void testKeybindings()
     // when 与键位同生命周期：有则随 default 存，清空键位时一并清掉。
     CHECK(bindings.whenFor(QStringLiteral("workbench.action.nextEditor")) == QStringLiteral("!editor.multiTab"));
     CHECK(bindings.whenFor(QStringLiteral("file.save")).isEmpty());
-    bindings.setDefault(QStringLiteral("workbench.action.nextEditor"), QString());
+    (void)bindings.registerKeybindingRule(QStringLiteral("workbench.action.nextEditor"), QString());
     CHECK(bindings.whenFor(QStringLiteral("workbench.action.nextEditor")).isEmpty());
 }
 
-static void testCommandMetadata()
+// A3+A4 契约（对位 commands.ts:33-65）：ICommand 合一 / ICommandMetadata 参数校验 /
+// registerCommand 返回 IDisposable / 后注册优先 / onDidRegisterCommand / getCommand /
+// getCommands / registerCommandAlias。
+static void testCommandRegistryContract()
 {
     CommandsRegistry registry;
-    CHECK(registry.registerCommand(QStringLiteral("workbench.action.openSettings"),
-                                   [](const QVariantMap &) { return QVariant(true); }));
 
-    ICommandMetadata open;
+    // registerCommand(id, handler) 返回 disposable；getCommand 可见（对位 commands.ts:60,63）。
+    (void)registry.registerCommand(QStringLiteral("workbench.action.openSettings"),
+                                   [](const QVariantMap &) { return QVariant(true); });
+    auto cmd = registry.getCommand(QStringLiteral("workbench.action.openSettings"));
+    CHECK(cmd.has_value());
+    CHECK(cmd->id == QStringLiteral("workbench.action.openSettings"));
+    CHECK(!registry.getCommand(QStringLiteral("not.registered")).has_value());
+
+    // getCommands()（对位 commands.ts:64）：id → ICommand 映射。
+    const ICommandsMap all = registry.getCommands();
+    CHECK(all.size() == 1);
+    CHECK(all.contains(QStringLiteral("workbench.action.openSettings")));
+
+    // registerCommand(ICommand)（对位 commands.ts:61）+ metadata 参数校验元数据（A3）。
+    auto metadata = std::make_shared<ICommandMetadata>();
+    metadata->description = QStringLiteral("打开设置");
+    ICommandArgument arg;
+    arg.name = QStringLiteral("section");
+    arg.constraint = QStringLiteral("string");
+    metadata->args.append(arg);
+    metadata->returns = QStringLiteral("bool");
+    ICommand rich;
+    rich.id = QStringLiteral("settings.open");
+    rich.metadata = metadata;
+    rich.handler = [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &) {
+        return QVariant(true);
+    };
+    (void)registry.registerCommand(rich);
+    CHECK(registry.getCommand(QStringLiteral("settings.open"))->metadata->description == QStringLiteral("打开设置"));
+    // 参数校验：string 约束遇到 number 抛异常 → executeById 返回 invalid QVariant。
+    QString err;
+    CHECK(!registry.executeById(QStringLiteral("settings.open"), {{QStringLiteral("section"), 123}}, &err).isValid());
+    CHECK(
+        registry.executeById(QStringLiteral("settings.open"), {{QStringLiteral("section"), QStringLiteral("x")}}, &err)
+            .isValid());
+
+    // 后注册优先（对位 commands.ts:109 unshift）+ disposable 只撤销本次注册（对位 commands.ts:111-117）。
+    (void)registry.registerCommand(QStringLiteral("dup.id"), [](const QVariantMap &) { return QVariant(1); });
+    auto second = registry.registerCommand(QStringLiteral("dup.id"), [](const QVariantMap &) { return QVariant(2); });
+    CHECK(registry.executeById(QStringLiteral("dup.id"), {}, nullptr).toInt() == 2); // 最近注册优先
+    second->dispose();
+    CHECK(registry.executeById(QStringLiteral("dup.id"), {}, nullptr).toInt() == 1); // 撤销后回落到前一个
+    second->dispose();                                                               // 幂等
+
+    // onDidRegisterCommand（对位 commands.ts:59,71-72）：注册 fire(id)，dispose 后不再 fire。
+    int fired = 0;
+    QString lastFired;
+    auto listener = registry.onDidRegisterCommand([&](const QString &id) {
+        ++fired;
+        lastFired = id;
+    });
+    (void)registry.registerCommand(QStringLiteral("events.new"), [](const QVariantMap &) { return QVariant(); });
+    CHECK(fired == 1);
+    CHECK(lastFired == QStringLiteral("events.new"));
+    listener->dispose();
+    (void)registry.registerCommand(QStringLiteral("events.after"), [](const QVariantMap &) { return QVariant(); });
+    CHECK(fired == 1);
+
+    // registerCommandAlias（对位 commands.ts:62,125-127）：oldId 转发到 newId。
+    (void)registry.registerCommand(QStringLiteral("alias.target"),
+                                   [](const QVariantMap &) { return QVariant(QStringLiteral("target-result")); });
+    (void)registry.registerCommandAlias(QStringLiteral("alias.source"), QStringLiteral("alias.target"));
+    CHECK(registry.executeById(QStringLiteral("alias.source"), {}, nullptr).toString() ==
+          QStringLiteral("target-result"));
+
+    // 展示元数据（SARibbon 豁免）：与基准 ICommandMetadata（参数校验）分离，独立表。
+    CommandPresentation open;
     open.id = QStringLiteral("workbench.action.openSettings");
     open.title = QStringLiteral("打开设置");
     open.category = QStringLiteral("首选项");
     open.provider = QStringLiteral("app.shell");
-    CHECK(registry.addCommandMetadata(open));
-    CHECK(registry.addCommandMetadata(open) == false); // 同 id 先到者为准
-    CHECK(registry.getCommandMetadata(open.id) != nullptr);
-    CHECK(registry.getCommandMetadata(open.id)->title == open.title);
-    CHECK(registry.commandMetadata().size() == 1);
+    CHECK(registry.addCommandPresentation(open));
+    CHECK(registry.addCommandPresentation(open) == false); // 同 id 先到者为准
+    CHECK(registry.getCommandPresentation(open.id) != nullptr);
+    CHECK(registry.getCommandPresentation(open.id)->title == open.title);
+    CHECK(registry.commandPresentations().size() == 1);
 
-    ICommandMetadata other;
+    CommandPresentation other;
     other.id = QStringLiteral("theme.toggle");
     other.title = QStringLiteral("切换主题");
     other.provider = QStringLiteral("app.shell");
-    CHECK(registry.addCommandMetadata(other));
-    CHECK(registry.commandMetadata().size() == 2);
-    CHECK(registry.removeCommandMetadata(QStringLiteral("app.shell")) == 2);
-    CHECK(registry.commandMetadata().isEmpty());
-    CHECK(registry.getCommandMetadata(open.id) == nullptr);
+    CHECK(registry.addCommandPresentation(other));
+    CHECK(registry.commandPresentations().size() == 2);
+    CHECK(registry.removeCommandPresentations(QStringLiteral("app.shell")) == 2);
+    CHECK(registry.commandPresentations().isEmpty());
+    CHECK(registry.getCommandPresentation(open.id) == nullptr);
     CHECK(registry.hasHandler(open.id)); // 元数据撤销不碰 handler 表
 
-    // 对位基准 ICommandService 只有 executeCommand：注册/元数据都在 CommandsRegistry（上方已验），
-    // 门面只做执行派发。这里验证门面 executeCommand 走同一张 handler 表。
+    // 对位基准 ICommandService 只有 executeCommand：门面走同一张 handler 表。
     CommandService service(registry);
     const QVariant executed = service.executeCommand(open.id, {});
-    CHECK(executed.isValid() && executed.toBool()); // 门面 executeCommand 走同一张 handler 表
+    CHECK(executed.isValid() && executed.toBool());
 }
 
 int main()
@@ -286,7 +354,7 @@ int main()
     testOverlay();
     testCache();
     testKeybindings();
-    testCommandMetadata();
+    testCommandRegistryContract();
 
     if (g_failed == 0)
         std::printf("ps_command: all checks passed\n");

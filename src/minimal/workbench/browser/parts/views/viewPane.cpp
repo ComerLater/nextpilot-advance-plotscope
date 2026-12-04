@@ -38,7 +38,7 @@ QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
     const QList<workbench::RibbonMenuItem> items = m_menus->getMenuItems(workbench::MenuId::viewTitle());
     for (const workbench::RibbonMenuItem &item : items)
     {
-        const auto *meta = m_commands ? m_commands->getCommandMetadata(item.command) : nullptr;
+        const auto *meta = m_commands ? m_commands->getCommandPresentation(item.command) : nullptr;
         if (!meta)
             continue;
         const QString when = item.when.isEmpty() ? meta->when : item.when;

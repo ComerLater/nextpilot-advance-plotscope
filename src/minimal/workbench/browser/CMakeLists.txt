@@ -61,6 +61,8 @@ add_library(ps_workbench_browser OBJECT
     # 阶段3：panel/auxiliarybar 显隐动作按 VSCode parts/*/actions.ts 归位（Action2）。
     parts/panel/panelActions.cpp
     parts/panel/panelActions.h
+    parts/auxiliarybar/auxiliaryBarPart.cpp
+    parts/auxiliarybar/auxiliaryBarPart.h
     parts/auxiliarybar/auxiliaryBarActions.cpp
     parts/auxiliarybar/auxiliaryBarActions.h
     parts/editor/editorPart.cpp

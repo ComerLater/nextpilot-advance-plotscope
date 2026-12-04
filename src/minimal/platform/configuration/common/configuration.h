@@ -1,5 +1,10 @@
 #pragma once
 
+// 对位 VSCode platform/configuration/common/configuration.ts 的 IConfigurationService 契约。
+// 方法名/参数语义对齐基准；Promise<T> → 同步返回、Event<T> → 回调句柄、泛型 T → QJsonValue
+// 均为 C++ vs TS 语言差异（合法例外），功能语义一致。
+
+#include "base/common/lifecycle.h"                               // IDisposable（Event 订阅句柄，语言差异承载）
 #include "platform/configuration/common/configurationRegistry.h" // ConfigurationScope / IConfigurationNode（归位基准）
 #include "platform/instantiation/common/instantiation.h"
 
@@ -8,6 +13,9 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+
+#include <functional>
+#include <memory>
 
 namespace nextpilot::plotscope::configuration {
 
@@ -33,52 +41,121 @@ template <> struct ServiceTypeTag<configuration::ConfigurationService>
 // === workbench 侧配置读回接口（对位 configuration.ts 的 IConfigurationService 消费面）===
 namespace nextpilot::plotscope::workbench {
 
+// 对位基准 configuration.ts:41 ConfigurationTarget。C++ 用 enum class 承载（语言差异）。
+// 本仓三层持久化映射（E9 已批准功能裁剪豁免）：Application/User→user 层，
+// Workspace→workspace 层，WorkspaceFolder→document 层；其余值保留枚举语义但不另设存储层。
+enum class ConfigurationTarget
+{
+    Application = 1,
+    User,
+    UserLocal,
+    UserRemote,
+    Workspace,
+    WorkspaceFolder,
+    Default,
+    Memory
+};
+
+// 对位基准 configuration.ts:41-62 ConfigurationTargetToString。
+inline QString configurationTargetToString(ConfigurationTarget target)
+{
+    switch (target)
+    {
+        case ConfigurationTarget::Application: return QStringLiteral("APPLICATION");
+        case ConfigurationTarget::User: return QStringLiteral("USER");
+        case ConfigurationTarget::UserLocal: return QStringLiteral("USER_LOCAL");
+        case ConfigurationTarget::UserRemote: return QStringLiteral("USER_REMOTE");
+        case ConfigurationTarget::Workspace: return QStringLiteral("WORKSPACE");
+        case ConfigurationTarget::WorkspaceFolder: return QStringLiteral("WORKSPACE_FOLDER");
+        case ConfigurationTarget::Default: return QStringLiteral("DEFAULT");
+        case ConfigurationTarget::Memory: return QStringLiteral("MEMORY");
+    }
+    return {};
+}
+
+// 对位基准 configuration.ts:65-83 IConfigurationChange / IConfigurationChangeEvent。
+// C++ 承载：ReadonlySet<string> → QStringList，affectsConfiguration 按点号前缀判定。
+struct ConfigurationChange
+{
+    QStringList keys;
+};
+
+struct ConfigurationChangeEvent
+{
+    ConfigurationTarget source = ConfigurationTarget::User;
+    ConfigurationChange change;
+
+    bool affectsConfiguration(const QString &section) const
+    {
+        for (const auto &key : change.keys)
+            if (key == section || key.startsWith(section + QLatin1Char('.')))
+                return true;
+        return false;
+    }
+};
+
 // 单层来源（inspect 用）：value 为 Undefined 表示该层未显式设置。
+// 对位基准 configuration.ts:78 IInspectValue<T>（value 为 T，C++ 以 QJsonValue 承载）。
 struct ConfigurationLayer
 {
     QJsonValue value;
-    bool set = false;
+    bool set = false; // C++ 承载：基准以 value===undefined 判未设置，此处显式标志（语言差异）。
 };
 
-// 键的全景视图：每层来源 + 声明默认值 + 合并结果 + 声明者。
+// 对位基准 configuration.ts:84-108 IConfigurationValue<T>。
+// 键的全景视图：每层来源 + 声明默认值 + 合并结果（value）+ 声明者。
+// 基准 9 层字段在本仓收敛为 3 层（E9 豁免）；declared/declaredOwner/scope 为设置页诊断附加（功能裁剪登记）。
 struct ConfigurationInspect
 {
     QString key;
     bool declared = false;        // 是否仍在某 owner 的 configuration 声明中
     QString declaredOwner;        // 声明者（未声明为空串）
     QString scope;                // 声明的 VSCode ConfigurationScope（决定哪些层参与合并）
-    ConfigurationLayer user;      // ConfigurationScope::Application
-    ConfigurationLayer workspace; // ConfigurationScope::Workspace
-    ConfigurationLayer document;  // ConfigurationScope::Resource
+    ConfigurationLayer user;      // ConfigurationTarget::User / Application
+    ConfigurationLayer workspace; // ConfigurationTarget::Workspace
+    ConfigurationLayer document;  // ConfigurationTarget::WorkspaceFolder
     QJsonValue defaultValue;      // 声明默认值（未声明 = Undefined）
-    QJsonValue effective;         // scope 允许的最外层 ← … ← user ← default
+    QJsonValue value;             // 对位基准 IConfigurationValue.value（合并结果）
 };
 
+// 对位基准 configuration.ts:153-210 IConfigurationService。
 class IConfigurationService
 {
 public:
     virtual ~IConfigurationService() = default;
 
-    // 设置目录（声明面读回，跨 owner；目录排序 (order, title) 归工作台/渲染层）。
-    virtual QList<nextpilot::plotscope::workbench::IConfigurationNode> configurations() const = 0;
+    // 对位基准 onDidChangeConfiguration: Event<IConfigurationChangeEvent>。
+    // C++ 承载：回调 + IDisposable 句柄（语言差异，同 iconRegistry.onDidChange）。
+    virtual std::unique_ptr<base::IDisposable>
+    onDidChangeConfiguration(std::function<void(const ConfigurationChangeEvent &)> listener) = 0;
 
-    // 分层写入：value 为 Undefined 即清除该层覆盖。只落 ConfigurationService，别无出口；
-    // 未声明键允许写入（残留值保留但不生效 + 诊断）。
-    virtual void setUserValue(const QString &key, const QJsonValue &value) = 0;
-    virtual void setWorkspaceValue(const QString &key, const QJsonValue &value) = 0;
-    virtual void setDocumentValue(const QString &key, const QJsonValue &value) = 0;
+    // 对位基准 getValue<T>()：合并读 document ← workspace ← user ← 声明默认值。
+    virtual QJsonValue getValue(const QString &section) const = 0;
 
-    // 合并读：document ← workspace ← user ← 声明默认值；未声明且无残留 → Undefined。
-    virtual QJsonValue effectiveValue(const QString &key) const = 0;
+    // 对位基准 updateValue(key, value)：不指定 target 时 value=Undefined 清所有可写层（重置语义），
+    // 否则写用户层。同步返回承载基准 Promise<void>（语言差异）。
+    virtual void updateValue(const QString &key, const QJsonValue &value) = 0;
 
-    // 每层来源全景（设置页"哪层覆盖了谁"的数据源）。
+    // 对位基准 updateValue(key, value, target)：按 target 写对应层；value=Undefined 清该层。
+    virtual void updateValue(const QString &key, const QJsonValue &value, ConfigurationTarget target) = 0;
+
+    // 对位基准 inspect<T>(key)：每层来源全景（设置页"哪层覆盖了谁"的数据源）。
     virtual ConfigurationInspect inspect(const QString &key) const = 0;
 
-    // 单键复位：清 user/workspace/document 三层覆盖（默认值是声明数据，不可写）。
-    virtual void reset(const QString &key) = 0;
+    // 对位基准 reloadConfiguration(target?)：从磁盘重载。
+    virtual void reloadConfiguration(ConfigurationTarget target = ConfigurationTarget::User) = 0;
 
-    // 诊断：旧 config/ 命名空间里仍有不在任何声明中的值 →
-    // 「残留值保留但不生效」。纯状态推导（读时算），不依赖卸载时序。
+    // 对位基准 keys()：所有层的键。
+    virtual QStringList keys() const = 0;
+
+    // 对位基准 getConfigurationData()：配置数据快照。
+    virtual QJsonObject getConfigurationData() const = 0;
+
+    // === 以下为已登记的功能裁剪/声明面附加（基准无同名成员，见 vscode-alignment 豁免表）===
+    // 设置目录读回（基准走 IConfigurationRegistry.getConfigurations()；此处为设置页声明面读回便捷口）。
+    virtual QList<nextpilot::plotscope::workbench::IConfigurationNode> configurations() const = 0;
+
+    // 残留值诊断（基准无；"残留值保留但不生效"的排障面，纯状态推导）。
     struct Diagnostic
     {
         QString key;

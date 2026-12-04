@@ -38,7 +38,38 @@ public:
     virtual void publicLog(const QString &name, const QMap<QString, QString> &properties = {},
                            const QMap<QString, double> &measurements = {}) = 0;
 
+    // 对位基准 publicLog2<E,T>()：C++ 无 TS GDPR 泛型类型检查，退化为与 publicLog 同签名
+    // （语言差异）；语义为"已隐私审批的事件"，Null 实现下与 publicLog 同行为。
+    virtual void publicLog2(const QString &name, const QMap<QString, QString> &properties = {},
+                            const QMap<QString, double> &measurements = {})
+    {
+        publicLog(name, properties, measurements);
+    }
+
+    // 对位基准 publicLogError()：错误遥测事件。
+    virtual void publicLogError(const QString &name, const QMap<QString, QString> &properties = {},
+                                const QMap<QString, double> &measurements = {})
+    {
+        (void)name;
+        (void)properties;
+        (void)measurements;
+    }
+
+    // 对位基准 publicLogError2<E,T>()：已审批的错误事件（C++ 退化同 publicLogError）。
+    virtual void publicLogError2(const QString &name, const QMap<QString, QString> &properties = {},
+                                 const QMap<QString, double> &measurements = {})
+    {
+        publicLogError(name, properties, measurements);
+    }
+
+    // 对位基准 sendErrorTelemetry: boolean（是否发送错误遥测）。Null 实现恒 false。
+    virtual bool sendErrorTelemetry() const { return false; }
+
     virtual TelemetryLevel telemetryLevel() const = 0;
+
+    // === 功能裁剪豁免（基准有但 Null 实现无意义，见 vscode-alignment 豁免表）===
+    // sessionId / machineId / devDeviceId / firstSessionDate / setExperimentProperty /
+    // setCommonProperty：遥测身份与公共属性，本仓不联网不上报，加入即空壳，暂不搬。
 };
 
 } // namespace nextpilot::plotscope::telemetry

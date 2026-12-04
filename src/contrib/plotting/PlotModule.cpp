@@ -671,9 +671,10 @@ void PlotModule::initialize(InstantiationService &services)
     m_caps = caps; // onAttach 登记 plot.instrument.open 用（A2c）
     // 编排调用走命令；asCommandHandler 把 IIntentHandler 适配成 ICommands::Handler。
     auto reg = [this](const QString &id, nextpilot::plotscope::intent::IIntentHandler *h) {
-        m_commandIds.append(id);
-        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            id, nextpilot::plotscope::workbench::asCommandHandler(h, id));
+        m_commandRegistrations.append(std::shared_ptr<base::IDisposable>(
+            nextpilot::plotscope::commands::commandsRegistry()
+                .registerCommand(id, nextpilot::plotscope::workbench::asCommandHandler(h, id))
+                .release()));
     };
     reg(QStringLiteral("plot.render"), m_handler);
     reg(QStringLiteral("plot.channel"), m_handler);
@@ -912,9 +913,10 @@ void PlotModule::onAttach(nextpilot::plotscope::workbench::IViewsService *views,
 
 void PlotModule::onDetach()
 {
-    for (const QString &id : m_commandIds)
-        nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(id);
-    m_commandIds.clear();
+    for (const auto &registration : m_commandRegistrations)
+        if (registration)
+            registration->dispose();
+    m_commandRegistrations.clear();
 }
 
 #include "PlotModule.moc"

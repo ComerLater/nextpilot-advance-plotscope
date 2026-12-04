@@ -53,20 +53,20 @@ HelloExtension::HelloExtension(const nextpilot::plotscope::instantiation::Servic
         return;
 
     // 对位 VSCode `ICommandHandler`：handler 首参 ServicesAccessor，执行时现取服务，
-    // 不捕获构造期的对象指针。
-    if (!nextpilot::plotscope::commands::commandsRegistry().registerCommand(
-            QStringLiteral("hello.say"),
-            [](const nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &) {
-                if (auto *statusbar = accessor.get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
-                    statusbar->flash(QStringLiteral("hello from extension"));
-                return QVariant(QStringLiteral("hello"));
-            }))
-        qWarning() << "[HelloExtension] registerCommand failed: hello.say";
+    // 不捕获构造期的对象指针。registerCommand 返回 disposable，dispose 时撤销本次注册。
+    m_commandRegistration = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("hello.say"),
+        [](const nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &) {
+            if (auto *statusbar = accessor.get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
+                statusbar->flash(QStringLiteral("hello from extension"));
+            return QVariant(QStringLiteral("hello"));
+        });
 }
 
 void HelloExtension::dispose()
 {
-    nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(QStringLiteral("hello.say"));
+    if (m_commandRegistration)
+        m_commandRegistration->dispose();
 }
 
 } // namespace nextpilot::plotscope::contrib::examples

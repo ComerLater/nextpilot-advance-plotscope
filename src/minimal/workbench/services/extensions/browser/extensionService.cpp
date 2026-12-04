@@ -38,7 +38,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         if (declared.command.isEmpty())
             continue;
 
-        nextpilot::plotscope::commands::ICommandMetadata metadata;
+        nextpilot::plotscope::commands::CommandPresentation metadata;
         metadata.id = declared.command;
         metadata.title = declared.title;
         metadata.category = declared.category;
@@ -47,7 +47,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         for (const CommandPaletteMenuItem &item : description.contributes.commandPalette)
             if (item.command == declared.command && !item.when.isEmpty())
                 metadata.when = item.when;
-        if (!nextpilot::plotscope::commands::commandsRegistry().addCommandMetadata(metadata))
+        if (!nextpilot::plotscope::commands::commandsRegistry().addCommandPresentation(metadata))
             qWarning() << "[ExtensionService] duplicate command contribution:" << declared.command;
     }
 
@@ -68,7 +68,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
                 order = parsed;
         }
         RibbonMenuItem menuItem(item.command, item.group, item.when, QVariant(), order, description.identifier);
-        menuRegistry().appendMenuItem(MenuId::commandPalette(), menuItem);
+        (void)menuRegistry().appendMenuItem(MenuId::commandPalette(), menuItem);
     }
 }
 
@@ -114,7 +114,7 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
         // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/label/icon/actionId）。
         RibbonMenuItem item(declared.command, declared.group, declared.when, QVariant(), declared.order,
                             description.identifier, declared.label, declared.icon, declared.command);
-        menus->appendMenuItem(declared.place, item);
+        (void)menus->appendMenuItem(declared.place, item);
     }
 }
 
@@ -440,7 +440,7 @@ bool ExtensionService::deactivateExtension(const QString &extensionId)
     // 否则未激活扩展会在全局注册表里留下无主条目。
     m_boundSurfaces.remove(extensionId);
     if (m_services.accessor().get(Extensions::CommandService))
-        (void)nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(extensionId);
+        (void)nextpilot::plotscope::commands::commandsRegistry().removeCommandPresentations(extensionId);
     // 先销毁该 owner 已打开的 ViewPane/dock，再撤声明；否则声明没了，
     // ViewsService 已无法按 owner 找到并关闭活实例。
     if (auto *viewsService = m_services.accessor().get(Extensions::ViewsService))

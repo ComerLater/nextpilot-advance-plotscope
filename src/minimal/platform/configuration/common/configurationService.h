@@ -78,16 +78,25 @@ public:
     void declare(const QString &owner, const QList<nextpilot::plotscope::workbench::IConfigurationNode> &specs);
     void undeclare(const QString &owner);
 
+    // === 对位基准 IConfigurationService 契约（C++ 承载形式）===
+    std::unique_ptr<base::IDisposable>
+    onDidChangeConfiguration(std::function<void(const ConfigurationChangeEvent &)> listener) override;
+    QJsonValue getValue(const QString &section) const override;
+    void updateValue(const QString &key, const QJsonValue &value) override;
+    void updateValue(const QString &key, const QJsonValue &value, ConfigurationTarget target) override;
+    ConfigurationInspect inspect(const QString &key) const override;
+    void reloadConfiguration(ConfigurationTarget target = ConfigurationTarget::User) override;
+    QStringList keys() const override;
+    QJsonObject getConfigurationData() const override;
+
+    // === 已登记功能裁剪/声明面附加（基准无同名成员）===
     QList<nextpilot::plotscope::workbench::IConfigurationNode> configurations() const override;
-    void setUserValue(const QString &key, const QJsonValue &value) override;
-    void setWorkspaceValue(const QString &key, const QJsonValue &value) override;
-    void setDocumentValue(const QString &key, const QJsonValue &value) override;
-    QJsonValue effectiveValue(const QString &key) const override;
-    nextpilot::plotscope::workbench::ConfigurationInspect inspect(const QString &key) const override;
-    void reset(const QString &key) override;
     QList<nextpilot::plotscope::workbench::IConfigurationService::Diagnostic> diagnostics() const override;
 
 private:
+    // 单键复位：清三层覆盖（基准用 updateValue(key, Undefined) 承载本仓 reset 语义）。
+    void reset(const QString &key);
+
     nextpilot::plotscope::configuration::ConfigurationService &m_settings;
     QList<nextpilot::plotscope::workbench::IConfigurationNode> m_specs;
     QHash<QString, QList<nextpilot::plotscope::workbench::IConfigurationNode>> m_extensionSpecs;

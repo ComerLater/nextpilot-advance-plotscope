@@ -80,7 +80,8 @@ private:
     nextpilot::plotscope::uischema::IScriptCapabilities *m_caps = nullptr;
     // 卸载时按 id 注销本模块注册的命令（onDetach 用）。
     nextpilot::plotscope::workbench::ICommands *m_cmds = nullptr;
-    QStringList m_commandIds;
+    // 持有 registerCommand 返回的 IDisposable：dispose 即撤销本次注册（基准 1:1 撤销机制）。
+    QList<std::shared_ptr<base::IDisposable>> m_commandRegistrations;
 };
 
 Q_DECLARE_INTERFACE(ScriptModule, "nextpilot.ps.ScriptModule/1.0")

@@ -84,17 +84,17 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 这里只登记元数据；实现仍由工作台按 id 路由到既有 UI 动作。
     auto declareShell = [&commands, &menus, &owner](const QString &id, const QString &title, const QString &category,
                                                     const QString &shortcut, const QString &when) {
-        commands::ICommandMetadata metadata;
+        commands::CommandPresentation metadata;
         metadata.id = id;
         metadata.title = title;
         metadata.category = category;
         metadata.shortcut = shortcut;
         metadata.when = when;
         metadata.provider = QStringLiteral("app.shell");
-        (void)commands.addCommandMetadata(metadata);
+        (void)commands.addCommandPresentation(metadata);
         // 对位基准：内置命令显式贡献到 MenuId.CommandPalette（等价 registerAction2 f1），
         // 命令面板从该贡献点收集，新增命令无需改命令面板文件。
-        menus.appendMenuItem(MenuId::commandPalette(), RibbonMenuItem(id, QString(), when, QVariant(), 0, owner));
+        (void)menus.appendMenuItem(MenuId::commandPalette(), RibbonMenuItem(id, QString(), when, QVariant(), 0, owner));
     };
     declareShell(QStringLiteral("workbench.action.showCommands"), QStringLiteral("命令面板"), QStringLiteral("视图"),
                  QStringLiteral("Ctrl+Shift+P"), QString());
@@ -122,25 +122,25 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         const QString pageId = pageOf(group);
         if (pageId.isEmpty())
             return;
-        if (!commands.getCommandMetadata(op))
+        if (!commands.getCommandPresentation(op))
         {
-            commands::ICommandMetadata metadata;
+            commands::CommandPresentation metadata;
             metadata.id = op;
             metadata.title = label;
             metadata.category = QStringLiteral("工作台");
             metadata.icon = icon;
             metadata.shortcut = shortcut;
             metadata.provider = provider;
-            (void)commands.addCommandMetadata(metadata);
+            (void)commands.addCommandPresentation(metadata);
         }
         // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/actionId/icon/large）。
         // actionId 与命令 id 分离，避免共享命令被菜单去重；icon/large 为 Ribbon 呈现面。
         workbench::RibbonMenuItem item(op, group, QString(), QVariant(), order, owner, QString(), icon, id, false,
                                        large);
-        menus.appendMenuItem(workbench::MenuId::menubar(pageId), item);
+        (void)menus.appendMenuItem(workbench::MenuId::menubar(pageId), item);
         // 对位基准：操作命令显式贡献到 MenuId.CommandPalette，命令面板按贡献点收集。
-        menus.appendMenuItem(workbench::MenuId::commandPalette(),
-                             workbench::RibbonMenuItem(op, QString(), QString(), QVariant(), 0, owner));
+        (void)menus.appendMenuItem(workbench::MenuId::commandPalette(),
+                                   workbench::RibbonMenuItem(op, QString(), QString(), QVariant(), 0, owner));
     };
 
     // 文件页 · 文件组：恢复已保存布局(1) / 设置(2)。打开文件等业务动作由业务扩展贡献。

@@ -123,10 +123,44 @@ public:
     QList<IView> viewsIn(const QString &containerId) const;
     QStringList declaredOwners() const { return m_ownerOrder; }
 
+    // === 基准命名薄壳（对位 VSCode IViewContainersRegistry / IViewsRegistry）===
+    // 本仓一个 ViewsRegistry 对位基准两个 registry。薄壳与 declare/undeclare（聚合文档入口）
+    // 操作同一张表，二者互补非双契约：declare 走 contributes 整份登记，薄壳走单项登记。
+    // owner 为额外参数（本仓承载：跨 owner id 唯一 + 整份撤销；基准签名无 owner）。
+    QList<IViewContainer> getViewContainers(ViewContainerLocation location) const;
+    IViewContainer registerViewContainer(const IViewContainer &descriptor, ViewContainerLocation location,
+                                         const QString &owner);
+    void deregisterViewContainer(const IViewContainer &container, const QString &owner);
+    void registerViews(const QList<IView> &views, const IViewContainer &container, const QString &owner);
+    void deregisterViews(const QList<IView> &views, const IViewContainer &container);
+    QList<IView> getViews(const IViewContainer &container) const;
+
 private:
     QList<IViewContainer> m_containers;
     QList<IView> m_views;
     QList<QString> m_ownerOrder;
+};
+
+// 对位 VSCode IViewDescriptorService（views.ts:612）：视图/容器描述与位置的只读查询面。
+// 本仓只落地"有底层数据可承载"的子集（7 项）；move*/reset/badge/getViewContainerModel 与
+// onDidChange* 事件依赖位置持久化、storage、badge 模型与事件设施，本仓均无——造空壳即
+// "形似质不似"，违背铁律，故不进契约（功能裁剪登记见 vscode-alignment 豁免表）。
+// C++ 承载：ReadonlyArray → QList，ViewContainer/IViewDescriptor → IViewContainer/IView。
+class IViewDescriptorService
+{
+public:
+    virtual ~IViewDescriptorService() = default;
+
+    virtual QList<IViewContainer> viewContainers() const = 0;
+    virtual IViewContainer getViewContainerById(const QString &id) const = 0;
+    virtual QList<IViewContainer> getViewContainersByLocation(ViewContainerLocation location) const = 0;
+    virtual ViewContainerLocation getDefaultViewContainerLocation(const IViewContainer &container) const = 0;
+    virtual IView getViewDescriptorById(const QString &id) const = 0;
+    virtual IViewContainer getViewContainerByViewId(const QString &viewId) const = 0;
+    virtual ViewContainerLocation getViewLocationById(const QString &viewId) const = 0;
+
+    // 本仓视图位置固定（由 contributes.area 声明，无拖放），故恒 false（真值非壳）。
+    virtual bool canMoveViews() const { return false; }
 };
 
 // 对位 VSCode `Registry.as<IViewsRegistry>(Extensions.ViewsRegistry)`：进程级单例，

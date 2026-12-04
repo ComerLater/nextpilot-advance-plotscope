@@ -255,7 +255,7 @@ void BrowserTitlebarPart::rebuild()
 
             for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
             {
-                const auto *meta = m_commands->getCommandMetadata(item.command);
+                const auto *meta = m_commands->getCommandPresentation(item.command);
                 if (!meta)
                 {
                     // 缺元数据不能静默吞项：启动期警告一次，便于定位贡献声明漏登记。
