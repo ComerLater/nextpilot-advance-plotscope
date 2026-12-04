@@ -11,7 +11,7 @@
 // overlay（createOverlay）是"一次性叠加的一层"，用于按点求值（如 item.* 的 View 作用域），
 // 挂在最内层之上；它不是可写的子作用域，也不持有生命周期。
 //
-// 规则：键由使用它的 owner 用 `RawContextKey`（见 RawContextKey.h）声明，模块只写自己域内的键；
+// 规则：键由使用它的 owner 用 `RawContextKey`（见 common/contextkey.h）声明，模块只写自己域内的键；
 // 未定义键在 when 中求值为假。
 
 #include "platform/contextkey/common/contextkey.h"
@@ -22,7 +22,7 @@
 
 namespace nextpilot::plotscope::commands {
 
-class ContextKeyService : public IContextKeyService
+class ContextKeyService final : public IContextKeyService
 {
 public:
     void set(ContextKeyScope scope, const QString &key, const QVariant &value) override;

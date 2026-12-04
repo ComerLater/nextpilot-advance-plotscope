@@ -208,7 +208,13 @@ void NotificationViewItem::close()
     if (m_closed)
         return;
     m_closed = true;
-    for (const auto &entry : m_closeListeners)
+    // 监听回调里会走到 NotificationsModel::removeNotification，它同步 delete this
+    // （对位基准 close → model 移除）。因此先把监听表搬到栈上再逐个回调：
+    // 若直接遍历成员 m_closeListeners，delete 之后循环还会读已析构的容器，
+    // 就是 ASan 报的 heap-use-after-free（ps_platform_services 在 asan+ubsan 下必红）。
+    auto listeners = std::move(m_closeListeners);
+    m_closeListeners.clear();
+    for (const auto &entry : listeners)
         if (entry.second)
             entry.second();
 }
