@@ -512,7 +512,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_parts.activitybar->setActivatedHandler([this](const ActivityItem &spec) {
         // Activity 的侧栏切换由 ActivitybarPart 完成；这里只处理"要打开哪个中央面板"。
         // 中央编辑器引用不在 ActivityItem 里：按容器 id 从 ActivitybarPart 读回
-        // ContributedViewContainer（装配期绑定），工作台只透传不解析 uri；
+        // IViewContainer（装配期绑定），工作台只透传不解析 uri；
         // 同 ref 已开时 EditorService 簿记置前复用。
         const auto binding = m_parts.activitybar->activityBinding(spec.id);
         if (!binding.centralEditor.isEmpty() && m_editorService->openEditor(binding.centralEditor, binding.centralRef))

@@ -4,7 +4,7 @@
 // minimal 实现：workbench/services/editor/browser/EditorService（内部转 EditorResolverService）。
 // VSCode 对位 `vscode.window.registerCustomEditorProvider` 的消费面 + customEditors 查询。
 
-#include "workbench/common/contributions.h" // ContributedCustomEditor（纯数据）
+#include "workbench/common/contributions.h" // IWebviewEditor（纯数据）
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/editor/editorInput.h"
@@ -26,7 +26,7 @@ public:
     virtual ~IEditorService() = default;
 
     // 当前声明的全部自定义编辑器（跨 owner，按声明序；IEditorService 读回用）。
-    virtual QList<nextpilot::plotscope::workbench::ContributedCustomEditor> customEditors() const = 0;
+    virtual QList<nextpilot::plotscope::workbench::IWebviewEditor> customEditors() const = 0;
 
     // 资源 → viewType 匹配（selector 的 mime / filenamePattern，priority 降序；
     // 须有运行层 provider 才算命中）。未命中返回空串。

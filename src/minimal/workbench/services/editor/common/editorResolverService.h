@@ -40,8 +40,8 @@ public:
     // 按 owner 整批撤声明；provider 由持有方在 unmount 时调 `unregisterEditor`。
     virtual void undeclare(const QString &owner) = 0;
 
-    virtual QList<ContributedCustomEditor> allCustomEditors() const = 0;
-    virtual QList<ContributedCustomEditor> customEditorsOf(const QString &owner) const = 0;
+    virtual QList<IWebviewEditor> allCustomEditors() const = 0;
+    virtual QList<IWebviewEditor> customEditorsOf(const QString &owner) const = 0;
     virtual QString editorOwner(const QString &viewType) const = 0;
 
     // 对位 `IEditorResolverService.registerEditor`：owner 必须等于该 viewType 的声明者

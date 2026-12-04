@@ -583,7 +583,7 @@ IExtensionContributions ScriptModule::contributes() const
     c.ribbonGroups.append(RibbonGroupDescriptor{QStringLiteral("ribbon.group.script.console"), QStringLiteral("控制台"),
                                                 QStringLiteral("ribbon.page.script"), 3});
 
-    ContributedViewContainer scriptActivity;
+    IViewContainer scriptActivity;
     scriptActivity.id = QStringLiteral("script");
     scriptActivity.title = QStringLiteral("脚本");
     scriptActivity.icon = QStringLiteral("script");

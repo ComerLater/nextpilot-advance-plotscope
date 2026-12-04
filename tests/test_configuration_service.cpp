@@ -33,7 +33,7 @@ int g_failed = 0;
 IExtensionContributions doc(const char *json, const QString &owner)
 {
     auto obj = QJsonDocument::fromJson(QByteArray(json)).object();
-    return registry::parseContributes(obj, owner).doc; // 测试输入均合法
+    return registry::parseManifestContributes(obj, owner).doc; // 测试输入均合法
 }
 
 bool hasDiagFor(const QList<workbench::IConfigurationService::Diagnostic> &diags, const QString &key,

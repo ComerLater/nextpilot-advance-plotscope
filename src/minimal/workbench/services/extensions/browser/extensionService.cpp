@@ -33,7 +33,7 @@ void registerContributedCommands(nextpilot::plotscope::instantiation::Instantiat
         return;
     }
 
-    for (const ContributedCommand &declared : description.contributes.commands)
+    for (const ICommand &declared : description.contributes.commands)
     {
         if (declared.command.isEmpty())
             continue;
@@ -87,7 +87,7 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
         qWarning() << "[ExtensionService] MenuRegistry 不可用，跳过菜单贡献:" << description.identifier;
         return;
     }
-    for (const ContributedMenuItem &declared : description.contributes.menuItems)
+    for (const IMenu &declared : description.contributes.menuItems)
     {
         if (declared.command.isEmpty() || declared.place.isEmpty())
             continue;

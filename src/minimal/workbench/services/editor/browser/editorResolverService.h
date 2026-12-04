@@ -20,8 +20,8 @@ public:
     void declare(const IExtensionContributions &doc, const QString &owner) override;
     void undeclare(const QString &owner) override;
 
-    QList<ContributedCustomEditor> allCustomEditors() const override { return m_editors; }
-    QList<ContributedCustomEditor> customEditorsOf(const QString &owner) const override;
+    QList<IWebviewEditor> allCustomEditors() const override { return m_editors; }
+    QList<IWebviewEditor> customEditorsOf(const QString &owner) const override;
     QString editorOwner(const QString &viewType) const override;
 
     std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, CustomTextEditorProvider *provider,
@@ -37,7 +37,7 @@ private:
         bool disposed = false;
     };
 
-    QList<ContributedCustomEditor> m_editors;
+    QList<IWebviewEditor> m_editors;
     QHash<QString, ProviderEntry> m_providers; // viewType -> provider + owner
 };
 

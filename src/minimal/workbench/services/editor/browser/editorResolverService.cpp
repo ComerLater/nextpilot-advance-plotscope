@@ -146,9 +146,9 @@ QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref) co
     return best;
 }
 
-QList<ContributedCustomEditor> EditorResolverService::customEditorsOf(const QString &owner) const
+QList<IWebviewEditor> EditorResolverService::customEditorsOf(const QString &owner) const
 {
-    QList<ContributedCustomEditor> out;
+    QList<IWebviewEditor> out;
     for (const auto &e : m_editors)
         if (e.owner == owner)
             out.append(e);

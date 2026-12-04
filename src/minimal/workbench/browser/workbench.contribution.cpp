@@ -212,7 +212,7 @@ workbench::IExtensionContributions shellContributes()
             doc.ribbonGroups.append(groupDecl);
         },
         [&doc](const workbench::ActivityItem &spec) {
-            workbench::ContributedViewContainer container;
+            workbench::IViewContainer container;
             container.id = spec.id;
             container.title = spec.label;
             container.area = QStringLiteral("activitybar");

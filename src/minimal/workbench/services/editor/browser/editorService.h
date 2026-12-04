@@ -28,7 +28,7 @@ public:
     EditorService(nextpilot::plotscope::workbench::IEditorResolverService &resolver, Layout *layout, EditorPart *editor,
                   QMainWindow *window);
 
-    QList<nextpilot::plotscope::workbench::ContributedCustomEditor> customEditors() const override;
+    QList<nextpilot::plotscope::workbench::IWebviewEditor> customEditors() const override;
     QString editorViewTypeFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     nextpilot::plotscope::workbench::CustomTextEditorProvider *providerFor(const QString &viewType) const override;
     QWidget *openEditor(const QString &viewType,

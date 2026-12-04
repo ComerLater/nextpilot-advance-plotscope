@@ -38,10 +38,10 @@ public:
                  nextpilot::plotscope::workbench::ICommands *executor, Layout *layout, EditorPart *editor,
                  SidebarPart *sidebar, ActivitybarPart *activitybar, QMainWindow *window);
 
-    QList<nextpilot::plotscope::workbench::ContributedViewContainer> containersIn(const QString &area) const override;
-    QList<nextpilot::plotscope::workbench::ContributedView> viewsInContainer(const QString &containerId) const override;
-    nextpilot::plotscope::workbench::ContributedViewContainer containerForId(const QString &containerId) const override;
-    nextpilot::plotscope::workbench::ContributedView viewForId(const QString &viewId) const override;
+    QList<nextpilot::plotscope::workbench::IViewContainer> containersIn(const QString &area) const override;
+    QList<nextpilot::plotscope::workbench::IView> viewsInContainer(const QString &containerId) const override;
+    nextpilot::plotscope::workbench::IViewContainer containerForId(const QString &containerId) const override;
+    nextpilot::plotscope::workbench::IView viewForId(const QString &viewId) const override;
     bool registerViewProvider(const QString &viewId, nextpilot::plotscope::workbench::ViewFactory factory,
                               const QString &owner) override;
     QWidget *openView(const QString &viewId) override;
@@ -52,7 +52,7 @@ public:
     void setWhenEvaluator(WhenEvaluator evaluator) { m_whenEvaluator = std::move(evaluator); }
 
 private:
-    bool viewVisible(const nextpilot::plotscope::workbench::ContributedView &view) const;
+    bool viewVisible(const nextpilot::plotscope::workbench::IView &view) const;
     nextpilot::plotscope::workbench::ViewsRegistry &m_declarations;
     nextpilot::plotscope::workbench::ViewProviderService &m_providers;
     nextpilot::plotscope::workbench::Workbench &m_workbench;

@@ -234,8 +234,8 @@ void WorkbenchThemeService::registerExtensionTokens(
     rebuildExtensionTokens();
 }
 
-void WorkbenchThemeService::registerExtensionColors(
-    const QString &owner, const QList<nextpilot::plotscope::workbench::ContributedColor> &colors)
+void WorkbenchThemeService::registerExtensionColors(const QString &owner,
+                                                    const QList<nextpilot::plotscope::workbench::IColor> &colors)
 {
     if (owner.isEmpty())
         return;

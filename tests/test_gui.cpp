@@ -403,7 +403,7 @@ int main(int argc, char *argv[])
         class FailingEditorService final : public nextpilot::plotscope::workbench::IEditorService
         {
         public:
-            QList<nextpilot::plotscope::registry::ContributedCustomEditor> customEditors() const override { return {}; }
+            QList<nextpilot::plotscope::registry::IWebviewEditor> customEditors() const override { return {}; }
             QString editorViewTypeFor(const nextpilot::plotscope::registry::IResourceEditorInput &) const override
             {
                 return {};
@@ -935,12 +935,12 @@ int main(int argc, char *argv[])
         namespace reg_ns = nextpilot::plotscope::registry;
         reg_ns::IExtensionContributions auxDoc;
         auxDoc.owner = QStringLiteral("probe.aux");
-        reg_ns::ContributedViewContainer auxContainer;
+        reg_ns::IViewContainer auxContainer;
         auxContainer.id = QStringLiteral("probe.auxbar");
         auxContainer.title = QStringLiteral("辅助侧栏");
         auxContainer.area = QStringLiteral("auxiliary");
         auxDoc.viewContainers.append(auxContainer);
-        reg_ns::ContributedView auxView;
+        reg_ns::IView auxView;
         auxView.id = QStringLiteral("probe.aux.view");
         auxView.name = QStringLiteral("辅助视图");
         auxView.container = QStringLiteral("probe.auxbar");

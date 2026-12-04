@@ -96,7 +96,7 @@ private:
 //
 // 仓内差异（不把未实现的能力写成已有）：
 // - VSCode 按 `ViewContainerLocation` 建位置索引、支持 `registerViews2` 批量登记；
-//   本仓声明随 `IExtensionContributions` 整份登记，位置由 `ContributedViewContainer.area` 字段表达，
+//   本仓声明随 `IExtensionContributions` 整份登记，位置由 `IViewContainer.area` 字段表达，
 //   不单独维护 location 表。
 // - VSCode 的 `ViewDescriptorService`（容器/视图位置、可见性、`moveViewToLocation`）本仓
 //   没有消费者，未引入（不造空壳）。
@@ -115,17 +115,17 @@ public:
     // 按 owner 整批撤（VSCode `deregisterViews` / `deregisterViewContainer` 的整批形状）。
     void undeclare(const QString &owner);
 
-    QList<ContributedViewContainer> containersOf(const QString &owner) const;
-    QList<ContributedView> viewsOf(const QString &owner) const;
-    QList<ContributedViewContainer> allContainers() const { return m_containers; }
-    QList<ContributedView> allViews() const { return m_views; }
+    QList<IViewContainer> containersOf(const QString &owner) const;
+    QList<IView> viewsOf(const QString &owner) const;
+    QList<IViewContainer> allContainers() const { return m_containers; }
+    QList<IView> allViews() const { return m_views; }
     // 容器内视图，按 order 升序、同 order 按 id 稳定排序。
-    QList<ContributedView> viewsIn(const QString &containerId) const;
+    QList<IView> viewsIn(const QString &containerId) const;
     QStringList declaredOwners() const { return m_ownerOrder; }
 
 private:
-    QList<ContributedViewContainer> m_containers;
-    QList<ContributedView> m_views;
+    QList<IViewContainer> m_containers;
+    QList<IView> m_views;
     QList<QString> m_ownerOrder;
 };
 

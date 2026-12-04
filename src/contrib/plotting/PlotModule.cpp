@@ -719,7 +719,7 @@ IExtensionContributions PlotModule::contributes() const
         c.themeTokens.append(t);
     }
 
-    ContributedViewContainer plotActivity;
+    IViewContainer plotActivity;
     plotActivity.id = QStringLiteral("plot");
     plotActivity.title = QStringLiteral("绘图");
     plotActivity.icon = QStringLiteral("plot_refresh");

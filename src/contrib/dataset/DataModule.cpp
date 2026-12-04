@@ -238,7 +238,7 @@ IExtensionContributions DataModule::contributes() const
     for (const UiAction &a : sourceGalleryActions(m_driverMetas))
         c.actions.append(a);
 
-    ContributedViewContainer dataActivity;
+    IViewContainer dataActivity;
     dataActivity.id = QStringLiteral("data");
     dataActivity.title = QStringLiteral("数据");
     dataActivity.icon = QStringLiteral("datasource");

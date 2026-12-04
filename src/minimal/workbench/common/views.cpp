@@ -120,31 +120,31 @@ void ViewsRegistry::undeclare(const QString &owner)
             m_views.removeAt(i);
 }
 
-QList<ContributedViewContainer> ViewsRegistry::containersOf(const QString &owner) const
+QList<IViewContainer> ViewsRegistry::containersOf(const QString &owner) const
 {
-    QList<ContributedViewContainer> out;
+    QList<IViewContainer> out;
     for (const auto &c : m_containers)
         if (c.owner == owner)
             out.append(c);
     return out;
 }
 
-QList<ContributedView> ViewsRegistry::viewsOf(const QString &owner) const
+QList<IView> ViewsRegistry::viewsOf(const QString &owner) const
 {
-    QList<ContributedView> out;
+    QList<IView> out;
     for (const auto &v : m_views)
         if (v.owner == owner)
             out.append(v);
     return out;
 }
 
-QList<ContributedView> ViewsRegistry::viewsIn(const QString &containerId) const
+QList<IView> ViewsRegistry::viewsIn(const QString &containerId) const
 {
-    QList<ContributedView> out;
+    QList<IView> out;
     for (const auto &v : m_views)
         if (v.container == containerId)
             out.append(v);
-    std::stable_sort(out.begin(), out.end(), [](const ContributedView &a, const ContributedView &b) {
+    std::stable_sort(out.begin(), out.end(), [](const IView &a, const IView &b) {
         if (a.order != b.order)
             return a.order < b.order;
         return a.id < b.id;

@@ -221,10 +221,10 @@ QList<nextpilot::plotscope::workbench::ActivityItem> ActivitybarPart::activities
     return out;
 }
 
-nextpilot::plotscope::workbench::ContributedViewContainer ActivitybarPart::activityBinding(const QString &id) const
+nextpilot::plotscope::workbench::IViewContainer ActivitybarPart::activityBinding(const QString &id) const
 {
     // 以注册表为准，不缓存容器声明：owner 卸载/重声明后不会返回脏绑定。
-    return m_views ? m_views->containerForId(id) : nextpilot::plotscope::workbench::ContributedViewContainer{};
+    return m_views ? m_views->containerForId(id) : nextpilot::plotscope::workbench::IViewContainer{};
 }
 
 nextpilot::plotscope::workbench::ActivityItem ActivitybarPart::activitySpec(const QString &id) const

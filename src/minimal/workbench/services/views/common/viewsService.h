@@ -5,7 +5,7 @@
 // workbench/services/views/browser/viewsService（内部转各独立 registry）。VSCode 对位
 // `vscode.window.registerWebviewViewProvider` 的消费面 + `viewsContainers` 查询。
 
-#include "workbench/common/contributions.h" // ContributedView / ContributedViewContainer（纯数据）
+#include "workbench/common/contributions.h" // IView / IViewContainer（纯数据）
 #include "platform/instantiation/common/instantiation.h"
 
 #include <functional>
@@ -34,21 +34,18 @@ public:
 
     // 某视图容器位置（"sidebar"/"panel"/"auxiliaryBar"）当前声明的容器（按 order 升序）。
     // area 词与 `workbench::ViewContainerLocation` 规范名一致；旧词 bottom/auxiliary 在读取边界兼容。
-    virtual QList<nextpilot::plotscope::workbench::ContributedViewContainer>
-    containersIn(const QString &area) const = 0;
+    virtual QList<nextpilot::plotscope::workbench::IViewContainer> containersIn(const QString &area) const = 0;
 
     // 某容器当前声明的视图（按 order 升序）。
-    virtual QList<nextpilot::plotscope::workbench::ContributedView>
-    viewsInContainer(const QString &containerId) const = 0;
+    virtual QList<nextpilot::plotscope::workbench::IView> viewsInContainer(const QString &containerId) const = 0;
 
     // 容器声明（未命中返回 id 为空的默认值）——工作台把 viewId 解到落区时的只读
     // readback 面（A2b 笔2b 复审必修 C）：工作台只查一次容器拿 area，不再把三个
     // area 各扫一遍按字符串猜。补 readback 不是平行入口。
-    virtual nextpilot::plotscope::workbench::ContributedViewContainer
-    containerForId(const QString &containerId) const = 0;
+    virtual nextpilot::plotscope::workbench::IViewContainer containerForId(const QString &containerId) const = 0;
 
     // 视图声明（未命中返回 owner 为空的默认值；用 owner 判空）。
-    virtual nextpilot::plotscope::workbench::ContributedView viewForId(const QString &viewId) const = 0;
+    virtual nextpilot::plotscope::workbench::IView viewForId(const QString &viewId) const = 0;
 
     // 装配口（A2d 第⑤步）：呈现层装配 TU 经本接口注册 provider——工作台/模块侧
     // 都不再直查具体 registry（先到者为准；owner 参与卸载与校验）。

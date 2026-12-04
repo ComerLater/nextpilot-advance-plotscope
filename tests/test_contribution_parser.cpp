@@ -43,7 +43,7 @@ int main(int argc, char **argv)
 
     // ===== M1 回归：commands + menus.commandPalette =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "commands": [
                 {"command":"hello.say","title":"说你好","category":"测试","icon":"chat","order":10},
                 {"command":"hello.bye","title":"再见"}
@@ -55,7 +55,7 @@ int main(int argc, char **argv)
                 ]
             }
         })"),
-                                         QStringLiteral("plotscope.hello"));
+                                                 QStringLiteral("plotscope.hello"));
         CHECK(r.ok);
         CHECK(r.issues.isEmpty());
         CHECK(r.doc.commands.size() == 2);
@@ -65,7 +65,7 @@ int main(int argc, char **argv)
 
     // ===== M2-A：viewsContainers / views 正常解析 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "viewsContainers": [
                 {"id":"plot.side","title":"绘图","area":"sidebar","icon":"plot","order":30},
                 {"id":"plot.panel","title":"日志","area":"panel"}
@@ -74,7 +74,7 @@ int main(int argc, char **argv)
                 {"id":"plot.props","name":"属性","container":"plot.side","when":"editor == canvas","order":5}
             ]
         })"),
-                                         QStringLiteral("plot"));
+                                                 QStringLiteral("plot"));
         CHECK(r.ok);
         CHECK(r.doc.viewContainers.size() == 2);
         CHECK(r.doc.viewContainers.at(0).id == QLatin1String("plot.side"));
@@ -87,7 +87,7 @@ int main(int argc, char **argv)
 
     // ===== M2-B：menus 其余 place（view/title / view/item/context / menubar / editor/context） =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "menus": {
                 "view/title": [{"command":"plot.reset","when":"view == plot.props","group":"navigation@1"}],
                 "view/item/context": [{"command":"plot.del","when":"item.kind == curve"}],
@@ -95,11 +95,11 @@ int main(int argc, char **argv)
                 "editor/context": [{"command":"plot.copy"}]
             }
         })"),
-                                         QStringLiteral("plot"));
+                                                 QStringLiteral("plot"));
         CHECK(r.ok);
         CHECK(r.doc.menuItems.size() == 4);
         // QJsonObject 按 key 字母序遍历，不依赖插入序——按 place 查找断言。
-        auto findPlace = [&r](const QString &p) -> const ContributedMenuItem * {
+        auto findPlace = [&r](const QString &p) -> const IMenu * {
             for (const auto &it : r.doc.menuItems)
                 if (it.place == p)
                     return &it;
@@ -115,11 +115,11 @@ int main(int argc, char **argv)
 
     // ===== M2-C：colors / statusbar 正常解析 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "colors": {"plot.cursor":{"dark":"#f2b134","light":"#1A73E8"}},
             "statusbar": [{"id":"plot.cursor.time","side":"right","priority":20,"text":"游标: --"}]
         })"),
-                                         QStringLiteral("plot"));
+                                                 QStringLiteral("plot"));
         CHECK(r.ok);
         CHECK(r.doc.colors.size() == 1);
         CHECK(r.doc.colors.at(0).dark == QLatin1String("#f2b134"));
@@ -131,13 +131,13 @@ int main(int argc, char **argv)
 
     // ===== M3-a：customEditors 正常解析 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "customEditors": [
                 {"viewType":"canvas","displayName":"画布","priority":10,
                  "selector":[{"mime":"application/x-pschema"},{"filenamePattern":"*.pschema"}]}
             ]
         })"),
-                                         QStringLiteral("plot"));
+                                                 QStringLiteral("plot"));
         CHECK(r.ok);
         CHECK(r.doc.customEditors.size() == 1);
         const auto &e = r.doc.customEditors.at(0);
@@ -152,7 +152,7 @@ int main(int argc, char **argv)
     // ===== M3-a：selector 必填（校验前移到 claimId 之前，裁定 52442966/52443049）=====
     // 先到者缺 selector / 全非法 → 整条拒且不占坑；后到者同 viewType 合法 → 递补保留。
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "customEditors": [
                 {"viewType":"web","displayName":"第一"},
                 {"viewType":"web","displayName":"第二","selector":[{"mime":"text/html"}]},
@@ -161,7 +161,7 @@ int main(int argc, char **argv)
                 {"viewType":"bad.arr","selector":"oops"}
             ]
         })"),
-                                         QStringLiteral("dup.owner"));
+                                                 QStringLiteral("dup.owner"));
         CHECK(!r.ok);
         // web 第一条被整条拒且未占坑：不得出现第二条「重复 id」诊断。
         CHECK(!hasIssueContaining(r, QStringLiteral("重复")));
@@ -174,7 +174,7 @@ int main(int argc, char **argv)
 
     // ===== configuration 正常解析（enum/minimum/maximum/pattern 各一例 + scope 缺省 window）=====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"绘图","iconId":"plot","order":10,
                  "properties":{
@@ -188,7 +188,7 @@ int main(int argc, char **argv)
                  }}
             ]
         })"),
-                                         QStringLiteral("plot"));
+                                                 QStringLiteral("plot"));
         CHECK(r.ok);
         CHECK(r.doc.configurations.size() == 1);
         const auto &spec = r.doc.configurations.at(0);
@@ -250,7 +250,7 @@ int main(int argc, char **argv)
     // ===== scope 六值域：application/machine/window/resource/language-overridable/
     // machine-overridable 全部可解析；域外值拒该条 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"S","properties":{
                     "s.application":{"type":"boolean","scope":"application"},
@@ -262,19 +262,19 @@ int main(int argc, char **argv)
                  }}
             ]
         })"),
-                                         QStringLiteral("s.ok"));
+                                                 QStringLiteral("s.ok"));
         CHECK(r.ok);
         CHECK(r.doc.configurations.size() == 1);
         CHECK(r.doc.configurations.at(0).properties.size() == 6);
         for (const auto &p : r.doc.configurations.at(0).properties)
             CHECK(!p.scope.isEmpty());
-        ParseResult bad = parseContributes(fromJson(R"({
+        ParseResult bad = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"B","properties":{"s.bad":{"type":"boolean","scope":"user"}}},
                 {"title":"G","properties":{"s.good":{"type":"boolean","default":true}}}
             ]
         })"),
-                                           QStringLiteral("s.bad"));
+                                                   QStringLiteral("s.bad"));
         CHECK(hasIssueContaining(bad, QStringLiteral("scope")));
         // 被拒条目不占坑：后到合法条目递补（整条校验通过后再占唯一名）。
         bool goodKept = false;
@@ -286,13 +286,13 @@ int main(int argc, char **argv)
 
     // ===== 重复点号键拒 + 诊断（先到者保留，seenIds 共用）=====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"A","properties":{"plot.dup":{"type":"number","default":1}}},
                 {"title":"B","properties":{"plot.dup":{"type":"number","default":2}}}
             ]
         })"),
-                                         QStringLiteral("dup.cfg"));
+                                                 QStringLiteral("dup.cfg"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("重复")));
         // 后到节点因唯一属性被跳过而整节点拒（无合法属性），只剩先到节点。
@@ -311,13 +311,13 @@ int main(int argc, char **argv)
 
     // ===== 布局节点 tab/section/horizontal 拒该节点 + 被拒条目不占坑（后到合法递补）=====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"坏","tab":"通用","properties":{"plot.bad":{"type":"number"}}},
                 {"title":"好","properties":{"plot.bad":{"type":"number","default":5}}}
             ]
         })"),
-                                         QStringLiteral("layout.cfg"));
+                                                 QStringLiteral("layout.cfg"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("布局节点")));
         // 第一节点被整条拒且 plot.bad 未占坑：第二条合法递补，不得出现「重复」诊断。
@@ -328,14 +328,14 @@ int main(int argc, char **argv)
 
     // ===== 缺 type / enum 非数组 → 拒该条；properties 非对象 → 拒节点 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "configuration": [
                 {"title":"a","properties":{"plot.a":{"default":1}}},
                 {"title":"b","properties":{"plot.b":{"type":"number","enum":"oops"}}},
                 {"title":"c","properties":[]}
             ]
         })"),
-                                         QStringLiteral("bad.cfg"));
+                                                 QStringLiteral("bad.cfg"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("缺 type")));
         CHECK(hasIssueContaining(r, QStringLiteral("enum 必须是数组")));
@@ -345,11 +345,11 @@ int main(int argc, char **argv)
 
     // ===== 点号键与命令 id 共用 seenIds（跨类型重复也拒）=====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "commands":[{"command":"plot.dup","title":"命令"}],
             "configuration":[{"title":"c","properties":{"plot.dup":{"type":"number"}}}]
         })"),
-                                         QStringLiteral("cross.cfg"));
+                                                 QStringLiteral("cross.cfg"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("重复")));
         CHECK(r.doc.configurations.isEmpty());
@@ -357,25 +357,25 @@ int main(int argc, char **argv)
 
     // ===== area:"central" 拒载 + 诊断（§3.0.12 中央区只接受编辑器，防回归）=====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "viewsContainers": [
                 {"id":"bad.central","title":"中央","area":"central"},
                 {"id":"ok.side","title":"侧栏","area":"sidebar"}
             ]
         })"),
-                                         QStringLiteral("central.owner"));
+                                                 QStringLiteral("central.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("中央区只接受编辑器")));
         CHECK(r.doc.viewContainers.size() == 1);
         CHECK(r.doc.viewContainers.at(0).id == QLatin1String("ok.side"));
         // 被拒条目不占坑：同 id 的合法条目可递补。
-        ParseResult r2 = parseContributes(fromJson(R"({
+        ParseResult r2 = parseManifestContributes(fromJson(R"({
             "viewsContainers": [
                 {"id":"dup.area","title":"坏","area":"central"},
                 {"id":"dup.area","title":"好","area":"auxiliaryBar"}
             ]
         })"),
-                                          QStringLiteral("central.recoup"));
+                                                  QStringLiteral("central.recoup"));
         CHECK(!r2.ok);
         CHECK(r2.doc.viewContainers.size() == 1);
         CHECK(r2.doc.viewContainers.at(0).area == QLatin1String("auxiliaryBar"));
@@ -383,10 +383,10 @@ int main(int argc, char **argv)
 
     // ===== 坏输入 1：重复 command id → 后到者跳过 + issue，不覆盖 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "commands": [{"command":"dup","title":"第一"},{"command":"dup","title":"第二"}]
         })"),
-                                         QStringLiteral("dup.owner"));
+                                                 QStringLiteral("dup.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("重复")));
         CHECK(r.doc.commands.size() == 1);
@@ -395,7 +395,8 @@ int main(int argc, char **argv)
 
     // ===== 坏输入 2a：commands 非数组 → 整条拒收 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({"commands": {"command":"oops"}})"), QStringLiteral("bad.owner"));
+        ParseResult r =
+            parseManifestContributes(fromJson(R"({"commands": {"command":"oops"}})"), QStringLiteral("bad.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("必须是数组")));
         CHECK(r.doc.commands.isEmpty());
@@ -403,7 +404,7 @@ int main(int argc, char **argv)
 
     // ===== 坏输入 2b：contributes 为空 → 整条拒收 =====
     {
-        ParseResult r = parseContributes(QJsonObject(), QStringLiteral("empty.owner"));
+        ParseResult r = parseManifestContributes(QJsonObject(), QStringLiteral("empty.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("整条拒收")));
         CHECK(r.doc.isEmpty());
@@ -412,7 +413,7 @@ int main(int argc, char **argv)
     // ===== 坏输入 3：未知键 / 未知字段 → 跳过 + 诊断，其余照常 =====
     // M2 起 editor/context 已是合法 place，改用 bogusPlace 触发"未支持"诊断。
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "bogusTop": 1,
             "commands": [{"command":"ok.cmd","title":"正常","unknownField":"x"}],
             "menus": {
@@ -420,7 +421,7 @@ int main(int argc, char **argv)
                 "commandPalette": [{"command":"ok.cmd","bogus":9}]
             }
         })"),
-                                         QStringLiteral("mixed.owner"));
+                                                 QStringLiteral("mixed.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("未知 contributes 键")));
         CHECK(hasIssueContaining(r, QStringLiteral("命令条目未知字段")));
@@ -432,7 +433,8 @@ int main(int argc, char **argv)
 
     // ===== 缺 id → 跳过该条 + issue =====
     {
-        ParseResult r = parseContributes(fromJson(R"({"commands":[{"title":"无 id"}]})"), QStringLiteral("noid.owner"));
+        ParseResult r =
+            parseManifestContributes(fromJson(R"({"commands":[{"title":"无 id"}]})"), QStringLiteral("noid.owner"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("缺 command")));
         CHECK(r.doc.commands.isEmpty());
@@ -440,8 +442,8 @@ int main(int argc, char **argv)
 
     // ===== §3.0.14 畸形用例 1：place 非法 =====
     {
-        ParseResult r =
-            parseContributes(fromJson(R"({"menus":{"mystery":[{"command":"x"}]}})"), QStringLiteral("bad.place"));
+        ParseResult r = parseManifestContributes(fromJson(R"({"menus":{"mystery":[{"command":"x"}]}})"),
+                                                 QStringLiteral("bad.place"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("未支持的菜单 place")));
         CHECK(r.doc.menuItems.isEmpty());
@@ -449,7 +451,8 @@ int main(int argc, char **argv)
 
     // ===== §3.0.14 畸形用例 2：views 非数组 / 空 id =====
     {
-        ParseResult r = parseContributes(fromJson(R"({"views":[{"name":"无 id"}]})"), QStringLiteral("bad.view"));
+        ParseResult r =
+            parseManifestContributes(fromJson(R"({"views":[{"name":"无 id"}]})"), QStringLiteral("bad.view"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("缺 id")));
         CHECK(r.doc.views.isEmpty());
@@ -457,11 +460,11 @@ int main(int argc, char **argv)
 
     // ===== §3.0.14 畸形用例 3：跨类型重复 id（容器 id == view id）→ 后到者跳过 =====
     {
-        ParseResult r = parseContributes(fromJson(R"({
+        ParseResult r = parseManifestContributes(fromJson(R"({
             "viewsContainers":[{"id":"dup.id","title":"容器"}],
             "views":[{"id":"dup.id","name":"视图"}]
         })"),
-                                         QStringLiteral("cross.dup"));
+                                                 QStringLiteral("cross.dup"));
         CHECK(!r.ok);
         CHECK(hasIssueContaining(r, QStringLiteral("重复 id")));
         // 全局 id 唯一：二者合计恰好保留 1 条（哪个先到取决于 QJsonObject key 序）。

@@ -94,7 +94,7 @@ int main(int argc, char *argv[])
         "statusbar":[{"id":"hello.status","side":"right","priority":30,"text":"示例: --","commandId":"hello.say"}]
     })";
     auto obj = QJsonDocument::fromJson(QByteArray(manifest)).object();
-    IExtensionContributions doc = parseContributes(obj, QStringLiteral("plotscope.helloworld")).doc;
+    IExtensionContributions doc = parseManifestContributes(obj, QStringLiteral("plotscope.helloworld")).doc;
     CHECK((*static_cast<nextpilot::plotscope::registry::ExtensionRegistry *>(
                application.context().registryTree().find(nextpilot::plotscope::registry::RegistryKind::Extension)))
               .mountContribution(doc));

@@ -335,7 +335,7 @@ IExtensionContributions AnalysisModule::contributes() const
     c.ribbonPages.append(RibbonPageDescriptor{QStringLiteral("ribbon.page.analysis"), QStringLiteral("分析"), 6});
     c.ribbonGroups.append(RibbonGroupDescriptor{QStringLiteral("ribbon.group.analysis.apps"), QStringLiteral("应用库"),
                                                 QStringLiteral("ribbon.page.analysis"), 0});
-    ContributedViewContainer analysisActivity;
+    IViewContainer analysisActivity;
     analysisActivity.id = QStringLiteral("analysis");
     analysisActivity.title = QStringLiteral("分析");
     analysisActivity.icon = QStringLiteral("plot_refresh");

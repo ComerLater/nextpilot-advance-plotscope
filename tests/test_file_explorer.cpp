@@ -148,17 +148,17 @@ int main(int argc, char **argv)
         EditorResolverService resolver;
         IExtensionContributions doc;
         doc.owner = QStringLiteral("test.rejecting");
-        ContributedCustomEditor editor;
+        IWebviewEditor editor;
         editor.viewType = QStringLiteral("test.rejecting.editor");
         editor.displayName = QStringLiteral("拒收");
         editor.priority = 50;
         editor.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
-        ContributedCustomEditor fallback;
+        IWebviewEditor fallback;
         fallback.viewType = QStringLiteral("test.fallback.editor");
         fallback.displayName = QStringLiteral("低优先级");
         fallback.priority = 0;
         fallback.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
-        ContributedCustomEditor custom;
+        IWebviewEditor custom;
         custom.viewType = QStringLiteral("test.custom.editor");
         custom.displayName = QStringLiteral("高优先级");
         custom.priority = 10;
@@ -449,7 +449,7 @@ int main(int argc, char **argv)
         EditorResolverService *resolver = workbench->editorResolver();
         IExtensionContributions stubDoc;
         stubDoc.owner = QStringLiteral("test.shared.editor");
-        ContributedCustomEditor stub;
+        IWebviewEditor stub;
         stub.viewType = QStringLiteral("test.shared.editor.stub");
         stub.displayName = QStringLiteral("多实例桩");
         stub.priority = 98;
@@ -504,7 +504,7 @@ int main(int argc, char **argv)
         EditorResolverService *resolver = workbench->editorResolver();
         IExtensionContributions doc;
         doc.owner = QStringLiteral("test.second.editor");
-        ContributedCustomEditor second;
+        IWebviewEditor second;
         second.viewType = QStringLiteral("test.second.editor.text");
         second.displayName = QStringLiteral("第二文本");
         second.priority = 99;

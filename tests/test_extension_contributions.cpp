@@ -30,7 +30,7 @@ int g_failed = 0;
 IExtensionContributions doc(const char *json, const QString &owner)
 {
     auto obj = QJsonDocument::fromJson(QByteArray(json)).object();
-    return parseContributes(obj, owner).doc; // 测试输入均合法，忽略 parse issue
+    return parseManifestContributes(obj, owner).doc; // 测试输入均合法，忽略 parse issue
 }
 } // namespace
 

@@ -50,7 +50,7 @@ public:
 IExtensionContributions doc(const char *json, const QString &owner)
 {
     auto obj = QJsonDocument::fromJson(QByteArray(json)).object();
-    return parseContributes(obj, owner).doc;
+    return parseManifestContributes(obj, owner).doc;
 }
 
 // 一个不构造控件的假工厂：返回空指针，仅验证 provider 注册/撤销链路。
@@ -248,7 +248,7 @@ int main(int argc, char **argv)
                      {"id":"plot.axes","name":"坐标轴","container":"explorer"}]})",
                          QStringLiteral("ext.view")));
 
-        // 声明的 icon 原样解析进 ContributedView；未声明者为空（工作台不猜、不兜底）。
+        // 声明的 icon 原样解析进 IView；未声明者为空（工作台不猜、不兜底）。
         QString treeIcon;
         int axesCount = 0;
         for (const auto &v : vreg.allViews())

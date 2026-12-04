@@ -57,7 +57,7 @@
 
 ## 4. Extension 的 contributes 接到哪里
 
-`ContributesDoc` 在 `src/minimal/workbench/common/contributions.h`（基准 `contributions.ts`，原 `ContributionParser.h` 已并入）。`ExtensionService` 激活时按字段绑定：
+`IExtensionContributions`（对位基准 `platform/extensions/common/extensions.ts`）在 `src/minimal/workbench/services/extensions/common/extensionContributions.h`，由 `parseManifestContributes`（同目录 `.cpp`）解析 package.json 的 contributes 得到；`workbench/common/contributions.h` 只保留 `IWorkbenchContribution` / Registry 骨架。`ExtensionService` 激活时按字段绑定：
 
 | contributes                   | 目标                                                          |
 | ----------------------------- | ------------------------------------------------------------- |

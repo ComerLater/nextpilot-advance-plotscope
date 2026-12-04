@@ -78,8 +78,7 @@ public:
                                  const QList<nextpilot::plotscope::workbench::ThemeTokenSpec> &tokens);
     void unregisterExtensionTokens(const QString &owner);
     // 按声明者登记/撤销 manifest `contributes.colors`（dark/light 双值）。
-    void registerExtensionColors(const QString &owner,
-                                 const QList<nextpilot::plotscope::workbench::ContributedColor> &colors);
+    void registerExtensionColors(const QString &owner, const QList<nextpilot::plotscope::workbench::IColor> &colors);
     void unregisterExtensionColors(const QString &owner);
     void setTheme(Theme theme);
     void toggle();
@@ -133,7 +132,7 @@ private:
     QHash<QString, QColor> m_extTokens;
     QList<nextpilot::plotscope::workbench::ThemeTokenSpec> m_baseExtTokens;
     QMap<QString, QList<nextpilot::plotscope::workbench::ThemeTokenSpec>> m_ownerExtTokens;
-    QMap<QString, QList<nextpilot::plotscope::workbench::ContributedColor>> m_ownerExtColors;
+    QMap<QString, QList<nextpilot::plotscope::workbench::IColor>> m_ownerExtColors;
     QHash<QString, QPair<QColor, QColor>> m_extColors; // id -> {light, dark}
 };
 

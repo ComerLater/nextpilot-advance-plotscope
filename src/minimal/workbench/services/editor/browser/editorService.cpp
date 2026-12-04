@@ -14,7 +14,7 @@ EditorService::EditorService(IEditorResolverService &resolver, Layout *layout, E
 {
 }
 
-QList<ContributedCustomEditor> EditorService::customEditors() const { return m_resolver.allCustomEditors(); }
+QList<IWebviewEditor> EditorService::customEditors() const { return m_resolver.allCustomEditors(); }
 
 QString EditorService::editorViewTypeFor(const IResourceEditorInput &ref) const
 {
@@ -126,7 +126,7 @@ QString EditorService::titleFor(const IResourceEditorInput &ref, const QString &
     // 页签标题：ref.label（资源名）优先，空则回退声明里的 displayName。
     if (!ref.label.isEmpty())
         return ref.label;
-    for (const ContributedCustomEditor &editor : m_resolver.allCustomEditors())
+    for (const IWebviewEditor &editor : m_resolver.allCustomEditors())
         if (editor.viewType == viewType)
             return editor.displayName;
     return QString();

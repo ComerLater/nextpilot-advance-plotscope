@@ -33,7 +33,7 @@ IExtensionContributions settingsContributes()
     IExtensionContributions doc;
     doc.owner = QString::fromLatin1(kOwner);
 
-    ContributedCustomEditor editor;
+    IWebviewEditor editor;
     editor.viewType = SettingsEditor2::viewType();
     editor.displayName = QStringLiteral("设置");
     editor.priority = -10;

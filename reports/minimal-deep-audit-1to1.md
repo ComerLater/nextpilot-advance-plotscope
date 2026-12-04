@@ -74,13 +74,28 @@
 
 ## 六、行动计划（分批，每批双配置 build + ctest 32/32 + preflight 双scope）
 
-| 批    | 内容                                                                                     | 风险 | 状态                 |
-| ----- | ---------------------------------------------------------------------------------------- | ---- | -------------------- |
-| A-1   | A2/A3：新建 markerService.h + IMarkerService 契约 + 注册；markersView 接真实 marker 源   | 中   | 待执行               |
-| A-2   | A5/A6：configurationRegistry.h 补 IConfigurationRegistry；quickAccess.h 补三契约骨架     | 低   | 待执行               |
-| A-3   | A1 目录部分：contributions.h 声明层归位（Registry 骨架独立，声明契约移 extensions 对位） | 高   | 待执行（与 B1 合并） |
-| B1    | 声明层按基准拆分 + parseContributes 归位                                                 | 高   | 计划                 |
-| B2-B5 | base 层自造简化物按基准重建（Event/Emitter、ErrorHandler、ActionBar、Severity 去重）     | 高   | 计划                 |
-| 验    | 全量验证 + 提交推送 Gitee 分支（不合并）                                                 | —    | 待执行               |
+| 批    | 内容                                                                                     | 风险 | 状态                  |
+| ----- | ---------------------------------------------------------------------------------------- | ---- | --------------------- |
+| A-1   | A2/A3：新建 markerService.h + IMarkerService 契约 + 注册；markersView 接真实 marker 源   | 中   | ✅ 完成（b829bd85）   |
+| A-2   | A5/A6：configurationRegistry.h 补 IConfigurationRegistry；quickAccess.h 补三契约骨架     | 低   | ✅ 完成（b829bd85）   |
+| A-3   | A1 目录部分：contributions.h 声明层归位（Registry 骨架独立，声明契约移 extensions 对位） | 高   | ✅ 完成（与 B1 合并） |
+| B1    | 声明层按基准拆分 + parseContributes 归位                                                 | 高   | ✅ 完成               |
+| B2    | lifecycle.h 按基准重建 Disposable/toDisposable/DisposableStore 家族                      | 高   | ✅ 完成（b829bd85）   |
+| B3-B5 | base 层自造简化物按基准重建（ErrorHandler、ActionBar、Severity 去重）                    | 高   | 计划                  |
+| 验    | 全量验证 + 提交推送 Gitee 分支（不合并）                                                 | —    | 进行中                |
+
+### A1/B1 归位实况（2026-12-05）
+
+- 声明层从 `workbench/common/contributions.h`（301 行合并体）拆出到
+  `workbench/services/extensions/common/extensionContributions.h/.cpp`；
+  `contributions.h/.cpp` 只留 IWorkbenchContribution/Registry 骨架（111/147 行）。
+- 归位目标未用 `platform/extensions`（基准位置）的原因：声明层耦合 Ribbon 承载类型
+  （`UiAction`/`ActivityItem`/`ThemeTokenSpec`/`IStatusbarEntry` 在 editor/workbench 层），
+  搬到 platform 会跨层倒挂——属 C++ 承载语言差异，保留 workbench 层。
+- 契约名对齐基准 `extensions.ts`：ContributedCommand→`ICommand`、ContributedMenuItem→`IMenu`、
+  ContributedViewContainer→`IViewContainer`、ContributedView→`IView`、ContributedColor→`IColor`、
+  ContributedCustomEditor→`IWebviewEditor`；Ribbon 描述符/ContributedStatus/EditorSelector 属豁免保留。
+- 自造函数 `parseContributes` → `parseManifestContributes`（基准 manifest.contributes 解析对位，
+  C++ 承载语言差异）；`ParseResult`/`ParseIssue` 为解析实现返回类型，基准无公开对位，属语言差异保留。
 
 原则：每批可独立验证、可回滚；基准先行的注释写 `vs/<path>:<line>`；不拿登记例外回避 A/B 类对齐。

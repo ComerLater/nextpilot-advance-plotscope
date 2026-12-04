@@ -175,7 +175,7 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
         nextpilot::plotscope::workbench::IExtensionContributions doc;
         doc.owner = owner;
 
-        nextpilot::plotscope::workbench::ContributedViewContainer sidebar;
+        nextpilot::plotscope::workbench::IViewContainer sidebar;
         sidebar.id = QStringLiteral("plot.sidebar");
         sidebar.title = QStringLiteral("绘图");
         sidebar.area = QStringLiteral("sidebar"); // 工作台落区映射：sidebar → PrimarySidebar
@@ -184,7 +184,7 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
 
         // property-panel 归位（A2c）：view id = plot.properties（pageKey 同步改，
         // toggle 断言跟着改 id——哑开关不复发的判据）。
-        nextpilot::plotscope::workbench::ContributedView view;
+        nextpilot::plotscope::workbench::IView view;
         view.container = QStringLiteral("plot.sidebar");
         view.id = QStringLiteral("plot.properties");
         view.name = QStringLiteral("属性");
@@ -192,13 +192,13 @@ bool installPlotViewFactories(instantiation::InstantiationService *services, con
         view.order = 0;
         doc.views.append(view);
 
-        nextpilot::plotscope::workbench::ContributedCustomEditor instrument;
+        nextpilot::plotscope::workbench::IWebviewEditor instrument;
         instrument.viewType = QStringLiteral("plot.instrument");
         instrument.displayName = QStringLiteral("仪表");
         instrument.priority = 0;
         doc.customEditors.append(instrument);
 
-        nextpilot::plotscope::workbench::ContributedCustomEditor workspace;
+        nextpilot::plotscope::workbench::IWebviewEditor workspace;
         workspace.viewType = QStringLiteral("plot.workspace");
         workspace.displayName = QStringLiteral("绘图工作区");
         workspace.priority = 0;

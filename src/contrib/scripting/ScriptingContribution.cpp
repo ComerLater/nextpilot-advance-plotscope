@@ -22,7 +22,7 @@ ScriptingContribution::ScriptingContribution(const nextpilot::plotscope::instant
         return;
 
     nextpilot::plotscope::workbench::IExtensionContributions doc;
-    nextpilot::plotscope::workbench::ContributedCustomEditor editor;
+    nextpilot::plotscope::workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kLuaViewType);
     editor.displayName = QStringLiteral("Lua Script");
     nextpilot::plotscope::workbench::ContributedEditorSelector selector;

@@ -228,7 +228,7 @@ NativeScanReport scanNativeExtensions(const QString &root)
             candidate.mainFilePath = QFileInfo(mainPath).canonicalFilePath();
         }
 
-        // ---- contributes：可选，交给 parseContributes() ----
+        // ---- contributes：可选，交给 parseManifestContributes() ----
         const QJsonValue contribv = manifest.value(QStringLiteral("contributes"));
         if (!contribv.isUndefined())
         {
@@ -238,7 +238,7 @@ NativeScanReport scanNativeExtensions(const QString &root)
                     ParseIssue{dirKey + QStringLiteral(".contributes"), QStringLiteral("contributes 非对象，跳过")});
                 continue;
             }
-            ParseResult parsed = parseContributes(contribv.toObject(), id);
+            ParseResult parsed = parseManifestContributes(contribv.toObject(), id);
             for (const ParseIssue &issue : parsed.issues)
                 report.issues.append(
                     ParseIssue{dirKey + QStringLiteral(".contributes.") + issue.keyPath, issue.message});

@@ -23,9 +23,9 @@ namespace {
 
 constexpr const char *kOwner = "core.workbench.files";
 
-ContributedViewContainer activityContainer()
+IViewContainer activityContainer()
 {
-    ContributedViewContainer activity;
+    IViewContainer activity;
     activity.id = fileExplorerActivityId();
     activity.title = QStringLiteral("资源管理器");
     activity.area = QStringLiteral("activitybar");
@@ -35,9 +35,9 @@ ContributedViewContainer activityContainer()
     return activity;
 }
 
-ContributedViewContainer sidebarContainer()
+IViewContainer sidebarContainer()
 {
-    ContributedViewContainer sidebar;
+    IViewContainer sidebar;
     sidebar.id = fileExplorerContainerId();
     sidebar.title = QStringLiteral("资源管理器");
     sidebar.area = QStringLiteral("sidebar");
@@ -46,9 +46,9 @@ ContributedViewContainer sidebarContainer()
     return sidebar;
 }
 
-ContributedView fileView()
+IView fileView()
 {
-    ContributedView view;
+    IView view;
     view.id = fileExplorerViewId();
     view.name = QStringLiteral("资源管理器");
     view.container = fileExplorerContainerId();
@@ -57,9 +57,9 @@ ContributedView fileView()
     return view;
 }
 
-ContributedCustomEditor textEditor()
+IWebviewEditor textEditor()
 {
-    ContributedCustomEditor editor;
+    IWebviewEditor editor;
     editor.viewType = textEditorViewType();
     editor.displayName = QStringLiteral("文本编辑器");
     ContributedEditorSelector selector;

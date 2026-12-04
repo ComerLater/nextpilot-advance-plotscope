@@ -134,7 +134,7 @@ public:
 
     // 容器归属绑定（VSCode IViewContainerDescriptor 的附加面）：Ribbon 页、面板栈、
     // 中央编辑器引用不在 ActivityItem 里，由本部件按容器 id 向注册表读回（不缓存）。
-    nextpilot::plotscope::workbench::ContributedViewContainer activityBinding(const QString &id) const;
+    nextpilot::plotscope::workbench::IViewContainer activityBinding(const QString &id) const;
 
     // 重建 Activity Bar（声明/顺序变化后调用）：只同步视图显隐，不触发中央面板请求。
     void rebuild();

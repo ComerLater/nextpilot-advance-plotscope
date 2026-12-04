@@ -26,49 +26,49 @@ ViewsService::ViewsService(ViewsRegistry &declarations, ViewProviderService &pro
 {
 }
 
-QList<ContributedViewContainer> ViewsService::containersIn(const QString &area) const
+QList<IViewContainer> ViewsService::containersIn(const QString &area) const
 {
-    QList<ContributedViewContainer> out;
-    for (const ContributedViewContainer &c : m_declarations.allContainers())
+    QList<IViewContainer> out;
+    for (const IViewContainer &c : m_declarations.allContainers())
     {
         if (c.area != area)
             continue;
         out.append(c);
     }
-    std::stable_sort(out.begin(), out.end(), [](const ContributedViewContainer &a, const ContributedViewContainer &b) {
+    std::stable_sort(out.begin(), out.end(), [](const IViewContainer &a, const IViewContainer &b) {
         return a.order != b.order ? a.order < b.order : a.id < b.id;
     });
     return out;
 }
 
-QList<ContributedView> ViewsService::viewsInContainer(const QString &containerId) const
+QList<IView> ViewsService::viewsInContainer(const QString &containerId) const
 {
-    QList<ContributedView> out;
-    for (const ContributedView &view : m_declarations.viewsIn(containerId))
+    QList<IView> out;
+    for (const IView &view : m_declarations.viewsIn(containerId))
         if (viewVisible(view))
             out.append(view);
     return out;
 }
 
-bool ViewsService::viewVisible(const ContributedView &view) const
+bool ViewsService::viewVisible(const IView &view) const
 {
     return view.when.isEmpty() || !m_whenEvaluator || m_whenEvaluator(view.when);
 }
 
-ContributedViewContainer ViewsService::containerForId(const QString &containerId) const
+IViewContainer ViewsService::containerForId(const QString &containerId) const
 {
-    for (const ContributedViewContainer &c : m_declarations.allContainers())
+    for (const IViewContainer &c : m_declarations.allContainers())
         if (c.id == containerId)
             return c;
-    return ContributedViewContainer{};
+    return IViewContainer{};
 }
 
-ContributedView ViewsService::viewForId(const QString &viewId) const
+IView ViewsService::viewForId(const QString &viewId) const
 {
-    for (const ContributedView &v : m_declarations.allViews())
+    for (const IView &v : m_declarations.allViews())
         if (v.id == viewId)
             return v;
-    return ContributedView{};
+    return IView{};
 }
 
 bool ViewsService::registerViewProvider(const QString &viewId, ViewFactory factory, const QString &owner)
@@ -83,7 +83,7 @@ int ViewsService::closeViewsOfOwner(const QString &owner)
     int closed = 0;
     for (auto it = m_open.begin(); it != m_open.end();)
     {
-        const ContributedView view = viewForId(it.key());
+        const IView view = viewForId(it.key());
         if (view.owner != owner)
         {
             ++it;
@@ -112,7 +112,7 @@ QWidget *ViewsService::openView(const QString &viewId)
     }
     // 落区解析：view → 容器 → area（sidebar/auxiliary/bottom 可停靠；ribbon 页
     // 是声明式入口不走打开；未知 area 出诊断不猜）。
-    const ContributedView view = viewForId(viewId);
+    const IView view = viewForId(viewId);
     if (view.owner.isEmpty())
     {
         qWarning() << "openView: 未声明 view, viewId =" << viewId;
@@ -123,7 +123,7 @@ QWidget *ViewsService::openView(const QString &viewId)
         qWarning() << "openView: when 条件不满足, viewId =" << viewId << "when =" << view.when;
         return nullptr;
     }
-    const ContributedViewContainer container = containerForId(view.container);
+    const IViewContainer container = containerForId(view.container);
     ViewContainerLocation location;
     if (container.area == QLatin1String("sidebar"))
         location = ViewContainerLocation::Sidebar;

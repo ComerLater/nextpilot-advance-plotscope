@@ -43,14 +43,14 @@ IExtensionContributions builtinWorkbenchViewContributes()
     IExtensionContributions doc;
     doc.owner = QStringLiteral("core.workbench");
 
-    ContributedViewContainer panel;
+    IViewContainer panel;
     panel.id = QStringLiteral("workbench.panel");
     panel.title = QStringLiteral("面板");
     panel.area = QStringLiteral("panel");
     panel.order = 0;
     doc.viewContainers.append(panel);
 
-    ContributedView view;
+    IView view;
     view.container = QStringLiteral("workbench.panel");
     view.id = QStringLiteral("workbench.panel.output");
     view.name = QStringLiteral("输出");

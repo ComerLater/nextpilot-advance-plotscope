@@ -4,6 +4,10 @@
 add_library(ps_contributions STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../contributions.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../contributions.h
+    # contributes 声明层归位（对位基准 extensions.ts 的 IExtensionContributions 家族）：
+    # 从 contributions.cpp 合并体拆出，独立编译，保持 parseManifestContributes 符号在 ps_contributions。
+    ${CMAKE_SOURCE_DIR}/src/minimal/workbench/services/extensions/common/extensionContributions.cpp
+    ${CMAKE_SOURCE_DIR}/src/minimal/workbench/services/extensions/common/extensionContributions.h
 )
 target_include_directories(ps_contributions PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 target_link_libraries(ps_contributions PUBLIC ps_foundation ps_instantiation Qt6::Core)

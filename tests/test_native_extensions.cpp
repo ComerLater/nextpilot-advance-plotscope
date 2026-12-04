@@ -370,7 +370,7 @@ void testNoFactoryActivation()
     desc.version = QStringLiteral("1.0.0");
     desc.isBuiltin = false;
     desc.activationEvents = {QStringLiteral("onStartupFinished")}; // 激活时机照常声明
-    ContributedCommand cmd;
+    ICommand cmd;
     cmd.command = QStringLiteral("acme.demo.hello");
     cmd.title = QStringLiteral("Acme: Hello");
     desc.contributes.commands.append(cmd);
