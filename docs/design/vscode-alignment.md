@@ -88,6 +88,15 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 > 说明：`ResourceRef`、`ContributionParser` 已按铁律删除（前者并入 `EditorInput` 对位形态，后者并入 `contributions.ts` 的 `contributes` 纯数据，仅在注释中留“并入自”字样）；`IconRegistry` 不是自造——基准 `platform/theme/common/iconRegistry.ts` 有同名对位物，已从本表移除。
 
+### 3.1 C++ 承载形式差异（有基准对位物，仅形态不同；铁律允许的语言差异例外）
+
+以下两项基准有对位机制，但 C++/Qt 无对应能力，用承载形式实现，功能结果一致。登记在此避免后续审计按“基准无此名”重复误报：
+
+| 本项目                | 基准对位                                                                                                            | 为何不删/不拆                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ViewFactory`         | 基准视图用 `SyncDescriptor<View>` + `IViewDescriptorService.registerViews`（`common/views.ts:612`）声明式实例化     | 基准 `SyncDescriptor` 只承载无参 ctor，无法注入本仓创建 QWidget 所需的 `Workbench&`/`ICommandService&`/父控件三上下文；C++ 用 `std::function` 工厂承载 |
+| `ViewProviderService` | 基准拆为 `IWebviewViewService`（`webviewViewService.ts:74`）+ `ITreeViewService`（`treeView.ts`）两个 provider 服务 | 本仓无 webview/tree 之分，视图统一是 QWidget；强拆会造两个空壳服务（违反“不自造”），故合并为一个 service 风格 id（已登记卡面形式差异第 4 条）          |
+
 ## 4. 值域字符串
 
 - 菜单 place：`menubar/<pageId>`（VSCode `MenuId.MenubarFile = 'menubar/File'` 同形），**不许写成点号**。

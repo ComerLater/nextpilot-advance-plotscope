@@ -13,7 +13,7 @@
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/search/common/searchService.h"
-#include "workbench/contrib/debug/common/debugService.h"
+#include "workbench/contrib/debug/browser/debugService.h"
 
 #include <QApplication>
 #include <QFile>

@@ -2,7 +2,7 @@
 #include "platform/log/common/logService.h"
 #include "platform/markers/common/markerService.h"
 #include "workbench/services/search/common/searchService.h"
-#include "workbench/contrib/debug/common/debugService.h"
+#include "workbench/contrib/debug/browser/debugService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"
@@ -196,7 +196,7 @@ void Workbench::startup()
     std::shared_ptr<const instantiation::IDescriptor> environmentDescriptor =
         std::make_shared<instantiation::SyncDescriptor<environment::IEnvironmentService>>(
             [this, settingsDir](const instantiation::ServicesAccessor &) {
-                return new environment::EnvironmentService(environment::EnvironmentService::Options{
+                return new environment::EnvironmentService(environment::EnvironmentService::IEnvironmentOptions{
                     QCoreApplication::applicationDirPath(), settingsDir,
                     m_extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : m_extensionsDir, false});
             });

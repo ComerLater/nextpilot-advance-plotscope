@@ -106,8 +106,8 @@ add_library(ps_workbench_browser OBJECT
     # C10 骨架：search / debug 服务契约（后续 lua 编辑器对接，注释标明当前范围）。
     ../services/search/common/searchService.cpp
     ../services/search/common/searchService.h
-    ../contrib/debug/common/debugService.cpp
-    ../contrib/debug/common/debugService.h
+    ../contrib/debug/browser/debugService.cpp
+    ../contrib/debug/browser/debugService.h
     ../../editor/contrib/find/browser/findWidget.cpp
     ../../editor/contrib/find/browser/findWidget.h
     ../../editor/contrib/find/browser/findController.cpp

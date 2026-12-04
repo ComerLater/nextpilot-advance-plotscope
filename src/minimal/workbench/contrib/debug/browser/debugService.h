@@ -1,7 +1,8 @@
 #pragma once
 
-// 对位 VSCode workbench/contrib/debug/common/debug.ts：
-// State / getStateLabel / IDebugService / IDebugSession（契约骨架）。
+// 契约对位 VSCode workbench/contrib/debug/common/debug.ts（State / getStateLabel /
+// IDebugService / IDebugSession）；文件名与落位对位 browser/debugService.ts。
+// C++ 合并单文件承载契约+实现（基准拆在两个 .ts）。
 //
 // 骨架范围（用户裁定 C10：后续 lua 编辑器需要调试，先立契约骨架，
 // 注释标明当前实现范围——同 AbstractStorageService 范式）：
