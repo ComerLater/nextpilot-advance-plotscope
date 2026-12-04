@@ -8,6 +8,7 @@
 #   plotscope              # strip 后的产品可执行文件（对外唯一入口名）
 #   lib/                   # Qt / ADS / 自定义 .so（系统库不打包）
 #   plugins/platforms/     # Qt 平台插件（xcb / offscreen 等）
+#   plugins/sqldrivers/    # Qt SQL 驱动（QSQLITE，state.vscdb 落盘用）
 #   qt.conf                # 让 Qt 从包内相对路径找插件
 #   run.sh                 # 兜底启动脚本（patchelf 不可用或 RPATH 失效时用）
 #
@@ -131,10 +132,28 @@ else
   log "警告：未找到 Qt 平台插件目录，GUI 离屏启动可能失败（CLI 不受影响）"
 fi
 
+# ---- 3b. Qt SQL 驱动（QSQLITE）----
+# 应用把 state.vscdb 落在本地，Qt6Sql 只是接口，真正打开 SQLite 靠 sqldrivers/libqsqlite.so。
+# AppImage 由 linuxdeploy 自动收 sqldrivers；deb / tar.gz 复用本 stage，必须显式带上唯一
+# 使用的 libqsqlite.so。否则装到干净机器上 QSqlDatabase::addDatabase("QSQLITE") 失败，
+# 存储服务退化为内存态并打 qWarning，冒烟测试按 warnings>0 判红（pack-dryrun 曾因此挂）。
+# 只带 QSQLITE：其余 mimer/mysql/odbc/psql 驱动依赖闭源或系统库，产品用不到（见 pack-appimage.sh）。
+SQLDRV_SRC=""
+for d in "${QT_LIB}/qt6/plugins/sqldrivers" "$QT_ROOT/qt6/plugins/sqldrivers" \
+         "$QT_ROOT/plugins/sqldrivers" /opt/ng-deps/usr/lib/x86_64-linux-gnu/qt6/plugins/sqldrivers; do
+  [ -f "$d/libqsqlite.so" ] && { SQLDRV_SRC="$d"; break; }
+done
+[ -n "$SQLDRV_SRC" ] || die "未找到 Qt 的 sqldrivers/libqsqlite.so（应用需要 QSQLITE 打开 state.vscdb）"
+mkdir -p "$STAGE/plugins/sqldrivers"
+cp "$SQLDRV_SRC/libqsqlite.so" "$STAGE/plugins/sqldrivers/" || die "拷 libqsqlite.so 失败"
+log "SQL 驱动：plugins/sqldrivers/libqsqlite.so（来自 $SQLDRV_SRC）"
+
 # 插件自身也有依赖：libqxcb 需要 Qt6XcbQpa / Qt6OpenGL 与一批 xcb 库。
 # 只拷插件不收集它的 Qt 依赖，就会出现「构建机能跑、装到别人机器上 GUI 起不来」：
 # 构建机靠系统里的 Qt 兜住了，发行包里没有。系统库仍由 deb 的 Depends 解析。
-for p in "$STAGE"/plugins/platforms/*.so; do
+# 平台插件与 SQL 驱动都要收依赖：只拷插件不收集它的 Qt 依赖，就会出现
+# 「构建机能跑、装到别人机器上起不来」；系统库仍由 deb 的 Depends 解析。
+for p in "$STAGE"/plugins/*/*.so; do
   [ -f "$p" ] && collect_deps_of "$p"
 done
 
@@ -148,7 +167,7 @@ if [ "$HAS_PATCHELF" = 1 ]; then
   for f in "$STAGE"/lib/*.so*; do
     [ -f "$f" ] && patchelf --set-rpath '$ORIGIN' "$f" 2>/dev/null || true
   done
-  for f in "$STAGE"/plugins/platforms/*.so; do
+  for f in "$STAGE"/plugins/*/*.so; do
     [ -f "$f" ] && patchelf --set-rpath '$ORIGIN/../../lib' "$f" 2>/dev/null || true
   done
   log "已写入相对 RPATH（\$ORIGIN）"
