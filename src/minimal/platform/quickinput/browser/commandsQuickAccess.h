@@ -73,7 +73,7 @@ private:
     QLineEdit *m_input = nullptr;
     QLabel *m_titleLabel = nullptr;
     QTreeWidget *m_list = nullptr;
-    QList<Item> m_items;                               // 无 provider 时的一次性回退数据源（兼容纯控件用例）
+    QList<Item> m_items;                                // 无 provider 时的一次性回退数据源（兼容纯控件用例）
     QHash<QString, IQuickAccessProvider *> m_providers; // key=prefix，"" 为 default
     QString m_mode = QStringLiteral("quick");
     QStringList m_mru;

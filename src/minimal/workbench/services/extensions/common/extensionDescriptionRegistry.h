@@ -30,8 +30,8 @@ struct IExtensionDescription
     QString name;       // 显示名
     QString version;
     bool isBuiltin = true;
-    QStringList dependencies;     // 依赖的 identifier（取代旧 provides/requires 能力名）
-    QStringList activationEvents; // "*" / "onStartupFinished" / "onCommand:<id>"
+    QStringList dependencies;            // 依赖的 identifier（取代旧 provides/requires 能力名）
+    QStringList activationEvents;        // "*" / "onStartupFinished" / "onCommand:<id>"
     IExtensionContributions contributes; // 唯一一份 UI 声明；owner 即 identifier
 };
 
