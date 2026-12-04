@@ -100,6 +100,10 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+Shift+P"), QString());
     declareShell(QStringLiteral("workbench.action.quickOpen"), QStringLiteral("快速切换"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+P"), QString());
+    // 保存当前聚焦编辑器（对位 VSCode workbench.action.files.save）：按聚焦页签路由到
+    // 对应 CustomTextEditorProvider::save，换任何编辑器后端都不丢 Ctrl+S。
+    declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
+                 QStringLiteral("Ctrl+S"), QStringLiteral("editorTextFocus"));
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
     // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel，
     // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。
@@ -180,9 +184,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("Ctrl+T"), 0, owner);
 
     // 文件页 · 导出组：保存布局(0)。导出设置/导出数据由业务扩展贡献。
+    // Ctrl+S 已归 workbench.action.files.save（保存当前编辑器）；布局保存只留 ribbon 入口。
     add(QStringLiteral("file.saveLayout"), QStringLiteral("保存布局"), QStringLiteral("ribbon.group.file.export"),
-        QStringLiteral("layout.save"), QStringLiteral("export"), QStringLiteral("Ctrl+S"), 0,
-        QStringLiteral("app.shell"));
+        QStringLiteral("layout.save"), QStringLiteral("export"), QString(), 0, QStringLiteral("app.shell"));
     add(QStringLiteral("file.exportSettingsAction"), QStringLiteral("导出设置"),
         QStringLiteral("ribbon.group.file.export"), QStringLiteral("file.exportSettings"), QStringLiteral("export_cfg"),
         QString(), 1, QStringLiteral("app.shell"));

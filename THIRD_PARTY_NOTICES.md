@@ -14,6 +14,8 @@
 | Qt-Advanced-Docking-System（ADS）        | 5.1.1 之后（`edba03d`） | LGPL-2.1                                           | `lib/libads.so*` / `ads.dll`，动态链接 | `licenses/LGPL-2.1-ADS.txt`        |
 | SARibbon                                 | 2.9.7（`959e20491`）    | MIT                                                | 静态编入应用                           | `licenses/MIT-SARibbon.txt`        |
 | Lua                                      | 5.5.1                   | MIT                                                | 静态编入应用                           | `licenses/MIT-Lua.txt`             |
+| Scintilla                                | 5.6.9                   | HPND                                               | 静态编入应用                           | `licenses/HPND-Scintilla.txt`      |
+| Lexilla                                  | 5.6.0                   | HPND                                               | 静态编入应用                           | `licenses/HPND-Lexilla.txt`        |
 | MAVLink（生成的 C 头文件）               | upstream 生成物         | MIT（生成代码；生成器本身 (L)GPLv3，未随产品分发） | 静态编入应用                           | `licenses/MAVLink-COPYING.txt`     |
 | zlib                                     | 1.3.1                   | Zlib                                               | 静态编入应用                           | `licenses/Zlib.txt`                |
 | zstd                                     | 1.5.7                   | BSD-3-Clause                                       | 静态编入应用                           | `licenses/BSD-3-Clause-Zstd.txt`   |

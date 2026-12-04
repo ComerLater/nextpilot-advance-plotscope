@@ -970,6 +970,29 @@ void Workbench::buildCommandLayer()
 bool Workbench::runShellAction(const QString &op, QString *error)
 {
     // shell 命令 op → GUI 动作的集中分派（D7：命令层无代码，这里是工作台的 UI 实现）。
+    if (op == QStringLiteral("workbench.action.files.save"))
+    {
+        // 对位 VSCode workbench.action.files.save：保存当前聚焦编辑器，而不是把保存写死在某个
+        // 控件里。按聚焦页签 → 输入 ref → viewType → provider.save 路由，换后端不丢 Ctrl+S。
+        QWidget *focus = QApplication::focusWidget();
+        int group = -1;
+        group = focus && m_parts.editor->containsFocus(focus) ? m_parts.editor->groupIndexOfContent(focus)
+                                                              : m_parts.editor->activeGroupIndex();
+        EditorGroupModel *model = nullptr;
+        model = group >= 0 ? m_parts.editor->groupModel(group) : nullptr;
+        const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
+        if (input && m_editorService)
+        {
+            const IResourceEditorInput ref = input->resource();
+            const QString viewType = m_editorService->editorViewTypeFor(ref);
+            if (!viewType.isEmpty())
+            {
+                if (CustomTextEditorProvider *provider = m_editorService->providerFor(viewType))
+                    return provider->save(ref);
+            }
+        }
+        return false; // 无活动编辑器：不吞命令，交给上层报错。
+    }
     if (op == QStringLiteral("workbench.action.showCommands"))
     {
         showCommandPalette();

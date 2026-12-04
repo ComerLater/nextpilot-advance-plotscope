@@ -3,7 +3,7 @@
 # QTextCodec 兼容：compat/ 提供最小同名实现，避免引入可选模块 Qt6Core5Compat；
 # compat 目录在 include 路径最前，上游源码不改一字。
 
-file(GLOB SCINTILLA_CORE "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cxx")
+file(GLOB SCINTILLA_CORE CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cxx")
 set(SCINTILLA_QT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/qt/ScintillaEditBase/PlatQt.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/qt/ScintillaEditBase/ScintillaQt.cpp"
@@ -19,7 +19,8 @@ target_include_directories(scintilla PUBLIC
 target_include_directories(scintilla PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 target_include_directories(scintilla PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/qt/ScintillaEditBase")
 
-target_compile_definitions(scintilla PRIVATE SCINTILLA_QT=1 MAKING_LIBRARY=1 NDEBUG=1)
+# NDEBUG 交给构建类型决定（Release 自带，Debug 保留 Scintilla 内部断言便于排查）。
+target_compile_definitions(scintilla PRIVATE SCINTILLA_QT=1 MAKING_LIBRARY=1)
 target_compile_features(scintilla PUBLIC cxx_std_17)
 target_link_libraries(scintilla PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets)
 

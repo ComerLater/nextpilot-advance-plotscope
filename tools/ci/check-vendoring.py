@@ -27,7 +27,7 @@ from check_runtime import add_common_args, context
 STAGES = ("ci",)
 
 ROOT = Path(__file__).resolve().parents[2]
-LIBS_ALL = ["ads", "doctest", "lua", "saribbon"]
+LIBS_ALL = ["ads", "doctest", "lexilla", "lua", "saribbon", "scintilla"]
 MANIFEST_NAME = "vendor.sha256"
 DOC_NAME = "VENDOR.md"
 META = {DOC_NAME, MANIFEST_NAME}
@@ -69,6 +69,17 @@ LIBS = {
         "saribbon",
         "src/3rdparty/saribbon",
         "https://codeload.github.com/czyt1988/SARibbon/tar.gz/%s",
+    ),
+    # HPND：官方站 GET 常被 CDN 拦，--gen 联网时用 SourceForge 镜像的 .tgz（与 zip 同源）。
+    "scintilla": Lib(
+        "scintilla",
+        "src/3rdparty/scintilla",
+        "https://netix.dl.sourceforge.net/project/scintilla/scintilla/%s/scintilla569.tgz",
+    ),
+    "lexilla": Lib(
+        "lexilla",
+        "src/3rdparty/lexilla",
+        "https://netix.dl.sourceforge.net/project/scintilla/lexilla/%s/lexilla560.tgz",
     ),
 }
 

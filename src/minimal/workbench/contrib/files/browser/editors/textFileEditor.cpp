@@ -3,7 +3,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
-#include <QShortcut>
 #include <QTextDocument>
 
 namespace nextpilot::plotscope::workbench::files {
@@ -18,11 +17,8 @@ TextFileEditor::TextFileEditor(const IResourceEditorInput &ref, QWidget *parent,
 {
     connect(this, &QPlainTextEdit::textChanged, this, [this]() { markDirtyFromEdit(); });
 
-    auto *saveShortcut = new QShortcut(QKeySequence::Save, this);
-    // 只在编辑器获得焦点时响应 Ctrl+S；默认 WindowShortcut 在无激活窗口的场景不触发。
-    saveShortcut->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(saveShortcut, &QShortcut::activated, this, [this]() { save(); });
-
+    // Ctrl+S 不再在控件里各装一份：统一由 workbench.action.files.save 中央命令按聚焦
+    // 编辑器路由到 provider.save（对位 VSCode），换任何编辑器后端都不丢保存。
     setLanguageFromPath(ref.resource);
 }
 
