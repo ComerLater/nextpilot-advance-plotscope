@@ -68,41 +68,44 @@ appCtx.states().registerEntry(std::move(entry));
 - 条目级可选键 `originResolved`：相对 `.psw` 所在目录记录的来源路径。解析顺序是"`origin` 可用就直接用，否则按 `originResolved` 相对解析，多个候选时用 `contentSha256` 校验同名源"。
 - `version > 1` 拒绝打开并说明会丢失什么，不静默降级——静默降级会让用户以为布局完好，实际少了一半。
 
-### `state/application.json` 与 `state/workspace.json`（运行态键值存储）
+### `state.vscdb` + `ItemTable`（运行态键值存储）
 
 对位 VSCode `IStorageService`：**没有**"单一会话快照文件"这种 hub。每个 owner 把自家运行态按
-作用域写进对应文件，退出时统一 `flush()`。
+作用域写进对应的 SQLite 库，退出时统一 `flush()`。落盘形态与基准逐字一致：
 
-```jsonc
-// state/application.json —— StorageScope::Application（跨工作区；官方对应的 scope 是 PROFILE）
-{ "workbench.windowState": { "windowGeometry": "...", "windowState": "..." },
-  "workbench.ribbonPage": 1 }
-// state/workspace.json —— StorageScope::Workspace（工作区自己的视图布局）
-{ "workbench.layout": { "layoutVersion": 4, "adsLayout": "..." } }
+```sql
+-- <userDataDir>/User/globalStorage/state.vscdb —— Application / Profile / ApplicationShared（单 profile 同库）
+-- <userDataDir>/User/workspaceStorage/empty-window/state.vscdb —— Workspace
+CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
 ```
 
-键名沿用官方 `LayoutStateModel.STORAGE_PREFIX`（`workbench.`）的命名习惯；scope 按官方语义分：
-跨工作区的窗口态与 UI 偏好走 Application，工作区视图布局走 Workspace（官方是 PROFILE / WORKSPACE，
-本仓无 profile 概念，用 Application 表达前者）。
+```jsonc
+// ItemTable：每条键一行，不再嵌套聚合成单个对象
+"window.state"               → {"windowGeometry":"...","windowState":"..."}  // Application
+"titlebar.ribbonPage"        → 1                                            // Workspace
+"layout.dockVersion"         → 4                                            // Workspace
+"layout.adsLayout"           → "AAAB..."                                    // Workspace
+```
 
-- 值一律 JSON：`get/getBoolean/getNumber/getObject` 按作用域读，`store/remove` 只改内存，
-  `flush()` 用 `QSaveFile` 原子替换落盘（崩溃不会留下半截文件）。
-- 文件缺失或损坏时按空存储启动，不阻断启动；下一次 flush 重写。
-- **`settings.json` 只放用户可编辑配置，UI 运行态不写进去**。旧版把窗口几何混在
-  `window/state` 的做法，首次启动时一次性迁移到 storage，随后把旧键从 settings 删掉——不留两个真相。
-- 当前是**单工作区落点**：Workspace 数据落一个 `workspace.json`；多工作区时再按工作区拆文件。
-- `userDataDir` 由 environment 给出（当前是 settings.json 所在目录）；装进只读目录时 flush 会失败
-  （日志告警、不阻断退出）。后续若改 `QStandardPaths`，storage 自动跟随。
+- key 命名按铁律逐条登记在 `docs/design/vscode-alignment.md`：`workbench.` 前缀在基准里专属 `LayoutStateModel.STORAGE_PREFIX`，本仓没有对应部件键，因此**不占**该前缀；ADS 快照与 ribbon 页签是豁免控件的运行态，走 `layout.*` / `titlebar.*` 并登记为「无 VSCode 对位」；`windowsState` 直接沿用基准 `windowsStateHandler.ts:72` 的键名（APPLICATION scope），不占 `workbench.` 前缀。
+- 值编码对位基准 `Storage.store`：字符串原样、布尔 `true`/`false`、数值十进制文本、对象/数组 JSON 文本；读取同基准 `Storage.get`（先 JSON 解析，失败回落字符串，故存的字符串 `"123"` 会读成数值）。
+- scope 对位基准 `StorageScope`：Application(-1) / Profile(0) / ApplicationShared(-2) / Workspace(1)。本仓单 profile，前三个落同一全局库（`getStorage` 分支已接通；接多 profile 时再拆 `User/profiles/<id>/state.vscdb`）。
+- `store/remove` 只改内存，`flush()` 用 SQLite 事务落盘（键冲突即替换 + 删除已移除的键），退出路径统一 flush。
+- 库缺失或损坏时按空存储启动，不阻断；缺 `sqldrivers/qsqlite` 插件时退化为内存态并告警。
+- **不迁移旧 JSON**：`state/application.json` / `state/workspace.json` 是上一版自创 schema，本轮直接切 SQLite，旧文件不再读取（本仓自建自用，无外部存量）。
+- **`settings.json` 只放用户可编辑配置，UI 运行态不写进去**。旧版把窗口几何混在 `window/state` 的做法，首次启动时一次性迁移到 storage，随后把旧键从 settings 删掉——不留两个真相。
+- 裸壳是**空窗口**，`workspace.id` 取基准 `workspace.ts:156` 的 `empty-window`，故目录为 `workspaceStorage/empty-window/`；打开文件夹/多根工作区时改为基准 `node/workspaces.ts` 的 md5 标识（单目录含 ino/birthtime 盐、多根取 configPath）。
+- `userDataDir` 由 environment 给出；装进只读目录时 flush 会失败（日志告警、不阻断退出）。
 - **不支持 hot exit**：退出只 flush 已声明的运行态，未保存的编辑器内容不随会话恢复。
 
 ## 四、时机分离
 
-| 时机                   | 动作                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| 构造期                 | `registerEntry`（只登记，不读不写）                                                        |
-| 启动（shell 显式触发） | 从 storage 读 `workbench.windowState` / `workbench.ribbonPage` / `workbench.layout` → 应用 |
-| 运行中                 | 各控件自己改内存状态，不主动落盘                                                           |
-| 退出（`closeEvent`）   | 各 owner `store()` → `storage->flush()` + `settings.flush()`                               |
+| 时机                   | 动作                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| 构造期                 | `registerEntry`（只登记，不读不写）                                                                     |
+| 启动（shell 显式触发） | 从 storage 读 `windowsState` / `titlebar.ribbonPage` / `layout.dockVersion` + `layout.adsLayout` → 应用 |
+| 运行中                 | 各控件自己改内存状态，不主动落盘                                                                        |
+| 退出（`closeEvent`）   | 各 owner `store()` → `storage->flush()` + `settings.flush()`                                            |
 
 启动恢复分三档（声明键 `startup.recovery`，落盘 `app/startup.recovery`，默认 `layout`）：
 
@@ -117,8 +120,8 @@ appCtx.states().registerEntry(std::move(entry));
 ## 五、与意图层的分工
 
 - `settings.get` / `settings.set`：管**运行时单值**（用户改了立刻可读）。
-  供给侧分两层：minimal 壳没有业务 owner，运行态直接落在 `IStorageService`（`window.state` 归
-  Application、`workbench.layout` 归 Workspace）；完整产品的业务面板仍由 `PersistentStateHub`
+  供给侧分两层：minimal 壳没有业务 owner，运行态直接落在 `IStorageService`（`windowsState` 归
+  Application、`layout.*` / `titlebar.*` 归 Workspace）；完整产品的业务面板仍由 `PersistentStateHub`
   负责退出收集/启动回填——语义一致，落点不同。
 - **同一键禁止两头写**。已经进 hub 的条目不要再往 `settings.json` 写一份，否则出现两个真相来源，谁后写谁赢，问题极难复现。
 

@@ -25,6 +25,8 @@
 #include <QJsonValue>
 #include <QLineEdit>
 #include <QDir>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -185,13 +187,12 @@ int main(int argc, char *argv[])
                 window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::StorageService);
             CHECK(state != nullptr);
             const QJsonObject migratedWindow = state->getObject(
-                QStringLiteral("workbench.windowState"), nextpilot::plotscope::storage::StorageScope::Application);
+                QStringLiteral("windowsState"), nextpilot::plotscope::storage::StorageScope::Application);
             CHECK(migratedWindow.value(QStringLiteral("windowGeometry")).toString() == QStringLiteral("Z2VvbQ=="));
-            const QJsonObject migratedLayout = state->getObject(QStringLiteral("workbench.layout"),
-                                                                nextpilot::plotscope::storage::StorageScope::Workspace);
-            CHECK(migratedLayout.value(QStringLiteral("layoutVersion")).toInt() == 4);
-            CHECK(state->getNumber(QStringLiteral("workbench.ribbonPage"),
-                                   nextpilot::plotscope::storage::StorageScope::Application, -1.0) == 0);
+            CHECK(state->getNumber(QStringLiteral("layout.dockVersion"),
+                                   nextpilot::plotscope::storage::StorageScope::Workspace, -1.0) == 4);
+            CHECK(state->getNumber(QStringLiteral("titlebar.ribbonPage"),
+                                   nextpilot::plotscope::storage::StorageScope::Workspace, -1.0) == 0);
         }
         CHECK(window->viewsService() != nullptr);
         CHECK(window->editorService() != nullptr);
@@ -262,27 +263,48 @@ int main(int argc, char *argv[])
     const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
     CHECK(root.value(QStringLiteral("app/theme")).toString() == QStringLiteral("dark"));
     // 窗口运行态走 storage（VSCode IStorageService 形状）：settings 里不再有 window/state；
-    // 窗口态与 ribbon 页签落 application.json（Application），ADS 布局落 workspace.json（Workspace）。
+    // 落盘对位基准：User/globalStorage/state.vscdb（窗口态/ribbon 页签）与
+    // User/workspaceStorage/empty-window/state.vscdb（ADS 布局 + ribbon 页签），键在 ItemTable 里各占一行。
     CHECK(!root.contains(QStringLiteral("ws/window/state")));
-    // storage 的 userDataDir 与 settings.json 同目录，state/ 落在此处。
-    const QString stateDir = QDir(QFileInfo(settingsPath).absolutePath()).filePath(QStringLiteral("state"));
-    QFile applicationFile(QDir(stateDir).filePath(QStringLiteral("application.json")));
-    QFile workspaceFile(QDir(stateDir).filePath(QStringLiteral("workspace.json")));
-    CHECK(applicationFile.exists());
-    CHECK(workspaceFile.exists());
-    CHECK(applicationFile.open(QIODevice::ReadOnly));
-    CHECK(workspaceFile.open(QIODevice::ReadOnly));
-    const QJsonObject applicationRoot = QJsonDocument::fromJson(applicationFile.readAll()).object();
-    const QJsonObject workspaceRoot = QJsonDocument::fromJson(workspaceFile.readAll()).object();
-    const QJsonObject windowState = applicationRoot.value(QStringLiteral("workbench.windowState")).toObject();
-    const QJsonObject layoutState = workspaceRoot.value(QStringLiteral("workbench.layout")).toObject();
-    CHECK(!windowState.value(QStringLiteral("windowGeometry")).toString().isEmpty());
-    CHECK(applicationRoot.value(QStringLiteral("workbench.ribbonPage")).isDouble());
-    CHECK(!layoutState.value(QStringLiteral("adsLayout")).toString().isEmpty());
-    CHECK(layoutState.contains(QStringLiteral("layoutVersion")));
-    // 读完即关：第二次 starter 的 flush 会重写同一文件（Windows 上 QSaveFile 同文件占用会失败）。
-    applicationFile.close();
-    workspaceFile.close();
+    const QString userDataDir = QFileInfo(settingsPath).absolutePath();
+    const QString globalDatabase = QDir(userDataDir).filePath(QStringLiteral("User/globalStorage/state.vscdb"));
+    const QString workspaceDatabase =
+        QDir(userDataDir).filePath(QStringLiteral("User/workspaceStorage/empty-window/state.vscdb"));
+    CHECK(QFile::exists(globalDatabase));
+    CHECK(QFile::exists(workspaceDatabase));
+
+    // 直接读 ItemTable，校验"离散键 + value 非空"，不经 StorageService 自证。
+    const auto itemValue = [](const QString &databasePath, const QString &key) -> QString {
+        static int seq = 0;
+        const QString connectionName = QStringLiteral("ps.test.workbench.%1").arg(++seq);
+        QString result;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            db.setDatabaseName(databasePath);
+            if (db.open())
+            {
+                QSqlQuery query(db);
+                query.prepare(QStringLiteral("SELECT value FROM ItemTable WHERE key = ?"));
+                query.bindValue(0, key);
+                if (query.exec() && query.next())
+                    result = query.value(0).toString();
+                db.close();
+            }
+            db = QSqlDatabase{};
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        return result;
+    };
+
+    const QString windowState = itemValue(globalDatabase, QStringLiteral("windowsState"));
+    CHECK(!windowState.isEmpty());
+    CHECK(windowState.contains(QStringLiteral("windowGeometry")));
+    CHECK(!itemValue(workspaceDatabase, QStringLiteral("titlebar.ribbonPage")).isEmpty());
+    CHECK(!itemValue(workspaceDatabase, QStringLiteral("layout.adsLayout")).isEmpty());
+    CHECK(itemValue(workspaceDatabase, QStringLiteral("layout.dockVersion")).toInt() >= 4);
+    // 基准的 workbench. 前缀下不放本仓豁免键（铁律：对位表登记在前）。
+    CHECK(itemValue(workspaceDatabase, QStringLiteral("workbench.ribbonPage")).isEmpty());
+    CHECK(itemValue(workspaceDatabase, QStringLiteral("workbench.layout")).isEmpty());
 
     {
         Workbench workbench(spec, settingsPath);

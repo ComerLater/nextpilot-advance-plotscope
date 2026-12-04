@@ -81,6 +81,9 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Subscription`          | 事件退订的仓内映射（`= QMetaObject::Connection`）；VSCode 订阅返回 `Disposable`。落点 `src/minimal/base/common/event.h`（`foundation` 命名空间别名） |
 | `IConfigurationNode.id` | 配置分组稳定 id，供 `openSettings(section)` 精确聚焦；VSCode 的 `contributes.configuration` 只有 `title`。                                           |
+| `layout.dockVersion`    | 无 VSCode 对位：ADS 停靠快照的适配器版本号，由 `Layout`（对位 `layout.ts` 的 `Layout`）持有；ADS 是表头豁免控件，基准无对应键                        |
+| `layout.adsLayout`      | 无 VSCode 对位：ADS 停靠布局快照文本，同上由 `Layout` 持有                                                                                           |
+| `titlebar.ribbonPage`   | 无 VSCode 对位：SARibbon 当前页签下标，由 `RibbonPart`（对位 `TitlebarPart`）持有                                                                    |
 
 > 说明：`ResourceRef`、`ContributionParser` 已按铁律删除（前者并入 `EditorInput` 对位形态，后者并入 `contributions.ts` 的 `contributes` 纯数据，仅在注释中留“并入自”字样）；`IconRegistry` 不是自造——基准 `platform/theme/common/iconRegistry.ts` 有同名对位物，已从本表移除。
 
@@ -224,3 +227,35 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 - `LifecyclePhase.h` → `workbench/services/lifecycle/common/lifecycle.h`（基准 `lifecycle.ts`）
 - `ViewsRegistry.*` / `ViewContainerLocation.*` → 并回 `workbench/common/views.h`（基准 `common/views.ts`）
 - `ViewRegistry.h/.cpp` → 本次不动，留 `IKZVUT` 删除（避免与 `IKZX98` 抢同一文件）
+
+## 10. storage 后端落位（1TO1-a，2026-12）
+
+### 10.1 类名对位（三层，逐字照基准，不合并、不改名）
+
+| 本项目                                               | VSCode 对位             | 出处                                            | 状态 |
+| ---------------------------------------------------- | ----------------------- | ----------------------------------------------- | ---- |
+| `IStorage`（`storageBackend.h`）                     | `IStorage`              | `base/parts/storage/common/storage.ts:77`       | ✅   |
+| `IStorageDatabase`（`storageBackend.h`）             | `IStorageDatabase`      | `base/parts/storage/common/storage.ts:45`       | ✅   |
+| `Storage`（`storageBackend.cpp`）                    | `Storage`               | `base/parts/storage/common/storage.ts:115`      | ✅   |
+| `SQLiteStorageDatabase`（`sqliteStorageDatabase.h`） | `SQLiteStorageDatabase` | `base/parts/storage/node/storage.ts`            | ✅   |
+| `AbstractStorageService` / `StorageService`          | 同名                    | `platform/storage/common/storage.ts:330` / 子类 | ✅   |
+
+`IStorageDatabase` 只保留基准的四个方法（`getItems` / `updateItems(IUpdateRequest)` / `optimize` / `close`）与
+`onDidChangeItemsExternal` 事件；基准的 `IUpdateRequest`（`insert` / `delete` 两张表）同形承载。
+
+`platform/storage` 的落盘介质已对齐基准 `platform/storage/electron-main/storageMain.ts`：
+
+| 维度     | 基准（1.148.0）                                                                                                                | 本仓现状                                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端     | SQLite `state.vscdb`（`base/parts/storage/node/storage.ts`、`storageMain.ts`）                                                 | `SQLiteStorageDatabase` + `Storage`（Qt6::Sql），同介质                                                                                                                                                 |
+| 表结构   | `CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)`                                       | 逐字一致（单测校验 `sqlite_master` 与 `PRAGMA table_info`）                                                                                                                                             |
+| 库落点   | `<userDataDir>/User/globalStorage/state.vscdb`、`User/workspaceStorage/<workspace.id>/state.vscdb`（`storageMain.ts:294/429`） | 同路径；本仓裸壳是**空窗口**，`workspace.id` 取基准 `workspace.ts:156` 的 `empty-window`，故目录为 `User/workspaceStorage/empty-window/`                                                                |
+| key 命名 | `workbench.` 前缀（`LayoutStateModel.STORAGE_PREFIX`）+ 离散键                                                                 | `windowsState`（基准 `windowsStateHandler.ts:72`，APPLICATION scope）；`layout.dockVersion` / `layout.adsLayout` / `titlebar.ribbonPage` 见 §3「无 VSCode 对位」；`workbench.` 前缀下**不放**本仓豁免键 |
+| scope    | APPLICATION / PROFILE / WORKSPACE / APPLICATION_SHARED                                                                         | 四个枚举值 + `getStorage` 分支齐备；单 profile 下前三个同全局库                                                                                                                                         |
+
+保留差异（非语言差异，已由用户裁定）：
+
+- 布局不对位 `LayoutStateKeys`（`activityBar.hidden` / `panel.hidden` / 尺寸键等）：本仓暂无对应部件，
+  只落 ADS 快照与其版本；ADS 本身是基准没有的豁免项。
+- `titlebar.ribbonPage` 是 SARibbon 页签下标，基准无对应键；与 `layout.*` 一并登记在 §3「无 VSCode 对位」，不占 `workbench.` 前缀。
+- 不迁移上一版 `state/application.json` / `state/workspace.json`：仓库自建自用，无外部存量。

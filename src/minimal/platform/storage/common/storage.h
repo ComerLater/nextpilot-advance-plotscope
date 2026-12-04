@@ -6,15 +6,15 @@
 // 官方的 settings.json 只放用户可编辑配置，UI 运行态一律走 storage。
 //
 // 与官方的差异（本仓约束）：
-//   - scope 沿用官方值 APPLICATION = -1 / WORKSPACE = 1；本仓无多 profile 与跨应用共享存储，
-//     故不提供 PROFILE(0) 与 APPLICATION_SHARED(-2)，也不预留空枚举。
+//   - scope 四个枚举值全部沿用官方；本仓单 profile，PROFILE / APPLICATION_SHARED 与
+//     APPLICATION 落同一全局库（getStorage 分支已接通，接多 profile 时再拆库）。
 //   - store 不带官方第 4 个参数 `StorageTarget`：本仓没有 settings sync / 用户级跨机存储，
 //     target 无消费方；等出现消费者再加。
 //   - 未提供 onDidChangeValue 事件：当前无消费者，等出现消费者再加（不给空壳 API）。
 //   - flush 不带 `reason`：本仓只在关闭路径统一 flush，没有"因何保存"的分支。
 //   - get 系列以空串/空对象兜底，不返回"未设置"：C++ 侧不为每个键引入 optional 返回。
-// 实现 StorageService 在 storageService.h/.cpp（基准 platform/storage/common/storageService.ts）。
-//   - 官方 node 侧落 SQLite；本仓用 JSON 文件，属存储介质差异，不改变键值语义。
+// 实现 StorageService 在 storageService.h/.cpp（基准 platform/storage/common/storageService.ts）；
+// 后端 SQLiteStorage 在 sqliteStorage.h/.cpp，落 state.vscdb + ItemTable，与基准 node 侧同介质。
 
 #include "platform/instantiation/common/instantiation.h"
 
@@ -24,15 +24,19 @@
 
 namespace nextpilot::plotscope::storage {
 
+// 对位基准 `IS_NEW_KEY`（platform/storage/common/storage.ts:16）：`isNew(scope)` 的判据键，
+// 由 storage main 层在开库时写入（本仓 StorageService 对应 storageMain.ts:183-187）。
+inline constexpr const char *IS_NEW_KEY = "__$__isNewStorageMarker";
+
 // 对位基准 `StorageScope`（storage.ts:232，值沿用官方，避免语义错位）。
-// 当前实现范围：仅 Application / Workspace 两个 scope 有文件后端（见 fileStorage.h）；
-// Profile / ApplicationShared 是基准骨架枚举，本仓暂无消费者与后端，保留枚举位不实现。
+// 本仓单 profile：Profile / ApplicationShared 与 Application 落同一全局库（branch 骨架已接通），
+// Workspace 落当前工作区库；接多 profile / 多工作区时再拆库（见 storageService.h）。
 enum StorageScope
 {
-    ApplicationShared = -2, // 基准骨架：跨应用共享，本仓暂不实现
-    Application = -1,       // 跨工作区共享，落 application.json
-    Profile = 0,            // 基准骨架：用户 profile，本仓暂不实现
-    Workspace = 1,          // 当前工作区，落 workspace.json
+    ApplicationShared = -2, // 跨 profile、跨应用共享（本仓与 Application 同库）
+    Application = -1,       // 跨工作区共享，落 User/globalStorage/state.vscdb
+    Profile = 0,            // 用户 profile（本仓与 Application 同库）
+    Workspace = 1,          // 当前工作区，落 User/workspaceStorage/<id>/state.vscdb
 };
 
 // 对位基准 `StorageTarget`（storage.ts:256）。当前无 settings sync / 跨机存储消费者，

@@ -1718,17 +1718,31 @@ storage::IStorageService *Workbench::storage() const
     return m_services ? m_services->accessor().get(Extensions::StorageService) : nullptr;
 }
 
+namespace {
+// 运行态键名（每个名字都在 docs/design/vscode-alignment.md 有出处，铁律要求先补表再用）：
+//   - `windowsState`：对位基准 windowsStateHandler.ts:72 的 `windowsState`（APPLICATION scope）
+//   - `layout.dockVersion` / `layout.adsLayout`：§3「无 VSCode 对位」，由 Layout 持有（ADS 豁免控件）
+//   - `titlebar.ribbonPage`：§3「无 VSCode 对位」，由 RibbonPart（对位 TitlebarPart）持有
+// `workbench.` 前缀在基准里专属于 LayoutStateModel.STORAGE_PREFIX，本仓没有对应部件键，故不使用。
+const QString kWindowStateKey = QStringLiteral("windowsState");
+const QString kDockVersionKey = QStringLiteral("layout.dockVersion");
+const QString kAdsLayoutKey = QStringLiteral("layout.adsLayout");
+const QString kRibbonPageKey = QStringLiteral("titlebar.ribbonPage");
+} // namespace
+
 void Workbench::saveState()
 {
     if (!m_commandService)
         return;
     if (auto *state = storage())
     {
-        // 键与作用域对位官方：跨工作区的窗口态/UI 状态 → Application（官方是 PROFILE，本仓无
-        // profile 概念，用 Application 表达同一语义）；工作区自己的视图布局 → Workspace。
-        state->store(QStringLiteral("workbench.windowState"), captureWindowState(), StorageScope::Application);
-        state->store(QStringLiteral("workbench.ribbonPage"), ribbonPage(), StorageScope::Application);
-        state->store(QStringLiteral("workbench.layout"), captureWorkbenchLayout(), StorageScope::Workspace);
+        // 键与作用域对位基准：窗口态/UI 状态在基准是应用级（官方 PROFILE，本仓单 profile 落
+        // Application）；布局状态（layout.ts 的 LayoutStateKeys）属 Workspace。
+        state->store(kWindowStateKey, captureWindowState(), StorageScope::Application);
+        const QJsonObject layout = captureWorkbenchLayout();
+        state->store(kDockVersionKey, layout.value(QStringLiteral("layoutVersion")), StorageScope::Workspace);
+        state->store(kAdsLayoutKey, layout.value(QStringLiteral("adsLayout")), StorageScope::Workspace);
+        state->store(kRibbonPageKey, ribbonPage(), StorageScope::Workspace);
         state->flush(); // 退出路径统一落盘（官方 willSaveState/flush 的同一时机）。
     }
     else
@@ -1747,15 +1761,20 @@ void Workbench::restoreState()
     {
         // 一次性迁移：旧版把两处混在 settings 的 window/state，搬到 storage 后删旧键。
         migrateLegacyWindowState(state);
-        const QJsonObject window = state->getObject(QStringLiteral("workbench.windowState"), StorageScope::Application);
+        const QJsonObject window = state->getObject(kWindowStateKey, StorageScope::Application);
         if (!window.isEmpty())
             applyWindowState(window);
-        const QJsonObject layout = state->getObject(QStringLiteral("workbench.layout"), StorageScope::Workspace);
+        QJsonObject layout;
+        const int layoutVersion = static_cast<int>(state->getNumber(kDockVersionKey, StorageScope::Workspace, 0.0));
+        const QString adsLayout = state->get(kAdsLayoutKey, StorageScope::Workspace);
+        if (layoutVersion > 0)
+            layout.insert(QStringLiteral("layoutVersion"), layoutVersion);
+        if (!adsLayout.isEmpty())
+            layout.insert(QStringLiteral("adsLayout"), adsLayout);
         if (!layout.isEmpty())
             applyWorkbenchLayout(layout);
         // ribbon 页签：构造期页签栏尚未就位，只登记；首次 showEvent 再切。
-        const int page =
-            static_cast<int>(state->getNumber(QStringLiteral("workbench.ribbonPage"), StorageScope::Application, -1.0));
+        const int page = static_cast<int>(state->getNumber(kRibbonPageKey, StorageScope::Workspace, -1.0));
         if (page >= 0 && m_parts.ribbon->bar())
             m_parts.ribbon->setPendingPage(page);
     }
@@ -1774,9 +1793,9 @@ bool Workbench::hasSavedState() const
     auto *state = storage();
     if (!state)
         return false;
-    return !state->getObject(QStringLiteral("workbench.windowState"), StorageScope::Application).isEmpty() ||
-           !state->getObject(QStringLiteral("workbench.layout"), StorageScope::Workspace).isEmpty() ||
-           state->getNumber(QStringLiteral("workbench.ribbonPage"), StorageScope::Application, -1.0) >= 0;
+    return !state->getObject(kWindowStateKey, StorageScope::Application).isEmpty() ||
+           !state->get(kAdsLayoutKey, StorageScope::Workspace).isEmpty() ||
+           state->getNumber(kRibbonPageKey, StorageScope::Workspace, -1.0) >= 0;
 }
 
 void Workbench::migrateLegacyWindowState(storage::IStorageService *storage)
@@ -1784,29 +1803,34 @@ void Workbench::migrateLegacyWindowState(storage::IStorageService *storage)
     const QJsonObject legacy = configuration().json(ConfigurationScope::Window, QStringLiteral("window/state"));
     if (legacy.isEmpty())
         return;
-    const bool empty =
-        storage->getObject(QStringLiteral("workbench.windowState"), StorageScope::Application).isEmpty() &&
-        storage->getObject(QStringLiteral("workbench.layout"), StorageScope::Workspace).isEmpty();
+    const bool empty = storage->getObject(kWindowStateKey, StorageScope::Application).isEmpty() &&
+                       storage->get(kAdsLayoutKey, StorageScope::Workspace).isEmpty();
     if (empty)
     {
-        // 拆到各自的键与作用域（窗口态/ribbon 页签 → Application，ADS 布局 → Workspace）。
+        // 拆到各自的键与作用域（窗口态 → Application；ADS 布局/ribbon 页签 → Workspace）。
         QJsonObject window;
-        QJsonObject layout;
+        QString adsLayout;
+        int layoutVersion = 0;
         int ribbonPageValue = -1;
         for (auto it = legacy.begin(); it != legacy.end(); ++it)
         {
             const QString key = it.key();
             if (key == QStringLiteral("windowGeometry") || key == QStringLiteral("windowState"))
                 window.insert(key, it.value());
-            else if (key == QStringLiteral("layoutVersion") || key == QStringLiteral("adsLayout"))
-                layout.insert(key, it.value());
+            else if (key == QStringLiteral("layoutVersion"))
+                layoutVersion = it.value().toInt(0);
+            else if (key == QStringLiteral("adsLayout"))
+                adsLayout = it.value().toString();
             else if (key == QStringLiteral("ribbonPage"))
                 ribbonPageValue = it.value().toInt(-1);
         }
-        storage->store(QStringLiteral("workbench.windowState"), window, StorageScope::Application);
+        storage->store(kWindowStateKey, window, StorageScope::Application);
+        if (layoutVersion > 0)
+            storage->store(kDockVersionKey, layoutVersion, StorageScope::Workspace);
+        if (!adsLayout.isEmpty())
+            storage->store(kAdsLayoutKey, adsLayout, StorageScope::Workspace);
         if (ribbonPageValue >= 0)
-            storage->store(QStringLiteral("workbench.ribbonPage"), ribbonPageValue, StorageScope::Application);
-        storage->store(QStringLiteral("workbench.layout"), layout, StorageScope::Workspace);
+            storage->store(kRibbonPageKey, ribbonPageValue, StorageScope::Workspace);
         storage->flush();
     }
     // 删键而不是写空对象：写 {} 会让 settings.json 留一条残键，"同一键禁止两头写"名不副实。
@@ -1949,7 +1973,10 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
         if (!m_layout->isDockLayoutHealthy())
         {
             if (auto *storageService = storage())
-                storageService->remove(QStringLiteral("workbench.layout"), StorageScope::Workspace);
+            {
+                storageService->remove(kAdsLayoutKey, StorageScope::Workspace);
+                storageService->remove(kDockVersionKey, StorageScope::Workspace);
+            }
             qWarning().noquote() << "[workbench] 检测到损坏的 ADS 布局快照，已丢弃并回退默认布局";
         }
     }

@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Test Sql)
 
 # 测试翻译单元同样显式 C++17：与 src/CMakeLists.txt 对齐。
 # 只设 target 属性 CXX_STANDARD 17 不够——GCC 默认就是 gnu++17，CMake 判定默认已满足
@@ -67,7 +67,7 @@ if(PS_WORKBENCH_ONLY)
     add_test(NAME ps_platform_services COMMAND ps_test_platform_services)
     # A0-M7p：IStorageService 契约验收（运行态键值与 settings 分家；自检式同上）。
     add_executable(ps_test_storage_service test_storage_service.cpp)
-    target_link_libraries(ps_test_storage_service PRIVATE ps_storage ps_instantiation Qt6::Core)
+    target_link_libraries(ps_test_storage_service PRIVATE ps_storage ps_instantiation Qt6::Core Qt6::Sql)
     set_target_properties(ps_test_storage_service PROPERTIES AUTOMOC OFF)
     add_test(NAME ps_storage COMMAND ps_test_storage_service)
 
@@ -106,7 +106,7 @@ if(PS_WORKBENCH_ONLY)
     add_executable(ps_test_minimal_workbench test_minimal_workbench.cpp)
     target_link_libraries(ps_test_minimal_workbench PRIVATE
         ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
-        Qt6::Widgets Qt6::Gui Qt6::Core)
+        Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Sql)
     set_target_properties(ps_test_minimal_workbench PROPERTIES AUTOMOC ON)
     add_test(NAME ps_minimal_workbench COMMAND ps_test_minimal_workbench)
     set_tests_properties(ps_minimal_workbench PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
