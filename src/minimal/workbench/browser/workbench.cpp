@@ -9,6 +9,7 @@
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench.h"
 #include "workbench/browser/dialogs/qtDialogHandler.h"
+#include "workbench/browser/parts/notifications/notificationsCenter.h"
 #include "workbench/services/dialogs/common/dialogService.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取三个视图注册表需要完整类型。
 #include "workbench/common/views.h"
@@ -478,9 +479,13 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         QObject::connect(m_menuRegistry, &workbench::MenuRegistry::menuChanged, this,
                          [this]() { m_parts.ribbon->refresh(); });
 
-    // 通知 UI 消费者（对位 VSCode `notificationsStatus.ts`）：通知服务只发 didNotify，
-    // 这里把每条通知投影到状态栏消息——空壳的最小可见通知中心。Error/Warning 带级别前缀。
+    // 通知中心（对位 VSCode NotificationsCenter）：订阅 NotificationService.model，
+    // 渲染 toast + 中心列表 + 进度 + 行为按钮；替代此前"只投影状态栏"的最小形态。
     if (auto *notifyService = dynamic_cast<notification::NotificationService *>(m_notificationService))
+    {
+        m_notificationsCenter = std::make_unique<NotificationsCenter>(&notifyService->model(), this);
+        // toast 投影仍保留（对位 notificationsStatus.ts）：每条通知同时在状态栏闪一条，
+        // Error/Warning 带级别前缀；完整历史与操作在通知中心浮层。
         QObject::connect(notifyService, &notification::NotificationService::didNotify, this,
                          [this](const notification::INotification &n) {
                              QString prefix;
@@ -490,6 +495,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
                                  prefix = QStringLiteral("[警告] ");
                              m_parts.statusbar->showMessage(prefix + n.message);
                          });
+    }
 
     // 状态栏写入面归 StatusbarPart（`IStatusbarService` 工作台内实现）。
     m_parts.statusbar->showMessage(QStringLiteral("就绪"));
@@ -1063,6 +1069,13 @@ bool Workbench::runShellAction(const QString &op, QString *error)
             m_parts.statusbar->showMessage(QStringLiteral("设置已导出: %1").arg(QFileInfo(path).fileName()));
         else
             m_parts.statusbar->showMessage(QStringLiteral("导出设置失败"));
+        return true;
+    }
+    if (op == QStringLiteral("workbench.action.toggleNotifications"))
+    {
+        // 对位 VSCode `notifications.toggle`：开合通知中心浮层。
+        if (m_notificationsCenter)
+            m_notificationsCenter->toggleVisibility();
         return true;
     }
     if (op == QStringLiteral("workbench.action.showAboutDialog"))

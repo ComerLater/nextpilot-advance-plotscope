@@ -61,6 +61,7 @@ class WorkspaceService;
 }
 namespace nextpilot::plotscope::workbench {
 class QtDialogHandler;
+class NotificationsCenter;
 }
 namespace nextpilot::plotscope::environment {
 class EnvironmentService;
@@ -432,6 +433,9 @@ private:
     // 真实模态对话框渲染器（VSCode browser 层 DialogsCenter 对位）：订阅 DialogService
     // 的 willShow，把 model 的对话框用 QMessageBox/QInputDialog 渲染并同步写回结果。
     std::unique_ptr<QtDialogHandler> m_dialogHandler;
+    // 通知中心浮层（VSCode NotificationsCenter 对位）：订阅 NotificationService.model，
+    // 渲染 toast + 中心列表 + 进度 + 行为按钮；由 toggleNotifications 命令开合。
+    std::unique_ptr<NotificationsCenter> m_notificationsCenter;
     settings::ConfigurationService *m_configurationSpecs = nullptr;
     bool m_started = false;
 

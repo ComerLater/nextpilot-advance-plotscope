@@ -99,6 +99,55 @@ static void testNotification()
     CHECK(received.at(3).severity == Severity::Info);
     CHECK(received.at(3).timestampMs > 0);
     CHECK(ServiceTypeTag<INotificationService>::value() == "notificationService");
+
+    // 1:1 契约：NotificationPriority / sticky / filter（对位基准 notification.ts）。
+    INotification urgent;
+    urgent.severity = Severity::Warning;
+    urgent.message = QStringLiteral("紧急");
+    urgent.priority = NotificationPriority::Urgent;
+    urgent.sticky = true;
+    auto handle = ns.notify(urgent);
+    CHECK(handle != nullptr);
+    CHECK(handle->visible());
+    CHECK(!ns.model().notifications().isEmpty());
+
+    // handle 的 update*/progress/close（对位 INotificationHandle）。
+    handle->updateSeverity(Severity::Error);
+    handle->updateMessage(QStringLiteral("已更新"));
+    handle->progress().total(100);
+    handle->progress().worked(40);
+    bool closed = false;
+    auto closeSub = handle->onDidClose([&]() { closed = true; });
+    CHECK(closeSub != nullptr);
+    handle->close();
+    CHECK(closed);
+
+    // filter：setFilter/getFilter/getFilters/removeFilter/onDidChangeFilter。
+    int filterEvents = 0;
+    auto filterSub = ns.onDidChangeFilter([&]() { ++filterEvents; });
+    CHECK(filterSub != nullptr);
+    ns.setFilter(NotificationsFilter::Error);
+    CHECK(ns.getFilter() == NotificationsFilter::Error);
+    CHECK(filterEvents >= 1);
+    INotificationSourceFilter sf;
+    sf.source = {QStringLiteral("ext.a"), QStringLiteral("扩展 A")};
+    sf.filter = NotificationsFilter::Off;
+    ns.setFilter(sf);
+    CHECK(ns.getFilter(&sf.source) == NotificationsFilter::Off);
+    CHECK(ns.getFilters().size() == 1);
+    ns.removeFilter(QStringLiteral("ext.a"));
+    CHECK(ns.getFilters().isEmpty());
+    filterSub->dispose();
+
+    // prompt：choices → actions（对位基准 prompt），run 回调触发。
+    int chosen = 0;
+    auto pH = ns.prompt(Severity::Warning, QStringLiteral("选择"),
+                        {{QStringLiteral("确定"), [&]() { chosen = 1; }, false, false, {}}});
+    CHECK(pH != nullptr);
+    const auto &last = ns.model().notifications().last()->data();
+    CHECK(last.actions.primary.size() == 1);
+    last.actions.primary.first().run();
+    CHECK(chosen == 1);
 }
 
 static void testDialogs()

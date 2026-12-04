@@ -1,10 +1,14 @@
 #pragma once
 
-// VSCode `workbench/services/notification/common/notificationService.ts` 的最小对位：
+// VSCode `workbench/services/notification/common/notificationService.ts` 的 C++ 对位。
 // 默认通知服务实现（接口 INotificationService 在 platform/notification/common/notification.h）。
-// 只发布 didNotify 信号（对位官方 onDidAddNotification），不保留历史；实例归组合根。
+// 持有 NotificationsModel（通知历史 + 变更事件 + status + filter），filter 持久化到
+// IStorageService（对位基准 storageService + GLOBAL/PER_SOURCE_FILTER_SETTINGS_KEY）。
+// 保留 didNotify 信号（本仓承载，对位官方 onDidAddNotification），兼容既有订阅。
 
 #include "platform/notification/common/notification.h"
+#include "workbench/common/notifications.h"
+#include "platform/storage/common/storage.h"
 
 #include <QObject>
 
@@ -14,12 +18,39 @@ class NotificationService final : public QObject, public INotificationService
 {
     Q_OBJECT
 public:
-    explicit NotificationService(QObject *parent = nullptr);
+    // storage 可空：headless 测试不接存储时 filter 只在内存。
+    explicit NotificationService(storage::IStorageService *storage = nullptr, QObject *parent = nullptr);
+    ~NotificationService() override;
+
+    workbench::NotificationsModel &model() { return m_model; }
+    const workbench::NotificationsModel &model() const { return m_model; }
+
+    // 对位基准 filter API。
+    void setFilter(NotificationsFilter filter) override;
+    void setFilter(const INotificationSourceFilter &filter) override;
+    NotificationsFilter getFilter(const INotificationSource *source = nullptr) const override;
+    QList<INotificationSourceFilter> getFilters() const override;
+    void removeFilter(const QString &sourceId) override;
+    std::unique_ptr<base::IDisposable> onDidChangeFilter(std::function<void()> listener) override;
 
     std::unique_ptr<INotificationHandle> notify(const INotification &notification) override;
+    std::unique_ptr<INotificationHandle> prompt(Severity severity, const QString &message,
+                                                const QList<PromptChoice> &choices,
+                                                const IPromptOptions &options = {}) override;
+    std::unique_ptr<base::IDisposable> status(const QString &message,
+                                              const IStatusMessageOptions &options = {}) override;
 
 Q_SIGNALS:
+    // 本仓承载：对位官方 onDidAddNotification，兼容既有订阅测试。
     void didNotify(const INotification &notification);
+
+private:
+    void loadFilters();
+    void persistFilters();
+
+    workbench::NotificationsModel m_model;
+    storage::IStorageService *m_storage = nullptr; // 借用，生命周期归服务容器
+    std::unique_ptr<base::IDisposable> m_changeSub;
 };
 
 } // namespace nextpilot::plotscope::notification

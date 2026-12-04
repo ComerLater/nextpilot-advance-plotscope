@@ -69,6 +69,9 @@ add_library(ps_workbench_browser OBJECT
     parts/editor/editorPart.h
     parts/statusbar/statusbarPart.cpp
     parts/statusbar/statusbarPart.h
+    # VSCode 通知中心 UI（onDidChangeNotification → toast + 中心列表 + 进度 + 行为按钮）。
+    parts/notifications/notificationsCenter.cpp
+    parts/notifications/notificationsCenter.h
     parts/views/viewPane.cpp
     parts/views/viewPane.h
     ../services/views/common/viewContainerModel.cpp
