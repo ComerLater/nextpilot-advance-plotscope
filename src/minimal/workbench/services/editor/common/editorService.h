@@ -38,6 +38,13 @@ public:
     // 打开编辑器内容（VSCode 对位 `IEditorService.openEditor`）：工作台侧实现负责
     // createEditor 转发与中央区摆放；viewType 未注册或 provider 拒开返回 nullptr。
     virtual QWidget *openEditor(const QString &viewType, const workbench::IResourceEditorInput &ref) = 0;
+
+    // 保存指定输入承载的模型。对位 VSCode `IEditorService.save(editors, options)`：
+    // 保存语义归 EditorInput（`editorInput.ts:249 save`），服务层只做输入合法性校验并转发。
+    // 差异：C++ 无 editors 批量与 options，单输入 save 由命令层取 activeEditor 后传入。
+    virtual bool save(const workbench::EditorInputPtr &input) = 0;
+    // 另存指定输入到 ref。对位 VSCode `IEditorService.save(..., { saveAs: true })`。
+    virtual bool saveAs(const workbench::EditorInputPtr &input, const workbench::IResourceEditorInput &ref) = 0;
 };
 
 // 纯接口（无 QObject 基类）：registerSingleton 存接口地址，getService static_cast 恒安全。

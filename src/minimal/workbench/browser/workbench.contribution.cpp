@@ -100,8 +100,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+Shift+P"), QString());
     declareShell(QStringLiteral("workbench.action.quickOpen"), QStringLiteral("快速切换"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+P"), QString());
-    // 保存当前聚焦编辑器（对位 VSCode workbench.action.files.save）：按聚焦页签路由到
-    // 对应 CustomTextEditorProvider::save，换任何编辑器后端都不丢 Ctrl+S。
+    // 保存当前聚焦编辑器（对位 VSCode workbench.action.files.save / fileCommands.ts）：
+    // 命令层取 activeEditor，经 IEditorService.save 转发到 EditorInput.save（保存归输入，不是 provider）。
     declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+S"), QStringLiteral("editorTextFocus"));
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2

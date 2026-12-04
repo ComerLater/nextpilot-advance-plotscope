@@ -177,4 +177,27 @@ bool ScintillaEditorWidget::saveAs(const nextpilot::plotscope::workbench::IResou
 
 bool ScintillaEditorWidget::dirty() const { return m_dirty; }
 
+QByteArray ScintillaEditorWidget::content()
+{
+    const sptr_t length = send(SCI_GETLENGTH);
+    QByteArray buffer(static_cast<int>(length), Qt::Uninitialized);
+    if (length > 0)
+        send(SCI_GETTEXT, static_cast<uptr_t>(length), reinterpret_cast<sptr_t>(buffer.data()));
+    return buffer;
+}
+
+void ScintillaEditorWidget::applyModelText(const QByteArray &text)
+{
+    // SCI_SETTEXT 会改保存点；先灌文本再置保存点，避免把"载入模型"误判为脏。
+    send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(text.constData()));
+    send(SCI_SETSAVEPOINT);
+    markDirty(false);
+}
+
+void ScintillaEditorWidget::markSaved()
+{
+    send(SCI_SETSAVEPOINT);
+    markDirty(false);
+}
+
 } // namespace nextpilot::plotscope::scintillaeditor

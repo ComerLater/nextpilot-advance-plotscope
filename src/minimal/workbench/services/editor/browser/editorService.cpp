@@ -101,6 +101,17 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
     return widget;
 }
 
+bool EditorService::save(const EditorInputPtr &input)
+{
+    // 对位 VSCode IEditorService.save：服务层只校验并转发到输入的 save（语义归 EditorInput）。
+    return input && input->save();
+}
+
+bool EditorService::saveAs(const EditorInputPtr &input, const IResourceEditorInput &ref)
+{
+    return input && input->saveAs(ref);
+}
+
 void EditorService::pruneViews(const QString &refKey)
 {
     const auto it = m_viewsByRef.find(refKey);

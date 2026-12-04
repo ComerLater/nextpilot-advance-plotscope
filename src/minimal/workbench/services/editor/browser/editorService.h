@@ -33,6 +33,9 @@ public:
     nextpilot::plotscope::workbench::CustomTextEditorProvider *providerFor(const QString &viewType) const override;
     QWidget *openEditor(const QString &viewType,
                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
+    bool save(const nextpilot::plotscope::workbench::EditorInputPtr &input) override;
+    bool saveAs(const nextpilot::plotscope::workbench::EditorInputPtr &input,
+                const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
 
 private:
     // 清掉已经不在任何组的视图（销毁或被关掉都算）；资源所有视图都关掉后一并丢弃共享输入，

@@ -2,52 +2,201 @@
 
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "workbench/common/editor/editorInput.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 
 namespace nextpilot::plotscope::scintillaeditor {
 
-ScintillaEditorProvider::ScintillaEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme)
-{
-}
+namespace {
+QString refKeyOf(const workbench::IResourceEditorInput &ref) { return ref.resource + QLatin1Char('\n') + ref.mime; }
+} // namespace
 
-bool ScintillaEditorProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
+// 对位 TextEditorProvider::TextFileInput：一个文件一份模型（文本 + 脏态 + 保存），
+// 多组视图共享它。保存/脏态归 EditorInput（对位 VSCode editorInput.ts:249/63/72），
+// provider 只建输入与视图。Qt 以 QByteArray 承载文本（Scintilla 按字节，含内嵌 \0）。
+class ScintillaEditorProvider::ScintillaEditorInput final : public workbench::EditorInput
+{
+public:
+    explicit ScintillaEditorInput(const workbench::IResourceEditorInput &ref) : m_ref(ref) {}
+
+    workbench::IResourceEditorInput resource() const override { return m_ref; }
+    bool isDirty() const override { return m_dirty; }
+    void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
+    bool save() override
+    {
+        if (m_ref.resource.isEmpty() || m_unavailable)
+            return false;
+        QSaveFile file(m_ref.resource);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        if (file.write(m_text) != m_text.size())
+            return false;
+        if (!file.commit())
+            return false;
+        setDirty(false);
+        notifySaved();
+        return true;
+    }
+    void addSaveListener(std::function<void()> listener) override { m_saveListeners.append(std::move(listener)); }
+    void notifySaved()
+    {
+        for (const auto &listener : m_saveListeners)
+            if (listener)
+                listener();
+    }
+    bool saveAs(const workbench::IResourceEditorInput &ref) override
+    {
+        if (ref.resource.isEmpty())
+            return false;
+        QSaveFile file(ref.resource);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        if (file.write(m_text) != m_text.size())
+            return false;
+        if (!file.commit())
+            return false;
+        m_ref = ref;
+        setDirty(false);
+        notifySaved();
+        return true;
+    }
+
+    const QByteArray &text() const { return m_text; }
+    bool available() const { return !m_unavailable; }
+
+    void setText(const QByteArray &text) { m_text = text; }
+    void setDirty(bool dirty)
+    {
+        if (m_dirty == dirty)
+            return;
+        m_dirty = dirty;
+        if (m_dirtyCallback)
+            m_dirtyCallback(dirty);
+    }
+    bool load()
+    {
+        const QFileInfo info(m_ref.resource);
+        if (!info.isFile() || info.size() > kMaxTextFileBytes)
+        {
+            m_unavailable = true;
+            return false;
+        }
+        QFile file(m_ref.resource);
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            m_unavailable = true;
+            return false;
+        }
+        m_text = file.readAll();
+        m_dirty = false;
+        return true;
+    }
+
+private:
+    // 与 TextFileInput 一致：有界文件，避免打开大文件卡 UI。
+    static constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
+
+    workbench::IResourceEditorInput m_ref;
+    QByteArray m_text;
+    bool m_dirty = false;
+    bool m_unavailable = false;
+    std::function<void(bool)> m_dirtyCallback;
+    QList<std::function<void()>> m_saveListeners;
+};
+
+ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme) : m_theme(theme) {}
+
+bool ScintillaEditorProvider::canOpen(const workbench::IResourceEditorInput &ref) const
 {
     return languageForPath(ref.resource) != nullptr;
 }
 
-QWidget *ScintillaEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
-                                               QWidget *parent)
+ScintillaEditorProvider::ScintillaEditorInput *
+ScintillaEditorProvider::inputFor(const workbench::IResourceEditorInput &ref)
 {
+    return static_cast<ScintillaEditorInput *>(m_inputs.value(refKeyOf(ref)).get());
+}
+
+std::shared_ptr<workbench::EditorInput> ScintillaEditorProvider::createInput(const workbench::IResourceEditorInput &ref)
+{
+    const QString key = refKeyOf(ref);
+    const auto existing = m_inputs.constFind(key);
+    if (existing != m_inputs.constEnd() && existing.value())
+        return existing.value();
+    auto input = std::make_shared<ScintillaEditorInput>(ref);
+    input->load();
+    input->setDirtyCallback([this](bool) { emitDirty(); });
+    m_inputs.insert(key, input);
+    return input;
+}
+
+QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::EditorInput> &in,
+                                             const workbench::IResourceEditorInput &ref, QWidget *parent)
+{
+    const QString key = refKeyOf(ref);
+    if (!in || in->resource().resource != ref.resource || in->resource().mime != ref.mime)
+        return nullptr;
+    ScintillaEditorInput *input = dynamic_cast<ScintillaEditorInput *>(in.get());
+    if (input == nullptr)
+        return nullptr;
+
     auto *editor = new ScintillaEditorWidget(m_theme, ref, parent);
-    editor->setDirtyCallback([this](bool dirty) {
-        if (m_dirtyCallback)
-            m_dirtyCallback(dirty);
-    });
-    m_editors.insert(ref.resource, editor);
+    if (input->available())
+        editor->applyModelText(input->text());
+    wireDirtyCallback(editor);
+    input->addSaveListener([editor]() { editor->markSaved(); });
+    m_widgets[key].append(editor);
     return editor;
 }
 
-bool ScintillaEditorProvider::save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
+QWidget *ScintillaEditorProvider::createEditor(const workbench::IResourceEditorInput &ref, QWidget *parent)
 {
-    ScintillaEditorWidget *editor = nullptr;
-    editor = m_editors.value(ref.resource).data();
-    return editor && editor->save();
+    auto input = createInput(ref);
+    return createView(input, ref, parent);
 }
 
-bool ScintillaEditorProvider::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
+void ScintillaEditorProvider::wireDirtyCallback(ScintillaEditorWidget *editor)
 {
-    // ref.resource 为另存目标路径；来源取当前唯一打开且脏的控件（工作台暂未传来源）。
-    for (auto it = m_editors.begin(); it != m_editors.end(); ++it)
+    editor->setDirtyCallback([this, editor](bool dirty) {
+        ScintillaEditorInput *input = inputFor(editor->resource());
+        if (input == nullptr)
+            return;
+        input->setText(editor->content());
+        input->setDirty(dirty);
+    });
+}
+
+void ScintillaEditorProvider::emitDirty()
+{
+    if (m_dirtyCallback)
+        m_dirtyCallback(isDirty());
+}
+
+bool ScintillaEditorProvider::save(const workbench::IResourceEditorInput &ref)
+{
+    // 兼容保留：工作台主路径已改走 EditorService.save(input) → EditorInput.save；
+    // 这里转给输入（单一保存语义），视图清脏由 input 的 save listener 统一通知。
+    ScintillaEditorInput *input = inputFor(ref);
+    return input != nullptr && input->save();
+}
+
+bool ScintillaEditorProvider::saveAs(const workbench::IResourceEditorInput &ref)
+{
+    // ref.resource 为另存目标；来源取当前唯一打开的输入（工作台暂未传来源）。
+    for (auto it = m_inputs.begin(); it != m_inputs.end(); ++it)
     {
-        ScintillaEditorWidget *editor = it.value().data();
-        if (!editor)
+        auto *input = static_cast<ScintillaEditorInput *>(it.value().get());
+        if (!input || !input->saveAs(ref))
             continue;
-        const QString oldKey = it.key();
-        if (!editor->saveAs(ref))
-            continue;
-        if (ref.resource != oldKey)
+        if (refKeyOf(ref) != it.key())
         {
-            m_editors.remove(oldKey);
-            m_editors.insert(ref.resource, editor);
+            auto widgets = m_widgets.take(it.key());
+            m_inputs.remove(it.key());
+            m_inputs.insert(refKeyOf(ref), it.value());
+            m_widgets.insert(refKeyOf(ref), widgets);
         }
         return true;
     }
@@ -56,13 +205,11 @@ bool ScintillaEditorProvider::saveAs(const nextpilot::plotscope::workbench::IRes
 
 bool ScintillaEditorProvider::isDirty() const
 {
-    for (const auto &editor : m_editors)
-        if (editor && editor->dirty())
+    for (const auto &input : m_inputs)
+        if (input && input->isDirty())
             return true;
     return false;
 }
-
-bool ScintillaEditorProvider::readonly() const { return false; }
 
 void ScintillaEditorProvider::setDirtyCallback(std::function<void(bool)> callback)
 {

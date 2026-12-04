@@ -29,6 +29,12 @@ public:
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
+    // 模型/视图分离（对位 TextFileEditor 的 applyModelText / markSaved）：
+    // 共享 EditorInput 承载文本，视图从模型载入、编辑回写模型。
+    QByteArray content();                        // SCI_GETTEXT，含内嵌 \0
+    void applyModelText(const QByteArray &text); // SCI_SETTEXT + 置保存点
+    void markSaved();                            // SCI_SETSAVEPOINT + 清脏
+
 private:
     void applyTheme();
     void configureLexer();

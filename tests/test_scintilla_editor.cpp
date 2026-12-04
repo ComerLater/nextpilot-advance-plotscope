@@ -51,6 +51,7 @@ int main(int argc, char **argv)
     CHECK(!provider.canOpen(txtRef));
 
     // 真实文件读写：建临时 .lua，写入内容，加载后 save 往返。
+    // 保存语义下沉到 EditorInput（对位 VSCode）：验证 createInput → input.save() → 落盘 → 清脏。
     QTemporaryDir dir;
     CHECK(dir.isValid());
     const QString path = dir.path() + QStringLiteral("/sample.lua");
@@ -60,19 +61,22 @@ int main(int argc, char **argv)
         CHECK(f.write("local x = 1\n") > 0);
     }
     workbench::IResourceEditorInput ref{path, QStringLiteral("text/plain"), QStringLiteral("sample.lua")};
-    QWidget *widget = provider.createEditor(ref, nullptr);
+    auto input = provider.createInput(ref);
+    CHECK(input != nullptr);
+    CHECK(!input->isDirty());
+    QWidget *widget = provider.createView(input, ref, nullptr);
     CHECK(widget != nullptr);
-    CHECK(!provider.isDirty());
-    CHECK(provider.save(ref));
+    CHECK(input->save());
     {
         QFile f(path);
         CHECK(f.open(QIODevice::ReadOnly));
         CHECK(f.readAll() == QByteArray("local x = 1\n"));
     }
+    CHECK(!input->isDirty());
     delete widget;
 
-    // 编辑器解析优先级（产品决策）：.py 归 Scintilla(priority 5)，.lua 仍归 Lua 编辑器(10)，
-    // 内置文本编辑器(0)兜底。验证 priority 降序选取与语言分工。
+    // 编辑器解析优先级（产品决策）：.py/.lua 都归 Scintilla(priority 20)，
+    // 高于 Lua 编辑器(10)与内置文本编辑器(0)。验证 priority 降序选取。
     workbench::EditorResolverService resolver;
     workbench::IExtensionContributions builtin;
     workbench::IWebviewEditor textEditor;
@@ -89,7 +93,10 @@ int main(int argc, char **argv)
     workbench::ContributedEditorSelector pySel;
     pySel.filenamePattern = QStringLiteral("*.py");
     scintillaEditor.selector.append(pySel);
-    scintillaEditor.priority = 5;
+    workbench::ContributedEditorSelector sciLuaSel;
+    sciLuaSel.filenamePattern = QStringLiteral("*.lua");
+    scintillaEditor.selector.append(sciLuaSel);
+    scintillaEditor.priority = 20;
     doc.customEditors.append(scintillaEditor);
     workbench::IWebviewEditor luaEditor;
     luaEditor.viewType = QStringLiteral("editor.lua");
@@ -117,7 +124,7 @@ int main(int argc, char **argv)
 
     workbench::IResourceEditorInput pyRef{QStringLiteral("x.py"), QStringLiteral("text/plain"), QStringLiteral("x.py")};
     CHECK(resolver.resolveEditor(pyRef) == QStringLiteral("editor.scintilla"));
-    CHECK(resolver.resolveEditor(luaRef) == QStringLiteral("editor.lua"));
+    CHECK(resolver.resolveEditor(luaRef) == QStringLiteral("editor.scintilla"));
 
     std::printf("[scintilla-editor] all checks passed\n");
     return 0;
