@@ -188,6 +188,13 @@ private:
     QSet<QString> loadMigratedKeys() const;
     void persistMigratedKeys();
 
+    // 对位基准 MigratingStorage.get（storage.ts:463-481）：TS 无 const 成员概念，读路径上的
+    // 惰性迁移直接 `this.migratedKeys.add(key)` / `this.set(...)` / `this.persistMigratedKeys()`。
+    // C++ 承载为 `IStorage::get() const override`，故在构造期缓存一个非 const 写视图，
+    // 避免在 const 方法里 const_cast 自身（cppcoreguidelines-pro-type-const-cast）。
+    // 纯地址缓存、无所有权语义，迁移行为与基准逐句对位。
+    MigratingStorage *m_writeView = this;
+
     QSet<QString> m_migratedKeys;
     IStorage *m_fallbackStorage = nullptr;
     bool m_fallbackStorageReadonly = false;

@@ -191,7 +191,7 @@ QString MigratingStorage::get(const QString &key, const QString &fallback) const
         if (m_fallbackStorage)
         {
             // 命中即标记为已迁移，防止迁移后故意删除的键被 fallback 复活。
-            auto *self = const_cast<MigratingStorage *>(this);
+            auto *self = m_writeView;
             self->m_migratedKeys.insert(key);
 
             const QString value = m_fallbackStorage->get(key);
