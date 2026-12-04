@@ -27,7 +27,6 @@
 
 namespace nextpilot::plotscope::commands {
 
-class ContextKeyService;
 struct ContextKeyNode;
 
 // 上下文键的三层作用域（对位 VSCode ContextKeyService 的 scoped 树，本仓简化为固定三层）。
@@ -39,6 +38,21 @@ enum class ContextKeyScope
     View = 2,
 };
 
+// 对位基准 contextkey.ts 的 IContext / IContextKeyService：上下文键服务的最小读/写契约。
+// 放在 common 层是为了让 RawContextKey<T> 与 ContextKeyExpr::evaluate 依赖一个完整类型，
+// 而不是具体 ContextKeyService（其定义在 browser 层，common 头文件里只有前向声明）。
+// 这样 clang/MSVC 不再因 "member access into incomplete type" 拒绝模板实例化，同时不产生
+// common→browser 反向 include（层契约）。browser 的 ContextKeyService 继承并实现此接口。
+class IContextKeyService
+{
+public:
+    virtual ~IContextKeyService() = default;
+
+    virtual QVariant getValue(const QString &key) const = 0;
+    virtual void set(ContextKeyScope scope, const QString &key, const QVariant &value) = 0;
+    virtual void reset(ContextKeyScope scope, const QString &key) = 0;
+};
+
 class ContextKeyExpr
 {
 public:
@@ -47,7 +61,7 @@ public:
     // 解析失败时返回恒假表达式，并把原因写进 error（可为空）。
     static ContextKeyExpr compile(const QString &source, QString *error = nullptr);
 
-    bool evaluate(const ContextKeyService &context) const;
+    bool evaluate(const IContextKeyService &context) const;
 
     bool isTrue() const { return empty_; }
     bool isEmpty() const { return empty_; }
@@ -70,24 +84,24 @@ public:
     const QString &key() const { return m_key; }
 
     // 未写入时返回默认值（VSCode 的 `get()` 同样带默认值语义）。
-    T getValue(const ContextKeyService &service) const
+    T getValue(const IContextKeyService &service) const
     {
         const QVariant value = service.getValue(m_key);
         return value.isValid() ? value.value<T>() : m_defaultValue;
     }
 
-    void setValue(ContextKeyService &service, const T &value) const
+    void setValue(IContextKeyService &service, const T &value) const
     {
         service.set(ContextKeyScope::Global, m_key, QVariant::fromValue(value));
     }
 
-    void setValue(ContextKeyService &service, ContextKeyScope scope, const T &value) const
+    void setValue(IContextKeyService &service, ContextKeyScope scope, const T &value) const
     {
         service.set(scope, m_key, QVariant::fromValue(value));
     }
 
     // 清除本键（回到默认值）。
-    void reset(ContextKeyService &service, ContextKeyScope scope = ContextKeyScope::Global) const
+    void reset(IContextKeyService &service, ContextKeyScope scope = ContextKeyScope::Global) const
     {
         service.reset(scope, m_key);
     }

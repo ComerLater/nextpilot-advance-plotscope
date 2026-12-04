@@ -96,9 +96,36 @@ cp "$ROOT/packaging/linux/plotscope-512.png" "$APPDIR/plotscope-512.png" 2>/dev/
 # linuxdeploy 按可执行文件 basename 落到 usr/bin。对外唯一入口名是 plotscope，
 # 先按该名字复制到临时目录，保证 AppDir 内只出现 usr/bin/plotscope。
 BIN_STAGE="$(mktemp -d)"
-trap 'rm -rf "$BIN_STAGE"' EXIT
 APP_BIN="$BIN_STAGE/plotscope"
 cp "$GUI_BIN" "$APP_BIN"
+
+# 应用只使用 QSQLITE（state.vscdb）。linuxdeploy-plugin-qt 会把 Qt 的整个
+# sqldrivers 目录搬进 AppDir，其中 mimer/mysql/odbc/psql 等第三方驱动依赖闭源或
+# 系统库（如 libqsqlmimer.so → libmimerapi.so），CI 上解析不到会让 qt 插件直接
+# exit 1。收集依赖前临时隔离除 libqsqlite.so 之外的 sqldrivers，结束后原样恢复，
+# 不改动 Qt 安装本身。
+SQLDRIVERS_DIR="$QT_DIR/plugins/sqldrivers"
+SQLDRIVERS_HOLD=""
+cleanup() {
+  if [ -n "$SQLDRIVERS_HOLD" ] && [ -d "$SQLDRIVERS_HOLD" ]; then
+    for drv in "$SQLDRIVERS_HOLD"/*.so; do
+      [ -e "$drv" ] && mv -f "$drv" "$SQLDRIVERS_DIR/"
+    done
+    rm -rf "$SQLDRIVERS_HOLD"
+  fi
+  rm -rf "$BIN_STAGE"
+}
+trap cleanup EXIT
+if [ -d "$SQLDRIVERS_DIR" ]; then
+  SQLDRIVERS_HOLD="$(mktemp -d)"
+  for drv in "$SQLDRIVERS_DIR"/*.so; do
+    [ -e "$drv" ] || continue
+    case "$(basename "$drv")" in
+      libqsqlite.so) ;; # 保留：应用唯一使用的 SQL 驱动
+      *) mv -f "$drv" "$SQLDRIVERS_HOLD/" ;;
+    esac
+  done
+fi
 
 log "linuxdeploy 收集依赖（Qt 插件 + 单一产品可执行文件）"
 "$LD" --appdir "$APPDIR" \

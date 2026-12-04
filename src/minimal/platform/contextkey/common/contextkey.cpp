@@ -1,5 +1,4 @@
 #include "contextkey.h"
-#include "platform/contextkey/browser/contextKeyService.h"
 
 #include <QRegularExpression>
 #include <QStringList>
@@ -624,9 +623,9 @@ QList<QVariant> expandList(const QVariant &value)
     return out;
 }
 
-bool evalNode(const Node &node, const ContextKeyService &context);
+bool evalNode(const Node &node, const IContextKeyService &context);
 
-QVariant evalValue(const Node &node, const ContextKeyService &context)
+QVariant evalValue(const Node &node, const IContextKeyService &context)
 {
     if (node.op == Op::Literal)
         return node.literal;
@@ -640,7 +639,7 @@ QVariant evalValue(const Node &node, const ContextKeyService &context)
     return evalNode(node, context); // 布尔子表达式当作 QVariant(bool)
 }
 
-bool evalNode(const Node &node, const ContextKeyService &context)
+bool evalNode(const Node &node, const IContextKeyService &context)
 {
     switch (node.op)
     {
@@ -740,7 +739,7 @@ ContextKeyExpr ContextKeyExpr::compile(const QString &source, QString *error)
     return expression;
 }
 
-bool ContextKeyExpr::evaluate(const ContextKeyService &context) const
+bool ContextKeyExpr::evaluate(const IContextKeyService &context) const
 {
     if (empty_)
         return true;

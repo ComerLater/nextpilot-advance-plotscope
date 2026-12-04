@@ -383,7 +383,8 @@ IEditorOpenResult EditorGroupModel::openEditor(const EditorInputPtr &candidate, 
         const EditorInputPtr newEditor = candidate;
         const int indexOfActive = indexOf(activeEditor());
 
-        int targetIndex;
+        int targetIndex =
+            0; // 对位基准 `let targetIndex: number`：所有分支都会覆盖，显式初始化满足 cppcoreguidelines-init-variables。
         if (options.index.has_value())
             targetIndex = *options.index;
         else if (m_openPositioning == EditorOpenPositioning::First)
@@ -773,18 +774,18 @@ GroupIdentifier EditorGroupModel::deserialize(const ISerializedEditorGroupModel 
 
     m_locked = data.locked;
 
+    // 对位基准 deserialize：data.sticky 在反序列化失败的 sticky 编辑器处前移。
+    // 基准是 TS 可变对象直接 `data.sticky--`；C++ 的 data 是 const 引用，用局部副本承载
+    // 同样的递减语义，避免对 const 入参 const_cast（未定义行为），最后统一写回 m_sticky。
+    std::optional<int> sticky = data.sticky;
     for (int index = 0; index < int(data.editors.size()); ++index)
     {
         const ISerializedEditorInput &entry = data.editors[size_t(index)];
         EditorInputPtr editor;
         if (m_deserialize)
             editor = m_deserialize(entry.id, entry.value);
-        if (!editor && data.sticky.has_value() && index <= *data.sticky)
-        {
-            // 无法反序列化的 sticky 编辑器要把 sticky 下标前移。
-            auto &sticky = const_cast<std::optional<int> &>(data.sticky);
+        if (!editor && sticky.has_value() && index <= *sticky)
             --(*sticky);
-        }
         if (editor)
             m_editors.push_back(editor);
     }
@@ -799,8 +800,8 @@ GroupIdentifier EditorGroupModel::deserialize(const ISerializedEditorGroupModel 
     if (data.preview.has_value())
         m_preview = findIn(m_editors, *data.preview);
 
-    if (data.sticky.has_value())
-        m_sticky = *data.sticky;
+    if (sticky.has_value())
+        m_sticky = *sticky;
 
     return id;
 }

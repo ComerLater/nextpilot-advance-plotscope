@@ -22,16 +22,16 @@
 
 namespace nextpilot::plotscope::commands {
 
-class ContextKeyService
+class ContextKeyService : public IContextKeyService
 {
 public:
-    void set(ContextKeyScope scope, const QString &key, const QVariant &value);
-    void reset(ContextKeyScope scope, const QString &key);
+    void set(ContextKeyScope scope, const QString &key, const QVariant &value) override;
+    void reset(ContextKeyScope scope, const QString &key) override;
     void clear(ContextKeyScope scope);
     void clearAll();
 
     // 从最内层（View）到最外层（Global）查找；未定义返回无效 QVariant。
-    QVariant getValue(const QString &key) const;
+    QVariant getValue(const QString &key) const override;
     bool contains(const QString &key) const;
 
     // 合并视图（内层覆盖外层），给"一次性拿到全部键"的调用方（诊断/测试/序列化）用。
