@@ -1,0 +1,25 @@
+// 本地兼容层：Qt6 把 QTextCodec 移到可选的 Qt6Core5Compat 模块，本仓未引入该模块。
+// Scintilla Qt 端口仅在「非 UTF-8 编码文档」分支用 QTextCodec；本仓文档统一 UTF-8，
+// 这些分支是死代码。这里提供同名最小实现，使上游源码逐字节保持不变即可编译。
+// 语义：所有编码按 UTF-8 处理（QString::fromUtf8 / toUtf8），codecForName 恒返回单例。
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+
+class QTextCodec
+{
+public:
+    static QTextCodec *codecForName(const char *) noexcept
+    {
+        static QTextCodec instance;
+        return &instance;
+    }
+    static QTextCodec *codecForName(const QByteArray &) noexcept { return codecForName(""); }
+
+    QString toUnicode(const char *data, int size) const { return QString::fromUtf8(data, size); }
+    QString toUnicode(const char *data) const { return QString::fromUtf8(data); }
+    QString toUnicode(const QByteArray &data) const { return QString::fromUtf8(data); }
+    QByteArray fromUnicode(const QString &text) const { return text.toUtf8(); }
+    bool canEncode(const QString &) const noexcept { return true; }
+};

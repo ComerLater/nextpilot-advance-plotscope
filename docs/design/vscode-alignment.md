@@ -171,19 +171,19 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 | Perseus IDE（C++23 + Qt6 + Qt WebEngine + xterm.js） | 技术栈方向不同：我们要绘图分析工作台，不是 IDE；WebEngine 与终端会显著抬高构建/打包成本（CI 三平台），且本项目无终端需求 |
 | CodeAstra / CodeWizard（tree-sitter、LSP）           | 成熟度与规范不足；LSP/tree-sitter 不属于编辑器契约层，也不属于布局层                                                     |
 | QCodeEditor                                          | Qt5 时代产物，Qt6 适配与维护成本高；高亮需求用 `QSyntaxHighlighter` 自写规则即可                                         |
-| CodeMirror / Monaco / 任何嵌入式编辑器内核           | 浏览器栈与本项目 Qt Widgets + SARibbon + ADS 的 UI 栈冲突，体积与 IPC 成本不可接受                                       |
+| CodeMirror / Monaco（浏览器栈编辑器内核）            | 浏览器栈与本项目 Qt Widgets + SARibbon + ADS 的 UI 栈冲突，体积与 IPC 成本不可接受；原生 Qt 编辑器控件不在此列           |
 
 ### 第三方依赖白名单
 
-`src/3rdparty/` 现只有：`ads`（Qt Advanced Docking System，vendored，基线提交见 `src/3rdparty/ads/VENDOR.md`）、`saribbon`、`lua`、`mavlink`。
+`src/3rdparty/` 现只有：`ads`（Qt Advanced Docking System，vendored，基线提交见 `src/3rdparty/ads/VENDOR.md`）、`saribbon`、`lua`、`mavlink`、`scintilla`（Scintilla 5.6.9 + Qt 端口，HPND 许可，vendored）、`lexilla`（Lexilla 5.6.0，Lua/Python lexer，HPND，vendored）。
 
 - 新增任何 **UI 类**第三方库 = 先改本节白名单并取得评审同意，**不许在改动里顺手引入**；
 - 数据/协议类库（如新的日志格式解析器）按模块边界单独评审，不进工作台。
 
 ### 编辑器能力边界（写死）
 
-- 现在：`BuiltinTextEditor` = `QPlainTextEdit` + `QFile`，只保证打开/编辑/保存；`canvas` 走 `customEditors` 的自定义编辑器类型。
-- 之后：语法高亮（`QSyntaxHighlighter`，规则数据放扩展包）、折叠、补全、跳转属**独立能力**，不得混进编辑器契约层——契约层一旦长进编辑器功能，工作台就会重新开始“懂业务”。
+- 内置文本编辑器：`workbench.editor.text` 仍是 minimal 的 `QPlainTextEdit` + `QFile`，只保证打开/编辑/保存；产品可用 contrib 声明高 priority 的文本 `customEditors` provider 覆盖它为默认，壳源码不改。`canvas` 走 `customEditors` 的自定义编辑器类型。
+- 语法高亮、折叠、补全、跳转由具体编辑器 provider 自行提供，不进编辑器契约层——契约层一旦长进编辑器功能，工作台就会重新开始“懂业务”。高 priority 文本 provider 由 contrib 声明，其第三方内核（当前为 vendored `scintilla`）只在 `src/3rdparty/` 与 `src/contrib/` 落位，不进 `src/minimal`。
 
 ## 7. 维护规则
 
