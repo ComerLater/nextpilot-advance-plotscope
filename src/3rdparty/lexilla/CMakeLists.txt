@@ -3,7 +3,7 @@
 # 因此不编它：改由 contrib 层的小工厂直接对 lmLua / lmPython 调 LexerModule::Create()。
 # lexlib / lexers 源码逐字节保持不变。
 
-file(GLOB LEXILLA_LEXLIB "${CMAKE_CURRENT_SOURCE_DIR}/lexlib/*.cxx")
+file(GLOB LEXILLA_LEXLIB CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lexlib/*.cxx")
 set(LEXILLA_LEXERS
     "${CMAKE_CURRENT_SOURCE_DIR}/lexers/LexLua.cxx"
     "${CMAKE_CURRENT_SOURCE_DIR}/lexers/LexPython.cxx")

@@ -13,8 +13,8 @@ namespace nextpilot::plotscope::scintillaeditor {
 
 class ScintillaEditorWidget;
 
-// 把 Scintilla 编辑器注册为高 priority 文本 customEditor，覆盖默认 QPlainTextEdit。
-// 契约形状对齐 LuaEditorProvider：canOpen / createEditor / save / isDirty / 脏回调。
+// 把 Scintilla 编辑器注册为文本 customEditor（priority 5，只接 .py；.lua 留 Lua 编辑器）。
+// 契约形状对齐 LuaEditorProvider：canOpen / createEditor / save / saveAs / readonly / 脏回调。
 class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
@@ -23,7 +23,9 @@ public:
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
     bool save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
+    bool saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool isDirty() const override;
+    bool readonly() const override;
     void setDirtyCallback(std::function<void(bool)> callback) override;
 
 private:

@@ -33,6 +33,27 @@ bool ScintillaEditorProvider::save(const nextpilot::plotscope::workbench::IResou
     return editor && editor->save();
 }
 
+bool ScintillaEditorProvider::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
+{
+    // ref.resource 为另存目标路径；来源取当前唯一打开且脏的控件（工作台暂未传来源）。
+    for (auto it = m_editors.begin(); it != m_editors.end(); ++it)
+    {
+        ScintillaEditorWidget *editor = it.value().data();
+        if (!editor)
+            continue;
+        const QString oldKey = it.key();
+        if (!editor->saveAs(ref))
+            continue;
+        if (ref.resource != oldKey)
+        {
+            m_editors.remove(oldKey);
+            m_editors.insert(ref.resource, editor);
+        }
+        return true;
+    }
+    return false;
+}
+
 bool ScintillaEditorProvider::isDirty() const
 {
     for (const auto &editor : m_editors)
@@ -40,6 +61,8 @@ bool ScintillaEditorProvider::isDirty() const
             return true;
     return false;
 }
+
+bool ScintillaEditorProvider::readonly() const { return false; }
 
 void ScintillaEditorProvider::setDirtyCallback(std::function<void(bool)> callback)
 {

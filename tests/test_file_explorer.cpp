@@ -327,14 +327,11 @@ int main(int argc, char **argv)
             text->selectAll();
             text->insertPlainText(QStringLiteral("hello saved\n"));
             CHECK(text->document()->isModified());
-            // 编辑器的快捷键不止一个（基类有查找/替换，子类有保存），按 Save 键位挑。
-            QShortcut *saveShortcut = nullptr;
-            for (auto *shortcut : text->findChildren<QShortcut *>())
-                if (shortcut->key() == QKeySequence(QKeySequence::Save))
-                    saveShortcut = shortcut;
-            CHECK(saveShortcut != nullptr);
-            if (saveShortcut)
-                saveShortcut->activated();
+            // 保存统一走中央命令 workbench.action.files.save：按聚焦编辑器路由到
+            // provider.save，不再依赖控件自装的 QShortcut。
+            text->setFocus();
+            QString saveError;
+            CHECK(workbench->invokeCommand(QStringLiteral("workbench.action.files.save"), &saveError));
             QCoreApplication::processEvents();
 
             QFile saved(textPath);

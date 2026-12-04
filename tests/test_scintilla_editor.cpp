@@ -71,24 +71,9 @@ int main(int argc, char **argv)
     }
     delete widget;
 
-    // 编辑器解析：声明高 priority 后，.lua 资源解析到 Scintilla viewType。
+    // 编辑器解析优先级（产品决策）：.py 归 Scintilla(priority 5)，.lua 仍归 Lua 编辑器(10)，
+    // 内置文本编辑器(0)兜底。验证 priority 降序选取与语言分工。
     workbench::EditorResolverService resolver;
-    workbench::IExtensionContributions doc;
-    workbench::IWebviewEditor editor;
-    editor.viewType = QStringLiteral("editor.scintilla");
-    workbench::ContributedEditorSelector sel;
-    sel.filenamePattern = QStringLiteral("*.lua");
-    editor.selector.append(sel);
-    editor.priority = 20;
-    doc.customEditors.append(editor);
-    CHECK(resolver.validate(doc, QStringLiteral("core.scintillaEditor")));
-    resolver.declare(doc, QStringLiteral("core.scintillaEditor"));
-    // 注册 provider（resolveEditor 要求 provider 在位且 canOpen 为真）。
-    scintillaeditor::ScintillaEditorProvider resolverProvider(nullptr);
-    auto registration = resolver.registerEditor(QStringLiteral("editor.scintilla"), &resolverProvider,
-                                                QStringLiteral("core.scintillaEditor"));
-    CHECK(registration != nullptr);
-    // 先声明内置文本编辑器（priority 0）。
     workbench::IExtensionContributions builtin;
     workbench::IWebviewEditor textEditor;
     textEditor.viewType = QStringLiteral("workbench.editor.text");
@@ -97,7 +82,42 @@ int main(int argc, char **argv)
     textEditor.selector.append(textSel);
     builtin.customEditors.append(textEditor);
     resolver.declare(builtin, QStringLiteral("core.workbench.files"));
-    CHECK(resolver.resolveEditor(luaRef) == QStringLiteral("editor.scintilla"));
+
+    workbench::IExtensionContributions doc;
+    workbench::IWebviewEditor scintillaEditor;
+    scintillaEditor.viewType = QStringLiteral("editor.scintilla");
+    workbench::ContributedEditorSelector pySel;
+    pySel.filenamePattern = QStringLiteral("*.py");
+    scintillaEditor.selector.append(pySel);
+    scintillaEditor.priority = 5;
+    doc.customEditors.append(scintillaEditor);
+    workbench::IWebviewEditor luaEditor;
+    luaEditor.viewType = QStringLiteral("editor.lua");
+    workbench::ContributedEditorSelector luaSel;
+    luaSel.filenamePattern = QStringLiteral("*.lua");
+    luaEditor.selector.append(luaSel);
+    luaEditor.priority = 10;
+    doc.customEditors.append(luaEditor);
+    CHECK(resolver.validate(doc, QStringLiteral("core.scintillaEditor")));
+    resolver.declare(doc, QStringLiteral("core.scintillaEditor"));
+
+    // 注册 provider（resolveEditor 要求 provider 在位且 canOpen 为真）。
+    scintillaeditor::ScintillaEditorProvider resolverProvider(nullptr);
+    auto registration = resolver.registerEditor(QStringLiteral("editor.scintilla"), &resolverProvider,
+                                                QStringLiteral("core.scintillaEditor"));
+    CHECK(registration != nullptr);
+    // Lua 编辑器只需占位 provider 让 resolveEditor 认它（canOpen 恒真）。
+    struct AnyProvider : workbench::CustomTextEditorProvider
+    {
+        bool canOpen(const workbench::IResourceEditorInput &) const override { return true; }
+        QWidget *createEditor(const workbench::IResourceEditorInput &, QWidget *) override { return nullptr; }
+    } anyProvider;
+    CHECK(resolver.registerEditor(QStringLiteral("editor.lua"), &anyProvider, QStringLiteral("core.scintillaEditor")) !=
+          nullptr);
+
+    workbench::IResourceEditorInput pyRef{QStringLiteral("x.py"), QStringLiteral("text/plain"), QStringLiteral("x.py")};
+    CHECK(resolver.resolveEditor(pyRef) == QStringLiteral("editor.scintilla"));
+    CHECK(resolver.resolveEditor(luaRef) == QStringLiteral("editor.lua"));
 
     std::printf("[scintilla-editor] all checks passed\n");
     return 0;
