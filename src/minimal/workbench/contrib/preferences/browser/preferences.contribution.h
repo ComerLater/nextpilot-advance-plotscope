@@ -50,7 +50,9 @@ private:
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
     std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_providerRegistration;
-    bool m_commandRegistered = false;
+    // A1/A2：持有 registerCommand 返回的句柄，dispose 时精确撤销本次注册
+    // （对位 VSCode toDisposable），不再按 id 整批删、误伤同 id 的其他注册者。
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_commandRegistration;
 };
 
 } // namespace nextpilot::plotscope::workbench::settings

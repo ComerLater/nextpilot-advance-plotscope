@@ -2,6 +2,7 @@
 // 只链 ps_registry + Qt6::Core，工厂返回空 QWidget*（不构造真实控件），不碰 Gui。
 
 #include "ViewRegistry.h"
+#include "workbench/common/views.h"
 #include "workbench/common/contributions.h"
 #include "IActionProvider.h"
 #include "editorInput.h"
@@ -96,9 +97,39 @@ signals:
 };
 } // namespace
 
+// A1/A2：ViewProviderService 对位 VSCode registerWebviewViewProvider——
+// 返回 IDisposable、后注册优先、dispose 只摘本次；兼容 add 仍先到者为准。
+static void testProviderRegistrationSemantics()
+{
+    using namespace nextpilot::plotscope::workbench;
+    ViewProviderService service;
+    const QString id = QStringLiteral("ext.provider");
+
+    CHECK(service.registerProvider(QString(), dummyFactory(), QStringLiteral("ext")) == nullptr);
+    auto first = service.registerProvider(id, dummyFactory(), QStringLiteral("ext.a"));
+    CHECK(first != nullptr);
+    CHECK(service.provider(id) != nullptr);
+    CHECK(service.provider(id)->owner == QLatin1String("ext.a"));
+
+    auto second = service.registerProvider(id, dummyFactory(), QStringLiteral("ext.b"));
+    CHECK(second != nullptr);
+    CHECK(service.provider(id)->owner == QLatin1String("ext.b")); // 后注册优先
+
+    second->dispose();
+    CHECK(service.provider(id)->owner == QLatin1String("ext.a")); // 只摘本次，恢复上一注册者
+    first->dispose();
+    CHECK(service.provider(id) == nullptr); // 链表空才删 key
+
+    // 兼容 add：先到者为准、幂等。
+    CHECK(service.add(id, dummyFactory(), QStringLiteral("builtin")));
+    CHECK(service.add(id, dummyFactory(), QStringLiteral("other")));
+    CHECK(service.provider(id)->owner == QLatin1String("builtin"));
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    testProviderRegistrationSemantics();
     ViewRegistry views;
 
     // 声明层：两个 owner 各一份 contributes。

@@ -127,7 +127,7 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
     // 命令元数据在 Starting 就挂好（命令面板 build 时可见）；editorService 由 Workbench::build
     // 才注册。对位 VSCode `ICommandHandler`：handler 首参是 ServicesAccessor，执行时现取服务，
     // 不捕获构造期的 InstantiationService 引用（消除悬空）。
-    m_commandRegistered = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+    m_commandRegistration = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
         QString::fromLatin1(kOpenSettingsCommand),
         [](const instantiation::ServicesAccessor &accessor, const QVariantMap &args) {
             auto *editors = accessor.get(Extensions::EditorService);
@@ -148,16 +148,14 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
             }
             return QVariant(true);
         });
-    if (!m_commandRegistered)
+    if (!m_commandRegistration)
         qWarning() << "[PreferencesActionsContribution] 命令注册失败: workbench.action.openSettings";
 }
 
 void PreferencesActionsContribution::dispose()
 {
-    if (m_commandRegistered && !nextpilot::plotscope::commands::commandsRegistry().unregisterCommand(
-                                   QString::fromLatin1(kOpenSettingsCommand)))
-        qWarning() << "[PreferencesActionsContribution] 命令注销失败，可能仍留有旧 handler";
-    m_commandRegistered = false;
+    // 精确撤销本次注册（只摘本次 token），不误伤同 id 的其他扩展注册者。
+    m_commandRegistration.reset();
     // removeCommandMetadata(owner) 按 metadata.provider 过滤（不是按 command id）；
     // 构造期 metadata.provider = core.settings，所以这里传 owner 是正确的。
     nextpilot::plotscope::commands::commandsRegistry().removeCommandMetadata(QString::fromLatin1(kOwner));

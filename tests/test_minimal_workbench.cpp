@@ -10,6 +10,7 @@
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/contrib/preferences/browser/settingsWidgets.h"
 #include "base/common/fuzzyScorer.h"
+#include "workbench/common/views.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/search/common/searchService.h"
@@ -46,6 +47,28 @@ int main(int argc, char *argv[])
 
     using namespace nextpilot::plotscope;
     using namespace nextpilot::plotscope::workbench;
+
+    // A1/A2：ViewProviderService 对位 VSCode registerWebviewViewProvider——
+    // 后注册优先、dispose 只摘本次；兼容 add 仍幂等（owner 整批管理）。
+    {
+        ViewProviderService service;
+        auto factory = [](Workbench &, nextpilot::plotscope::commands::ICommandService &, QWidget *) -> QWidget * {
+            return nullptr;
+        };
+        const QString id = QStringLiteral("a12.ext.view");
+        auto first = service.registerProvider(id, factory, QStringLiteral("ext.a"));
+        auto second = service.registerProvider(id, factory, QStringLiteral("ext.b"));
+        CHECK(first != nullptr && second != nullptr);
+        CHECK(service.provider(id) != nullptr);
+        CHECK(service.provider(id)->owner == QLatin1String("ext.b")); // 后注册优先
+        second->dispose();
+        CHECK(service.provider(id)->owner == QLatin1String("ext.a")); // 只摘本次
+        first->dispose();
+        CHECK(service.provider(id) == nullptr);
+        CHECK(service.add(id, factory, QStringLiteral("builtin")));
+        CHECK(service.add(id, factory, QStringLiteral("other")));
+        CHECK(service.provider(id)->owner == QLatin1String("builtin")); // add 兼容幂等
+    }
 
     // A0-M7j 目标一：模糊打分。对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)。
     // 连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。

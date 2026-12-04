@@ -35,9 +35,11 @@ public:
 
     // registerAction2 通道：对位 VSCode ICommandHandler（首参 ServicesAccessor）。
     // 组合根注入 accessor provider，供进程级命令表执行 accessor handler 时取服务。
+    // 返回 bool 保留门面契约（成功即注册成功）；注册表返回的是精确撤销句柄，
+    // 这里转 bool 丢弃句柄 = 常驻注册（对位 VSCode 不 dispose 即一直有效）。
     bool registerAction(const QString &id, AccessorCommandHandler handler)
     {
-        return m_registry.registerCommand(id, std::move(handler));
+        return m_registry.registerCommand(id, std::move(handler)) != nullptr;
     }
     void setAccessorProvider(CommandsRegistry::AccessorProvider provider)
     {

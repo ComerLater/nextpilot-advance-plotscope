@@ -168,23 +168,56 @@ bool ViewProviderService::add(const QString &viewId, ViewFactory factory, const 
 {
     if (viewId.isEmpty() || !factory)
         return false;
-    // 先到者为准：工作台可多次启动，同一 provider 重复注册不改工厂，按成功处理。
-    if (m_providers.contains(viewId))
+    // 兼容入口（先到者为准）：工作台可多次启动，同一 provider 重复注册不改工厂，
+    // 按成功处理。owner 整批管理的内置 provider 依赖这一幂等行为。
+    if (provider(viewId) != nullptr)
         return true;
-    m_providers.insert(viewId, ProviderEntry{std::move(factory), owner});
+    m_state->providers[viewId].prepend(
+        RegisteredProvider{m_state->nextToken++, ProviderEntry{std::move(factory), owner}});
     return true;
+}
+
+std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+ViewProviderService::registerProvider(const QString &viewId, ViewFactory factory, const QString &owner)
+{
+    if (viewId.isEmpty() || !factory)
+        return nullptr;
+    // 对位 VSCode registerWebviewViewProvider：新注册插链表头，provider() 取头即
+    // 后注册优先；dispose 按 token 只摘本次，恢复上一注册者。
+    const quint64 token = m_state->nextToken++;
+    m_state->providers[viewId].prepend(RegisteredProvider{token, ProviderEntry{std::move(factory), owner}});
+
+    auto state = m_state;
+    return ::nextpilot::plotscope::base::toDisposable([state, viewId, token]() {
+        auto it = state->providers.find(viewId);
+        if (it == state->providers.end())
+            return;
+        QList<RegisteredProvider> &list = it.value();
+        for (int i = 0; i < list.size(); ++i)
+            if (list.at(i).token == token)
+            {
+                list.removeAt(i);
+                break;
+            }
+        if (list.isEmpty())
+            state->providers.remove(viewId);
+    });
 }
 
 int ViewProviderService::unregisterOwner(const QString &owner)
 {
     int removed = 0;
-    for (auto it = m_providers.begin(); it != m_providers.end();)
+    for (auto it = m_state->providers.begin(); it != m_state->providers.end();)
     {
-        if (it.value().owner == owner)
-        {
-            it = m_providers.erase(it);
-            ++removed;
-        }
+        QList<RegisteredProvider> &list = it.value();
+        for (int i = list.size() - 1; i >= 0; --i)
+            if (list.at(i).entry.owner == owner)
+            {
+                list.removeAt(i);
+                ++removed;
+            }
+        if (list.isEmpty())
+            it = m_state->providers.erase(it);
         else
             ++it;
     }
@@ -193,8 +226,10 @@ int ViewProviderService::unregisterOwner(const QString &owner)
 
 const ViewProviderService::ProviderEntry *ViewProviderService::provider(const QString &viewId) const
 {
-    auto it = m_providers.constFind(viewId);
-    return it == m_providers.constEnd() ? nullptr : &it.value();
+    auto it = m_state->providers.constFind(viewId);
+    if (it == m_state->providers.constEnd() || it.value().isEmpty())
+        return nullptr;
+    return &it.value().first().entry; // 链表头 = 当前生效（后注册优先）
 }
 
 QWidget *ViewProviderService::create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,

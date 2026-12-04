@@ -4,6 +4,7 @@
 // 三块注册表各自独立登记（对位基准各自 registry/service，无聚合 facade）：
 //   ViewsRegistry（本文件）/ ViewProviderService（本文件）/ EditorResolverService（独立文件）。
 
+#include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
@@ -13,6 +14,8 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+
+#include <memory>
 
 // 视图容器位置（VSCode 对位 `ViewContainerLocation`，
 // `src/vs/workbench/common/views.ts`）。
@@ -77,14 +80,34 @@ public:
         bool valid() const { return factory != nullptr; }
     };
 
+    // 兼容入口（先到者为准）：历史装配点仍用 bool，语义不变——owner 整批管理的
+    // core.workbench / plot 内置 provider 依赖幂等。新代码优先用 registerProvider。
     bool add(const QString &viewId, ViewFactory factory, const QString &owner);
+
+    // A1/A2 对位 VSCode `registerWebviewViewProvider` / `registerTreeDataProvider`：
+    // 返回 IDisposable，新注册插链表头、provider() 取头（后注册优先），dispose
+    // 只摘本次注册（按 token），恢复上一注册者。第三方扩展覆盖内置 provider 用这条。
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+    registerProvider(const QString &viewId, ViewFactory factory, const QString &owner);
+
     int unregisterOwner(const QString &owner);
     const ProviderEntry *provider(const QString &viewId) const;
     QWidget *create(const QString &viewId, nextpilot::plotscope::workbench::Workbench &workbench,
                     nextpilot::plotscope::workbench::ICommands &executor, QWidget *parent) const;
 
 private:
-    QHash<QString, ProviderEntry> m_providers;
+    struct RegisteredProvider
+    {
+        quint64 token = 0;
+        ProviderEntry entry;
+    };
+    // 状态放 shared_ptr：句柄捕获 state 而非 this，服务析构后 dispose 仍安全。
+    struct State
+    {
+        QHash<QString, QList<RegisteredProvider>> providers; // id → 链表，头 = 当前生效
+        quint64 nextToken = 1;
+    };
+    std::shared_ptr<State> m_state = std::make_shared<State>();
 };
 
 } // namespace nextpilot::plotscope::workbench

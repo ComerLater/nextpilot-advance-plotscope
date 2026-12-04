@@ -12,6 +12,7 @@
 // 标题/分类/图标/when/shortcut，供菜单、命令面板、快捷键编辑器读取。
 
 #include "base/common/errors.h"
+#include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QList>
@@ -21,6 +22,8 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <memory>
+#include <variant>
 
 namespace nextpilot::plotscope::commands {
 
@@ -110,14 +113,32 @@ using CommandHandler = ::nextpilot::plotscope::commands::CommandHandler;
 using AccessorCommandHandler = std::function<QVariant(
     const ::nextpilot::plotscope::instantiation::ServicesAccessor &accessor, const QVariantMap &args)>;
 
+// 一次注册 = 一个带 token 的条目（对位 VSCode `LinkedList<ICommand>` 的节点）。
+// token 让 dispose 只摘本次注册，不误伤同一 id 的其他注册者——这是"多个扩展注册
+// 同一 id"能安全共存的关键（VSCode `removeFn()` 对位）。
+struct CommandEntry
+{
+    quint64 token = 0;
+    std::variant<CommandHandler, AccessorCommandHandler> handler;
+};
+
 class CommandsRegistry
 {
 public:
-    // VSCode `CommandsRegistry.registerCommand`：id → handler，先到者为准；
-    // 与描述表共用同一个 id 空间，不再有第二张执行表。
-    bool registerCommand(const QString &id, CommandHandler handler);
+    // VSCode `CommandsRegistry.registerCommand`：返回 IDisposable，后注册插链表头，
+    // 执行时取头（后注册优先）。dispose 只摘本次注册的那一条（按 token），链表空
+    // 才删 key。与描述表共用同一个 id 空间，不再有第二张执行表。
+    //
+    // 句柄所有权：返回 std::unique_ptr<IDisposable>。忽略返回值 = 常驻注册
+    // （LambdaDisposable 析构不调 dispose，对位 TS 的不 dispose 即一直有效）。
+    // 想覆盖/撤销时用返回的句柄：新注册自动生效，dispose 恢复上一注册者。
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable> registerCommand(const QString &id,
+                                                                               CommandHandler handler);
     // registerAction2 通道：handler 首参为 ServicesAccessor（对位 VSCode ICommandHandler）。
-    bool registerCommand(const QString &id, AccessorCommandHandler handler);
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable> registerCommand(const QString &id,
+                                                                               AccessorCommandHandler handler);
+
+    // 兼容入口：按 id 整批撤销（历史调用点仍用；新代码优先用返回句柄精确撤销）。
     bool unregisterCommand(const QString &id);
     bool hasHandler(const QString &id) const;
 
@@ -127,14 +148,23 @@ public:
     void setAccessorProvider(AccessorProvider provider) { m_accessorProvider = std::move(provider); }
 
     // 只按 handler 执行（VSCode 口径：没注册 handler 的命令不可执行）。
-    // 对位基准 `_tryExecuteCommand`（commandService.ts:92-105）：返回 handler 的结果；
+    // 对位基准 `_tryExecuteCommand`（commandService.ts:92-105）：返回链表头的结果；
     // 未注册或抛异常返回 invalid QVariant，并用 QString* 带回诊断消息（C++ 承载）。
     QVariant executeById(const QString &id, const QVariantMap &args, QString *error = nullptr) const;
 
-    // 已登记 handler 的 id，排序后返回。
-    QStringList commandIds() const;
+    // 读面（对位 VSCode getCommand / getCommands）：
+    //   getCommand(id)：当前生效的 handler（链表头），无则 nullptr；指针在下次注册/撤销后失效。
+    //   getCommands()：所有已注册 handler 的 id，排序后返回。
+    const CommandEntry *getCommand(const QString &id) const;
+    QStringList getCommands() const;
+    QStringList commandIds() const { return getCommands(); }
     bool contains(const QString &id) const { return hasHandler(id); }
-    int count() const { return m_handlers.size() + m_accessorHandlers.size(); }
+    int count() const;
+
+    // 注册事件（对位 VSCode onDidRegisterCommand）：新注册写入链表头时同步触发。
+    // 返回订阅句柄；dispose 退订。忽略返回值 = 订阅常驻。
+    using RegisterListener = std::function<void(const QString &id)>;
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable> onDidRegisterCommand(RegisterListener listener);
 
     // 命令展示元数据：与 handler 同 id 空间、同一张命令表的另一半。
     bool addCommandMetadata(const ICommandMetadata &metadata);
@@ -148,10 +178,21 @@ public:
     bool execute(const QString &id, QString *error = nullptr);
 
 private:
-    QHash<QString, CommandHandler> m_handlers;
-    QHash<QString, AccessorCommandHandler> m_accessorHandlers;
+    // 状态单独放在 shared_ptr：句柄捕获的是 state 而非 this，栈上 CommandsRegistry
+    // 析构后句柄仍安全（dispose 只作用于 state）。对位 VSCode 模块级单例的生命周期。
+    struct State
+    {
+        QHash<QString, QList<CommandEntry>> commands; // id → 注册链表，头 = 当前生效
+        quint64 nextToken = 1;
+        QList<std::pair<quint64, RegisterListener>> registerListeners;
+    };
+    std::shared_ptr<State> m_state = std::make_shared<State>();
+
     AccessorProvider m_accessorProvider;
     QList<ICommandMetadata> m_metadata;
+
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+    addEntry(const QString &id, std::variant<CommandHandler, AccessorCommandHandler> handler);
 };
 
 // 对位 VSCode `export const CommandsRegistry`：模块级单例，不是服务。

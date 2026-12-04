@@ -73,6 +73,25 @@
 
 Workbench Contribution 不使用这张表：它的声明面由 `initialize()` 自己 `declare()`，不经过 `ExtensionService` binder。
 
+## 4.1 运行层注册语义（对位 VSCode CommandsRegistry）
+
+声明层（§4 的 `contributes`，按 owner 唯一、冲突拒绝）与运行层注册是两张不同的表。运行层对位 VSCode `platform/commands/common/commands.ts` 的 `CommandsRegistry`，语义如下——扩展作者按 VSCode 心智写的注册代码必须得到一致结果：
+
+| 面                                      | 契约                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `CommandsRegistry::registerCommand`     | 返回 `IDisposable`（失败返空）；新注册插 id 链表头，**后注册优先**；`getCommand(id)` / 执行都取链表头。 |
+| 返回的句柄 `dispose()`                  | 只摘本次注册的那一条（按 token），恢复上一注册者；同 id 的其他扩展注册不受影响。忽略句柄 = 常驻注册。   |
+| `onDidRegisterCommand`                  | 新注册写入时同步触发，返回订阅句柄；`dispose()` 退订。                                                  |
+| `getCommand` / `getCommands`            | 读当前生效 handler（链表头）与所有已注册 id；`commandIds()` 是 `getCommands()` 的别名。                 |
+| `unregisterCommand(id)`                 | 兼容入口：按 id 整批撤销（历史调用点）。新代码应优先持有返回句柄精确撤销。                              |
+| `ViewProviderService::registerProvider` | 同口径：`IDisposable` + 后注册优先 + 按 token 精确撤销，对位 `registerWebviewViewProvider`。            |
+| `ViewProviderService::add`              | 兼容入口：先到者为准、幂等；`core.workbench` / `plot` 等按 owner 整批管理的内置 provider 依赖该行为。   |
+| `registerAction2`                       | 声明式 action 的重名是编程错误，仍拒绝 + 诊断（对位基准的 `throw`）；与运行层覆盖是两条通道，不冲突。   |
+
+> 为什么兼容入口保留"先到者为准"：内置 provider 由 owner 整批注册/卸载，工作台可重入初始化，幂等是契约；运行层的后注册优先服务于"第三方覆盖内置能力"的扩展场景。两者服务不同对象，不矛盾。
+
+类型对位：命令 handler 用 `std::variant<CommandHandler, AccessorCommandHandler>` 承载；`IDisposable` / `toDisposable` 来自 `base/common/lifecycle.h`。注册表状态存 `shared_ptr`，句柄捕获状态而非 `this`，栈上 registry 析构后 `dispose()` 仍安全。
+
 ## 5. 示例
 
 - `src/contrib/examples/hello`：演示官方内置 Extension（`ExtensionDescription` + 工厂 + 命令/状态栏声明），不随 `plotscope-minimal` 链接。

@@ -278,6 +278,65 @@ static void testCommandMetadata()
     CHECK(executed.isValid() && executed.toBool()); // 门面 executeCommand 走同一张 handler 表
 }
 
+// A1/A2：对位 VSCode commands.ts 的 CommandsRegistry 语义。
+//   - registerCommand 返回 IDisposable（失败返空）
+//   - 后注册插链表头、执行取头（后注册优先）
+//   - dispose 只摘本次注册，恢复上一注册者
+//   - getCommand / getCommands / onDidRegisterCommand 读面与事件
+static void testRegistrySemantics()
+{
+    CommandsRegistry registry;
+    const QString id = QStringLiteral("ext.overlay");
+
+    // 空 id / 空 handler 返回空句柄。
+    CHECK(registry.registerCommand(QString(), [](const QVariantMap &) { return QVariant(); }) == nullptr);
+    CHECK(registry.registerCommand(id, CommandHandler{}) == nullptr);
+    CHECK(!registry.hasHandler(id));
+
+    // 两个扩展注册同一 id：后注册优先，各自持句柄。
+    auto first = registry.registerCommand(id, [](const QVariantMap &) { return QVariant(1); });
+    CHECK(first != nullptr);
+    CHECK(registry.executeById(id, {}).toInt() == 1);
+
+    int events = 0;
+    QString lastEventId;
+    auto sub = registry.onDidRegisterCommand([&](const QString &registered) {
+        ++events;
+        lastEventId = registered;
+    });
+    CHECK(sub != nullptr);
+
+    auto second = registry.registerCommand(id, [](const QVariantMap &) { return QVariant(2); });
+    CHECK(second != nullptr);
+    CHECK(registry.executeById(id, {}).toInt() == 2); // 后注册优先
+    CHECK(events == 1);
+    CHECK(lastEventId == id);
+    CHECK(registry.getCommand(id) != nullptr);
+    CHECK(registry.getCommands().contains(id));
+    CHECK(registry.count() == 2); // 同一 id 两条注册
+
+    // dispose 后注册者：只摘本次，恢复先注册者（不是整条删 id）。
+    second->dispose();
+    CHECK(registry.executeById(id, {}).toInt() == 1);
+    CHECK(registry.count() == 1);
+    CHECK(registry.hasHandler(id));
+
+    // 再 dispose 先注册者：链表空才删 key。
+    first->dispose();
+    CHECK(!registry.hasHandler(id));
+    CHECK(!registry.getCommands().contains(id));
+    CHECK(registry.count() == 0);
+
+    // 退订事件后不再触发。
+    sub->dispose();
+    registry.registerCommand(id, [](const QVariantMap &) { return QVariant(3); });
+    CHECK(events == 1);
+
+    // 兼容入口 unregisterCommand：整批撤销（历史调用点）。
+    CHECK(registry.unregisterCommand(id));
+    CHECK(!registry.hasHandler(id));
+}
+
 int main()
 {
     testGrammar();
@@ -287,6 +346,7 @@ int main()
     testCache();
     testKeybindings();
     testCommandMetadata();
+    testRegistrySemantics();
 
     if (g_failed == 0)
         std::printf("ps_command: all checks passed\n");

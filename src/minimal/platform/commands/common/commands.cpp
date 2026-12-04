@@ -6,32 +6,110 @@
 
 namespace nextpilot::plotscope::commands {
 
-bool CommandsRegistry::registerCommand(const QString &id, CommandHandler handler)
+std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+CommandsRegistry::addEntry(const QString &id, std::variant<CommandHandler, AccessorCommandHandler> handler)
 {
-    if (id.isEmpty() || !handler || m_handlers.contains(id) || m_accessorHandlers.contains(id))
-        return false; // 先到者为准（VSCode CommandsRegistry 同口径）
-    m_handlers.insert(id, std::move(handler));
-    return true;
+    if (id.isEmpty())
+        return nullptr;
+
+    // 对位 VSCode `this._commands.get(id)!.unshift(command)`：新注册插链表头，
+    // 执行取头即"后注册优先"。同一 id 可有多条，各自持 token。
+    const quint64 token = m_state->nextToken++;
+    m_state->commands[id].prepend(CommandEntry{token, std::move(handler)});
+
+    for (const auto &listener : m_state->registerListeners)
+        listener.second(id);
+
+    // 句柄只捕获 state + token：dispose 摘掉本次那一条（对位 `removeFn()`）。
+    // 捕获 shared_ptr 而非 this，栈上 registry 析构后 dispose 仍安全。
+    auto state = m_state;
+    return ::nextpilot::plotscope::base::toDisposable([state, id, token]() {
+        auto it = state->commands.find(id);
+        if (it == state->commands.end())
+            return;
+        QList<CommandEntry> &list = it.value();
+        for (int i = 0; i < list.size(); ++i)
+        {
+            if (list.at(i).token == token)
+            {
+                list.removeAt(i);
+                break;
+            }
+        }
+        if (list.isEmpty())
+            state->commands.remove(id);
+    });
 }
 
-bool CommandsRegistry::registerCommand(const QString &id, AccessorCommandHandler handler)
+std::unique_ptr<::nextpilot::plotscope::base::IDisposable> CommandsRegistry::registerCommand(const QString &id,
+                                                                                             CommandHandler handler)
 {
-    if (id.isEmpty() || !handler || m_handlers.contains(id) || m_accessorHandlers.contains(id))
-        return false;
-    m_accessorHandlers.insert(id, std::move(handler));
-    return true;
+    if (!handler)
+        return nullptr;
+    return addEntry(id, std::move(handler));
+}
+
+std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+CommandsRegistry::registerCommand(const QString &id, AccessorCommandHandler handler)
+{
+    if (!handler)
+        return nullptr;
+    return addEntry(id, std::move(handler));
 }
 
 bool CommandsRegistry::unregisterCommand(const QString &id)
 {
-    const int a = m_handlers.remove(id);
-    const int b = m_accessorHandlers.remove(id);
-    return a + b > 0;
+    // 兼容入口：整批撤销（对位历史调用点；新代码用返回句柄精确撤销）。
+    return m_state->commands.remove(id) > 0;
 }
 
 bool CommandsRegistry::hasHandler(const QString &id) const
 {
-    return m_handlers.contains(id) || m_accessorHandlers.contains(id);
+    return m_state->commands.contains(id) && !m_state->commands.value(id).isEmpty();
+}
+
+std::unique_ptr<::nextpilot::plotscope::base::IDisposable>
+CommandsRegistry::onDidRegisterCommand(RegisterListener listener)
+{
+    if (!listener)
+        return nullptr;
+    const quint64 token = m_state->nextToken++;
+    m_state->registerListeners.append({token, std::move(listener)});
+    auto state = m_state;
+    return ::nextpilot::plotscope::base::toDisposable([state, token]() {
+        for (int i = 0; i < state->registerListeners.size(); ++i)
+            if (state->registerListeners.at(i).first == token)
+            {
+                state->registerListeners.removeAt(i);
+                break;
+            }
+    });
+}
+
+const CommandEntry *CommandsRegistry::getCommand(const QString &id) const
+{
+    auto it = m_state->commands.constFind(id);
+    if (it == m_state->commands.constEnd() || it.value().isEmpty())
+        return nullptr;
+    return &it.value().first(); // 链表头 = 当前生效（后注册优先）
+}
+
+QStringList CommandsRegistry::getCommands() const
+{
+    QStringList out;
+    for (auto it = m_state->commands.constBegin(); it != m_state->commands.constEnd(); ++it)
+        if (!it.value().isEmpty())
+            out.append(it.key());
+    out.sort();
+    return out;
+}
+
+int CommandsRegistry::count() const
+{
+    int n = 0;
+    for (auto it = m_state->commands.constBegin(); it != m_state->commands.constEnd(); ++it)
+        n += it.value().size();
+    return n;
 }
 
 QVariant CommandsRegistry::executeById(const QString &id, const QVariantMap &args, QString *error) const
@@ -40,10 +118,9 @@ QVariant CommandsRegistry::executeById(const QString &id, const QVariantMap &arg
     //   - 未注册：Promise.reject(new Error(`command '${id}' not found`)) → C++ 返回 invalid QVariant
     //   - handler 抛异常：catch → re-reject → C++ 返回 invalid QVariant，消息经 error 带回
     //   - 成功：Promise.resolve(result) → C++ 返回有效 QVariant
-    // registerAction2 通道优先：handler 首参需要 ServicesAccessor（对位 VSCode）。
-    const auto aIt = m_accessorHandlers.constFind(id);
-    const auto it = m_handlers.constFind(id);
-    if (aIt == m_accessorHandlers.constEnd() && it == m_handlers.constEnd())
+    // 对位基准 `getCommand(id) { return Iterable.first(list); }`：取链表头，后注册优先。
+    const auto it = m_state->commands.constFind(id);
+    if (it == m_state->commands.constEnd() || it.value().isEmpty())
     {
         if (error)
             *error = QStringLiteral("command '%1' not found").arg(id);
@@ -51,13 +128,22 @@ QVariant CommandsRegistry::executeById(const QString &id, const QVariantMap &arg
     }
     try
     {
-        if (aIt != m_accessorHandlers.constEnd())
-        {
-            const ::nextpilot::plotscope::instantiation::ServicesAccessor accessor =
-                m_accessorProvider ? m_accessorProvider() : ::nextpilot::plotscope::instantiation::ServicesAccessor{};
-            return (*aIt)(accessor, args);
-        }
-        return (*it)(args);
+        return std::visit(
+            [this, &args](const auto &handler) -> QVariant {
+                using Handler = std::decay_t<decltype(handler)>;
+                if constexpr (std::is_same_v<Handler, AccessorCommandHandler>)
+                {
+                    const ::nextpilot::plotscope::instantiation::ServicesAccessor accessor =
+                        m_accessorProvider ? m_accessorProvider()
+                                           : ::nextpilot::plotscope::instantiation::ServicesAccessor{};
+                    return handler(accessor, args);
+                }
+                else
+                {
+                    return handler(args);
+                }
+            },
+            it.value().first().handler);
     }
     catch (const std::exception &e)
     {
@@ -65,18 +151,6 @@ QVariant CommandsRegistry::executeById(const QString &id, const QVariantMap &arg
             *error = QString::fromUtf8(e.what());
         return QVariant();
     }
-}
-
-QStringList CommandsRegistry::commandIds() const
-{
-    QStringList out;
-    for (auto it = m_handlers.constBegin(); it != m_handlers.constEnd(); ++it)
-        out.append(it.key());
-    for (auto it = m_accessorHandlers.constBegin(); it != m_accessorHandlers.constEnd(); ++it)
-        out.append(it.key());
-    out.sort();
-    out.removeDuplicates();
-    return out;
 }
 
 bool CommandsRegistry::addCommandMetadata(const ICommandMetadata &metadata)
