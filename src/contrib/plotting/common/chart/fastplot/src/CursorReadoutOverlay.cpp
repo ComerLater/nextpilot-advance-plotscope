@@ -77,7 +77,7 @@ void CursorReadoutOverlay::paint(QPainter &painter, const OverlayContext &ctx)
     // 读数框：贴游标右侧，越界翻到左侧；最多 8 行。
     const int lineH = fm.height() + 2;
     const int boxW = qMin(int(plot.width() - 16), 280);
-    const int boxH = 22 + qMin(m_rows.size(), 8) * lineH + 6;
+    const auto boxH = 22 + qMin(m_rows.size(), 8) * lineH + 6;
     // 读数框避开图例：图例现在是**右上角**的自适应窄块，不再横铺一整行，
     // 所以不能用"游标靠左就整体下移"的老规则（那会把框白推下去一大截）。
     // 改为几何判定：按默认位置算出框，只有真正与图例矩形相交时才让开。

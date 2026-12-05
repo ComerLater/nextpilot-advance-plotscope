@@ -34,7 +34,7 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
 
 bool PlotEditorProvider::save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    PlotEditorWidget *editor = m_editors.value(ref.resource).data();
+    auto *editor = m_editors.value(ref.resource).data();
     return editor && editor->save();
 }
 

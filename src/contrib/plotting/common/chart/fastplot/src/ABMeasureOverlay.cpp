@@ -82,7 +82,7 @@ void ABMeasureOverlay::paint(QPainter &painter, const OverlayContext &ctx)
 
     const QColor textColor = ctx.labelColor;
     // ΔX 徽标（居中于 A/B，夹在绘图区内）。
-    const int tw = fm.horizontalAdvance(m_header) + 20;
+    const auto tw = fm.horizontalAdvance(m_header) + 20;
     QRectF badge((xa + xb) * 0.5 - tw * 0.5, plot.top() + 5, tw, 20);
     if (badge.left() < plot.left() + 4)
         badge.moveLeft(plot.left() + 4);
@@ -107,7 +107,7 @@ void ABMeasureOverlay::paint(QPainter &painter, const OverlayContext &ctx)
     if (!m_rows.isEmpty())
     {
         const int lineH = fm.height() + 2;
-        const int boxH = 40 + qMin(m_rows.size(), 6) * lineH + 6;
+        const auto boxH = 40 + qMin(m_rows.size(), 6) * lineH + 6;
         QRectF box(plot.left() + 10, plot.bottom() - boxH - 8, qMin(int(plot.width() - 20), 340), boxH);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(0x14, 0x1a, 0x20, 238));

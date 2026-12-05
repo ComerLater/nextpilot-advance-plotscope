@@ -25,7 +25,7 @@ double PlaybackEngine::snapRate(double rate)
 {
     if (!std::isfinite(rate))
         return 1.0;
-    const double snapped = std::round(rate / kRateStep) * kRateStep;
+    const auto snapped = std::round(rate / kRateStep) * kRateStep;
     return std::clamp(snapped, kMinRate, kMaxRate);
 }
 

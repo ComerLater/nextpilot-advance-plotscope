@@ -10,6 +10,8 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSlider>
+
+#include <cmath>
 #include <QStyle>
 
 namespace nextpilot::plotscope::plot {
@@ -131,7 +133,7 @@ QString TimelineWidget::formatTime(double t)
 {
     if (t < 0.0)
         t = 0.0;
-    const int totalMs = static_cast<int>(t * 1000.0 + 0.5);
+    const auto totalMs = static_cast<int>(std::lround(t * 1000.0));
     const int ms = totalMs % 1000;
     const int totalSec = totalMs / 1000;
     const int sec = totalSec % 60;
@@ -174,7 +176,7 @@ void TimelineWidget::onTimeChanged(double t)
     const int steps = m_slider->maximum();
     if (span > 0.0 && steps > 0)
     {
-        const int v = static_cast<int>((t - m_engine->rangeMin()) / span * steps + 0.5);
+        const auto v = static_cast<int>(std::lround((t - m_engine->rangeMin()) / span * steps));
         m_slider->setValue(qBound(0, v, steps));
     }
     m_readout->setText(formatTime(t));
@@ -184,7 +186,7 @@ void TimelineWidget::onTimeChanged(double t)
 void TimelineWidget::onRangeChanged(double min, double max)
 {
     m_updating = true;
-    const int steps = qMax(1, static_cast<int>((max - min) * kSliderStepsPerSecond + 0.5));
+    const auto steps = qMax(1, static_cast<int>(std::lround((max - min) * kSliderStepsPerSecond)));
     m_slider->setRange(0, steps);
     m_updating = false;
     updateEnabled();

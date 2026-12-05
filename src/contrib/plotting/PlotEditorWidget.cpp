@@ -361,7 +361,7 @@ bool PlotEditorWidget::undoDocument()
     if (m_documentUndo.isEmpty())
         return false;
     m_document = m_documentUndo.takeLast();
-    const int cur = qBound(0, currentPlotPage(), m_document.value(QStringLiteral("pages")).toArray().size() - 1);
+    const auto cur = qBound(0, currentPlotPage(), m_document.value(QStringLiteral("pages")).toArray().size() - 1);
     renderDocument(m_document); // 内部 guard 屏蔽重建期事件过滤器
     setCurrentPlotPage(cur);
     markDirty(true);
@@ -487,10 +487,10 @@ void PlotEditorWidget::refreshReadout(fastplot::Axes *axes, double x)
             continue;
         const fastplot::IPlotData *data = line.data();
         qsizetype best = 0;
-        double bestDx = std::numeric_limits<double>::max();
+        auto bestDx = std::numeric_limits<double>::max();
         for (qsizetype j = 0; j < data->size(); ++j)
         {
-            const double dx = std::fabs(data->xAt(j) - x);
+            const auto dx = std::fabs(data->xAt(j) - x);
             if (dx < bestDx)
             {
                 bestDx = dx;
@@ -517,10 +517,10 @@ void PlotEditorWidget::applyAB(fastplot::Axes *axes, double a, double b, bool ha
         if (!data || data->size() == 0)
             return false;
         qsizetype best = 0;
-        double bestDx = std::numeric_limits<double>::max();
+        auto bestDx = std::numeric_limits<double>::max();
         for (qsizetype i = 0; i < data->size(); ++i)
         {
-            const double dx = std::fabs(data->xAt(i) - t);
+            const auto dx = std::fabs(data->xAt(i) - t);
             if (dx < bestDx)
             {
                 bestDx = dx;
@@ -880,8 +880,8 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         // 持有到下次 renderDocument；deque 尾部追加不搬动已有元素，constData 指针稳定。
         m_instrumentVectors.push_back(x);
         m_instrumentVectors.push_back(y);
-        const double *xp = m_instrumentVectors[m_instrumentVectors.size() - 2].constData();
-        const double *yp = m_instrumentVectors.back().constData();
+        const auto *xp = m_instrumentVectors[m_instrumentVectors.size() - 2].constData();
+        const auto *yp = m_instrumentVectors.back().constData();
         return pushData(xp, yp, m_instrumentVectors[m_instrumentVectors.size() - 2].size());
     };
     const SampleRef sample = resolveSamples(canvas);
@@ -942,8 +942,8 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         QVector<double> z(m_sampleY.size());
         for (int i = 0; i < z.size(); ++i)
             z[i] = qCos(m_sampleX.at(i));
-        const fastplot::ArrayData *zc = pushXY(m_sampleX, z);
-        const fastplot::ArrayData *yc = pushXY(m_sampleX, m_sampleY);
+        const auto *zc = pushXY(m_sampleX, z);
+        const auto *yc = pushXY(m_sampleX, m_sampleY);
         w->setTracks(yc, yc, zc);
         instrument = w;
     }
@@ -954,8 +954,8 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         QVector<double> lat(m_sampleY.size());
         for (int i = 0; i < lat.size(); ++i)
             lat[i] = qCos(m_sampleX.at(i));
-        const fastplot::ArrayData *latc = pushXY(m_sampleX, lat);
-        const fastplot::ArrayData *lonc = pushXY(m_sampleX, m_sampleY);
+        const auto *latc = pushXY(m_sampleX, lat);
+        const auto *lonc = pushXY(m_sampleX, m_sampleY);
         w->setTrack(lonc, latc);
         instrument = w;
     }
