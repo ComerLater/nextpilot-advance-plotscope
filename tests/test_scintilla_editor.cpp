@@ -10,7 +10,9 @@
 #include "SciLexer.h"
 
 #include <QApplication>
+#include <QEventLoop>
 #include <QFile>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QWidget>
 
@@ -222,6 +224,46 @@ int main(int argc, char **argv)
     workbench::IResourceEditorInput pyRef{QStringLiteral("x.py"), QStringLiteral("text/plain"), QStringLiteral("x.py")};
     CHECK(resolver.resolveEditor(pyRef) == QStringLiteral("editor.scintilla"));
     CHECK(resolver.resolveEditor(luaRef) == QStringLiteral("editor.scintilla"));
+
+    // 多视图双向同步（仓内 §同文档多视图写死 150ms 防抖）：同一资源两个视图，
+    // 编辑其中一个，防抖到点后另一个须对齐到共享模型，且选区/undo 保留。
+    {
+        QTemporaryDir syncDir;
+        CHECK(syncDir.isValid());
+        const QString syncPath = syncDir.path() + QStringLiteral("/sync.lua");
+        {
+            QFile f(syncPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local a = 1\n") > 0);
+        }
+        workbench::IResourceEditorInput syncRef{syncPath, QStringLiteral("text/plain"), QStringLiteral("sync.lua")};
+        scintillaeditor::ScintillaEditorProvider syncProvider(nullptr);
+        auto shared = syncProvider.createInput(syncRef);
+        auto *view1 =
+            static_cast<scintillaeditor::ScintillaEditorWidget *>(syncProvider.createView(shared, syncRef, nullptr));
+        auto *view2 =
+            static_cast<scintillaeditor::ScintillaEditorWidget *>(syncProvider.createView(shared, syncRef, nullptr));
+        CHECK(view1 != nullptr && view2 != nullptr);
+        // view2 设一个选区，验证同步后保留。
+        view2->send(SCI_SETSELECTIONSTART, 3);
+        view2->send(SCI_SETSELECTIONEND, 7);
+        // 编辑 view1：在末尾插入文本（真实编辑路径）触发 savePointChanged → dirty → syncViews。
+        const QByteArray appended = "local b = 2\n";
+        const sptr_t end = view1->send(SCI_GETLENGTH);
+        view1->send(SCI_INSERTTEXT, static_cast<uptr_t>(end), reinterpret_cast<sptr_t>(appended.constData()));
+        const QByteArray edited = view1->content();
+        // 等 250ms 让防抖到点。
+        QEventLoop loop;
+        QTimer::singleShot(250, &loop, &QEventLoop::quit);
+        loop.exec();
+        // view2 内容须与模型一致（view1 的编辑内容）。
+        CHECK(view2->content() == edited);
+        // view2 选区须保留在 (3,7)。
+        CHECK(view2->send(SCI_GETSELECTIONSTART) == 3);
+        CHECK(view2->send(SCI_GETSELECTIONEND) == 7);
+        delete view1;
+        delete view2;
+    }
 
     std::printf("[scintilla-editor] all checks passed\n");
     return 0;
