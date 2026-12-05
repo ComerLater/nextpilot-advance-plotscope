@@ -163,7 +163,7 @@ class RepoPathLayout:
 
     def __init__(self, root: Path):
         self.root = root
-        self.rust_toml = root / "src" / "contrib" / "data" / "common" / "dataset" / "kernel" / "rust-toolchain.toml"
+        self.rust_toml = root / "src" / "contrib" / "dataset" / "common" / "dataset" / "kernel" / "rust-toolchain.toml"
         self.toolchain_json = root / "toolchain.json"
         self.qt = root / "deps" / "Qt"  # 仓库自带的 Qt（免安装兜底）
         self.githooks = root / ".githooks"
