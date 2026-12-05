@@ -111,15 +111,23 @@ void ScintillaEditorContribution::dispose()
 
 namespace {
 
-const bool g_scintillaEditorContributionRegistered = []() {
-    using namespace nextpilot::plotscope;
-    workbench::registerWorkbenchContribution2(
-        QStringLiteral("core.scintillaEditor"),
-        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>([](const instantiation::ServicesAccessor &a) {
-            return new scintillaeditor::ScintillaEditorContribution(a);
-        }),
-        workbench::LifecyclePhase::Starting);
-    return true;
-}();
+// 自注册 TU：静态对象在加载期把本贡献注册进 workbench（对位 VSCode 的模块副作用导入）。
+// 构造函数标 noexcept —— registerWorkbenchContribution2 只是往 registry 塞 descriptor，
+// 不抛异常；同时满足 clang-tidy 23 的 bugprone-throwing-static-initialization（静态初
+// 始化不可抛），避免在升级后的 CI 上报 finding。对位 PlotEditorContribution.cpp 的同款修法。
+struct ScintillaEditorContributionRegistrar
+{
+    ScintillaEditorContributionRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        workbench::registerWorkbenchContribution2(QStringLiteral("core.scintillaEditor"),
+                                                  instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+                                                      [](const instantiation::ServicesAccessor &a) {
+                                                          return new scintillaeditor::ScintillaEditorContribution(a);
+                                                      }),
+                                                  workbench::LifecyclePhase::Starting);
+    }
+};
+[[maybe_unused]] const ScintillaEditorContributionRegistrar g_scintillaEditorContributionRegistered;
 
 } // namespace
