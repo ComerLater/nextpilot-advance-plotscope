@@ -3,9 +3,12 @@
 #include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/theme/common/themeService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QColor>
 #include <QFile>
+#include <QFileSystemWatcher>
+#include <QFileInfo>
 
 #include "SciLexer.h"
 #include "Scintilla.h"
@@ -80,8 +83,9 @@ static_assert(sizeof(kFoldMarkers) / sizeof(kFoldMarkers[0]) == sizeof(kFoldSymb
 
 ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                                              const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
-                                             QWidget *parent)
-    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme)
+                                             QWidget *parent,
+                                             nextpilot::plotscope::workbench::IStatusbarService *statusbar)
+    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme), m_statusbar(statusbar)
 {
     // UTF-8 文档；缩进用空格，符合 Lua/Python 习惯。
     send(SCI_SETCODEPAGE, SC_CP_UTF8);
@@ -119,7 +123,23 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     connect(this, &ScintillaEditBase::savePointChanged, this, [this](bool dirty) { markDirty(dirty); });
     connect(this, &ScintillaEditBase::marginClicked, this, &ScintillaEditorWidget::onMarginClicked);
     connect(this, &ScintillaEditBase::charAdded, this, &ScintillaEditorWidget::onCharAdded);
-    connect(this, &ScintillaEditBase::updateUi, this, [this]() { onUpdateUi(); });
+    connect(this, &ScintillaEditBase::updateUi, this, [this]() {
+        onUpdateUi();
+        updateCursorStatus();
+    });
+
+    // 状态栏 Ln/Col（对位 VSCode 光标位置项）：条目由 ScintillaEditorContribution 声明式注册一次，
+    // 这里只推运行态文案（updateEntry 只更新 m_specs 中已声明条目），不逐 widget addEntry 累积同 id。
+    updateCursorStatus();
+
+    // 文件外部变更监听（对位 VSCode TextFileEditor.onDidFilesChange）：提示用户文件已变更。
+    // 仅在文件存在时监听；保存时写盘会触发变更，markSaved 时无需提示（dirty=false 抑制）。
+    if (!m_ref.resource.isEmpty() && QFileInfo::exists(m_ref.resource))
+    {
+        m_fileWatcher = new QFileSystemWatcher(this);
+        m_fileWatcher->addPath(m_ref.resource);
+        connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, this, &ScintillaEditorWidget::onFileChanged);
+    }
 }
 
 ScintillaEditorWidget::~ScintillaEditorWidget()
@@ -259,6 +279,42 @@ void ScintillaEditorWidget::applyTheme()
         send(SCI_STYLESETFORE, table[i].style, colorToScintilla(colorOr(table[i].token, table[i].fallback)));
 }
 
+void ScintillaEditorWidget::updateCursorStatus()
+{
+    if (!m_statusbar)
+        return;
+    const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
+    const int line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos))) + 1;
+    const int col = static_cast<int>(send(SCI_GETCOLUMN, static_cast<uptr_t>(pos))) + 1;
+    m_statusbar->updateEntry(QStringLiteral("editor.scintilla.cursor"),
+                             QStringLiteral("Ln %1, Col %2").arg(line).arg(col));
+}
+
+void ScintillaEditorWidget::onFileChanged(const QString &path)
+{
+    if (path != m_ref.resource)
+        return;
+    // 自保存写盘触发的通知：消费一次并忽略（Qt 对同一文件的多次写入可能合并为一次通知）。
+    if (m_pendingInternalWrite > 0)
+    {
+        --m_pendingInternalWrite;
+        rewatchFile(path);
+        return;
+    }
+    if (m_dirty)
+        return; // 有未保存改动时不提示，避免用户在外改与本地脏态冲突时被误导。
+    if (m_statusbar)
+        m_statusbar->flash(QStringLiteral("文件已在外部变更：%1").arg(QFileInfo(path).fileName()));
+    rewatchFile(path);
+}
+
+void ScintillaEditorWidget::rewatchFile(const QString &path)
+{
+    // 外部原子替换（如编辑器另存覆盖）会让 Qt 停止监听原 inode，须重新挂载。
+    if (m_fileWatcher && !m_fileWatcher->files().contains(path))
+        m_fileWatcher->addPath(path);
+}
+
 void ScintillaEditorWidget::markDirty(bool dirty)
 {
     if (m_dirty == dirty)
@@ -274,12 +330,20 @@ bool ScintillaEditorWidget::writeTo(const QString &path)
     length = send(SCI_GETLENGTH);
     QByteArray buffer(static_cast<int>(length) + 1, '\0');
     send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
+    // 写盘前标记：本次 save 触发的 fileChanged 是异步通知，到达时用该标志识别并忽略。
+    ++m_pendingInternalWrite;
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        --m_pendingInternalWrite;
         return false;
+    }
     // 按 SCI_GETLENGTH 的字节数显式写入，不依赖 NUL 截断（文档可能含 \0）。
     if (file.write(buffer.constData(), static_cast<qint64>(length)) != length)
+    {
+        --m_pendingInternalWrite;
         return false;
+    }
     return true;
 }
 

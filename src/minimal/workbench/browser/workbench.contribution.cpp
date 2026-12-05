@@ -108,6 +108,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // QFileDialog 取目标后经 IEditorService.saveAs 返回新资源身份的输入并替换（对位 fileCommands.ts）。
     declareShell(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+Shift+S"), QStringLiteral("editorTextFocus"));
+    // 全部保存（对位 VSCode workbench.action.files.saveAll / IEditorService.saveAll）。
+    declareShell(QStringLiteral("workbench.action.files.saveAll"), QStringLiteral("全部保存"), QStringLiteral("文件"),
+                 QStringLiteral("Ctrl+K S"), QStringLiteral(""));
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
     // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel，
     // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。

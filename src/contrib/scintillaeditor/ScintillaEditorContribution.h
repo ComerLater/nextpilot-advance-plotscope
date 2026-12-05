@@ -9,6 +9,9 @@
 namespace nextpilot::plotscope::workbench {
 class EditorResolverService;
 }
+namespace nextpilot::plotscope::statusbar {
+class StatusbarService;
+}
 namespace nextpilot::plotscope::scintillaeditor {
 class ScintillaEditorProvider;
 }
@@ -28,6 +31,7 @@ public:
 
 private:
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
+    nextpilot::plotscope::statusbar::StatusbarService *m_statusbar = nullptr;
     std::unique_ptr<ScintillaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
     // 编辑器动作命令（对位 VSCode editor.action.toggleWordWrap / actions.find）。

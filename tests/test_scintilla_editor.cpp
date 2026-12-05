@@ -5,6 +5,7 @@
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 
 #include "Scintilla.h"
 #include "SciLexer.h"
@@ -73,6 +74,44 @@ public:
 private:
     QString m_id = QStringLiteral("dark");
     std::function<void(const QString &)> m_listener;
+};
+
+// 假状态栏服务：记录 updateEntry/flash 调用，验证 widget 的光标位置推送与外部变更提示。
+// 只实现接口面（addEntry 返回空句柄即可）；声明式 registerSpec 由 contribution 负责，不在此测。
+class FakeStatusbarService final : public workbench::IStatusbarService
+{
+public:
+    workbench::IStatusbarEntryAccessor *addEntry(const workbench::IStatusbarEntry &, const QString &,
+                                                 workbench::StatusbarAlignment, int) override
+    {
+        return nullptr;
+    }
+    bool isEntryVisible(const QString &) const override { return true; }
+    void updateEntryVisibility(const QString &, bool) override {}
+    base::IDisposable *overrideEntry(const QString &, const workbench::IStatusbarEntry &) override { return nullptr; }
+    base::IDisposable *overrideStyle(const workbench::IStatusbarStyleOverride &) override { return nullptr; }
+    void focus(bool) override {}
+    void focusNextEntry() override {}
+    void focusPreviousEntry() override {}
+    bool isEntryFocused() const override { return false; }
+    void updateEntry(const QString &id, const QString &text) override
+    {
+        m_lastId = id;
+        m_lastText = text;
+        ++m_updateCount;
+    }
+    void flash(const QString &text) override
+    {
+        m_flashText = text;
+        ++m_flashCount;
+    }
+    void dispose() override {}
+
+    QString m_lastId;
+    QString m_lastText;
+    int m_updateCount = 0;
+    QString m_flashText;
+    int m_flashCount = 0;
 };
 
 int main(int argc, char **argv)
@@ -306,6 +345,67 @@ int main(int argc, char **argv)
         // 大小写敏感：SCFIND_MATCHCASE 下 "GLOBAL" 不匹配 "global"。
         CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), SCFIND_MATCHCASE) == 0);
         CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), 0) == 2);
+    }
+
+    // 状态栏 Ln/Col（对位 VSCode 光标位置项）：widget 构造推初始位置，光标移动再推新位置。
+    // 条目声明归 contribution；这里只验证 widget 走 IStatusbarService::updateEntry 推运行态文案。
+    {
+        QTemporaryDir sbDir;
+        CHECK(sbDir.isValid());
+        const QString sbPath = sbDir.path() + QStringLiteral("/status.lua");
+        {
+            QFile f(sbPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local x = 1\nlocal y = 2\n") > 0);
+        }
+        FakeStatusbarService sb;
+        FakeThemeService sbTheme;
+        workbench::IResourceEditorInput sbRef{sbPath, QStringLiteral("text/plain"), QStringLiteral("status.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(&sbTheme, sbRef, nullptr, &sb);
+        // 构造时 updateCursorStatus：光标在 (0,0) → Ln 1, Col 1。
+        CHECK(sb.m_updateCount > 0);
+        CHECK(sb.m_lastId == QStringLiteral("editor.scintilla.cursor"));
+        CHECK(sb.m_lastText == QStringLiteral("Ln 1, Col 1"));
+        // 移到第二行 "local y = 2" 的 'y'（绝对 offset = 12 + 6 = 18）→ Ln 2, Col 7。
+        // SCI_GOTOPOS 触发 Scintilla 的 UpdateUi 通知 → updateUi 信号 → updateCursorStatus。
+        editor.send(SCI_GOTOPOS, 18);
+        QApplication::processEvents();
+        CHECK(sb.m_lastText == QStringLiteral("Ln 2, Col 7"));
+    }
+
+    // 文件外部变更提示（对位 VSCode TextFileEditor.onDidFilesChange）：
+    // 外部改写磁盘 → flash 提示；自身 save 写盘 → 不误报。
+    {
+        QTemporaryDir watchDir;
+        CHECK(watchDir.isValid());
+        const QString watchPath = watchDir.path() + QStringLiteral("/watch.lua");
+        {
+            QFile f(watchPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local x = 1\n") > 0);
+        }
+        FakeStatusbarService sb;
+        FakeThemeService watchTheme;
+        workbench::IResourceEditorInput watchRef{watchPath, QStringLiteral("text/plain"), QStringLiteral("watch.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb);
+
+        // 自身保存：不产生"外部变更"提示。
+        CHECK(editor.save());
+        QEventLoop loop;
+        QTimer::singleShot(200, &loop, &QEventLoop::quit);
+        loop.exec();
+        CHECK(sb.m_flashCount == 0);
+
+        // 外部改写磁盘：应触发 flash 提示。
+        {
+            QFile f(watchPath);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            CHECK(f.write("local x = 999\n") > 0);
+        }
+        QTimer::singleShot(300, &loop, &QEventLoop::quit);
+        loop.exec();
+        CHECK(sb.m_flashCount >= 1);
+        CHECK(sb.m_flashText.contains(QStringLiteral("watch.lua")));
     }
 
     std::printf("[scintilla-editor] all checks passed\n");
