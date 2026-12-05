@@ -219,7 +219,7 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_lua_engine_workbench PROPERTIES AUTOMOC OFF)
     ps_doctest_discover_tests(ps_test_lua_engine_workbench TEST_PREFIX "lua_engine_workbench.")
 
-    # IL0JGB：脚本调试贡献（VSCode debug 命令/Ribbon + IDebugEditor 接缝），doctest。
+    # IL0JGB：脚本调试贡献（VSCode debug 命令/Ribbon + ICodeEditor/IDebugService 接缝），doctest。
     # 同时链 scripting 与 scintillaeditor 两个 contrib 的公开面，测跨包协作接缝。
     add_executable(ps_test_script_debug test_script_debug.cpp)
     target_link_libraries(ps_test_script_debug PRIVATE
