@@ -1,11 +1,15 @@
 #include "ScintillaEditorContribution.h"
 
 #include "ScintillaEditorProvider.h"
+#include "ScintillaEditorWidget.h"
+#include "platform/commands/common/commands.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 
+#include <QApplication>
 #include <QDebug>
+#include <QWidget>
 
 namespace nextpilot::plotscope::scintillaeditor {
 
@@ -49,10 +53,32 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     m_provider = std::make_unique<ScintillaEditorProvider>(theme);
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+
+    // 对位 VSCode `editor.action.toggleWordWrap`（workbench/contrib/codeEditor/browser/toggleWordWrap.ts:55）：
+    // 作用于当前聚焦的 Scintilla 编辑器；handler 现取焦点，不捕获构造期对象。
+    m_wordWrapCommand = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("editor.action.toggleWordWrap"),
+        [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &) {
+            ScintillaEditorWidget *editor = ScintillaEditorWidget::fromFocus(QApplication::focusWidget());
+            return QVariant(editor ? editor->toggleWordWrap() : false);
+        });
+
+    // 对位 VSCode `actions.find`（findController.ts:61 / Ctrl+F）：显示查找浮层。
+    m_findCommand = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("actions.find"),
+        [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &args) {
+            ScintillaEditorWidget *editor = ScintillaEditorWidget::fromFocus(QApplication::focusWidget());
+            if (!editor)
+                return QVariant(false);
+            editor->revealFind(args.value(QStringLiteral("replace")).toBool());
+            return QVariant(true);
+        });
 }
 
 void ScintillaEditorContribution::dispose()
 {
+    m_findCommand.reset();
+    m_wordWrapCommand.reset();
     m_registration.reset();
     m_provider.reset();
     if (m_registry)

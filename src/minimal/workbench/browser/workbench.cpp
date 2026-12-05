@@ -950,6 +950,9 @@ void Workbench::buildCommandLayer()
         {"workbench.action.nextEditor", "Ctrl+Tab", "editor.multiTab"},
         {"workbench.action.closeActiveEditor", "Ctrl+W", "editor.closable"},
         {"workbench.action.splitEditor", "Ctrl+\\", ""},
+        // 对位 VSCode findController.ts:61 StartFindAction（Ctrl+F）：命令由 editor contrib
+        // 注册（scintillaeditor），键位在此统一声明——与既有布局/文件命令同一张表。
+        {"actions.find", "Ctrl+F", "editorTextFocus"},
     };
     for (const DefaultBinding &binding : kDefaults)
         (void)m_keybindings->registerKeybindingRule(

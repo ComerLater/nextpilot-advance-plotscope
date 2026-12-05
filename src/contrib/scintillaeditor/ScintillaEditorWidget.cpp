@@ -1,5 +1,6 @@
 #include "ScintillaEditorWidget.h"
 
+#include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/theme/common/themeService.h"
 
@@ -352,6 +353,142 @@ void ScintillaEditorWidget::markSaved()
 {
     send(SCI_SETSAVEPOINT);
     markDirty(false);
+}
+
+bool ScintillaEditorWidget::isWordWrap() const { return send(SCI_GETWRAPMODE) != SC_WRAP_NONE; }
+
+bool ScintillaEditorWidget::toggleWordWrap()
+{
+    // 对位 VSCode editor.action.toggleWordWrap：on ↔ off（word 折行）。
+    const bool now = isWordWrap();
+    send(SCI_SETWRAPMODE, static_cast<uptr_t>(now ? SC_WRAP_NONE : SC_WRAP_WORD));
+    return !now;
+}
+
+ScintillaEditorWidget *ScintillaEditorWidget::fromFocus(QWidget *focus)
+{
+    for (QWidget *w = focus; w != nullptr; w = w->parentWidget())
+        if (auto *editor = dynamic_cast<ScintillaEditorWidget *>(w))
+            return editor;
+    return nullptr;
+}
+
+QString ScintillaEditorWidget::selectedText() const
+{
+    const sptr_t len = send(SCI_GETSELTEXT);
+    QByteArray buffer(static_cast<int>(len) + 1, Qt::Uninitialized);
+    send(SCI_GETSELTEXT, 0, reinterpret_cast<sptr_t>(buffer.data()));
+    buffer.resize(static_cast<int>(len));
+    return QString::fromUtf8(buffer);
+}
+
+bool ScintillaEditorWidget::find(const QString &query, bool previous, int flags)
+{
+    if (query.isEmpty())
+        return false;
+    const QByteArray needle = query.toUtf8();
+    const sptr_t docLen = send(SCI_GETLENGTH);
+    const Scintilla::Position anchor = send(SCI_GETANCHOR);
+    const Scintilla::Position caret = send(SCI_GETCURRENTPOS);
+    // 从选区端点继续：向前从 caret，向后从 anchor。
+    Scintilla::Position start = previous ? anchor : caret;
+    Sci_TextToFind ttf{};
+    ttf.chrg.cpMin = static_cast<Sci_PositionCR>(start);
+    ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+    ttf.lpstrText = needle.constData();
+    const sptr_t pos = send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf));
+    if (pos < 0)
+    {
+        // 循环查找：从另一端续查（对位 VSCode 查找到底从头开始）。
+        ttf.chrg.cpMin = 0;
+        ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+        if (send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf)) < 0)
+            return false;
+    }
+    const Sci_Position found = ttf.chrgText.cpMin;
+    send(SCI_SETSELECTIONSTART, static_cast<uptr_t>(found));
+    send(SCI_SETSELECTIONEND, static_cast<uptr_t>(ttf.chrgText.cpMax));
+    send(SCI_SCROLLCARET);
+    return true;
+}
+
+bool ScintillaEditorWidget::replaceSelection(const QString &replacement)
+{
+    const QByteArray bytes = replacement.toUtf8();
+    const sptr_t start = send(SCI_GETSELECTIONSTART);
+    const sptr_t end = send(SCI_GETSELECTIONEND);
+    if (start == end)
+        return false;
+    send(SCI_SETTARGETRANGE, static_cast<uptr_t>(start), static_cast<sptr_t>(end));
+    sends(SCI_REPLACETARGET, static_cast<uptr_t>(bytes.size()), bytes.constData());
+    return true;
+}
+
+int ScintillaEditorWidget::replaceAll(const QString &query, const QString &replacement, int flags)
+{
+    if (query.isEmpty())
+        return 0;
+    const QByteArray needle = query.toUtf8();
+    const QByteArray repl = replacement.toUtf8();
+    // Scintilla 无 SCI_REPLACEALL 消息：逐个 SCI_FINDTEXT + 局部 REPLACETARGET，
+    // 从替换后位置继续，避免空替换死循环（对位 VSCode replaceAll 全量替换）。
+    int count = 0;
+    Sci_PositionCR from = 0;
+    while (true)
+    {
+        const sptr_t docLen = send(SCI_GETLENGTH);
+        Sci_TextToFind ttf{};
+        ttf.chrg.cpMin = from;
+        ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+        ttf.lpstrText = needle.constData();
+        if (send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf)) < 0)
+            break;
+        send(SCI_SETTARGETRANGE, static_cast<uptr_t>(ttf.chrgText.cpMin), static_cast<sptr_t>(ttf.chrgText.cpMax));
+        sends(SCI_REPLACETARGET, static_cast<uptr_t>(repl.size()), repl.constData());
+        ++count;
+        from = ttf.chrgText.cpMin + static_cast<Sci_PositionCR>(repl.size());
+        if (repl.isEmpty() && from <= ttf.chrgText.cpMin)
+            from = ttf.chrgText.cpMax + 1;
+    }
+    return count;
+}
+
+ScintillaFindWidget *ScintillaEditorWidget::findWidget(bool create)
+{
+    if (!create && !m_findWidget)
+        return nullptr;
+    if (!m_findWidget)
+    {
+        m_findWidget = new ScintillaFindWidget(this, this);
+        // 浮在右下角，不占正文布局（对位 VSCode FindWidget）。
+        m_findWidget->setGeometry(0, height() - m_findWidget->sizeHint().height(), width(),
+                                  m_findWidget->sizeHint().height());
+    }
+    return m_findWidget;
+}
+
+void ScintillaEditorWidget::revealFind(bool withReplace) { findWidget(true)->reveal(withReplace); }
+
+int ScintillaEditorWidget::matchesCount(const QString &query, int flags) const
+{
+    if (query.isEmpty())
+        return 0;
+    const QByteArray needle = query.toUtf8();
+    const sptr_t docLen = send(SCI_GETLENGTH);
+    int count = 0;
+    Sci_PositionCR from = 0;
+    Sci_TextToFind ttf{};
+    ttf.lpstrText = needle.constData();
+    while (from <= docLen)
+    {
+        ttf.chrg.cpMin = from;
+        ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+        if (send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf)) < 0)
+            break;
+        ++count;
+        from = ttf.chrgText.cpMax > ttf.chrgText.cpMin ? ttf.chrgText.cpMax : ttf.chrgText.cpMin + 1;
+    }
+    return count;
 }
 
 } // namespace nextpilot::plotscope::scintillaeditor

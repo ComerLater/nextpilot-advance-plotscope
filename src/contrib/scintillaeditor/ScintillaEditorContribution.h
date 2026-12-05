@@ -30,6 +30,9 @@ private:
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
     std::unique_ptr<ScintillaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
+    // 编辑器动作命令（对位 VSCode editor.action.toggleWordWrap / actions.find）。
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_wordWrapCommand;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_findCommand;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

@@ -9,6 +9,8 @@ add_library(ps_contrib_scintillaeditor OBJECT
     ScintillaEditorProvider.h
     ScintillaEditorWidget.cpp
     ScintillaEditorWidget.h
+    ScintillaFindWidget.cpp
+    ScintillaFindWidget.h
     ScintillaLexerFactory.cpp
     ScintillaLexerFactory.h
 )

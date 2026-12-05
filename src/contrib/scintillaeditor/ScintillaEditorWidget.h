@@ -13,6 +13,8 @@ class IThemeService;
 
 namespace nextpilot::plotscope::scintillaeditor {
 
+class ScintillaFindWidget;
+
 // 基于 ScintillaEditBase（本身即 QAbstractScrollArea）的文本编辑器控件：行号、折叠、
 // 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐 LuaEditorWidget
 // （save / dirty / 脏回调 / resource）。直接继承 ScintillaEditBase，不多包一层 QWidget。
@@ -45,7 +47,25 @@ public:
     void replaceContentPreservingUndo(const QByteArray &text);
     void markSaved(); // SCI_SETSAVEPOINT + 清脏
 
+    // 折行（对位 VSCode editor.action.toggleWordWrap）：切换自动折行并返回新状态。
+    bool toggleWordWrap();
+    bool isWordWrap() const;
+    // 从焦点控件向上找所属的 Scintilla 编辑器（命令层用；focus 可能在内部控件）。
+    static ScintillaEditorWidget *fromFocus(QWidget *focus);
+
+    // 查找/替换（对位 VSCode FindController）：flags 为 SCFIND_* 组合（大小写/全词）。
+    // find 命中后选中并返回 true；循环查找（到底从头续查）。
+    bool find(const QString &query, bool previous, int flags);
+    bool replaceSelection(const QString &replacement);
+    int replaceAll(const QString &query, const QString &replacement, int flags);
+    int matchesCount(const QString &query, int flags) const;
+    QString selectedText() const;
+    // 显示查找浮层（初始查询取当前选区），withReplace 展开替换行。
+    void revealFind(bool withReplace);
+
 private:
+    ScintillaFindWidget *findWidget(bool create);
+
     void applyTheme();
     void configureLexer();
     void configureFolding();
@@ -61,6 +81,7 @@ private:
     QMetaObject::Connection m_themeConnection;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
+    QPointer<ScintillaFindWidget> m_findWidget;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor
