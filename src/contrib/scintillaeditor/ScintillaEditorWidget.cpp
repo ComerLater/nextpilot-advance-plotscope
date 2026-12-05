@@ -294,13 +294,17 @@ void ScintillaEditorWidget::onFileChanged(const QString &path)
 {
     if (path != m_ref.resource)
         return;
-    // 自保存写盘触发的通知：消费一次并忽略（Qt 对同一文件的多次写入可能合并为一次通知）。
-    if (m_pendingInternalWrite > 0)
+    // 自保存写盘触发的通知：落在写盘后短窗口内即视为自写并忽略。一次性消费
+    // （m_lastInternalWriteMs 复位），窗口外的后续真实外部变更不会被吞。
+    constexpr qint64 kSelfWriteWindowMs = 1000;
+    if (m_lastInternalWriteMs >= 0 && m_internalWriteTimer.isValid() &&
+        m_internalWriteTimer.elapsed() - m_lastInternalWriteMs < kSelfWriteWindowMs)
     {
-        --m_pendingInternalWrite;
+        m_lastInternalWriteMs = -1; // 消费本次通知
         rewatchFile(path);
         return;
     }
+    m_lastInternalWriteMs = -1;
     if (m_dirty)
         return; // 有未保存改动时不提示，避免用户在外改与本地脏态冲突时被误导。
     if (m_statusbar)
@@ -308,8 +312,11 @@ void ScintillaEditorWidget::onFileChanged(const QString &path)
     rewatchFile(path);
 }
 
-void ScintillaEditorWidget::rewatchFile(const QString &path)
+void ScintillaEditorWidget::rewatchFile(const QString &path, const QString &oldPath)
 {
+    // 另存为换了目标文件：移除旧路径监听，避免旧文件外部变更误报到新视图。
+    if (!oldPath.isEmpty() && m_fileWatcher && m_fileWatcher->files().contains(oldPath))
+        m_fileWatcher->removePath(oldPath);
     // 外部原子替换（如编辑器另存覆盖）会让 Qt 停止监听原 inode，须重新挂载。
     if (m_fileWatcher && !m_fileWatcher->files().contains(path))
         m_fileWatcher->addPath(path);
@@ -330,20 +337,16 @@ bool ScintillaEditorWidget::writeTo(const QString &path)
     length = send(SCI_GETLENGTH);
     QByteArray buffer(static_cast<int>(length) + 1, '\0');
     send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
-    // 写盘前标记：本次 save 触发的 fileChanged 是异步通知，到达时用该标志识别并忽略。
-    ++m_pendingInternalWrite;
+    if (!m_internalWriteTimer.isValid())
+        m_internalWriteTimer.start();
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        --m_pendingInternalWrite;
         return false;
-    }
     // 按 SCI_GETLENGTH 的字节数显式写入，不依赖 NUL 截断（文档可能含 \0）。
     if (file.write(buffer.constData(), static_cast<qint64>(length)) != length)
-    {
-        --m_pendingInternalWrite;
         return false;
-    }
+    // 写盘成功后记时刻：本次 save 触发的异步 fileChanged 落在此窗口内即视为自写。
+    m_lastInternalWriteMs = m_internalWriteTimer.elapsed();
     return true;
 }
 
@@ -358,10 +361,21 @@ bool ScintillaEditorWidget::save()
 
 bool ScintillaEditorWidget::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
+    const QString oldPath = m_ref.resource;
     if (!writeTo(ref.resource))
         return false;
     m_ref = ref;
-    m_language = languageForPath(m_ref.resource);
+    // S2：另存为换了资源身份——语言可能变（.lua→.py），须重建 lexer 与折叠层级；
+    // 文件监听须从旧路径改挂新路径，否则新文件外部变更永不提示、旧 lexer 残留。
+    const char *newLanguage = languageForPath(m_ref.resource);
+    if (newLanguage != m_language)
+    {
+        m_language = newLanguage;
+        configureLexer();
+        configureFolding();
+        applyTheme();
+    }
+    rewatchFile(m_ref.resource, oldPath);
     send(SCI_SETSAVEPOINT);
     markDirty(false);
     return true;
@@ -454,18 +468,21 @@ bool ScintillaEditorWidget::find(const QString &query, bool previous, int flags)
     const sptr_t docLen = send(SCI_GETLENGTH);
     const Scintilla::Position anchor = send(SCI_GETANCHOR);
     const Scintilla::Position caret = send(SCI_GETCURRENTPOS);
-    // 从选区端点继续：向前从 caret，向后从 anchor。
-    Scintilla::Position start = previous ? anchor : caret;
+    // 对位 VSCode FindController 的 next/previous：向前从 caret、向后从 anchor 继续。
+    // Scintilla Document::FindText 以 cpMin<=cpMax 判方向（Editor.cxx:4290 转发），
+    // 故 previous 用 cpMin=start, cpMax=0 触发真正的反向搜索；先前版本只换起点仍向前，
+    // 使"上一个"名存实亡。回绕时 previous 从文末反向、next 从文首正向。
+    const Scintilla::Position start = previous ? anchor : caret;
     Sci_TextToFind ttf{};
     ttf.chrg.cpMin = static_cast<Sci_PositionCR>(start);
-    ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+    ttf.chrg.cpMax = static_cast<Sci_PositionCR>(previous ? 0 : docLen);
     ttf.lpstrText = needle.constData();
     const sptr_t pos = send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf));
     if (pos < 0)
     {
-        // 循环查找：从另一端续查（对位 VSCode 查找到底从头开始）。
-        ttf.chrg.cpMin = 0;
-        ttf.chrg.cpMax = static_cast<Sci_PositionCR>(docLen);
+        // 查找到边界后回绕（对位 VSCode wrapAround：previous 从文末、next 从文首）。
+        ttf.chrg.cpMin = static_cast<Sci_PositionCR>(previous ? docLen : 0);
+        ttf.chrg.cpMax = static_cast<Sci_PositionCR>(previous ? 0 : docLen);
         if (send(SCI_FINDTEXT, static_cast<uptr_t>(flags), reinterpret_cast<sptr_t>(&ttf)) < 0)
             return false;
     }

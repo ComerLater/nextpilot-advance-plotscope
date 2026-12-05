@@ -4,6 +4,7 @@
 
 #include "ScintillaEditBase.h"
 
+#include <QElapsedTimer>
 #include <QMetaObject>
 #include <QPointer>
 
@@ -78,7 +79,8 @@ private:
     void onUpdateUi();
     void updateCursorStatus();
     void onFileChanged(const QString &path);
-    void rewatchFile(const QString &path);
+    // 重挂文件监听：oldPath 非空时先移除旧路径（另存为换目标），再加新路径。
+    void rewatchFile(const QString &path, const QString &oldPath = QString());
     void markDirty(bool dirty);
     bool writeTo(const QString &path);
 
@@ -91,8 +93,10 @@ private:
     QPointer<ScintillaFindWidget> m_findWidget;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     QPointer<QFileSystemWatcher> m_fileWatcher;
-    // 自保存写盘也会触发 fileChanged（异步）；用计数标志消费掉本次通知，避免误报外部变更。
-    int m_pendingInternalWrite = 0;
+    // 自保存写盘也会触发 fileChanged（异步）；记录写盘时刻，短时间窗口内的通知视为自写忽略。
+    // 用时间戳而非计数：计数遇 Qt 合并写入会残留、watcher 失效会永久吞真实变更；时间窗口自愈。
+    QElapsedTimer m_internalWriteTimer;
+    qint64 m_lastInternalWriteMs = -1;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

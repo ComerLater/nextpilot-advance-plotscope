@@ -39,7 +39,7 @@ class EditorInput;
 // 共享输入句柄（对位基准 EditorInput 对象引用；本仓按共享所有权持有）。
 using EditorInputPtr = std::shared_ptr<EditorInput>;
 
-// 对位基准 EditorInputCapabilities（vs/workbench/common/editor.ts:1051）：位标志，
+// 对位基准 EditorInputCapabilities（vs/workbench/common/editor.ts:822）：位标志，
 // 数值与基准逐位一致（Readonly=1<<1、Untitled=1<<2 …… ProvidesTitle=1<<14）。
 // 只列全量枚举，生产实现目前只用到 Readonly/Untitled；其余位为 1:1 预留，不自创。
 enum class EditorInputCapabilities : int
@@ -92,7 +92,7 @@ public:
     // 差异：C++ 无 GroupIdentifier/ISaveOptions，group 由工作台在调用前选定 activeEditor，故不入参。
     // 返回 false 表示失败或被取消（对位基准返回 undefined）。
     virtual bool save() { return true; }
-    // 另存到 ref 指定的新目标。对位基准 editorInput.ts:257 saveAs(group, options?)，
+    // 另存到 ref 指定的新目标。对位基准 editorInput.ts:262 saveAs(group, options?)，
     // 基准返回"结果 input（通常是**另一个**）"或 undefined（失败/取消）；C++ 以
     // EditorInputPtr 承载同一语义：成功返回新输入（新资源身份），失败/取消返回 nullptr。
     // 工作台拿到新输入后经 EditorService 替换旧 input（对位基准 replaceEditors 流程）。

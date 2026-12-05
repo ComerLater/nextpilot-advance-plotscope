@@ -8,9 +8,8 @@
 
 namespace nextpilot::plotscope::workbench {
 class EditorResolverService;
-}
-namespace nextpilot::plotscope::statusbar {
-class StatusbarService;
+class IStatusbarService;
+class IStatusbarEntryAccessor;
 }
 namespace nextpilot::plotscope::scintillaeditor {
 class ScintillaEditorProvider;
@@ -31,7 +30,9 @@ public:
 
 private:
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
-    nextpilot::plotscope::statusbar::StatusbarService *m_statusbar = nullptr;
+    // 只依赖 statusbar 公开接口（VSCode IStatusbarService），不碰外壳实现类型。
+    nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_cursorEntry = nullptr;
     std::unique_ptr<ScintillaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
     // 编辑器动作命令（对位 VSCode editor.action.toggleWordWrap / actions.find）。

@@ -5,9 +5,8 @@
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
-#include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
-#include "workbench/services/extensions/common/extensionContributions.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QApplication>
 #include <QDebug>
@@ -29,10 +28,10 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     using namespace nextpilot::plotscope;
     m_registry = accessor.get(workbench::Extensions::EditorResolverService);
     auto *theme = accessor.get(workbench::Extensions::ThemeService);
-    // 对位 VSCode editorStatus 贡献：状态栏光标项由 contribution 注册**一次**（全局单例项），
-    // 非每个 editor view 各注册。Starting 阶段状态栏服务以 StatusbarSpecs 登记可取。
-    // 本仓 registerSpec 即 StatusBarItem::show() 的底层，条目进 m_specs 后由 updateEntry/flash 推运行态文案。
-    m_statusbar = accessor.get(workbench::Extensions::StatusbarSpecs);
+    // 只取 statusbar 公开接口（对位 VSCode IStatusbarService），不碰外壳实现类型 StatusbarService，
+    // 遵守 src/contrib/AGENTS.md:24「contrib 只链 ps_minimal 公开面、不链外壳实现」。
+    // 接口读回面已在 Workbench::startup 早期（Starting contribution 之前）就位。
+    m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
     if (!m_registry)
         return;
 
@@ -56,17 +55,18 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     else
         m_registry->declare(doc, QString::fromLatin1(kOwner));
 
-    // 光标位置项声明一次（对位 VSCode editor contribution 的全局项）。
-    // statusbarPart.watch() 会补建已声明 spec，故 Starting 阶段声明也能显示。
+    // 光标位置项：对位 VSCode editorStatus 贡献的全局项——addEntry(entry, id, alignment) 注册一次。
+    // 原实现走具体类 StatusbarService::registerSpec（外壳实现），现改公开接口 addEntry：
+    // 基准 addEntry 即登记（壳侧已回归此语义），返回 accessor 持有以便 dispose 撤销。
+    // widget 侧经 IStatusbarService::updateEntry(id, text) 推 Ln/Col 运行态文案。
     if (m_statusbar)
     {
-        workbench::ContributedStatus cursor;
-        cursor.id = QStringLiteral("editor.scintilla.cursor");
-        cursor.alignment = workbench::StatusbarAlignment::RIGHT;
-        cursor.entry.name = QStringLiteral("Editor Cursor Position");
-        cursor.entry.text = QStringLiteral("Ln 1, Col 1");
-        cursor.entry.ariaLabel = cursor.entry.text;
-        m_statusbar->registerSpec(cursor);
+        workbench::IStatusbarEntry cursor;
+        cursor.name = QStringLiteral("Editor Cursor Position");
+        cursor.text = QStringLiteral("Ln 1, Col 1");
+        cursor.ariaLabel = cursor.text;
+        m_cursorEntry = m_statusbar->addEntry(cursor, QStringLiteral("editor.scintilla.cursor"),
+                                              workbench::StatusbarAlignment::RIGHT);
     }
 
     m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar);
@@ -100,8 +100,9 @@ void ScintillaEditorContribution::dispose()
     m_wordWrapCommand.reset();
     m_registration.reset();
     m_provider.reset();
-    if (m_statusbar)
-        m_statusbar->unregisterSpec(QStringLiteral("editor.scintilla.cursor"));
+    // 撤销 addEntry 登记的项（dispose 内部 deleteLater，不重复 delete）。
+    if (m_cursorEntry)
+        m_cursorEntry->dispose();
     if (m_registry)
         m_registry->undeclare(QString::fromLatin1(kOwner));
 }

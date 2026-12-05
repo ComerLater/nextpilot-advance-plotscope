@@ -124,10 +124,17 @@ CONTRIB_FORBIDDEN_TOKENS = (
     "PS_REGISTER_EXTENSION",
 )
 # 业务包不许直接 include 外壳实现；ps_minimal 公开面仍然可 include。
+# 两条路径前缀都要拦：include 根是 src/minimal 时写作 "workbench/browser/..."，
+# 从 src 根写作 "minimal/workbench/browser/..."——守卫用 `prefix in header` 匹配，
+# 早先只列后者，导致 "workbench/browser/parts/statusbar/statusbarPart.h" 漏检。
 CONTRIB_FORBIDDEN_INCLUDE_PREFIXES = (
     "minimal/workbench/browser/",
+    "workbench/browser/parts/",
+    "workbench/browser/workbench",
     "minimal/gui/",
+    "gui/",
     "minimal/code/",
+    "code/electron-browser/",
 )
 
 TOOLBOX_LEGACY = True

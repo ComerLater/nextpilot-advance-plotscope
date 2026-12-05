@@ -164,7 +164,14 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     if (input->available())
         editor->applyModelText(input->text());
     wireDirtyCallback(editor);
-    input->addSaveListener([editor]() { editor->markSaved(); });
+    // save listener 存在 EditorInput 内，生命周期长于 widget（页签关闭即销毁 widget）。
+    // 裸捕获会在关闭页签后 saveAll/save 时回调悬垂指针 → QPointer 守卫使其自动失效。
+    // （dirtyCallback 存在 widget 自身内、随 widget 一起销毁，无此问题，无需守卫。）
+    QPointer<ScintillaEditorWidget> guarded(editor);
+    input->addSaveListener([guarded]() {
+        if (guarded)
+            guarded->markSaved();
+    });
     m_widgets[key].append(editor);
     return editor;
 }
@@ -257,14 +264,25 @@ bool ScintillaEditorProvider::saveAs(const workbench::IResourceEditorInput &ref)
     for (auto it = m_inputs.begin(); it != m_inputs.end(); ++it)
     {
         auto *input = static_cast<ScintillaEditorInput *>(it.value().get());
-        if (!input || !input->saveAs(ref))
+        if (!input)
             continue;
-        if (refKeyOf(ref) != it.key())
+        // 用 saveAs 返回的新资源身份 input 替换模型表旧条目：旧 input 的 resource() 仍是
+        // 旧路径，按新键重插旧对象会让键与身份错位、脏态回写错文件。新 input 共享同一份文本。
+        auto savedAs = input->saveAs(ref);
+        if (!savedAs)
+            continue;
+        const QString oldKey = it.key();
+        auto widgets = m_widgets.take(oldKey);
+        m_inputs.remove(oldKey);
+        if (refKeyOf(ref) != oldKey)
         {
-            auto widgets = m_widgets.take(it.key());
-            m_inputs.remove(it.key());
-            m_inputs.insert(refKeyOf(ref), it.value());
+            m_inputs.insert(refKeyOf(ref), savedAs);
             m_widgets.insert(refKeyOf(ref), widgets);
+        }
+        else
+        {
+            m_inputs.insert(oldKey, savedAs);
+            m_widgets.insert(oldKey, widgets);
         }
         return true;
     }
