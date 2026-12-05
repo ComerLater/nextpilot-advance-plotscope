@@ -116,7 +116,13 @@ private:
     QList<std::function<void()>> m_saveListeners;
 };
 
-ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme) : m_theme(theme) {}
+ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme) : m_theme(theme)
+{
+    // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
+    m_syncTimer.setSingleShot(true);
+    m_syncTimer.setInterval(150);
+    QObject::connect(&m_syncTimer, &QTimer::timeout, [this]() { flushSync(); });
+}
 
 bool ScintillaEditorProvider::canOpen(const workbench::IResourceEditorInput &ref) const
 {
@@ -170,12 +176,61 @@ QWidget *ScintillaEditorProvider::createEditor(const workbench::IResourceEditorI
 void ScintillaEditorProvider::wireDirtyCallback(ScintillaEditorWidget *editor)
 {
     editor->setDirtyCallback([this, editor](bool dirty) {
+        if (m_syncing)
+            return;
         ScintillaEditorInput *input = inputFor(editor->resource());
         if (input == nullptr)
             return;
-        input->setText(editor->content());
+        input->setText(editor->content()); // 模型随每次编辑即时更新
         input->setDirty(dirty);
+        syncViews(editor);
+        emitDirty();
     });
+}
+
+void ScintillaEditorProvider::syncViews(ScintillaEditorWidget *source)
+{
+    if (m_syncing || source == nullptr)
+        return;
+    if (inputFor(source->resource()) == nullptr)
+        return;
+    // 换资源编辑时先把上一份待同步的视图对齐，单槽位不漏前一个资源（对位 TextEditorProvider）。
+    if (!m_pendingKey.isEmpty() && m_pendingKey != refKeyOf(source->resource()))
+        flushSync();
+    m_pendingKey = refKeyOf(source->resource());
+    m_pendingSource = source;
+    m_syncTimer.start();
+}
+
+void ScintillaEditorProvider::flushSync()
+{
+    const QString key = m_pendingKey;
+    ScintillaEditorWidget *source = m_pendingSource.data();
+    m_syncTimer.stop();
+    m_pendingKey.clear();
+    m_pendingSource.clear();
+    ScintillaEditorInput *input =
+        m_inputs.value(key) ? static_cast<ScintillaEditorInput *>(m_inputs.value(key).get()) : nullptr;
+    if (input == nullptr)
+        return;
+
+    m_syncing = true;
+    struct SyncGuard
+    {
+        explicit SyncGuard(bool &flag) : flag(flag) {}
+        ~SyncGuard() { flag = false; }
+        bool &flag;
+    } guard(m_syncing);
+
+    for (const QPointer<ScintillaEditorWidget> &widget : m_widgets.value(key))
+    {
+        if (widget.isNull() || widget.data() == source)
+            continue;
+        // 选区两处保留；undo 栈由 REPLACETARGET 局部替换保住（对位基准局部替换）。
+        const auto sel = widget->selection();
+        widget->replaceContentPreservingUndo(input->text());
+        widget->setSelection(sel);
+    }
 }
 
 void ScintillaEditorProvider::emitDirty()

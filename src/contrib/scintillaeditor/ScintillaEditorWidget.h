@@ -33,7 +33,17 @@ public:
     // 共享 EditorInput 承载文本，视图从模型载入、编辑回写模型。
     QByteArray content();                        // SCI_GETTEXT，含内嵌 \0
     void applyModelText(const QByteArray &text); // SCI_SETTEXT + 置保存点
-    void markSaved();                            // SCI_SETSAVEPOINT + 清脏
+    // 跨视图同步：以局部替换写文本，保留 undo 栈（对位 QTextCursor 局部替换）；
+    // 返回替换前的 (anchor, position) 供调用方恢复选区。
+    struct Selection
+    {
+        Scintilla::Position anchor = 0;
+        Scintilla::Position position = 0;
+    };
+    Selection selection() const;
+    void setSelection(Selection sel);
+    void replaceContentPreservingUndo(const QByteArray &text);
+    void markSaved(); // SCI_SETSAVEPOINT + 清脏
 
 private:
     void applyTheme();

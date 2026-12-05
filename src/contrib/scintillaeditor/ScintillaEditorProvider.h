@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QTimer>
 
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
@@ -36,6 +37,10 @@ private:
     class ScintillaEditorInput;
     ScintillaEditorInput *inputFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
     void wireDirtyCallback(ScintillaEditorWidget *editor);
+    // 跨视图同步（对位 TextEditorProvider，仓内 §同文档多视图写死 150ms 防抖）：
+    // 模型随编辑即时更新，视图间对齐防抖到点执行，保留其它视图选区与 undo 栈。
+    void syncViews(ScintillaEditorWidget *source);
+    void flushSync();
     void emitDirty();
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
@@ -43,6 +48,10 @@ private:
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     QHash<QString, QList<QPointer<ScintillaEditorWidget>>> m_widgets;
     std::function<void(bool)> m_dirtyCallback;
+    bool m_syncing = false;
+    QTimer m_syncTimer;
+    QString m_pendingKey;
+    QPointer<ScintillaEditorWidget> m_pendingSource;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

@@ -290,9 +290,10 @@ bool ScintillaEditorWidget::dirty() const { return m_dirty; }
 QByteArray ScintillaEditorWidget::content()
 {
     const sptr_t length = send(SCI_GETLENGTH);
-    QByteArray buffer(static_cast<int>(length), Qt::Uninitialized);
-    if (length > 0)
-        send(SCI_GETTEXT, static_cast<uptr_t>(length), reinterpret_cast<sptr_t>(buffer.data()));
+    // SCI_GETTEXT 写入 length+1 字节（含结尾 NUL）：缓冲区须留 length+1，否则末尾被截断/内容为空。
+    QByteArray buffer(static_cast<int>(length) + 1, Qt::Uninitialized);
+    send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
+    buffer.resize(static_cast<int>(length));
     return buffer;
 }
 
@@ -302,6 +303,32 @@ void ScintillaEditorWidget::applyModelText(const QByteArray &text)
     send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(text.constData()));
     send(SCI_SETSAVEPOINT);
     markDirty(false);
+}
+
+ScintillaEditorWidget::Selection ScintillaEditorWidget::selection() const
+{
+    // 对位 QTextCursor 的选区两端（start/end）：保留两处位置，保持一致。
+    const Scintilla::Position start = send(SCI_GETSELECTIONSTART);
+    const Scintilla::Position end = send(SCI_GETSELECTIONEND);
+    return {start, end};
+}
+
+void ScintillaEditorWidget::setSelection(Selection sel)
+{
+    const sptr_t length = send(SCI_GETLENGTH);
+    const Scintilla::Position start = qMin(sel.anchor, length);
+    const Scintilla::Position end = qMin(sel.position, length);
+    send(SCI_SETSELECTIONSTART, static_cast<uptr_t>(start));
+    send(SCI_SETSELECTIONEND, static_cast<uptr_t>(end));
+}
+
+void ScintillaEditorWidget::replaceContentPreservingUndo(const QByteArray &text)
+{
+    // 对位 QTextCursor 局部替换保留 undo 栈：整段设为 target 后 REPLACETARGET。
+    // SCI_SETTEXT 会清空 undo 栈，跨视图同步不能用它，否则其它视图的历史被抹掉。
+    const sptr_t length = send(SCI_GETLENGTH);
+    send(SCI_SETTARGETRANGE, 0, static_cast<sptr_t>(length));
+    sends(SCI_REPLACETARGET, static_cast<uptr_t>(text.size()), text.constData());
 }
 
 void ScintillaEditorWidget::markSaved()
