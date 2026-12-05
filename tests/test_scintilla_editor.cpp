@@ -126,6 +126,12 @@ int main(int argc, char **argv)
         FakeThemeService theme;
         workbench::IResourceEditorInput themeRef{themePath, QStringLiteral("text/plain"), QStringLiteral("theme.lua")};
         scintillaeditor::ScintillaEditorWidget editor(&theme, themeRef);
+        // 折行（对位 editor.action.toggleWordWrap）：默认关闭，切换后为 SC_WRAP_WORD。
+        CHECK(!editor.isWordWrap());
+        CHECK(editor.toggleWordWrap());
+        CHECK(editor.send(SCI_GETWRAPMODE) == SC_WRAP_WORD);
+        CHECK(!editor.toggleWordWrap());
+        CHECK(editor.send(SCI_GETWRAPMODE) == SC_WRAP_NONE);
         // colorToScintilla 以 0xRRGGBB 下发；dark keyword 为 #569CD6。
         CHECK(editor.send(SCI_STYLEGETFORE, SCE_LUA_WORD) == 0x569CD6);
         theme.switchTo(QStringLiteral("light"));
@@ -277,6 +283,29 @@ int main(int argc, char **argv)
         CHECK(view2->send(SCI_GETSELECTIONEND) == 7);
         delete view1;
         delete view2;
+    }
+
+    // 查找/替换（对位 VSCode FindController）：find 选中、matchesCount 计数、replaceAll 全量替换。
+    {
+        QTemporaryDir findDir;
+        CHECK(findDir.isValid());
+        const QString findPath = findDir.path() + QStringLiteral("/find.lua");
+        {
+            QFile f(findPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local a = 1\nlocal b = 2\n") > 0);
+        }
+        workbench::IResourceEditorInput findRef{findPath, QStringLiteral("text/plain"), QStringLiteral("find.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, findRef);
+        CHECK(editor.matchesCount(QStringLiteral("local"), 0) == 2);
+        CHECK(editor.find(QStringLiteral("local"), false, 0));
+        CHECK(editor.selectedText() == QStringLiteral("local"));
+        CHECK(editor.replaceAll(QStringLiteral("local"), QStringLiteral("global"), 0) == 2);
+        CHECK(editor.content() == QByteArray("global a = 1\nglobal b = 2\n"));
+        CHECK(editor.matchesCount(QStringLiteral("local"), 0) == 0);
+        // 大小写敏感：SCFIND_MATCHCASE 下 "GLOBAL" 不匹配 "global"。
+        CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), SCFIND_MATCHCASE) == 0);
+        CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), 0) == 2);
     }
 
     std::printf("[scintilla-editor] all checks passed\n");
