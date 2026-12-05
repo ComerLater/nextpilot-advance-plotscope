@@ -29,6 +29,11 @@ public:
     IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
     void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
+    // 对位基准 EditorInput.capabilities / isReadonly：加载失败时只读。
+    EditorInputCapabilities capabilities() const override
+    {
+        return isAvailable() ? EditorInputCapabilities::None : EditorInputCapabilities::Readonly;
+    }
 
     const QString &text() const { return m_text; }
     const QString &unavailable() const { return m_unavailable; }
@@ -74,6 +79,25 @@ public:
         return true;
     }
     void addSaveListener(std::function<void()> listener) override { m_saveListeners.append(std::move(listener)); }
+
+    // 对位基准 AbstractTextResourceEditorInput.doSave(saveAs=true)：另存到新资源后返回
+    // 新资源身份的输入（基准返回 {resource: target}），由 EditorService 据此替换旧 input。
+    EditorInputPtr saveAs(const IResourceEditorInput &ref) override
+    {
+        if (ref.resource.isEmpty() || !isAvailable())
+            return nullptr;
+        QSaveFile file(ref.resource);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+            return nullptr;
+        file.write(m_text.toUtf8());
+        if (!file.commit())
+            return nullptr;
+        auto result = std::make_shared<TextFileInput>(ref);
+        result->m_text = m_text;
+        setDirty(false);
+        notifySaved();
+        return result;
+    }
 
     void notifySaved()
     {

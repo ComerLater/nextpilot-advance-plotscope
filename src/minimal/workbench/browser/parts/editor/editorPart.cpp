@@ -493,6 +493,17 @@ ads::CDockWidget *EditorPart::dockForContent(QWidget *content) const
     return nullptr;
 }
 
+bool EditorPart::closeContent(QWidget *content)
+{
+    ads::CDockWidget *dock = dockForContent(content);
+    if (!dock)
+        return false;
+    // 同 closeCurrent 路径：dock->close() 触发 watchTabClose，从组模型移除对应 input；
+    // DockWidgetDeleteOnClose 让旧页签连同旧视图销毁（对位基准 dispose 旧 editor pane）。
+    dock->close();
+    return true;
+}
+
 QList<QWidget *> EditorPart::groupWidgets(const EditorGroupView &group) const
 {
     QList<QWidget *> out;

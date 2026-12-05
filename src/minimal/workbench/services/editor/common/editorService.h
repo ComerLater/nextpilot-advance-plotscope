@@ -43,8 +43,11 @@ public:
     // 保存语义归 EditorInput（`editorInput.ts:249 save`），服务层只做输入合法性校验并转发。
     // 差异：C++ 无 editors 批量与 options，单输入 save 由命令层取 activeEditor 后传入。
     virtual bool save(const workbench::EditorInputPtr &input) = 0;
-    // 另存指定输入到 ref。对位 VSCode `IEditorService.save(..., { saveAs: true })`。
-    virtual bool saveAs(const workbench::EditorInputPtr &input, const workbench::IResourceEditorInput &ref) = 0;
+    // 另存指定输入到 ref。对位 VSCode `IEditorService.save(..., { saveAs: true })`：
+    // 基准另存返回新的 EditorInput（new resource），由工作台替换旧 input；C++ 以
+    // EditorInputPtr 承载同一语义：成功返回新输入，失败/取消返回 nullptr。
+    virtual workbench::EditorInputPtr saveAs(const workbench::EditorInputPtr &input,
+                                             const workbench::IResourceEditorInput &ref) = 0;
 };
 
 // 纯接口（无 QObject 基类）：registerSingleton 存接口地址，getService static_cast 恒安全。

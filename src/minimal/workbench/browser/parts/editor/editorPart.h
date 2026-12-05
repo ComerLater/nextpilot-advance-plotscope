@@ -65,6 +65,9 @@ public:
     int groupIndexOfContent(QWidget *content) const;
     // 承载该内容的页签；不在中央区返回 nullptr。
     ads::CDockWidget *dockForContent(QWidget *content) const;
+    // 关闭承载该内容的页签（对位基准 EditorGroupView.closeEditor）：经 ADS dock->close()
+    // 触发既有 watchTabClose → 从组模型移除 input。供 IEditorService.saveAs 替换编辑器用。
+    bool closeContent(QWidget *content);
 
     QWidget *content() const { return m_content; }
     // 以下页签接口按激活组寻址；跨组判定走 containsFocus。

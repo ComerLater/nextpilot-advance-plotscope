@@ -104,6 +104,10 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 命令层取 activeEditor，经 IEditorService.save 转发到 EditorInput.save（保存归输入，不是 provider）。
     declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+S"), QStringLiteral("editorTextFocus"));
+    // 另存为（对位 VSCode SAVE_FILE_AS_COMMAND_ID / Ctrl+Shift+S）：命令层取 activeEditor，
+    // QFileDialog 取目标后经 IEditorService.saveAs 返回新资源身份的输入并替换（对位 fileCommands.ts）。
+    declareShell(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为"), QStringLiteral("文件"),
+                 QStringLiteral("Ctrl+Shift+S"), QStringLiteral("editorTextFocus"));
     // 阶段3：view.toggleSideBar/auxZone/Panel 三条已迁到 VSCode Action2
     // （workbench.action.toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel，
     // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。
