@@ -26,7 +26,7 @@ src/
 │   ├── platform/      平台服务（commands/configuration/instantiation/workspace/…）
 │   ├── workbench/     Workbench、Parts、Layout、工作台服务与内置贡献
 │   └── code/          GUI 与 CLI 入口
-├── contrib/           Workbench Contribution；当前只编 scripting 与 examples/hello
+├── contrib/           Workbench Contribution；当前编 scripting、protocol、plot 与 examples/hello
 ├── toolbox/           官方内置 Extension（legacy，当前不进构建）
 ├── plugin/            第三方 Extension（规划，尚未建立）
 └── 3rdparty/          vendored 第三方源码
@@ -533,7 +533,7 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 | 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                       |
 | -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------ |
 | `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义   |
-| `mod.plot`     | View 宿主：多页面、画布、LOD 取数、交互框架                                                     | `view.canvas` 中央区                    | 不知道画哪种曲线               |
+| `mod.plot`     | 绘图页：Workbench Contribution，声明 `workbench.editor.plot` customEditor 并注册 provider       | 中央区绘图页签（`*.psplot`）            | 渲染在 fastplot                |
 | `mod.analysis` | 分析调度：执行、进度、结果、报告触发                                                            | `analysis.result` 面板                  | 不知道算什么指标               |
 | `mod.report`   | 报告导出：声明「报告」页与 `report.export` 入口（PDF 管线在外壳层）                             | `ribbon.page.report` 页                 | 不知道报告内容结构             |
 | `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                 |

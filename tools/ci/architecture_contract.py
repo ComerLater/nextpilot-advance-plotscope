@@ -38,6 +38,7 @@ LAYER_EXACT = {
     "ps_uischema": 1,
     "ps_uischema_widgets": 1,
     "ps_protocol": 1,
+    "ps_plot": 1,
     "fastplot": 1,
     "ps_lua": 1,
     "ps_context": 1,
@@ -93,9 +94,9 @@ LAYER_MIN_EDGES = 1
 
 SHELL_TARGETS = ("ps_workbench_browser", "plotscope-minimal")
 BUSINESS_TARGET_PREFIXES = ("ps_contrib_", "ps_module_", "ps_toolbox_", "ps_parser_", "ps_plugin_")
-# ps_protocol 是 contrib/<包>/common 下的 L1 协议逻辑库（见 LAYER_EXACT），
-# 协议页作为活跃 contrib 需要直接调用它的校验/试算能力。
-L4_ALLOWED_INTERNAL_LINKS = ("ps_minimal", "ps_protocol")
+# ps_protocol / ps_plot / fastplot 是 contrib/<包> 下的 L1 逻辑库（见 LAYER_EXACT），
+# 协议页与绘图页作为活跃 contrib 直接调用它们的校验/试算/绘图能力。
+L4_ALLOWED_INTERNAL_LINKS = ("ps_minimal", "ps_protocol", "ps_plot", "fastplot")
 L4_TARGET_PREFIXES = {
     "contrib": "ps_contrib_",
     "toolbox": "ps_toolbox_",
@@ -111,7 +112,7 @@ MINIMAL_ALLOWED_INCLUDE_REGEX = r"^(workbench|editor)/contrib/"
 MINIMAL_BUSINESS_HEADER_REGEX = r"^(Plot|Data|Script|Protocol|Report|Analysis|Automotive)"
 MINIMAL_NODE_INCLUDE_REGEX = r'#[ \t]*include[ \t]*[<"](node|electron)[^">]*[">]'
 
-CONTRIB_ACTIVE_TARGETS = ("ps_contrib_scripting", "ps_contrib_protocol")
+CONTRIB_ACTIVE_TARGETS = ("ps_contrib_scripting", "ps_contrib_protocol", "ps_contrib_plot")
 CONTRIB_EXAMPLE_TARGETS = ("ps_contrib_examples_hello",)
 CONTRIB_REQUIRED_TOKENS = ("registerWorkbenchContribution2",)
 CONTRIB_FORBIDDEN_TOKENS = (

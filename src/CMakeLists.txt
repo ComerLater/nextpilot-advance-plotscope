@@ -219,7 +219,6 @@ if(PS_WORKBENCH_ONLY)
 else()
 add_subdirectory(contrib/common)
 add_subdirectory(contrib/dataset)
-add_subdirectory(contrib/plotting)
 add_subdirectory(contrib/analysis)
 add_subdirectory(contrib/workspace)
 add_subdirectory(contrib/report)
@@ -253,12 +252,6 @@ add_subdirectory("${PS_THIRDPARTY_DIR}/saribbon"
 add_subdirectory("${PS_THIRDPARTY_DIR}/ads"
                  "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/ads" EXCLUDE_FROM_ALL)
 
-# === 独立绘图库（fastplot）===
-# 只依赖 Qt Widgets，不依赖 ps_configuration ps_log ps_statusbar；只允许 GUI 侧链接。
-if(NOT PS_WORKBENCH_ONLY)
-  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/plotting/common/chart/fastplot" "${CMAKE_CURRENT_BINARY_DIR}/contrib/plotting/common/chart/fastplot")
-endif()
-
 add_subdirectory(minimal/platform/product/common)
 add_subdirectory(minimal/workbench/services/statusbar/browser)
 add_subdirectory(minimal/workbench/browser/actions)
@@ -287,6 +280,9 @@ add_subdirectory(contrib/scripting)
 # protocol 协议页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
 add_subdirectory(contrib/protocol)
 
+# plot 绘图页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
+add_subdirectory(contrib/plotting)
+
 
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。
 add_subdirectory(minimal/code)
@@ -295,7 +291,7 @@ add_subdirectory(minimal/code)
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
