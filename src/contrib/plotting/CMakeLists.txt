@@ -13,6 +13,7 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/common/chart/fastplot" "${CMAKE_CU
 # 绘图页：普通 Workbench Contribution，声明 customEditor 并注册 provider。
 # 只链 ps_minimal 公开面 + ps_plot + fastplot，不链外壳实现、不链意图层与数据集门面。
 add_library(ps_contrib_plot OBJECT
+    PlotCliContribution.cpp
     PlotEditorContribution.cpp PlotEditorContribution.h
     PlotEditorProvider.cpp PlotEditorProvider.h
     PlotEditorWidget.cpp PlotEditorWidget.h

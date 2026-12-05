@@ -248,15 +248,6 @@ public:
     nextpilot::plotscope::workbench::IEditorService *editorService() const { return m_editorService; }
     // 产品声明的默认工作区文件夹；空 = 未指定。
     QString workspaceFolder() const { return m_spec.workspaceFolder; }
-    // 扩展声明清单的文本快照（对位 CLI `--contributions`）：core.*/app.skeleton 为壳保留 owner。
-    // 入口只调本方法，不 include workbench/common/* 的视图注册表头（4/4 验收）。
-    // businessOwners 非 0 表示有外部 owner 混入（CLI 以此判失败）。
-    struct ContributionDump
-    {
-        QStringList lines;
-        int businessOwners = 0;
-    };
-    ContributionDump contributionDump() const;
     // 状态栏写入面（`IStatusbarService` 工作台内实现）：工作台外不再直接摸 QStatusBar。
     StatusbarPart *statusbar() const { return m_parts.statusbar.get(); }
     WorkbenchThemeService *themeManager() const { return m_theme; }

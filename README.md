@@ -74,13 +74,26 @@ ctest --test-dir build --output-on-failure
 
 PlotScope 入口 `plotscope` 直接启动是图形界面；带参数则不进交互界面，只跑那项检查再退出。工作台壳另有 `plotscope-minimal` 与 `plotscope-minimal-cli` 两个入口。
 
+四个入口共用一份命令行解析（对位 VSCode `parseCLIProcessArgv`），内置命令集对称；差异只在是否带 contrib（贡献命令随链接面增长）与是否建 GUI：
+
+| 入口                    | 范围              | GUI  |
+| ----------------------- | ----------------- | ---- |
+| `plotscope-minimal`     | 纯 minimal        | 带   |
+| `plotscope-minimal-cli` | 纯 minimal        | 不带 |
+| `plotscope`             | minimal + contrib | 带   |
+| `plotscope-cli`         | minimal + contrib | 不带 |
+
 ```bash
 plotscope                                  # 启动图形界面
 plotscope --smoke                          # 离屏自检，退出码 0 即通过
-plotscope --contributions                  # 打印已登记贡献点数量
+plotscope --status                         # 进程与环境诊断（-s 别名；Version/OS/Memory/Process，对齐 VSCode --status 字段）
+plotscope --contributions                  # 进程级贡献清单（本地扩展，VSCode 无此命令）
+plotscope --plot-types                     # 绘图 contrib 贡献的命令（仅 contrib 产物有）
 plotscope --extensions-dir DIR --list-extensions   # 列出外部扩展
 plotscope --help                           # 全部选项
 ```
+
+`--status` 字段对齐 VSCode `diagnosticsService.ts`；GPU/进程树/Workspace Stats 依赖 Electron 多进程，单进程应用不输出也不造假。`--plot-types` 演示 contrib 注册 CLI 命令：命令集随链接面增长，minimal 产物看不到。
 
 ## 文档
 

@@ -2122,32 +2122,6 @@ bool Workbench::evaluateWhen(const QString &when, const QHash<QString, QVariant>
     return m_evalWhen ? m_evalWhen(when, extra) : false;
 }
 
-Workbench::ContributionDump Workbench::contributionDump() const
-{
-    ContributionDump out;
-    auto isShellOwner = [](const QString &owner) {
-        return owner == QStringLiteral("app.skeleton") || owner.startsWith(QStringLiteral("core."));
-    };
-    if (!m_viewsRegistry || !m_editorResolver)
-        return out;
-    for (const QString &owner : m_viewsRegistry->declaredOwners())
-    {
-        if (!isShellOwner(owner))
-            ++out.businessOwners;
-        for (const auto &c : m_viewsRegistry->containersOf(owner))
-            for (const auto &v : m_viewsRegistry->viewsIn(c.id))
-            {
-                out.lines << QStringLiteral("views %1 owner=%2 container=%3 area=%4").arg(v.id, owner, c.id, c.area);
-            }
-        for (const auto &ce : m_editorResolver->customEditorsOf(owner))
-        {
-            out.lines << QStringLiteral("customEditors %1 owner=%2 priority=%3")
-                             .arg(ce.viewType, owner, QString::number(ce.priority));
-        }
-    }
-    return out;
-}
-
 // 对位 VSCode IViewDescriptorService getter（ViewsService 在此有完整定义，可 static_cast 第二基类）。
 IViewDescriptorService *Workbench::viewDescriptorService() const
 {

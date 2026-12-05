@@ -1,4 +1,5 @@
 #include "cliArgs.h"
+#include "workbench/common/cliCommands.h"
 
 #include <QCoreApplication>
 
@@ -16,8 +17,12 @@ CliArgs parseCliArgs(const QStringList &arguments)
             args.version = true;
         else if (arg == QStringLiteral("--list-extensions") || arg == QStringLiteral("--extensions"))
             args.listExtensions = true;
-        else if (arg == QStringLiteral("--status"))
+        else if (arg == QStringLiteral("-s") || arg == QStringLiteral("--status"))
             args.status = true;
+        else if (arg == QStringLiteral("--contributions"))
+            args.contributions = true;
+        else if (arg == QStringLiteral("--smoke"))
+            args.smoke = true;
         else if (arg == QStringLiteral("--verbose"))
             args.verbose = true;
         else if (arg == QStringLiteral("--extensions-dir"))
@@ -28,6 +33,18 @@ CliArgs parseCliArgs(const QStringList &arguments)
                 return args;
             }
             args.extensionsDir = arguments.at(++i);
+        }
+        else if (cliCommandsRegistry().find(arg))
+        {
+            // 贡献命令（本产品本地扩展）：记录 flag，收其后的位置参数直到下一个选项。
+            args.contributedFlag = arg;
+            while (i + 1 < arguments.size() && !arguments.at(i + 1).startsWith(QLatin1Char('-')))
+                args.contributedArgs.append(arguments.at(++i));
+        }
+        else if (!arg.startsWith(QLatin1Char('-')))
+        {
+            // 位置参数（对位 VSCode NativeParsedArgs 的 `_`）：工作区文件夹，可多个。
+            args.folders.append(arg);
         }
         else
         {
@@ -40,14 +57,39 @@ CliArgs parseCliArgs(const QStringList &arguments)
 
 void printCliHelp(QTextStream &out)
 {
-    out << "用法: plotscope-minimal-cli [选项]\n\n"
-        << "选项:\n"
+    // 产品名取 applicationName：四个产物共用这一份 help，各自显示自己的身份。
+    const QString executable = QCoreApplication::applicationName().isEmpty() ? QStringLiteral("plotscope")
+                                                                             : QCoreApplication::applicationName();
+    out << "用法: " << executable << " [选项] [folder]\n\n"
+        << "纯 CLI 命令（命中即 headless 执行并退出，不建 GUI）:\n"
         << "  -h, --help                 显示本帮助\n"
         << "  -v, --version              显示版本\n"
-        << "  --list-extensions          列出扩展（别名 --extensions）\n"
-        << "  --extensions-dir <dir>     指定扩展目录\n"
-        << "  --status                   输出 minimal CLI 状态\n"
-        << "  --verbose                  输出详细日志\n";
+        << "  --list-extensions          列出扩展（本地别名 --extensions）\n"
+        << "  -s, --status               进程与环境诊断（Version/OS/Memory/Process，对位 VSCode --status）\n"
+        << "  --contributions            输出进程级工作台贡献清单（id + phase，本地扩展）\n"
+        << "  --verbose                  输出详细日志\n\n"
+        << "GUI 选项:\n"
+        << "  --extensions-dir <dir>     指定/扫描扩展目录\n"
+        << "  --smoke                    建窗跑一轮事件循环后退出（warning/critical 即非零）\n\n";
+
+    // 贡献命令（随链接面增长：链了哪个 contrib 就多哪几条，本地扩展）。
+    const QStringList contributed = cliCommandsRegistry().flags();
+    if (!contributed.isEmpty())
+    {
+        out << "贡献命令（本地扩展，来自已链接的 contrib）:\n";
+        for (const QString &flag : contributed)
+        {
+            const auto *cmd = cliCommandsRegistry().find(flag);
+            out << "  " << flag;
+            if (cmd && !cmd->description.isEmpty())
+                out << "  " << cmd->description;
+            out << '\n';
+        }
+        out << '\n';
+    }
+
+    out << "位置参数:\n"
+        << "  folder                     工作区文件夹（缺省当前目录）\n";
 }
 
 void printCliVersion(QTextStream &out)

@@ -8,8 +8,10 @@
 #include "product.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "platform/extensionManagement/common/extensionManagementCLI.h"
+// 对位 VSCode cli.ts：GUI 与 CLI 消费同一份参数解析与进程诊断，不再各写一套命令行。
+#include "code/node/cliArgs.h"
+#include "code/node/cliProcessMain.h"
 #include <QApplication>
-#include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -26,7 +28,8 @@ void smokeMessageHandler(QtMsgType type, const QMessageLogContext &, const QStri
         case QtWarningMsg:
             // 平台/字体库自身提示（非本产品代码）：如实打印但不计判据（否则无头/macOS 字体回退永不可能干净通过），
             // 保留 [plat]/[font] 两个 tag 以便 CI 日志区分被豁免的噪声来源。
-            if (msg.contains(QStringLiteral("does not support propagateSizeHints")))
+            if (msg.contains(QStringLiteral("does not support propagateSizeHints")) ||
+                msg.contains(QStringLiteral("XDG_RUNTIME_DIR not set")))
             {
                 std::fprintf(stderr, "[minimal-smoke][plat] %s\n", msg.toUtf8().constData());
                 break;
@@ -63,32 +66,36 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(spec.id);
     QApplication::setApplicationVersion(spec.version);
 
-    QCommandLineParser parser;
-    parser.setApplicationDescription(
-        QStringLiteral("%1（空工作台独立产物：零模块 / 零工具箱 / 零解析器）").arg(spec.displayName));
-    const QCommandLineOption smokeOpt(
-        QStringLiteral("smoke"), QStringLiteral("建窗、跑一轮事件循环后退出；出现 warning/critical/fatal 即非零退出"));
-    const QCommandLineOption contribOpt(QStringLiteral("contributions"),
-                                        QStringLiteral("打印 views/customEditors 声明与 owner（业务 owner 必须为 0）"));
-    // 外部扩展目录为权威来源，优先于 PS_EXTENSIONS_DIR 环境变量。
-    const QCommandLineOption extDirOpt(QStringLiteral("extensions-dir"), QStringLiteral("扫描并登记外部扩展目录"),
-                                       QStringLiteral("dir"));
-    const QCommandLineOption listExtOpt(QStringLiteral("list-extensions"),
-                                        QStringLiteral("扫描 --extensions-dir 并打印扫描/校验/加载结果后退出"));
-    parser.addOption(smokeOpt);
-    parser.addOption(contribOpt);
-    parser.addOption(extDirOpt);
-    parser.addOption(listExtOpt);
-    // 既有的 --help / --version 缺口：注册后由 QCommandLineParser 统一输出（含用法与全部选项）。
-    parser.addHelpOption();
-    parser.addVersionOption();
-    parser.addPositionalArgument(QStringLiteral("folder"), QStringLiteral("工作区文件夹；缺省当前目录"),
-                                 QStringLiteral("[folder]"));
-    parser.process(app);
+    // 唯一解析层（对位 VSCode parseCLIProcessArgv）：GUI 与 CLI 同一份 CliArgs。
+    const auto args = nextpilot::plotscope::code::cli::parseCliArgs(QCoreApplication::arguments());
+    if (!args.error.isEmpty())
+    {
+        QTextStream err(stderr);
+        err << args.error << '\n';
+        nextpilot::plotscope::code::cli::printCliHelp(err);
+        return 2;
+    }
+    if (args.help)
+    {
+        QTextStream out(stdout);
+        nextpilot::plotscope::code::cli::printCliHelp(out);
+        return 0;
+    }
+    if (args.version)
+    {
+        QTextStream out(stdout);
+        nextpilot::plotscope::code::cli::printCliVersion(out);
+        return 0;
+    }
 
+    // 外部扩展目录为权威来源，优先于 PS_EXTENSIONS_DIR 环境变量。
     const QString extRoot =
-        parser.isSet(extDirOpt) ? QDir::cleanPath(parser.value(extDirOpt)) : qEnvironmentVariable("PS_EXTENSIONS_DIR");
-    if (parser.isSet(listExtOpt))
+        args.extensionsDir.isEmpty() ? qEnvironmentVariable("PS_EXTENSIONS_DIR") : QDir::cleanPath(args.extensionsDir);
+
+    // 纯 CLI 命令：命中即在建 Workbench 前 headless 执行（结构对位 VSCode 的
+    // shouldSpawnCliProcess 分支，但命令集不同——VSCode 的 --status 走 GUI/IPC，
+    // 本产品单进程无对应机制，故 --status/--contributions 都在此 headless 处理）。
+    if (args.listExtensions)
     {
         if (extRoot.isEmpty())
         {
@@ -97,11 +104,28 @@ int main(int argc, char *argv[])
         }
         return nextpilot::plotscope::workbench::ExtensionManagementCLI::listExtensions(extRoot, true);
     }
+    if (args.contributions)
+    {
+        QTextStream out(stdout);
+        return nextpilot::plotscope::code::cli::printContributionDiagnostic(out);
+    }
+    if (args.status)
+    {
+        QTextStream out(stdout);
+        nextpilot::plotscope::code::cli::CliMain cli;
+        return cli.run(args);
+    }
+    if (!args.contributedFlag.isEmpty())
+    {
+        // 贡献命令（本地扩展）：与 --status 同一路径，起窗口前 headless 执行。
+        nextpilot::plotscope::code::cli::CliMain cli;
+        return cli.run(args);
+    }
 
-    const QStringList folders = parser.positionalArguments();
-    spec.workspaceFolder = folders.isEmpty() ? QDir::currentPath() : QFileInfo(folders.first()).absoluteFilePath();
+    spec.workspaceFolder =
+        args.folders.isEmpty() ? QDir::currentPath() : QFileInfo(args.folders.first()).absoluteFilePath();
 
-    const bool smoke = parser.isSet(smokeOpt);
+    const bool smoke = args.smoke;
     if (smoke)
         qInstallMessageHandler(smokeMessageHandler);
 
@@ -115,16 +139,6 @@ int main(int argc, char *argv[])
     // 4/4：直接建 Workbench（组合根宿主）并 startup()；入口不再认识旧组合根。
     nextpilot::plotscope::workbench::Workbench workbench(spec, settingsPath, extRoot);
     workbench.startup(); // 扩展服务的 initialize 由 startup 接手，入口不再自己扫扩展
-
-    if (parser.isSet(contribOpt))
-    {
-        // 声明清单由 Workbench 封装下发；入口不碰工作台契约头（4/4 验收）。
-        const auto dump = workbench.contributionDump();
-        for (const QString &line : dump.lines)
-            std::printf("%s\n", qPrintable(line));
-        std::printf("contributions: %d businessOwners: %d\n", dump.lines.size(), dump.businessOwners);
-        return dump.businessOwners == 0 ? 0 : 2;
-    }
 
     auto *window = &workbench;
 

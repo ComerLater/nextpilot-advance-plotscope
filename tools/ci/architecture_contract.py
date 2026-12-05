@@ -75,6 +75,9 @@ LAYER_EXACT = {
     "ps_workbench_browser": 5,
     "ps_workbench_theme": 3,
     "ps_minimal": 5,
+    # CLI/工作台共用的命令行解析与进程诊断层（对位 VSCode argvHelper + cliProcessMain）：
+    # 消费 L3 的 ps_contributions，被 L6 入口产物链接，层号与入口支撑库一致。
+    "ps_cli_core": 5,
     "ps_data_tablemodel": 4,
 }
 

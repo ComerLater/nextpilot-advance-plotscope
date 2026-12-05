@@ -71,6 +71,25 @@ void registerWorkbenchContribution2(
     const QString &id, const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
     LifecyclePhase phase);
 
+// 进程级登记的贡献清单（只读）：id + phase，按登记顺序。诊断用，不实例化任何贡献。
+struct WorkbenchContributionInfo
+{
+    QString id;
+    LifecyclePhase phase = LifecyclePhase::Starting;
+};
+QList<WorkbenchContributionInfo> registeredWorkbenchContributions();
+
+// 贡献诊断的共享实现（本产品本地诊断命令 --contributions，VSCode 无对应命令）：纯 Core，
+// GUI 入口与 headless CLI 共用同一份，输出 id + phase 清单与 business 统计。
+// 不建 Workbench、不实例化任何贡献，因此两个 CLI 产物（无 GUI）也能调用。
+// shell 白名单显式列出壳身份；业务贡献也用 core.* 命名空间，故不能按 core.* 前缀一刀切。
+struct ContributionDiagnostic
+{
+    QStringList lines;      // 逐行 "workbenchContribution <id> phase=<n>"
+    int businessOwners = 0; // 非 shell 贡献 id 的数量（按 entry.id 白名单判定，非按 owner）
+};
+ContributionDiagnostic buildContributionDiagnostic();
+
 class WorkbenchContributionsRegistry final : public IWorkbenchContributionsRegistry
 {
 public:

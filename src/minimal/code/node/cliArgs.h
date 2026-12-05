@@ -15,8 +15,13 @@ struct CliArgs
     bool version = false;
     bool listExtensions = false;
     bool status = false;
+    bool contributions = false;
+    bool smoke = false; // GUI 专属：建窗、跑一轮事件循环后退出
     bool verbose = false;
     QString extensionsDir;
+    QStringList folders;         // 位置参数：工作区文件夹（缺省当前目录）
+    QString contributedFlag;     // 命中贡献命令时记录的 --flag（见 workbench/common/cliCommands.h）
+    QStringList contributedArgs; // 贡献命令 --flag 之后、下一个 --option 之前的位置参数
     QString error;
 };
 

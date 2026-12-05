@@ -301,7 +301,7 @@ add_subdirectory(minimal/code)
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
@@ -311,6 +311,24 @@ if(TARGET ps_contrib_scripting)
     set_tests_properties(plotscope_contributions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME plotscope_smoke COMMAND plotscope --smoke)
     set_tests_properties(plotscope_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # plotscope-cli —— minimal+contrib 的 headless CLI（对位 VSCode cli.ts 的 CLI-only 分支）：
+    # 复用同一份 cli.cpp 入口与 ps_cli_core 解析/诊断，只多链 contrib 让静态注册进进程级表。
+    # 不建 QApplication、不起窗口，命令集与另外三个产物一致。
+    ps_add_cli_target(plotscope-cli plotscope-cli)
+    # contrib OBJECT 库的编辑器实现依赖 Widgets 符号，故补链 Qt6::Widgets/Gui；
+    # 入口仍是 QCoreApplication，不建窗口——链接面带 Widgets ≠ 运行时起 GUI。
+    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot Qt6::Widgets Qt6::Gui)
+    add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
+    add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
+    add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)
+    add_test(NAME plotscope-cli_status COMMAND plotscope-cli --status)
+    set_tests_properties(plotscope-cli_status PROPERTIES
+        PASS_REGULAR_EXPRESSION "Version:.*\nOS Version:")
+    # 贡献命令随链接面增长：--plot-types 只在链了 ps_contrib_plot 的 contrib 产物存在。
+    add_test(NAME plotscope-cli_plot_types COMMAND plotscope-cli --plot-types)
+    set_tests_properties(plotscope-cli_plot_types PROPERTIES
+        PASS_REGULAR_EXPRESSION "timeseries")
 endif()
 # 空工作台独立产物：只链 ps_workbench_browser + libs + Qt，零模块（PS_BUILD_MINIMAL 默认 ON）。
 # 装配层工具 / 基准产物（可链模块与工具箱）——工作台模式下业务模块不存在，bench 无从链接，

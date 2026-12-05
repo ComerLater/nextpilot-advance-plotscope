@@ -196,6 +196,13 @@ if(PS_WORKBENCH_ONLY)
     if(TARGET plotscope-minimal-cli)
         add_test(NAME plotscope-minimal-cli_version COMMAND plotscope-minimal-cli --version)
         add_test(NAME plotscope-minimal-cli_help COMMAND plotscope-minimal-cli --help)
+        add_test(NAME plotscope-minimal-cli_contributions COMMAND plotscope-minimal-cli --contributions)
+        add_test(NAME plotscope-minimal-cli_status COMMAND plotscope-minimal-cli --status)
+    endif()
+    # 四个产物命令集对称：GUI 与 headless CLI、minimal 与 contrib 都支持 --contributions。
+    if(TARGET plotscope-minimal)
+        add_test(NAME plotscope-minimal_contributions COMMAND plotscope-minimal --contributions)
+        set_tests_properties(plotscope-minimal_contributions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 
     # 内置 File Explorer：声明、QFileSystemModel 根、文本打开与无匹配诊断。

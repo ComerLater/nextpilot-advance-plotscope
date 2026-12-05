@@ -2,13 +2,48 @@
 #
 # 链接面只许：ps_workbench_browser + libs 层 + Qt Widgets。任何业务 target（模块/扩展/解析）都不许
 # 出现——护栏 ps_guard_shell_links 与 ps_workbench_browser 共用同一道，configure 期硬拦。
+#
+# 命令行对位 VSCode cli.ts：GUI 与 headless CLI 共用同一份解析（parseCliArgs）与进程诊断
+# （ps_cli_core），四个产物命令集天然一致；差异只在链接面（是否带 contrib）与是否建 GUI。
 
 option(PS_BUILD_MINIMAL "构建最小工作台 plotscope-minimal（零模块第二产品）" ON)
+
+# ps_cli_core —— GUI 与 CLI 共用的命令行解析层 + 进程诊断（对位 VSCode
+# argvHelper/OPTIONS + cliProcessMain）。纯 Core，不建 QApplication、不起窗口。
+add_library(ps_cli_core STATIC
+    node/cliArgs.cpp
+    node/cliArgs.h
+    node/cliProcessMain.cpp
+    node/cliProcessMain.h
+)
+target_include_directories(ps_cli_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/node
+    ${CMAKE_SOURCE_DIR}/src/minimal
+)
+target_link_libraries(ps_cli_core PUBLIC ps_contributions Qt6::Core)
+target_compile_features(ps_cli_core PUBLIC cxx_std_17)
+
+# ps_add_cli_target —— 两个 headless CLI 产物共用同一份 cli.cpp 入口，
+# 只靠 PS_PRODUCT_NAME 区分身份；contrib 差异由调用方追加链接。
+# 用 CMAKE_SOURCE_DIR 绝对定位（function 内 CMAKE_CURRENT_LIST_DIR 指向调用处，不能用）。
+function(ps_add_cli_target _target _product_name)
+    add_executable(${_target}
+        ${CMAKE_SOURCE_DIR}/src/minimal/code/node/cli.cpp
+    )
+    target_link_libraries(${_target} PRIVATE ps_cli_core)
+    target_compile_definitions(${_target} PRIVATE
+        PS_VERSION="${PS_VERSION}"
+        PS_PRODUCT_NAME="${_product_name}"
+    )
+    ps_deploy_windows_runtime(${_target})
+    ps_deploy_windows_qt(${_target})
+endfunction()
 
 if(PS_BUILD_MINIMAL)
     add_executable(plotscope-minimal electron-browser/workbench/workbench.cpp)
 
-    target_link_libraries(plotscope-minimal PRIVATE ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
+    # 共享命令行解析与进程诊断；ps_cli_core 只链 libs 层（ps_contributions），不引入业务包。
+    target_link_libraries(plotscope-minimal PRIVATE ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope-minimal PROPERTIES AUTOMOC ON)
 
     include(${CMAKE_SOURCE_DIR}/cmake/WorkbenchLinkGuard.cmake)
@@ -26,15 +61,5 @@ endif()
 option(PS_BUILD_MINIMAL_CLI "构建 minimal headless CLI plotscope-minimal-cli" ON)
 
 if(PS_BUILD_MINIMAL_CLI)
-    add_executable(plotscope-minimal-cli
-        node/cli.cpp
-        node/cliArgs.cpp
-        node/cliProcessMain.cpp
-    )
-    target_include_directories(plotscope-minimal-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/node)
-    target_link_libraries(plotscope-minimal-cli PRIVATE Qt6::Core)
-    target_compile_definitions(plotscope-minimal-cli PRIVATE PS_VERSION="${PS_VERSION}")
-
-    ps_deploy_windows_runtime(plotscope-minimal-cli)
-    ps_deploy_windows_qt(plotscope-minimal-cli)
+    ps_add_cli_target(plotscope-minimal-cli plotscope-minimal-cli)
 endif()

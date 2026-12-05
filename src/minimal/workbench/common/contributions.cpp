@@ -36,6 +36,33 @@ void registerWorkbenchContribution2(
     registeredWorkbenchContributions2().push_back(WorkbenchContribution2{id, descriptor, phase});
 }
 
+QList<WorkbenchContributionInfo> registeredWorkbenchContributions()
+{
+    QList<WorkbenchContributionInfo> out;
+    for (const WorkbenchContribution2 &entry : registeredWorkbenchContributions2())
+        out.append(WorkbenchContributionInfo{entry.id, entry.phase});
+    return out;
+}
+
+ContributionDiagnostic buildContributionDiagnostic()
+{
+    ContributionDiagnostic out;
+    // 壳身份的 contribution id 白名单（变量名沿用历史 kShellOwners，实际按 entry.id 判定）：
+    // 不用 core.* 前缀一刀切（业务贡献 core.plot/protocol/scripting 也用 core.*）。
+    static const QSet<QString> kShellOwners{QStringLiteral("app.skeleton"), QStringLiteral("core.workbench"),
+                                            QStringLiteral("core.workbench.files"), QStringLiteral("core.settings"),
+                                            QStringLiteral("core.workbench.shell")};
+
+    for (const WorkbenchContribution2 &entry : registeredWorkbenchContributions2())
+    {
+        out.lines << QStringLiteral("workbenchContribution %1 phase=%2")
+                         .arg(entry.id, QString::number(static_cast<int>(entry.phase)));
+        if (!kShellOwners.contains(entry.id))
+            ++out.businessOwners;
+    }
+    return out;
+}
+
 WorkbenchContributionsRegistry::WorkbenchContributionsRegistry()
 {
     // 每个工作台实例拿同一份进程级清单；重复 id 仍由 registerWorkbenchContribution 拒绝。

@@ -11,7 +11,12 @@
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    // 两个 CLI 产物共用这份入口，产品名由 PS_PRODUCT_NAME 编译定义注入。
+#ifdef PS_PRODUCT_NAME
+    QCoreApplication::setApplicationName(QStringLiteral(PS_PRODUCT_NAME));
+#else
     QCoreApplication::setApplicationName(QStringLiteral("plotscope-minimal-cli"));
+#endif
     QCoreApplication::setApplicationVersion(QStringLiteral(PS_VERSION));
 
     const auto args = nextpilot::plotscope::code::cli::parseCliArgs(QCoreApplication::arguments());
