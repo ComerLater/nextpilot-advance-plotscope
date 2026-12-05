@@ -976,8 +976,9 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         // 再经 IEditorService.save 转发到 EditorInput.save（保存语义归输入，不是 provider）。
         // 聚焦页签决定 group，默认落到活动组。
         QWidget *focus = QApplication::focusWidget();
-        const int group = focus && m_parts.editor->containsFocus(focus) ? m_parts.editor->groupIndexOfContent(focus)
-                                                                        : m_parts.editor->activeGroupIndex();
+        int group = -1;
+        group = focus && m_parts.editor->containsFocus(focus) ? m_parts.editor->groupIndexOfContent(focus)
+                                                              : m_parts.editor->activeGroupIndex();
         EditorGroupModel *model = nullptr;
         model = group >= 0 ? m_parts.editor->groupModel(group) : nullptr;
         const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
