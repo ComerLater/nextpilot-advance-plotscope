@@ -10,15 +10,9 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
-#include <QLabel>
-#include <QMessageBox>
-#include <QPlainTextEdit>
-#include <QPushButton>
-#include <QSplitter>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTextEdit>
@@ -75,33 +69,20 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     auto *previewAction = toolbar->addAction(QStringLiteral("预览"));
     root->addWidget(toolbar);
 
-    m_split = new QSplitter(Qt::Horizontal, this);
-
-    auto *left = new QWidget(m_split);
-    auto *leftLayout = new QVBoxLayout(left);
-    leftLayout->addWidget(new QLabel(QStringLiteral("绘图文档 JSON"), left));
-    m_editor = new QPlainTextEdit(left);
-    leftLayout->addWidget(m_editor);
-    m_split->addWidget(left);
-
-    auto *right = new QWidget(m_split);
-    auto *rightLayout = new QVBoxLayout(right);
-    m_validation = new QTextEdit(right);
+    m_validation = new QTextEdit(this);
     m_validation->setReadOnly(true);
     m_validation->setMaximumHeight(90);
-    rightLayout->addWidget(m_validation);
+    m_validation->hide(); // 无状态信息时不占内容区，校验/保存时才显示
+    root->addWidget(m_validation);
     // 文档内绘图页签：一页 = 一套 Figure。documentMode 让页签融入编辑器内容，
     // 与工作台顶层的 editor tab 分层；scroll buttons 支撑很多页时横向滚动。
-    m_plotTabs = new QTabWidget(right);
+    // .psplot 只作资源被读写，原始 JSON 不再摊成文本编辑区占据内容区。
+    m_plotTabs = new QTabWidget(this);
     m_plotTabs->setDocumentMode(true);
     m_plotTabs->setUsesScrollButtons(true);
     m_plotTabs->tabBar()->setExpanding(false);
     m_plotTabs->tabBar()->setElideMode(Qt::ElideRight);
-    rightLayout->addWidget(m_plotTabs, 1);
-    m_split->addWidget(right);
-    m_split->setStretchFactor(0, 1);
-    m_split->setStretchFactor(1, 2);
-    root->addWidget(m_split, 1);
+    root->addWidget(m_plotTabs, 1);
 
     m_sampleX.resize(64);
     m_sampleY.resize(64);
@@ -117,14 +98,12 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     connect(m_saveButton, &QAction::triggered, this, [this]() { onSave(); });
     connect(validateAction, &QAction::triggered, this, &PlotEditorWidget::onValidate);
     connect(previewAction, &QAction::triggered, this, &PlotEditorWidget::onPreview);
-    connect(m_editor, &QPlainTextEdit::textChanged, this, &PlotEditorWidget::onTextChanged);
 
     applyTheme();
     if (m_theme)
         m_themeConnection = m_theme->onDidChangeTheme([this](const QString &) { applyTheme(); });
 
     loadFrom(m_ref.resource);
-    onPreview();
 }
 
 PlotEditorWidget::~PlotEditorWidget() { disconnect(m_themeConnection); }
@@ -134,12 +113,10 @@ void PlotEditorWidget::applyTheme()
     if (!m_theme)
         return;
     const QColor background = m_theme->color(QStringLiteral("editor.background"));
-    const QColor foreground = m_theme->color(QStringLiteral("editor.foreground"));
     const QColor dim = m_theme->color(QStringLiteral("descriptionForeground"));
     const QColor grid = m_theme->color(QStringLiteral("tree.indentGuidesStroke"));
 
-    m_editor->setStyleSheet(QStringLiteral("QPlainTextEdit{background:%1;color:%2;border:1px solid %3;}")
-                                .arg(background.name(), foreground.name(), grid.name()));
+    m_plotTabs->setStyleSheet(QStringLiteral("QTabWidget::pane{border:1px solid %1;}").arg(grid.name()));
     m_validation->setStyleSheet(QStringLiteral("QTextEdit{background:%1;color:%2;border:1px solid %3;}")
                                     .arg(background.name(), dim.name(), grid.name()));
     for (fastplot::Figure *page : m_pages)
@@ -147,23 +124,12 @@ void PlotEditorWidget::applyTheme()
             page->axes()->setBackground(background);
 }
 
-QJsonObject PlotEditorWidget::currentDocument(QString *err) const
+QJsonObject PlotEditorWidget::currentDocument() const { return m_document; }
+
+void PlotEditorWidget::setStatus(const QString &text)
 {
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(m_editor->toPlainText().toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError)
-    {
-        if (err)
-            *err = parseError.errorString();
-        return QJsonObject();
-    }
-    if (!doc.isObject())
-    {
-        if (err)
-            *err = QStringLiteral("根节点必须是对象");
-        return QJsonObject();
-    }
-    return doc.object();
+    m_validation->setPlainText(text);
+    m_validation->setVisible(!text.isEmpty()); // 无状态信息时不占内容区高度
 }
 
 void PlotEditorWidget::markDirty(bool dirty)
@@ -175,13 +141,11 @@ void PlotEditorWidget::markDirty(bool dirty)
         m_dirtyCallback(dirty);
 }
 
-void PlotEditorWidget::onTextChanged() { markDirty(true); }
-
 void PlotEditorWidget::onNew()
 {
-    m_editor->setPlainText(QString::fromUtf8(QJsonDocument(defaultDocument()).toJson(QJsonDocument::Indented)));
+    m_document = defaultDocument();
+    renderDocument(m_document);
     markDirty(true);
-    onPreview();
 }
 
 void PlotEditorWidget::onOpen()
@@ -197,50 +161,33 @@ void PlotEditorWidget::onOpen()
 void PlotEditorWidget::onSave()
 {
     if (save())
-        m_validation->setPlainText(QStringLiteral("已保存：%1").arg(m_ref.resource));
+        setStatus(QStringLiteral("已保存：%1").arg(m_ref.resource));
 }
 
 void PlotEditorWidget::onValidate()
 {
-    QString err;
-    const QJsonObject doc = currentDocument(&err);
-    if (!err.isEmpty())
-    {
-        m_validation->setPlainText(QStringLiteral("JSON 解析失败：%1").arg(err));
-        return;
-    }
+    const QJsonObject doc = currentDocument();
     const PlotDocumentSpec spec = PlotDocumentSpec::fromJson(doc);
     if (spec.pages.isEmpty())
     {
-        m_validation->setPlainText(QStringLiteral("校验失败：文档没有页"));
+        setStatus(QStringLiteral("校验失败：文档没有页"));
         return;
     }
     int canvasCount = 0;
     for (const PlotPageSpec &page : spec.pages)
         if (!page.root.isCanvas && page.root.children.isEmpty())
         {
-            m_validation->setPlainText(QStringLiteral("校验失败：页「%1」布局为空").arg(page.title));
+            setStatus(QStringLiteral("校验失败：页「%1」布局为空").arg(page.title));
             return;
         }
         else
         {
             ++canvasCount;
         }
-    m_validation->setPlainText(
-        QStringLiteral("校验通过：%1 页，%2 个布局节点").arg(spec.pages.size()).arg(canvasCount));
+    setStatus(QStringLiteral("校验通过：%1 页，%2 个布局节点").arg(spec.pages.size()).arg(canvasCount));
 }
 
-void PlotEditorWidget::onPreview()
-{
-    QString err;
-    const QJsonObject doc = currentDocument(&err);
-    if (!err.isEmpty())
-    {
-        m_validation->setPlainText(QStringLiteral("无法预览：%1").arg(err));
-        return;
-    }
-    renderDocument(doc);
-}
+void PlotEditorWidget::onPreview() { renderDocument(currentDocument()); }
 
 void PlotEditorWidget::renderDocument(const QJsonObject &doc)
 {
@@ -318,14 +265,7 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
 
 bool PlotEditorWidget::dirty() const { return m_dirty; }
 
-bool PlotEditorWidget::save()
-{
-    QString err;
-    currentDocument(&err);
-    if (!err.isEmpty())
-        return false;
-    return writeTo(m_ref.resource);
-}
+bool PlotEditorWidget::save() { return writeTo(m_ref.resource); }
 
 bool PlotEditorWidget::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
@@ -343,11 +283,7 @@ bool PlotEditorWidget::writeTo(const QString &path)
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(m_editor->toPlainText().toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError)
-        return false;
-    file.write(doc.toJson(QJsonDocument::Indented));
+    file.write(QJsonDocument(m_document).toJson(QJsonDocument::Indented));
     markDirty(false);
     return true;
 }
@@ -359,8 +295,17 @@ void PlotEditorWidget::loadFrom(const QString &path)
     if (file.open(QIODevice::ReadOnly))
         content = file.readAll();
     if (content.isEmpty())
-        content = QJsonDocument(defaultDocument()).toJson(QJsonDocument::Indented);
-    m_editor->setPlainText(QString::fromUtf8(content));
+        m_document = defaultDocument();
+    else
+    {
+        QJsonParseError parseError;
+        const QJsonDocument parsed = QJsonDocument::fromJson(content, &parseError);
+        if (parseError.error == QJsonParseError::NoError && parsed.isObject())
+            m_document = parsed.object();
+        else
+            m_document = defaultDocument(); // 损坏文件回落到默认文档，不让绘图页崩掉
+    }
+    renderDocument(m_document);
     markDirty(false);
 }
 
