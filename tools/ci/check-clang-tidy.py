@@ -158,8 +158,13 @@ def main() -> int:
             str(ctx.work),
             "-G",
             "Ninja",
-            "-DPS_BUILD_TESTS=OFF",
+            # 与 .github/workflows/tidy.yml 的 Generate compile_commands 步骤逐字对齐：
+            # tests 必须 ON，否则 tests/*.cpp 没有编译数据库条目，clang-tidy 用空参数
+            # 兜底会把 doctest/doctest.h 等测试专属 include 报成 file-not-found 伪 finding；
+            # 本 job 只生成数据库不编译，ccache 关掉避免无 .o 时的门禁误红。
+            "-DPS_BUILD_TESTS=ON",
             "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            "-DPS_USE_CCACHE=OFF",
         ],
         root=ctx.root,
         log=cfg_log,
@@ -194,8 +199,25 @@ def main() -> int:
             ]
             if cxx_dirs:
                 child_env["CPATH"] = ":".join(cxx_dirs)
+    # 与 CI（tidy.yml 的 Run clang-tidy step）一致：只 tidy 有编译数据库条目的 TU。
+    # PS_WORKBENCH_ONLY=ON 下 `if(NOT PS_WORKBENCH_ONLY)` 的测试没有条目；跳过它们，
+    # 否则 clang-tidy 空参数兜底会报伪 "file not found" + "not initialized"。
+    import json
+
+    cdb_path = ctx.work / "compile_commands.json"
+    cdb_units = set()
+    if cdb_path.is_file():
+        try:
+            cdb_units = {entry["file"] for entry in json.loads(cdb_path.read_text(encoding="utf-8"))}
+        except (ValueError, KeyError, OSError):
+            cdb_units = set()
+
     with log.open("ab") as handle:
         for item in files:
+            abs_item = str(ctx.root / item)
+            if item not in cdb_units and abs_item not in cdb_units:
+                handle.write(f"=== {item} === [skip] no compile_commands entry\n".encode())
+                continue
             handle.write(f"=== {item} ===\n".encode())
             subprocess.run(
                 [tidy_bin, "-p", str(ctx.work), item],
