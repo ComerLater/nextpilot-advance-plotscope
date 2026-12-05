@@ -1,6 +1,5 @@
 #include "PlotEditorWidget.h"
 
-#include "PlotDocument.h"
 #include "fastplot/Axes.h"
 #include "fastplot/Figure.h"
 #include "fastplot/Line.h"
@@ -8,15 +7,11 @@
 #include "platform/theme/common/themeService.h"
 
 #include <QFile>
-#include <QFileDialog>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QTabBar>
 #include <QTabWidget>
-#include <QTextEdit>
-#include <QToolBar>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -61,22 +56,11 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
 {
     auto *root = new QVBoxLayout(this);
 
-    auto *toolbar = new QToolBar(this);
-    auto *newAction = toolbar->addAction(QStringLiteral("新建"));
-    auto *openAction = toolbar->addAction(QStringLiteral("打开"));
-    m_saveButton = toolbar->addAction(QStringLiteral("保存"));
-    auto *validateAction = toolbar->addAction(QStringLiteral("校验"));
-    auto *previewAction = toolbar->addAction(QStringLiteral("预览"));
-    root->addWidget(toolbar);
-
-    m_validation = new QTextEdit(this);
-    m_validation->setReadOnly(true);
-    m_validation->setMaximumHeight(90);
-    m_validation->hide(); // 无状态信息时不占内容区，校验/保存时才显示
-    root->addWidget(m_validation);
     // 文档内绘图页签：一页 = 一套 Figure。documentMode 让页签融入编辑器内容，
     // 与工作台顶层的 editor tab 分层；scroll buttons 支撑很多页时横向滚动。
-    // .psplot 只作资源被读写，原始 JSON 不再摊成文本编辑区占据内容区。
+    // .psplot 只作资源被读写，原始 JSON 不摊成文本编辑区；新建/打开/保存/校验/预览
+    // 这类文本编辑器动作也不进绘图页——打开走工作台编辑器，保存走 provider 的
+    // customEditor 语义，内容区只留绘图页签本身。
     m_plotTabs = new QTabWidget(this);
     m_plotTabs->setDocumentMode(true);
     m_plotTabs->setUsesScrollButtons(true);
@@ -93,12 +77,6 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
         m_sampleY[i] = qSin(x);
     }
 
-    connect(newAction, &QAction::triggered, this, &PlotEditorWidget::onNew);
-    connect(openAction, &QAction::triggered, this, &PlotEditorWidget::onOpen);
-    connect(m_saveButton, &QAction::triggered, this, [this]() { onSave(); });
-    connect(validateAction, &QAction::triggered, this, &PlotEditorWidget::onValidate);
-    connect(previewAction, &QAction::triggered, this, &PlotEditorWidget::onPreview);
-
     applyTheme();
     if (m_theme)
         m_themeConnection = m_theme->onDidChangeTheme([this](const QString &) { applyTheme(); });
@@ -113,23 +91,12 @@ void PlotEditorWidget::applyTheme()
     if (!m_theme)
         return;
     const QColor background = m_theme->color(QStringLiteral("editor.background"));
-    const QColor dim = m_theme->color(QStringLiteral("descriptionForeground"));
     const QColor grid = m_theme->color(QStringLiteral("tree.indentGuidesStroke"));
 
     m_plotTabs->setStyleSheet(QStringLiteral("QTabWidget::pane{border:1px solid %1;}").arg(grid.name()));
-    m_validation->setStyleSheet(QStringLiteral("QTextEdit{background:%1;color:%2;border:1px solid %3;}")
-                                    .arg(background.name(), dim.name(), grid.name()));
     for (fastplot::Figure *page : m_pages)
         if (page && page->axes())
             page->axes()->setBackground(background);
-}
-
-QJsonObject PlotEditorWidget::currentDocument() const { return m_document; }
-
-void PlotEditorWidget::setStatus(const QString &text)
-{
-    m_validation->setPlainText(text);
-    m_validation->setVisible(!text.isEmpty()); // 无状态信息时不占内容区高度
 }
 
 void PlotEditorWidget::markDirty(bool dirty)
@@ -140,54 +107,6 @@ void PlotEditorWidget::markDirty(bool dirty)
     if (m_dirtyCallback)
         m_dirtyCallback(dirty);
 }
-
-void PlotEditorWidget::onNew()
-{
-    m_document = defaultDocument();
-    renderDocument(m_document);
-    markDirty(true);
-}
-
-void PlotEditorWidget::onOpen()
-{
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("打开绘图文档"), QString(),
-                                                      QStringLiteral("Plot Document (*.psplot);;JSON (*.json)"));
-    if (path.isEmpty())
-        return;
-    loadFrom(path);
-    markDirty(false);
-}
-
-void PlotEditorWidget::onSave()
-{
-    if (save())
-        setStatus(QStringLiteral("已保存：%1").arg(m_ref.resource));
-}
-
-void PlotEditorWidget::onValidate()
-{
-    const QJsonObject doc = currentDocument();
-    const PlotDocumentSpec spec = PlotDocumentSpec::fromJson(doc);
-    if (spec.pages.isEmpty())
-    {
-        setStatus(QStringLiteral("校验失败：文档没有页"));
-        return;
-    }
-    int canvasCount = 0;
-    for (const PlotPageSpec &page : spec.pages)
-        if (!page.root.isCanvas && page.root.children.isEmpty())
-        {
-            setStatus(QStringLiteral("校验失败：页「%1」布局为空").arg(page.title));
-            return;
-        }
-        else
-        {
-            ++canvasCount;
-        }
-    setStatus(QStringLiteral("校验通过：%1 页，%2 个布局节点").arg(spec.pages.size()).arg(canvasCount));
-}
-
-void PlotEditorWidget::onPreview() { renderDocument(currentDocument()); }
 
 void PlotEditorWidget::renderDocument(const QJsonObject &doc)
 {

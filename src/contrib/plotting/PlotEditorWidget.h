@@ -14,9 +14,7 @@
 #include <deque>
 #include <functional>
 
-class QAction;
 class QTabWidget;
-class QTextEdit;
 
 namespace nextpilot::plotscope::fastplot {
 class Figure;
@@ -32,7 +30,7 @@ namespace nextpilot::plotscope::plot {
 
 // 绘图页控件：内容区是 fastplot 绘图页签（一页一套 Figure），文档数据内存持有。
 // .psplot 只作为 customEditor 资源被读取/写回，不把原始 JSON 摊成文本编辑区。
-// 纯视图 + 直接调 PlotDocument 与 fastplot，不经过意图注册、数据集门面或命令表。
+// 纯视图 + 直接解析文档 JSON 调 fastplot，不经过意图注册、数据集门面或命令表。
 class PlotEditorWidget final : public QWidget
 {
     Q_OBJECT
@@ -53,18 +51,9 @@ public:
     void setCurrentPlotPage(int index);
 
 private slots:
-    void onNew();
-    void onOpen();
-    void onSave();
-    void onValidate();
-    void onPreview();
-
-private slots:
     void applyTheme();
 
 private:
-    QJsonObject currentDocument() const;
-    void setStatus(const QString &text);
     void markDirty(bool dirty);
     bool writeTo(const QString &path);
     void loadFrom(const QString &path);
@@ -75,8 +64,6 @@ private:
     QMetaObject::Connection m_themeConnection;
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     QJsonObject m_document; // 内存持有的绘图文档，来源/写回 .psplot，但不作为文本显示
-    QTextEdit *m_validation = nullptr;
-    QAction *m_saveButton = nullptr;
     QTabWidget *m_plotTabs = nullptr;
     // 一页一个 Figure，与 JSON 的 pages[] 一一对应；页签切换即换 Figure。
     QVector<nextpilot::plotscope::fastplot::Figure *> m_pages;
