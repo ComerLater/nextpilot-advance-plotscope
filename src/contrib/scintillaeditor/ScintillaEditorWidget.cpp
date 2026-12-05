@@ -25,25 +25,42 @@ struct StyleRule
 };
 
 constexpr StyleRule kLuaStyles[] = {
-    {SCE_LUA_COMMENT, "comment", "#6A9955"},      {SCE_LUA_COMMENTLINE, "comment", "#6A9955"},
-    {SCE_LUA_COMMENTDOC, "comment", "#6A9955"},   {SCE_LUA_NUMBER, "number", "#B5CEA8"},
-    {SCE_LUA_WORD, "keyword", "#569CD6"},         {SCE_LUA_WORD2, "keyword", "#569CD6"},
-    {SCE_LUA_WORD3, "keyword", "#569CD6"},        {SCE_LUA_STRING, "string", "#CE9178"},
-    {SCE_LUA_CHARACTER, "string", "#CE9178"},     {SCE_LUA_LITERALSTRING, "string", "#CE9178"},
-    {SCE_LUA_OPERATOR, "operator", "#D4D4D4"},    {SCE_LUA_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+    {SCE_LUA_COMMENT, "comment", "#6A9955"},
+    {SCE_LUA_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_LUA_COMMENTDOC, "comment", "#6A9955"},
+    {SCE_LUA_NUMBER, "number", "#B5CEA8"},
+    {SCE_LUA_WORD, "keyword", "#569CD6"},
+    {SCE_LUA_WORD2, "keyword", "#569CD6"},
+    {SCE_LUA_WORD3, "keyword", "#569CD6"},
+    {SCE_LUA_STRING, "string", "#CE9178"},
+    {SCE_LUA_CHARACTER, "string", "#CE9178"},
+    {SCE_LUA_LITERALSTRING, "string", "#CE9178"},
+    // VSCode 无独立 "operator" color token（TextMate scope keyword.operator 继承前景色），
+    // 故对齐 editor.foreground，避免用未登记 token 取到洋红哨兵。
+    {SCE_LUA_OPERATOR, "editor.foreground", "#D4D4D4"},
+    {SCE_LUA_IDENTIFIER, "editor.foreground", "#D4D4D4"},
     {SCE_LUA_PREPROCESSOR, "keyword", "#C586C0"},
 };
 
 constexpr StyleRule kPythonStyles[] = {
-    {SCE_P_COMMENTLINE, "comment", "#6A9955"},  {SCE_P_COMMENTBLOCK, "comment", "#6A9955"},
-    {SCE_P_NUMBER, "number", "#B5CEA8"},        {SCE_P_STRING, "string", "#CE9178"},
-    {SCE_P_TRIPLE, "string", "#CE9178"},        {SCE_P_TRIPLEDOUBLE, "string", "#CE9178"},
-    {SCE_P_FSTRING, "string", "#CE9178"},       {SCE_P_FTRIPLE, "string", "#CE9178"},
-    {SCE_P_FTRIPLEDOUBLE, "string", "#CE9178"}, {SCE_P_CHARACTER, "string", "#CE9178"},
-    {SCE_P_WORD, "keyword", "#569CD6"},         {SCE_P_WORD2, "keyword", "#569CD6"},
-    {SCE_P_CLASSNAME, "keyword", "#4EC9B0"},    {SCE_P_DEFNAME, "keyword", "#DCDCAA"},
-    {SCE_P_OPERATOR, "operator", "#D4D4D4"},    {SCE_P_IDENTIFIER, "editor.foreground", "#D4D4D4"},
-    {SCE_P_DECORATOR, "keyword", "#C586C0"},    {SCE_P_ATTRIBUTE, "keyword", "#9CDCFE"},
+    {SCE_P_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_P_COMMENTBLOCK, "comment", "#6A9955"},
+    {SCE_P_NUMBER, "number", "#B5CEA8"},
+    {SCE_P_STRING, "string", "#CE9178"},
+    {SCE_P_TRIPLE, "string", "#CE9178"},
+    {SCE_P_TRIPLEDOUBLE, "string", "#CE9178"},
+    {SCE_P_FSTRING, "string", "#CE9178"},
+    {SCE_P_FTRIPLE, "string", "#CE9178"},
+    {SCE_P_FTRIPLEDOUBLE, "string", "#CE9178"},
+    {SCE_P_CHARACTER, "string", "#CE9178"},
+    {SCE_P_WORD, "keyword", "#569CD6"},
+    {SCE_P_WORD2, "keyword", "#569CD6"},
+    {SCE_P_CLASSNAME, "keyword", "#4EC9B0"},
+    {SCE_P_DEFNAME, "keyword", "#DCDCAA"},
+    {SCE_P_OPERATOR, "editor.foreground", "#D4D4D4"},
+    {SCE_P_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+    {SCE_P_DECORATOR, "keyword", "#C586C0"},
+    {SCE_P_ATTRIBUTE, "keyword", "#9CDCFE"},
 };
 
 bool isPython(const char *language) { return language != nullptr && qstrcmp(language, "python") == 0; }
