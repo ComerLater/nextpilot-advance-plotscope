@@ -22,6 +22,7 @@ public:
 
     QList<IWebviewEditor> allCustomEditors() const override { return m_editors; }
     QList<IWebviewEditor> customEditorsOf(const QString &owner) const override;
+    QStringList declaredOwners() const override;
     QString editorOwner(const QString &viewType) const override;
 
     std::unique_ptr<base::IDisposable> registerEditor(const QString &viewType, CustomTextEditorProvider *provider,

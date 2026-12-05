@@ -155,6 +155,15 @@ QList<IWebviewEditor> EditorResolverService::customEditorsOf(const QString &owne
     return out;
 }
 
+QStringList EditorResolverService::declaredOwners() const
+{
+    QStringList out;
+    for (const auto &e : m_editors)
+        if (!e.owner.isEmpty() && !out.contains(e.owner))
+            out.append(e.owner);
+    return out;
+}
+
 QString EditorResolverService::editorOwner(const QString &viewType) const
 {
     for (const auto &e : m_editors)

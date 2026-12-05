@@ -21,6 +21,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <memory>
 
@@ -42,6 +43,7 @@ public:
 
     virtual QList<IWebviewEditor> allCustomEditors() const = 0;
     virtual QList<IWebviewEditor> customEditorsOf(const QString &owner) const = 0;
+    virtual QStringList declaredOwners() const = 0;
     virtual QString editorOwner(const QString &viewType) const = 0;
 
     // 对位 `IEditorResolverService.registerEditor`：owner 必须等于该 viewType 的声明者

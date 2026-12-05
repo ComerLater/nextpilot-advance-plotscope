@@ -17,7 +17,6 @@
 
 namespace nextpilot::plotscope::workbench::settings {
 
-using nextpilot::plotscope::commands::CommandPresentation;
 using nextpilot::plotscope::commands::ICommandService;
 using nextpilot::plotscope::instantiation::InstantiationService;
 
@@ -110,13 +109,7 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
         return;
     }
 
-    CommandPresentation metadata;
-    metadata.id = QString::fromLatin1(kOpenSettingsCommand);
-    metadata.title = QStringLiteral("打开设置");
-    metadata.category = QStringLiteral("首选项");
-    metadata.provider = owner;
-    if (!nextpilot::plotscope::commands::commandsRegistry().addCommandPresentation(metadata))
-        qWarning() << "[PreferencesActionsContribution] 命令元数据登记失败:" << metadata.id;
+    // 显示元数据由 registerWorkbenchActions 在 build 前统一声明；这里只注册 handler。
 
     // 对位基准 openSettings 是 Action2 f1：显式贡献到 MenuId.CommandPalette，
     // 命令面板按贡献点收集（不再全量遍历命令注册表）。
@@ -158,9 +151,6 @@ void PreferencesActionsContribution::dispose()
     if (m_commandRegistration)
         m_commandRegistration->dispose();
     m_commandRegistration.reset();
-    // removeCommandPresentations(owner) 按 metadata.provider 过滤（不是按 command id）；
-    // 构造期 metadata.provider = core.settings，所以这里传 owner 是正确的。
-    nextpilot::plotscope::commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
 
     m_providerRegistration.reset(); // 先从 registry 移除借用引用
     m_provider.reset();             // 再销毁 provider，避免裸指针悬空

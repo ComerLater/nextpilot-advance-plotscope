@@ -122,6 +122,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+\\"), QString());
     declareShell(QStringLiteral("workbench.action.openGlobalKeybindings"), QStringLiteral("快捷键设置"),
                  QStringLiteral("设置"), QString(), QString());
+    declareShell(QStringLiteral("workbench.action.openSettings"), QStringLiteral("打开设置"), QStringLiteral("首选项"),
+                 QStringLiteral("Ctrl+,"), QString());
     declareShell(QStringLiteral("file.exportSettings"), QStringLiteral("导出设置"), QStringLiteral("文件"), QString(),
                  QString());
 
