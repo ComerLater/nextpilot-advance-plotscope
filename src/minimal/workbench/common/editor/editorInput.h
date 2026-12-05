@@ -63,9 +63,10 @@ public:
         (void)ref;
         return true;
     }
-    // 保存成功后通知各视图刷新保存点。对位 VSCode editor pane 经模型的
-    // onDidChangeDirty/onDidSave 感知保存（C++ 无 Event，视图在 createView 时挂监听器）。
-    // 默认空实现：不以保存为职责的 EditorInput 无需通知。
+    // 保存成功后通知各视图刷新保存点。1TO1-EXEMPT:addSaveListener（登记见 vscode-alignment.md §3）。
+    // 基准 EditorInput（vs/workbench/common/editor/editorInput.ts:61）无 onDidSave/save-listener；
+    // 本仓每视图各持独立 QTextDocument/Scintilla 保存点，输入 save() 落盘后须逐个通知清保存点，
+    // VSCode 的 text model 为共享单例、保存点随模型统一失效故不需要此通道。默认空实现。
     virtual void addSaveListener(std::function<void()> listener) { (void)listener; }
 };
 
