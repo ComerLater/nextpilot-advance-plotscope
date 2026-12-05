@@ -63,8 +63,9 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
 
     auto channel = stored->channel(QStringLiteral("imu"), QStringLiteral("x"));
     REQUIRE(channel.has_value());
-    CHECK(channel->size() == 3);
-    CHECK(channel->value[2] == 3.0);
+    const auto &view = channel.value();
+    CHECK(view.size() == 3);
+    CHECK(view.value[2] == 3.0);
 
     data::setDataService(nullptr);
     delete service;
