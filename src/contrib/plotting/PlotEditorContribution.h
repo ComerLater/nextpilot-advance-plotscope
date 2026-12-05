@@ -30,6 +30,12 @@ public:
     void dispose() override;
 
 private:
+    // 绘图语义色：对位 VSCode 内置 contrib（debug/testing/chat）直接调 registerColor
+    // 注册自己的 token，dispose 时 deregisterColor 精确撤销。名字用 charts.* 前缀，
+    // 对齐官方色卡命名空间；具体 id（cursor/abMeasure）官方色卡没有，是本贡献补的；
+    // 网格线走官方 charts.lines，不注册新 token。
+    void registerColors();
+    void unregisterColors();
     void registerRibbon();
     void unregisterRibbon();
     void registerStatusbar();

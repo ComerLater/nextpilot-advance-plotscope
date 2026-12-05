@@ -4,6 +4,7 @@
 #include "PlotEditorWidget.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
+#include "platform/theme/common/colorUtils.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "editor/browser/services/contribution.h"
@@ -48,11 +49,11 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
 
+    // 绘图语义色：工作台 contrib 直接 registerColor（对位 VSCode debug/testing/chat
+    // 内置贡献），不经 toolbox contributes，也不撞 registerExtension 守卫。
+    registerColors();
+
     // 状态栏项走 VSCode 服务契约 addEntry。
-    // 注：语义色 token（plot.cursor/plot.abMeasure/plot.grid）未在此注册——架构守卫
-    // 禁止 contrib target 出现 registerExtension token，而 token 注入 API 含该子串；
-    // 按 VSCode 契约这类声明应由 toolbox 的 contributes 清单统一 mount，不在
-    // WorkbenchContribution 里手工注册（见文档「契约豁免」）。
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
     registerStatusbar();
     registerRibbon();
@@ -60,6 +61,7 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
 
 void PlotEditorContribution::dispose()
 {
+    unregisterColors();
     unregisterRibbon();
     if (m_cursorStatus)
     {
@@ -104,6 +106,45 @@ struct PlotChartType
     int order;
 };
 } // namespace
+
+// 绘图语义色 token：名字用 charts.* 前缀对齐 VSCode 官方色卡命名空间，
+// 只注册官方 charts.* 没有的 id（官方只有 foreground/lines/red/blue/yellow/orange/green/purple）。
+// 网格线色不走新 token——VSCode 官方 charts.lines 就是"图表水平线颜色"（半透明前景，
+// 比曲线淡一档），直接复用即可，既 1:1 对齐又不会和数据直线撞色；老 AxesView 注释写
+// "plot.grid" 却实际取 charts.lines，正是这种错位。
+// 注册走 platform/theme 的公开函数 registerColor（colorRegistry），与 VSCode 内置
+// workbench contrib（debug/browser/debugColors.ts、testing/browser/theme.ts 等）一致——
+// 它们都是代码里直接 registerColor，不经扩展 contributes 清单。
+// 兜底色对齐老 plotting 历史硬编码实色，深浅各给一档。
+namespace {
+constexpr const char *kChartCursor = "charts.cursor";
+constexpr const char *kChartAB = "charts.abMeasure";
+
+using namespace nextpilot::plotscope::theme;
+
+ColorDefaults chartColor(const char *light, const char *dark)
+{
+    return ColorDefaults{ColorValue{QString::fromLatin1(light)}, ColorValue{QString::fromLatin1(dark)}, std::nullopt,
+                         std::nullopt};
+}
+} // namespace
+
+void PlotEditorContribution::registerColors()
+{
+    registerColor(QString::fromLatin1(kChartCursor),
+                  chartColor("#c77700", "#f2b134"), // 游标/十字线：亮底深橙、暗底亮橙
+                  QStringLiteral("Cursor line color in charts."));
+    registerColor(QString::fromLatin1(kChartAB), chartColor("#c77700", "#f2b134"), // A-B 测量线：与游标同族
+                  QStringLiteral("A-B measurement line color in charts."));
+    // 网格线色用官方 charts.lines，不注册 charts.grid——见上方说明。
+}
+
+void PlotEditorContribution::unregisterColors()
+{
+    // deregisterColor 按 id 精确撤销（VSCode ColorRegistry 对位），不留悬挂默认值。
+    theme::getColorRegistry().deregisterColor(QString::fromLatin1(kChartCursor));
+    theme::getColorRegistry().deregisterColor(QString::fromLatin1(kChartAB));
+}
 
 void PlotEditorContribution::registerStatusbar()
 {

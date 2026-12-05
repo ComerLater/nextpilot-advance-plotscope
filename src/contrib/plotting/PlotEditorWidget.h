@@ -177,6 +177,9 @@ private:
     // 给一个 Axes 挂上库自带的交互三件套（滚轮/框选缩放、拖拽平移、十字光标读数）。
     // 事件过滤器随 Axes 析构自动释放；不引入老架构的 Interaction/AxesView。
     void attachInteractions(nextpilot::plotscope::fastplot::Axes *axes);
+    // 把主题里的 charts.* 语义色解析成实色推给一个 Axes（未登记 token 时不注入，
+    // overlay 用自身历史兜底色）——对位老 AxesView::pushSemanticColors。
+    void pushSemanticColors(nextpilot::plotscope::fastplot::Axes *axes);
     // 悬停读数：从曲线最近样本构造逐曲线读数行，喂给 Axes 的 CursorReadoutOverlay。
     void refreshReadout(nextpilot::plotscope::fastplot::Axes *axes, double x);
     // A/B 测量：按首条可见曲线在 [a,b] 上采样，填 Δy/斜率读数 + 直角三角形。
@@ -207,6 +210,10 @@ private:
     // 仪表视图同理：Instrument 里的 Histogram/Spectrum/Bar/Track/Trajectory3D/Waterfall
     // 只持 ArrayData 裸指针；用 deque 尾部追加保证引用稳定，活到下次 renderDocument。
     std::deque<nextpilot::plotscope::fastplot::ArrayData> m_instrumentData;
+    // 仪表演示数据的真实持有者：traj3d/map/waterfall 的 z/lat/row 等是栈上临时数组，
+    // ArrayData 只存裸指针，必须复制进成员 deque 持有到下次 renderDocument，否则悬空。
+    // deque 尾部追加不搬动已有元素，constData() 指针稳定。
+    std::deque<QVector<double>> m_instrumentVectors;
     // 注入的真实通道数据：deque 尾部追加不搬动已有元素，QVector::constData() 指针稳定。
     std::deque<ChannelData> m_realData;
     DataProvider m_dataProvider;

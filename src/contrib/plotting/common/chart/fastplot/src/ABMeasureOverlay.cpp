@@ -26,7 +26,7 @@ void ABMeasureOverlay::paint(QPainter &painter, const OverlayContext &ctx)
     const Viewport &vp = *ctx.vp;
     // A 游标主色走语义 token（验收 8）：未注入时回落历史实色 #f2b134，
     // 透明装饰色由主色派生，注入后一起跟随，未注入时 RGB 与历史值一致、外观不变。
-    const QColor accent = ctx.semanticColor(QStringLiteral("plot.abMeasure"), QColor(QStringLiteral("#f2b134")));
+    const QColor accent = ctx.semanticColor(QStringLiteral("charts.abMeasure"), QColor(QStringLiteral("#f2b134")));
     auto tint = [](const QColor &c, int alpha) {
         QColor r = c;
         r.setAlpha(alpha);

@@ -5,7 +5,9 @@
 #include "ViewState.h"
 #include "GridPickPopup.h"
 #include "fastplot/Axes.h"
+#include "fastplot/Axis.h"
 #include "fastplot/Figure.h"
+#include "fastplot/SemanticColors.h"
 #include "fastplot/Line.h"
 #include "fastplot/Panner.h"
 #include "fastplot/Picker.h"
@@ -118,7 +120,13 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     loadFrom(m_ref.resource);
 }
 
-PlotEditorWidget::~PlotEditorWidget() { disconnect(m_themeConnection); }
+PlotEditorWidget::~PlotEditorWidget()
+{
+    // 析构期 QObject 子树会逐个删除 Figure/Axes；屏蔽事件过滤器对 currentAxes() 的
+    // 访问，避免 m_pages 里指向正在析构对象的裸指针被 eventFilter 解引用。
+    m_rebuilding = true;
+    disconnect(m_themeConnection);
+}
 
 void PlotEditorWidget::applyTheme()
 {
@@ -130,7 +138,34 @@ void PlotEditorWidget::applyTheme()
     m_plotTabs->setStyleSheet(QStringLiteral("QTabWidget::pane{border:1px solid %1;}").arg(grid.name()));
     for (fastplot::Figure *page : m_pages)
         if (page && page->axes())
+        {
             page->axes()->setBackground(background);
+            pushSemanticColors(page->axes()); // 主题切换后重推语义色，游标/A-B/网格随主题走
+        }
+}
+
+void PlotEditorWidget::pushSemanticColors(fastplot::Axes *axes)
+{
+    if (!axes || !m_theme)
+        return;
+    const QColor sentinel(QStringLiteral("#FF00FF")); // IThemeService::color 对未登记 token 的哨兵
+    fastplot::SemanticColors colors;
+    // 两个 id 与 PlotEditorContribution::registerColors 注册的 charts.* token 对齐
+    // （游标/A-B 测量线，官方 charts.* 没有这两个）。
+    for (const char *id : {"charts.cursor", "charts.abMeasure"})
+    {
+        const QColor c = m_theme->color(QString::fromLatin1(id));
+        if (c.isValid() && c != sentinel)
+            colors.set(QString::fromLatin1(id), c);
+    }
+    axes->setSemanticColors(colors);
+    // 网格线走 VSCode 官方 charts.lines（半透明前景，比 charts.foreground 曲线淡一档），
+    // 与数据直线天然区分、不撞色；不注册 charts.grid。老 AxesView 注释写 plot.grid 实际
+    // 取 charts.lines，这里把注释与实现统一。
+    const QColor gridInk = m_theme->color(QStringLiteral("charts.lines"));
+    if (gridInk.isValid() && gridInk != sentinel)
+        for (int side = 0; side < 4; ++side)
+            axes->axis(static_cast<fastplot::AxisSide>(side)).setGridInk(gridInk);
 }
 
 void PlotEditorWidget::markDirty(bool dirty)
@@ -166,6 +201,7 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
     m_pages.clear();
     m_curveData.clear();
     m_instrumentData.clear();
+    m_instrumentVectors.clear(); // ArrayData 的 x/y 裸指针来源，须晚于 m_instrumentData 析构
     m_realData.clear();
     m_interactions.clear();
     m_abStates.clear();
@@ -838,8 +874,15 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         m_instrumentData.push_back(fastplot::ArrayData(x, y, n, static_cast<quint64>(m_instrumentData.size()) + 1));
         return &m_instrumentData.back();
     };
-    auto pushXY = [&pushData](const QVector<double> &x, const QVector<double> &y) {
-        return pushData(x.constData(), y.constData(), x.size());
+    auto pushXY = [this, &pushData](const QVector<double> &x, const QVector<double> &y) {
+        // ArrayData 只存裸指针。调用方的 y（如 traj3d 的 z、map 的 lat、waterfall 的 row）
+        // 常是栈上临时数组，直接取 constData 会在 renderView 返回后悬空。复制到成员 deque
+        // 持有到下次 renderDocument；deque 尾部追加不搬动已有元素，constData 指针稳定。
+        m_instrumentVectors.push_back(x);
+        m_instrumentVectors.push_back(y);
+        const double *xp = m_instrumentVectors[m_instrumentVectors.size() - 2].constData();
+        const double *yp = m_instrumentVectors.back().constData();
+        return pushData(xp, yp, m_instrumentVectors[m_instrumentVectors.size() - 2].size());
     };
     const SampleRef sample = resolveSamples(canvas);
     const fastplot::ArrayData *curve = pushData(sample.x, sample.y, sample.n);
@@ -971,6 +1014,7 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
     axes->setTitle(title.isEmpty() ? QStringLiteral("画布 %1").arg(index + 1) : title);
     axes->setGridVisible(true);
     axes->setBoxVisible(true);
+    pushSemanticColors(axes); // 新建 Axes 也要注入（构造期 applyTheme 早于 loadFrom）
 
     axes->clearCurves();
     const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);

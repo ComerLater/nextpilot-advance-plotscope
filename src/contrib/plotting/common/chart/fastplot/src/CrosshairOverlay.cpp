@@ -53,7 +53,7 @@ void CrosshairOverlay::paint(QPainter &painter, const OverlayContext &ctx)
             painter.setClipRect(plot);
             // 播放头色走语义 token（验收 8）：未注入时回落历史实色 #f2b134。
             const QColor cursorColor =
-                ctx.semanticColor(QStringLiteral("plot.cursor"), QColor(QStringLiteral("#f2b134")));
+                ctx.semanticColor(QStringLiteral("charts.cursor"), QColor(QStringLiteral("#f2b134")));
             painter.setPen(QPen(cursorColor, 1.6, Qt::SolidLine));
             painter.drawLine(QPointF(px.x(), plot.top()), QPointF(px.x(), plot.bottom()));
             // 顶部小三角，便于在密集曲线中定位。

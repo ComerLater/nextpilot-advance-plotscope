@@ -5,6 +5,7 @@
 #include "workbench.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
+#include "platform/theme/common/colorUtils.h"
 #include "parts/editor/editorPart.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -201,6 +202,14 @@ int main(int argc, char *argv[])
         for (const QString &kind : kAllTypes)
         {
             widget.setChartType(kind);
+            // 强制 paint：ArrayData 是非拥有裸指针，traj3d/map/surface3d 的演示数组
+            // (z/lat/row) 若是栈上临时变量，paint 读 yAt/xAt 时会悬空——必须走一次
+            // 真实绘制才能抓到这类回归（只断言 view 非空抓不到）。
+            if (QWidget *view = widget.currentPrimaryView())
+            {
+                view->show();
+                view->repaint();
+            }
             QApplication::processEvents();
             QWidget *view = widget.currentPrimaryView();
             const bool instrumentType =
@@ -248,6 +257,36 @@ int main(int argc, char *argv[])
         spec.displayName = QStringLiteral("Plot Editor E2E");
         Workbench workbench(spec, QString(), QStringLiteral("/tmp/ps-plot-ext-root"));
         workbench.startup();
+
+        // 绘图语义色：contribution 构造期直接 registerColor 注册 charts.* token（对位
+        // VSCode 内置 contrib），不是扩展 contributes，也不撞 registerExtension 守卫。
+        // 游标/A-B 两个 token 进了 ColorRegistry，且有深浅双值默认值；网格色走官方
+        // charts.lines，不自创 charts.grid（避免与 charts.foreground 曲线撞色）。
+        auto &colorReg = theme::getColorRegistry();
+        const auto chartTokens = colorReg.getColors();
+        for (const char *id : {"charts.cursor", "charts.abMeasure"})
+        {
+            bool found = false;
+            for (const theme::ColorContribution &c : chartTokens)
+                if (c.id == QString::fromLatin1(id))
+                    found = true;
+            CHECK(found);
+        }
+        // 兜底色非空且不是洋红哨兵：主题取色能拿到真实颜色（历史硬编码 #f2b134 一族）。
+        {
+            struct ThemeStub : theme::IColorTheme
+            {
+                theme::ColorScheme type() const override { return theme::ColorScheme::DARK; }
+                std::optional<QColor> getColor(const theme::ColorIdentifier &, bool) const override
+                {
+                    return std::nullopt;
+                }
+                bool defines(const theme::ColorIdentifier &) const override { return false; }
+            } stub;
+            const auto cursor = colorReg.resolveDefaultColor(QStringLiteral("charts.cursor"), stub);
+            CHECK(cursor.has_value());
+            CHECK(*cursor != QColor(QStringLiteral("#FF00FF")));
+        }
 
         auto *resolver = workbench.editorResolver();
         CHECK(resolver != nullptr);
@@ -377,6 +416,17 @@ int main(int argc, char *argv[])
                                                                refFor(QStringLiteral("/tmp/plot-b.psplot")));
         CHECK(again == b);
         CHECK(part->widgets().size() == before); // 重复打开不新增页签
+    }
+
+    // Workbench 析构触发 contribution.dispose() → deregisterColor 按 id 精确撤销。
+    // 撤销后 ColorRegistry 不再有 charts.* token（不留悬挂默认值）。
+    {
+        const auto colorsAfterDispose = theme::getColorRegistry().getColors();
+        for (const theme::ColorContribution &c : colorsAfterDispose)
+        {
+            CHECK(c.id != QStringLiteral("charts.cursor"));
+            CHECK(c.id != QStringLiteral("charts.abMeasure"));
+        }
     }
 
     std::printf("test_plot_editor: ALL PASS\n");

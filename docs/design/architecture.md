@@ -1301,27 +1301,38 @@ ai.status / ai.tools.list / ai.tool.call   （MCP 桥消费）
 老 `PlotModule/Intent/DatasetId/AppContext` 门面整体退役。老绘图功能按"能按契约搬的全搬"
 原则搬迁，落点如下：
 
-| 老能力                                                                              | 新落点                                                                                   | 状态                           |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------ |
-| 12 种图表渲染（折线/XY/散点/姿态/罗盘/仪表/频谱/柱状/直方图/3D 轨迹/GPS 轨迹/瀑布） | `fastplot` 内置组件 + `Figure::setPrimaryView` 按 `viewType` 分派                        | ✓ 已搬                         |
-| A/B 测量、书签、平移、滚轮缩放、十字光标                                            | `fastplot::Zoomer/Panner/Picker` + `Axes::setAB/setBookmarks`                            | ✓ 已搬                         |
-| 左右/上下拆分、网格选择、页面增删、视图撤销                                         | widget 命令 + 迁入的 `GridPickPopup`/`ViewState`                                         | ✓ 已搬                         |
-| 播放/暂停/循环/速率/步进 + 时间条                                                   | 迁入的 `PlaybackEngine`/`TimelineWidget`（纯 Widgets）                                   | ✓ 已搬                         |
-| 状态栏游标读数、语义色 token                                                        | 状态栏走 `IStatusbarService::addEntry`                                                   | 状态栏 ✓ / token 见豁免        |
-| 通道数据绑定                                                                        | `PlotEditorWidget::DataProvider` 注入点：宿主按 `datasetOrigin`+`table.column` 提供通道  | ✓ 契约内接入点（不依赖老门面） |
-| 工作区快照撤销                                                                      | widget 内 `QJsonObject` 快照栈（上限 64 步）                                             | ✓ 已搬                         |
-| 属性面板（`PropertyPanel`）                                                         | 需 `AppContext.selection()` + `IIntentExecutor` + selection 服务，minimal 无对应契约服务 | ⛔ 契约豁免                    |
+| 老能力                                                                              | 新落点                                                                                                                            | 状态                           |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| 12 种图表渲染（折线/XY/散点/姿态/罗盘/仪表/频谱/柱状/直方图/3D 轨迹/GPS 轨迹/瀑布） | `fastplot` 内置组件 + `Figure::setPrimaryView` 按 `viewType` 分派                                                                 | ✓ 已搬                         |
+| A/B 测量、书签、平移、滚轮缩放、十字光标                                            | `fastplot::Zoomer/Panner/Picker` + `Axes::setAB/setBookmarks`                                                                     | ✓ 已搬                         |
+| 左右/上下拆分、网格选择、页面增删、视图撤销                                         | widget 命令 + 迁入的 `GridPickPopup`/`ViewState`                                                                                  | ✓ 已搬                         |
+| 播放/暂停/循环/速率/步进 + 时间条                                                   | 迁入的 `PlaybackEngine`/`TimelineWidget`（纯 Widgets）                                                                            | ✓ 已搬                         |
+| 状态栏游标读数、语义色 token                                                        | 状态栏走 `IStatusbarService::addEntry`；游标/A-B 由 contrib 直接 `registerColor` 注册 `charts.*` token，网格走官方 `charts.lines` | ✓ 已搬                         |
+| 通道数据绑定                                                                        | `PlotEditorWidget::DataProvider` 注入点：宿主按 `datasetOrigin`+`table.column` 提供通道                                           | ✓ 契约内接入点（不依赖老门面） |
+| 工作区快照撤销                                                                      | widget 内 `QJsonObject` 快照栈（上限 64 步）                                                                                      | ✓ 已搬                         |
+| 属性面板（`PropertyPanel`）                                                         | 需 `AppContext.selection()` + `IIntentExecutor` + selection 服务，minimal 无对应契约服务                                          | ⛔ 契约豁免                    |
+
+**绘图语义色 token（已按契约接入，非豁免）**：`PlotEditorContribution` 构造期直接调用
+`platform/theme` 的公开函数 `registerColor` 注册 `charts.cursor`/`charts.abMeasure`
+两个深浅双值 token，`dispose()` 用 `deregisterColor` 按 id 精确撤销。这与 VSCode 内置工作台贡献
+（`workbench/contrib/debug/browser/debugColors.ts`、`testing/browser/theme.ts`、`chat/common/widget/chatColors.ts`
+等）在代码里直接 `registerColor` 的做法 1:1 对齐——`contributes.colors` 是给第三方扩展的通道，
+不是唯一通道。名字用 `charts.*` 前缀对齐官方色卡命名空间，这两个 id 官方色卡没有，是本贡献补的。
+**网格线色不自创 token**：直接用 VSCode 官方 `charts.lines`（半透明前景，比 `charts.foreground`
+曲线淡一档），既 1:1 对齐又避免网格与数据直线撞色；老 `AxesView` 注释写 `plot.grid` 却实际取
+`charts.lines`，是注释与实现错位，这里统一。`PlotEditorWidget` 经 `pushSemanticColors()` 把
+游标/A-B 实色推给 fastplot overlay、把 `charts.lines` 设成各轴 `gridInk`，主题切换时重推。
+`registerColor` 不含 `registerExtension` 子串，不撞架构守卫；与扩展加载路径
+`registerExtensionTokens` 是两套机制，勿混。
 
 **契约豁免（不是能力缺失，是当前 VSCode 契约无干净落点，不强搬）**：
 
-1. **主题 token（`plot.cursor`/`plot.abMeasure`/`plot.grid`）**：架构守卫禁止 contrib target
-   出现 `registerExtension` token（对位 VSCode 禁止业务包自建扩展注册），而 token 注入 API
-   `registerExtensionTokens` 含该子串。按 VSCode 契约，这类声明应由 toolbox 的 `contributes`
-   清单统一 mount，不应在 WorkbenchContribution 里手工注册。绘图页当前用主题已有 token
-   （如 `charts.foreground`）着色，外观不受影响。
-2. **属性面板**：老 `PropertyPanel` 深度绑定 `AppContext`/`IIntentExecutor`/`Selection`，
-   这三者是被明令退役的老门面；minimal 的 `ServicesAccessor` 未提供 selection 服务，
-   无法在不复活老架构前提下接入。图型/曲线属性编辑暂由 Ribbon 命令承载。
+1. **属性面板**：老 `PropertyPanel` 深度绑定 `AppContext`/`IIntentExecutor`/`Selection`，
+   这三者是被明令退役的老门面。VSCode 基准并无全局 `ISelectionService`——"选中什么"分散在
+   编辑器控件选区、各 view 自己的 model 与 context key（`listSelection`/`activeEditor`）里；
+   属性面板按契约应做成监听自身 model 的 view contribution，由 editor 提供选中图元状态，
+   而非订阅一个全局 selection 服务。minimal 没有该服务不是漏移植，图型/曲线属性编辑暂由
+   Ribbon 命令承载。
 
 ## 10. 明确不做
 
