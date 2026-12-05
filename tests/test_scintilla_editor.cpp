@@ -32,21 +32,31 @@
 using namespace nextpilot::plotscope;
 
 // 假主题服务：light/dark 两套 keyword 色，用于验证 widget 随主题切换刷新 Scintilla 样式。
+// 未登记 token 返回洋红哨兵（与 WorkbenchThemeService::color 一致），以捕捉 widget 误用未登记 token。
 class FakeThemeService final : public workbench::IThemeService
 {
 public:
     QString currentTheme() const override { return m_id; }
     QColor color(const QString &token) const override
     {
-        bool dark = false;
-        dark = m_id == QStringLiteral("dark");
+        const bool dark = m_id == QStringLiteral("dark");
         if (token == QStringLiteral("keyword"))
             return dark ? QColor(QStringLiteral("#569cd6")) : QColor(QStringLiteral("#0000ff"));
         if (token == QStringLiteral("editor.foreground"))
             return dark ? QColor(QStringLiteral("#d4d4d4")) : QColor(QStringLiteral("#333333"));
         if (token == QStringLiteral("editor.background"))
             return dark ? QColor(QStringLiteral("#1e1e1e")) : QColor(QStringLiteral("#ffffff"));
-        return QColor();
+        if (token == QStringLiteral("editor.lineHighlightBackground"))
+            return dark ? QColor(QStringLiteral("#282828")) : QColor(QStringLiteral("#eeeeee"));
+        if (token == QStringLiteral("editor.selectionBackground"))
+            return dark ? QColor(QStringLiteral("#264f78")) : QColor(QStringLiteral("#add6ff"));
+        if (token == QStringLiteral("editorError.foreground"))
+            return dark ? QColor(QStringLiteral("#f14c4c")) : QColor(QStringLiteral("#e51400"));
+        if (token == QStringLiteral("tree.indentGuidesStroke"))
+            return dark ? QColor(QStringLiteral("#585858")) : QColor(QStringLiteral("#a9a9a9"));
+        // 与真实 WorkbenchThemeService 一致：未知 token → 洋红哨兵（而非无效色），
+        // 这样 widget 若误用未登记 token，测试能当场发现。
+        return QColor(QStringLiteral("#ff00ff"));
     }
     QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &)> listener) override
     {
@@ -123,6 +133,10 @@ int main(int argc, char **argv)
         CHECK(editor.send(SCI_STYLEGETFORE, SCE_LUA_WORD) == 0x0000FF);
         // 背景（STYLE_DEFAULT）同样从 dark #1E1E1E → light #FFFFFF。
         CHECK(editor.send(SCI_STYLEGETBACK, STYLE_DEFAULT) == 0xFFFFFF);
+        // 运算符用已登记 token（editor.foreground），不得取到洋红哨兵 #FF00FF。
+        CHECK(editor.send(SCI_STYLEGETFORE, SCE_LUA_OPERATOR) == 0x333333);
+        // 当前行高亮用已登记 token（editor.lineHighlightBackground），light 为 #EEEEEE。
+        CHECK(editor.send(SCI_GETCARETLINEBACK) == 0xEEEEEE);
     }
 
     // provider 只接 .lua/.py。

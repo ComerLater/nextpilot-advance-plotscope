@@ -24,6 +24,11 @@ void registerEditorColors()
     registerColor("editor.foreground", four("#333333", "#BBBBBB"), "Editor default foreground color.");
     // editor.selectionBackground (:121) { light:#ADD6FF, dark:#264F78 }
     registerColor("editor.selectionBackground", four("#ADD6FF", "#264F78"), "Color of the editor selection.");
+    // editor.lineHighlightBackground：基准定义于 vs/editor/common/core/editorColorRegistry.ts:14
+    // （默认 null，由 theming participant 按 editor.lineHighlightBorder 派生）。本仓 Scintilla
+    // SCI_SETCARETLINEBACK 需实色，取基准 lineHighlightBorder 的 { light:#eeeeee, dark:#282828 }。
+    registerColor("editor.lineHighlightBackground", four("#eeeeee", "#282828"),
+                  "Background color for the highlight of line at the cursor position.");
     // editorError.foreground (:70) { dark:#F14C4C, light:#E51400 }
     registerColor("editorError.foreground", four("#E51400", "#F14C4C"), "Foreground color of error squigglies.");
     // editorWarning.foreground (:83) { dark:#CCA700, light:#BF8803 }
