@@ -419,12 +419,16 @@ StatusBarItem *StatusbarService::addEntry(const workbench::IStatusbarEntry &entr
 {
     // 基准 addEntry(entry, id, alignment, priority) 对位：显式 id（空则动态生成），
     // 内容取 IStatusbarEntry。返回本仓 StatusBarItem 句柄（update/dispose 语义）。
+    // 基准 `addEntry` 即登记显示（editorStatus.ts 拿 accessor 后直接 update，无显式 show）；
+    // 本仓旧行为需再调 show() 才落声明表，是对基准的偏差——此处回归 1:1，addEntry 即 show。
+    // show() 幂等，既有显式 show 的调用者不受影响。
     const QString itemId = id.isEmpty() ? QStringLiteral("dynamic.%1").arg(++m_dynamicCounter) : id;
     const auto item = new StatusBarItem(itemId, this);
     item->content = entry; // 基准 IStatusbarEntry 全字段一次落位（name/text/ariaLabel/kind/...）
     item->alignment = alignment;
     item->priority = priority;
     m_dynamicItems.append(item);
+    item->show();
     return item;
 }
 

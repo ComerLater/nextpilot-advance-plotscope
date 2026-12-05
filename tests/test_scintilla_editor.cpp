@@ -232,6 +232,10 @@ int main(int argc, char **argv)
         CHECK(!workbench::hasCapability(savedAs->capabilities(), workbench::EditorInputCapabilities::Readonly));
     }
     delete widget;
+    // B1 回归：widget 已随页签销毁，但 input 仍被 provider 持有；save listener 必须以
+    // QPointer 守卫使其自动失效，否则此处 save → notifySaved 回调悬垂 widget 会崩溃。
+    CHECK(input->save());
+    CHECK(!input->isDirty());
 
     // 编辑器解析优先级（产品决策）：.py/.lua 都归 Scintilla(priority 20)，
     // 高于 Lua 编辑器(10)与内置文本编辑器(0)。验证 priority 降序选取。
@@ -339,6 +343,13 @@ int main(int argc, char **argv)
         CHECK(editor.matchesCount(QStringLiteral("local"), 0) == 2);
         CHECK(editor.find(QStringLiteral("local"), false, 0));
         CHECK(editor.selectedText() == QStringLiteral("local"));
+        // B3 回归：previous 必须真正向后搜索。光标置于文末，previous 应命中第二行(12)、
+        // 再 previous 命中第一行(0)；先前版本只换起点仍向前，会错误地继续往后/回绕。
+        editor.send(SCI_GOTOPOS, editor.send(SCI_GETLENGTH));
+        CHECK(editor.find(QStringLiteral("local"), true, 0));
+        CHECK(editor.send(SCI_GETANCHOR) == 12);
+        CHECK(editor.find(QStringLiteral("local"), true, 0));
+        CHECK(editor.send(SCI_GETANCHOR) == 0);
         CHECK(editor.replaceAll(QStringLiteral("local"), QStringLiteral("global"), 0) == 2);
         CHECK(editor.content() == QByteArray("global a = 1\nglobal b = 2\n"));
         CHECK(editor.matchesCount(QStringLiteral("local"), 0) == 0);

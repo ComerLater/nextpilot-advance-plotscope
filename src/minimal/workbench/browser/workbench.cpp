@@ -225,6 +225,10 @@ void Workbench::startup()
     m_services = m_rootServices.get();
     m_configuration = accessor.get(Extensions::ConfigurationService);
     m_statusbar = accessor.get(Extensions::StatusbarSpecs);
+    // 接口读回面（对位 VSCode `IStatusbarService`）：同一实例再登记一份，容器不拥有、不析构。
+    // 必须在下方 Starting contribution（:261）实例化之前就位——editor contribution 经
+    // `Extensions::StatusbarService` 取接口声明状态栏项，不能再摸外壳实现类型 StatusbarService。
+    m_serviceCollection->set(Extensions::StatusbarService, static_cast<IStatusbarService *>(m_statusbar));
     m_log = accessor.get(Extensions::LogService);
     m_theme = accessor.get(Extensions::ThemeManager);
     // 接口读回面（VSCode `themeService`）：同一实例再登记一份，容器不拥有、不析构。
@@ -531,9 +535,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // 读回面登记：对位基准 `serviceCollection.set(id, instance)`。
             m_serviceCollection->set(Extensions::ViewsService, static_cast<IViewsService *>(m_views));
             m_serviceCollection->set(Extensions::EditorService, static_cast<IEditorService *>(m_editor));
-            // startup() 已按 IStatusbarService 注册过时不再重复注册；同 id 重复会被容器拒绝。
-            if (!services->accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService))
-                m_serviceCollection->set(Extensions::StatusbarService, static_cast<IStatusbarService *>(m_statusbar));
+            // IStatusbarService 接口读回面已在 startup() 早期（:231）就位，供 Starting contribution 取用。
             // 声明读回面在激活前就位：rebuild / declareViewToggleCommands 依赖它。
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);
         }

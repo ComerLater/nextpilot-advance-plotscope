@@ -109,11 +109,12 @@ bool EditorService::save(const EditorInputPtr &input)
 
 EditorInputPtr EditorService::saveAs(const EditorInputPtr &input, const IResourceEditorInput &ref)
 {
-    // 对位基准 editorService.ts:1070-1097 save({saveAs:true})：
+    // 对位基准 editorService.ts:1077-1097 save({saveAs:true})：
     // 1) input.saveAs() 落盘并返回"新资源身份"的输入；
     // 2) 若与旧输入不再 matches（资源身份变了），替换所有持有它的组里的旧输入；
     // 3) 失败/取消（nullptr）则不替换。
-    // 差异：C++ 无 IEditorPane.getViewState，viewState 保留做不到（仓内形态差异，登记例外）。
+    // 差异：C++ 无 IEditorPane.getViewState，viewState 保留做不到——基准概念在 C++ 无对位实体，
+    // 属"基准有、本仓无"的内容裁剪（非故意偏离，无需 1TO1-EXEMPT 豁免登记）。
     if (!input)
         return nullptr;
     EditorInputPtr result = input->saveAs(ref);
