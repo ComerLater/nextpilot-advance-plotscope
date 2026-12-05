@@ -12,6 +12,8 @@
 #include <QDebug>
 #include <QWidget>
 
+#include <memory>
+
 namespace nextpilot::plotscope::scintillaeditor {
 
 namespace {
@@ -120,12 +122,16 @@ struct ScintillaEditorContributionRegistrar
     ScintillaEditorContributionRegistrar() noexcept
     {
         using namespace nextpilot::plotscope;
-        workbench::registerWorkbenchContribution2(QStringLiteral("core.scintillaEditor"),
-                                                  instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                                                      [](const instantiation::ServicesAccessor &a) {
-                                                          return new scintillaeditor::ScintillaEditorContribution(a);
-                                                      }),
-                                                  workbench::LifecyclePhase::Starting);
+        workbench::registerWorkbenchContribution2(
+            QStringLiteral("core.scintillaEditor"),
+            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+                [](const instantiation::ServicesAccessor &a) {
+                    // make_unique 内的 new 由 std 管理异常语义，
+                    // 避免 clang-tidy 23 的 unhandled-exception-at-new；
+                    // release 后裸指针交回 descriptor factory，语义不变。
+                    return std::make_unique<scintillaeditor::ScintillaEditorContribution>(a).release();
+                }),
+            workbench::LifecyclePhase::Starting);
     }
 };
 [[maybe_unused]] const ScintillaEditorContributionRegistrar g_scintillaEditorContributionRegistered;
