@@ -3,6 +3,7 @@
 #include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/theme/common/themeService.h"
+#include "workbench/contrib/debug/common/debugModel.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QColor>
@@ -199,9 +200,23 @@ void ScintillaEditorWidget::onMarginClicked(Scintilla::Position position, Scinti
     const int line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(position)));
     if (margin == kBreakpointMargin)
     {
-        // 对位 VSCode editor.debug.action.toggleBreakpoint：点击 glyph margin 切换断点。
-        // Scintilla 给 0 基行；IDebugEditor 契约用 1 基（对齐 VSCode / Lua currentline）。
-        toggleBreakpoint(line + 1);
+        // 对位 VSCode BreakpointEditorContribution.onMouseDown：点击 glyph margin 增删断点。
+        // 断点状态归 DebugModel；Scintilla 给 0 基行，DebugModel 断点用 1 基。
+        if (!m_debug)
+            return;
+        using namespace nextpilot::plotscope::workbench;
+        const QString uri = modelUri();
+        const int line1 = line + 1;
+        const auto existing = m_debug->getModel().getBreakpoints({uri, line1});
+        if (!existing.isEmpty())
+        {
+            for (const Breakpoint &bp : existing)
+                m_debug->removeBreakpoints(bp.id);
+        }
+        else if (m_debug->canSetBreakpointsIn(hasModel()))
+        {
+            m_debug->addBreakpoints(uri, {line1});
+        }
         return;
     }
     // 对位 VSCode：点击折叠栏切换该行折叠。用 SCI_FOLDLINE 而非 TOGGLEFOLD，
@@ -209,9 +224,13 @@ void ScintillaEditorWidget::onMarginClicked(Scintilla::Position position, Scinti
     send(SCI_FOLDLINE, static_cast<uptr_t>(line), static_cast<sptr_t>(SC_FOLDACTION_TOGGLE));
 }
 
-QByteArray ScintillaEditorWidget::debugSource() const
+bool ScintillaEditorWidget::hasModel() const { return !m_ref.resource.isEmpty(); }
+
+QString ScintillaEditorWidget::modelUri() const { return m_ref.resource; }
+
+QByteArray ScintillaEditorWidget::modelValue() const
 {
-    // SCI_GETTEXT 不含结尾 NUL：按 SCI_GETLENGTH 截，保留内嵌 \0。
+    // 对位 getModel().getValue()：SCI_GETTEXT 不含结尾 NUL：按 SCI_GETLENGTH 截，保留内嵌 \0。
     const sptr_t length = send(SCI_GETLENGTH);
     QByteArray buffer(static_cast<int>(length) + 1, '\0');
     send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
@@ -219,43 +238,62 @@ QByteArray ScintillaEditorWidget::debugSource() const
     return buffer;
 }
 
-QString ScintillaEditorWidget::debugName() const { return m_ref.label.isEmpty() ? m_ref.resource : m_ref.label; }
-
-bool ScintillaEditorWidget::toggleBreakpoint(int line)
+int ScintillaEditorWidget::currentLine() const
 {
-    // 契约行号 1 基；-1 表示当前光标行（对位 editor.debug.action.toggleBreakpoint 无参入口）。
-    if (line < 0)
-    {
-        const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
-        line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos))) + 1;
-    }
-    // Scintilla marker 用 0 基；集合存 1 基，与 Lua currentline / VSCode 断点行号一致。
-    const int scLine = line - 1;
-    if (m_breakpoints.contains(line))
-    {
-        send(SCI_MARKERDELETE, static_cast<uptr_t>(scLine), static_cast<sptr_t>(kBreakpointMarker));
-        m_breakpoints.remove(line);
-        return false;
-    }
-    m_breakpoints.insert(line);
-    send(SCI_MARKERADD, static_cast<uptr_t>(scLine), static_cast<sptr_t>(kBreakpointMarker));
-    return true;
+    // 对位 getPosition().lineNumber：Scintilla 0 基 → VSCode 1 基。
+    const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
+    return static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos))) + 1;
 }
 
-bool ScintillaEditorWidget::hasBreakpoint(int line) const { return m_breakpoints.contains(line); }
-
-QList<int> ScintillaEditorWidget::breakpoints() const
+QList<int> ScintillaEditorWidget::selectedLines() const
 {
-    QList<int> result = m_breakpoints.values();
-    std::sort(result.begin(), result.end());
-    return result;
+    // 对位 getSelections()：本仓单光标，取当前行（多光标未实现，见契约范围声明）。
+    return {currentLine()};
 }
 
-void ScintillaEditorWidget::setDebugLine(int line)
+void ScintillaEditorWidget::setDebugService(nextpilot::plotscope::workbench::IDebugService *debug)
 {
+    using namespace nextpilot::plotscope::workbench;
+    if (m_debug)
+    {
+        QObject::disconnect(m_breakpointsConnection);
+        QObject::disconnect(m_debugLineConnection);
+    }
+    m_debug = debug;
+    if (m_debug)
+    {
+        m_breakpointsConnection = connect(&m_debug->getModel(), &DebugModel::didChangeBreakpoints, this,
+                                          &ScintillaEditorWidget::refreshBreakpoints);
+        m_debugLineConnection = connect(&m_debug->getModel(), &DebugModel::didChangeDebugLine, this,
+                                        &ScintillaEditorWidget::refreshDebugLine);
+    }
+    refreshBreakpoints();
+    refreshDebugLine();
+}
+
+void ScintillaEditorWidget::refreshBreakpoints()
+{
+    // 对位 BreakpointEditorContribution.setDecorations()：从 DebugModel 取本 uri 断点画 marker。
+    send(SCI_MARKERDELETEALL, static_cast<uptr_t>(kBreakpointMarker));
+    if (!m_debug)
+        return;
+    const auto bps = m_debug->getModel().getBreakpoints({modelUri()});
+    for (const auto &bp : bps)
+    {
+        const int scLine = bp.lineNumber - 1; // DebugModel 1 基 → Scintilla 0 基
+        if (scLine >= 0)
+            send(SCI_MARKERADD, static_cast<uptr_t>(scLine), static_cast<sptr_t>(kBreakpointMarker));
+    }
+}
+
+void ScintillaEditorWidget::refreshDebugLine()
+{
+    // 对位 DebugEditorContribution 的 current-line decoration：
+    // 暂停行状态在 DebugModel，按本 uri 取；Scintilla marker 用 0 基。
     send(SCI_MARKERDELETEALL, static_cast<uptr_t>(kDebugLineMarker));
-    m_debugLine = line;
-    // 契约行号 1 基，0 = 清除；Scintilla marker 用 0 基。
+    if (!m_debug)
+        return;
+    const int line = m_debug->getModel().debugLine(modelUri());
     if (line > 0)
         send(SCI_MARKERADD, static_cast<uptr_t>(line - 1), static_cast<sptr_t>(kDebugLineMarker));
 }

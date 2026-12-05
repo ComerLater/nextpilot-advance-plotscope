@@ -535,6 +535,11 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // 读回面登记：对位基准 `serviceCollection.set(id, instance)`。
             m_serviceCollection->set(Extensions::ViewsService, static_cast<IViewsService *>(m_views));
             m_serviceCollection->set(Extensions::EditorService, static_cast<IEditorService *>(m_editor));
+            // IL0JGB：对位 VSCode `collection.set(IDebugService/ICodeEditorService, instance)`。
+            // DebugService 为进程单例；EditorPart 承载 ICodeEditorService（取聚焦/激活编辑器）。
+            m_serviceCollection->set(Extensions::DebugService, static_cast<IDebugService *>(&DebugService::instance()));
+            m_serviceCollection->set(Extensions::CodeEditorService,
+                                     static_cast<ICodeEditorService *>(m_parts.editor.get()));
             // IStatusbarService 接口读回面已在 startup() 早期（:231）就位，供 Starting contribution 取用。
             // 声明读回面在激活前就位：rebuild / declareViewToggleCommands 依赖它。
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);

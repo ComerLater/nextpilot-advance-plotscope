@@ -241,8 +241,8 @@ static int l_plot_render(lua_State *L)
     return luaL_error(L, "plot.render 由 toolbox 提供，scripting 不直连 Dataset");
 }
 
-// ===== py.*：全部经 script.py.* 意图路由到 ScriptModule
-// 的 PythonHandler——LuaEngine 本身不持有桥进程（机制唯一：与 app.call 同一条路）。
+// ===== py.*：全部经 script.py.* 走 executeCommand（与 app.call 同一条 commandService 通道）；
+// LuaEngine 本身不持有 Python 桥进程。
 
 // py.eval(code) -> 值
 static int l_py_eval(lua_State *L)

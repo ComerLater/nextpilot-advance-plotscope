@@ -5,6 +5,7 @@
 #include "../../../3rdparty/ads/src/DockManager.h"
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QTabWidget>
@@ -517,6 +518,35 @@ QList<QWidget *> EditorPart::groupWidgets(const EditorGroupView &group) const
             out.append(content);
     }
     return out;
+}
+
+ICodeEditor *EditorPart::getActiveCodeEditor() const
+{
+    // 对位 ICodeEditorService.getActiveCodeEditor()：激活组当前页签的编辑器。
+    const int idx = currentIndex();
+    if (idx < 0)
+        return nullptr;
+    const QList<QWidget *> w = widgets();
+    if (idx >= w.size() || !w[idx])
+        return nullptr;
+    return qobject_cast<ICodeEditor *>(w[idx]);
+}
+
+ICodeEditor *EditorPart::getFocusedCodeEditor() const
+{
+    // 对位 ICodeEditorService.getFocusedCodeEditor()：焦点所在的编辑器（可能在内部控件）。
+    QWidget *focus = QApplication::focusWidget();
+    if (!focus)
+        return nullptr;
+    for (const EditorGroupView &group : m_groups)
+        for (QWidget *content : groupWidgets(group))
+        {
+            if (!content || !(content == focus || content->isAncestorOf(focus)))
+                continue;
+            if (auto *editor = qobject_cast<ICodeEditor *>(content))
+                return editor;
+        }
+    return nullptr;
 }
 
 QList<QWidget *> EditorPart::widgets() const

@@ -2,6 +2,7 @@
 
 #include "workbench/browser/part.h"
 #include "workbench/common/editor/editorGroupModel.h"
+#include "workbench/services/editor/common/codeEditor.h"
 
 #include <QHash>
 #include <QIcon>
@@ -27,11 +28,17 @@ namespace nextpilot::plotscope::workbench {
 //
 // 中央区由若干 EditorGroupView 组成：每组一个停靠区、一条页签栏、一个当前页。
 // install() 建出首个常驻组；分裂出的组在最后一个页签关闭后回收。
-class EditorPart : public Part
+// 对位 VSCode CodeEditorService（editor/browser/services/codeEditorService.ts）：
+// 取聚焦/激活代码编辑器。本仓由 EditorPart 承载中央区页签，故在同一实现体上提供该视图服务。
+class EditorPart : public Part, public ICodeEditorService
 {
 public:
     EditorPart();
     ~EditorPart() override;
+
+    // ICodeEditorService（对位 getFocusedCodeEditor / getActiveCodeEditor）。
+    ICodeEditor *getFocusedCodeEditor() const override;
+    ICodeEditor *getActiveCodeEditor() const override;
 
     // 接管 ADS 管理器（借用，生命周期归 Layout）。
     void attach(ads::CDockManager *dock);

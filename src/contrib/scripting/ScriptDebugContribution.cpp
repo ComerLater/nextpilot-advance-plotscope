@@ -40,6 +40,8 @@ ScriptDebugContribution::ScriptDebugContribution(const ServicesAccessor &accesso
     using namespace nextpilot::plotscope;
     m_commands = accessor.get(workbench::Extensions::CommandService);
     m_log = accessor.get(workbench::Extensions::LogService);
+    m_codeEditors = accessor.get(workbench::Extensions::CodeEditorService);
+    m_debug = accessor.get(workbench::Extensions::DebugService);
     registerCommands();
     registerRibbon();
     m_registered = true;
@@ -47,19 +49,16 @@ ScriptDebugContribution::ScriptDebugContribution(const ServicesAccessor &accesso
 
 ScriptDebugContribution::~ScriptDebugContribution() { unregister(); }
 
-workbench::IDebugEditor *ScriptDebugContribution::activeEditor() const
+workbench::ICodeEditor *ScriptDebugContribution::activeEditor() const
 {
-    QWidget *focus = QApplication::focusWidget();
-    while (focus)
-    {
-        if (auto *editor = qobject_cast<workbench::IDebugEditor *>(focus))
-            return editor;
-        focus = focus->parentWidget();
-    }
-    return nullptr;
+    // 对位 VSCode ToggleBreakpointAction.run：getFocusedCodeEditor() || getActiveCodeEditor()。
+    if (!m_codeEditors)
+        return nullptr;
+    return m_codeEditors->getFocusedCodeEditor() ? m_codeEditors->getFocusedCodeEditor()
+                                                 : m_codeEditors->getActiveCodeEditor();
 }
 
-script::LuaEngine *ScriptDebugContribution::engineFor(workbench::IDebugEditor *editor)
+script::LuaEngine *ScriptDebugContribution::engineFor(workbench::ICodeEditor *editor)
 {
     if (!editor || !m_commands)
         return nullptr;
@@ -82,16 +81,21 @@ void ScriptDebugContribution::echo(const QString &text, const QString &level)
 
 void ScriptDebugContribution::runCurrent(bool debug)
 {
-    workbench::IDebugEditor *editor = activeEditor();
+    workbench::ICodeEditor *editor = activeEditor();
     script::LuaEngine *engine = engineFor(editor);
     if (!editor || !engine)
     {
         echo(QStringLiteral("没有聚焦的脚本编辑器"), QStringLiteral("warn"));
         return;
     }
-    const QByteArray source = editor->debugSource();
-    const QString name = editor->debugName();
-    const QSet<int> bps = QSet<int>(editor->breakpoints().begin(), editor->breakpoints().end());
+    // 对位 VSCode：源码取 ICodeEditor.getModel().getValue()，断点取 IDebugService/DebugModel。
+    const QByteArray source = editor->modelValue();
+    const QString uri = editor->modelUri();
+    const QString name = uri.section(QLatin1Char('/'), -1);
+    QSet<int> bps;
+    if (m_debug)
+        for (const auto &bp : m_debug->getModel().getBreakpoints({uri}))
+            bps.insert(bp.lineNumber);
     if (!debug)
     {
         const auto r = engine->runString(source, QStringLiteral("@%1").arg(name));
@@ -100,21 +104,53 @@ void ScriptDebugContribution::runCurrent(bool debug)
         return;
     }
 
-    // 调试模式：暂停时上报行/局部变量/调用栈进消息流（调试控制台按 level=debug 取），
-    // 并把暂停行写回编辑器高亮；控制命令作用于 m_pausedEngine。
+    // 调试模式：暂停时上报行/局部变量/调用栈进调试控制台（DebugPause 全量快照），
+    // 暂停行经 DebugModel 广播给编辑器画 current-line decoration；控制命令作用于 m_pausedEngine。
     m_pausedEngine = engine;
     const auto r = engine->runStringDebug(
         source, QStringLiteral("@%1").arg(name), bps,
-        [this, editor, name](const script::LuaEngine::DebugPause &pause) {
+        [this, uri, name](const script::LuaEngine::DebugPause &pause) {
             echo(QStringLiteral("暂停 @ %1:%2（%3）").arg(name).arg(pause.line).arg(pause.reason),
                  QStringLiteral("debug"));
-            editor->setDebugLine(pause.line);
+            // 局部变量：对位 VSCode 调试控制台变量视图（逐行 key = value）。
+            for (auto it = pause.locals.constBegin(); it != pause.locals.constEnd(); ++it)
+                echo(QStringLiteral("  %1 = %2").arg(it.key(), it.value().toString()), QStringLiteral("debug"));
+            // 调用栈：对位 VSCode Call Stack 视图（0 层在首）。
+            for (int i = 0; i < pause.stack.size(); ++i)
+                echo(QStringLiteral("  #%1 %2").arg(i).arg(pause.stack.at(i)), QStringLiteral("debug"));
+            if (m_debug)
+                m_debug->getModel().setDebugLine(uri, pause.line);
         },
         bps.isEmpty());
-    editor->setDebugLine(0);
+    if (m_debug)
+        m_debug->getModel().setDebugLine(uri, 0);
     m_pausedEngine = nullptr;
     if (!r)
         echo(QStringLiteral("调试失败: %1").arg(r.error().message), QStringLiteral("error"));
+}
+
+void ScriptDebugContribution::toggleBreakpoint()
+{
+    // 对位 VSCode ToggleBreakpointAction.run()：取聚焦编辑器 selectedLines 逐行增删断点。
+    workbench::ICodeEditor *editor = activeEditor();
+    if (!editor || !m_debug || !m_debug->canSetBreakpointsIn(editor->hasModel()))
+        return;
+    using namespace nextpilot::plotscope::workbench;
+    const QString uri = editor->modelUri();
+    DebugModel &model = m_debug->getModel();
+    for (int line : editor->selectedLines())
+    {
+        const auto existing = model.getBreakpoints({uri, line});
+        if (!existing.isEmpty())
+        {
+            for (const Breakpoint &bp : existing)
+                m_debug->removeBreakpoints(bp.id);
+        }
+        else
+        {
+            m_debug->addBreakpoints(uri, {line});
+        }
+    }
 }
 
 void ScriptDebugContribution::registerCommands()
@@ -136,10 +172,7 @@ void ScriptDebugContribution::registerCommands()
     // 本仓无 launch 配置，直接以 runCurrent(debug) 对齐两命令语义，不用 alias。
     reg(kDebugStart, [this]() { runCurrent(true); });
     reg(kDebugRun, [this]() { runCurrent(false); });
-    reg(kToggleBreakpoint, [this]() {
-        if (auto *editor = activeEditor())
-            editor->toggleBreakpoint(-1); // -1 = 当前光标行（widget 内解析）
-    });
+    reg(kToggleBreakpoint, [this]() { toggleBreakpoint(); });
 
     // 继续 / 单步（越过 / 进入 / 跳出）/ 停止：作用于当前暂停的 VM，不依赖焦点。
     reg(kDebugContinue, [this]() {

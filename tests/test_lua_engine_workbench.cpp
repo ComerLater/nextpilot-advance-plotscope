@@ -1,5 +1,5 @@
 // LuaEngine 在 Workbench Contribution 目标里的独立验收（doctest）：commands 通道 + 沙箱白名单。
-// 编辑器 provider 冒烟已迁到新机制调试测试（IDebugEditor 接缝），本测试只验引擎。
+// 编辑器接缝验收已迁到 test_script_debug.cpp（ICodeEditor 接缝 + DebugModel），本测试只验引擎。
 #include "doctest/doctest.h"
 
 #include "LuaEngine.h"

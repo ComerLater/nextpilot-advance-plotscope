@@ -117,8 +117,9 @@ private:
 };
 
 ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme,
-                                                 workbench::IStatusbarService *statusbar)
-    : m_theme(theme), m_statusbar(statusbar)
+                                                 workbench::IStatusbarService *statusbar,
+                                                 workbench::IDebugService *debug)
+    : m_theme(theme), m_statusbar(statusbar), m_debug(debug)
 {
     // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
@@ -161,6 +162,8 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
         return nullptr;
 
     auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar);
+    // 对位 VSCode BreakpointEditorContribution 注入 IDebugService：断点 decoration 由 DebugModel 驱动。
+    editor->setDebugService(m_debug);
     if (input->available())
         editor->applyModelText(input->text());
     wireDirtyCallback(editor);

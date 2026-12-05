@@ -1,7 +1,7 @@
 #pragma once
 
 #include "workbench/common/editor/editorInput.h"
-#include "workbench/common/editor/debugEditor.h"
+#include "workbench/services/editor/common/codeEditor.h"
 
 #include "ScintillaEditBase.h"
 
@@ -16,6 +16,8 @@ class QFileSystemWatcher;
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 class IStatusbarService;
+class IDebugService;
+class DebugModel;
 }
 
 namespace nextpilot::plotscope::scintillaeditor {
@@ -26,10 +28,10 @@ class ScintillaFindWidget;
 // 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐其它 customEditor
 // （save / dirty / 脏回调 / resource，见 ProtocolEditorProvider / PlotEditorProvider）。
 // 直接继承 ScintillaEditBase，不多包一层 QWidget。
-class ScintillaEditorWidget final : public ScintillaEditBase, public workbench::IDebugEditor
+class ScintillaEditorWidget final : public ScintillaEditBase, public workbench::ICodeEditor
 {
     Q_OBJECT
-    Q_INTERFACES(nextpilot::plotscope::workbench::IDebugEditor)
+    Q_INTERFACES(nextpilot::plotscope::workbench::ICodeEditor)
 public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
@@ -64,13 +66,19 @@ public:
     // 从焦点控件向上找所属的 Scintilla 编辑器（命令层用；focus 可能在内部控件）。
     static ScintillaEditorWidget *fromFocus(QWidget *focus);
 
-    // ---- IDebugEditor（对位 VSCode IDebugEditorContribution）----
-    QByteArray debugSource() const override;
-    QString debugName() const override;
-    bool toggleBreakpoint(int line) override;
-    bool hasBreakpoint(int line) const override;
-    QList<int> breakpoints() const override;
-    void setDebugLine(int line) override;
+    // ---- ICodeEditor（对位 VSCode editorBrowser.ts ICodeEditor 的调试所需子集）----
+    bool hasModel() const override;
+    QString modelUri() const override;
+    QByteArray modelValue() const override;
+    int currentLine() const override;
+    QList<int> selectedLines() const override;
+
+    // ---- 调试视图（对位 VSCode BreakpointEditorContribution / current-line decoration）----
+    // 断点状态归 DebugModel；本 widget 仅监听 didChangeBreakpoints 画/清 decoration。
+    // 经 provider 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
+    void setDebugService(nextpilot::plotscope::workbench::IDebugService *debug);
+    void refreshBreakpoints();
+    void refreshDebugLine();
 
     // 查找/替换（对位 VSCode FindController）：flags 为 SCFIND_* 组合（大小写/全词）。
     // find 命中后选中并返回 true；循环查找（到底从头续查）。
@@ -112,9 +120,11 @@ private:
     QElapsedTimer m_internalWriteTimer;
     qint64 m_lastInternalWriteMs = -1;
 
-    // 调试断点行（1 起）。marker 0=断点、1=暂停行；margin 2=断点栏。
-    QSet<int> m_breakpoints;
-    int m_debugLine = 0;
+    // 调试视图：marker 0=断点、1=暂停行；margin 2=断点栏。
+    // 断点集合归 DebugModel（对位 VSCode）；本 widget 只持服务指针画 decoration。
+    nextpilot::plotscope::workbench::IDebugService *m_debug = nullptr;
+    QMetaObject::Connection m_breakpointsConnection;
+    QMetaObject::Connection m_debugLineConnection;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

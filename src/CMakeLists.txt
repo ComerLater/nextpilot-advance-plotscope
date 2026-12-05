@@ -174,6 +174,7 @@ add_subdirectory(minimal/platform/keybinding)
 add_subdirectory(minimal/platform/commands)
 # 菜单标识与注册（MenuId / MenuRegistry）：源与构建定义同处 platform/actions/common。
 add_subdirectory(minimal/platform/actions)
+add_subdirectory(minimal/workbench/contrib/debug/common)
 
 # schema 契约与渲染：ParamSpec metadata -> FormSchema -> QWidget。
 add_subdirectory(minimal/platform/theme)
@@ -270,7 +271,7 @@ add_library(ps_minimal INTERFACE)
 target_include_directories(ps_minimal INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ps_minimal INTERFACE
     ps_workbench_browser ps_workbench_theme ps_base_browser ps_workbench_actions
-    ps_configuration ps_log ps_statusbar ps_commands ps_contextkey ps_keybinding ps_product ps_actions ps_contributions ps_views ps_workbench_common
+    ps_configuration ps_log ps_statusbar ps_commands ps_contextkey ps_keybinding ps_product ps_actions ps_debug ps_contributions ps_views ps_workbench_common
     ps_instantiation ps_foundation ps_editor_group_model
     ps_workspace ps_environment ps_storage ps_notification ps_dialogs ps_telemetry
     ads::ads SARibbonBar::SARibbonBar

@@ -61,6 +61,9 @@ LAYER_EXACT = {
     "ps_workbench_common": 3,
     "ps_actions": 3,
     "ps_contributions": 3,
+    # debug common 契约（State/Breakpoint/DebugModel/IDebugService，对位 VSCode debug/common）；
+    # 与 ps_actions 同属 L3 工作台契约层，被 L4 scripting/scintillaeditor contrib 消费。
+    "ps_debug": 3,
     "ps_workbench_actions": 3,
     "ps_statusbar": 3,
     "ps_host": 3,

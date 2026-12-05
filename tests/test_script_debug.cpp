@@ -1,9 +1,11 @@
-// IL0JGB：Lua 脚本调试贡献验收（doctest）。
-// 覆盖三件事：
-//   1. VSCode 原生 debug 命令 id 由 ScriptDebugContribution 注册（逐字对齐 debugCommands.ts）；
-//   2. Ribbon 呈现与菜单项按 owner 登记/撤销（对位 VSCode contributes.commands/menus）；
-//   3. Scintilla 编辑器实现 IDebugEditor 调试接缝（断点 1 基 / 当前行 / 暂停行）。
-// 命令 id 与接口都是对位基准的公开契约，测试只经公开 API 断言，不碰实现细节。
+// IL0JGB：Lua 脚本调试贡献验收（doctest，全部按 VSCode 1:1 机制）。
+// 覆盖：
+//   1. VSCode 原生 debug 命令 id 由 ScriptDebugContribution 注册并可撤销（逐字对齐 debugCommands.ts）；
+//   2. Ribbon 呈现/菜单项按 owner 登记撤销（对位 contributes.commands/menus）；
+//   3. Scintilla 编辑器实现 ICodeEditor 接缝（getModel/getPosition/getSelections 子集，1 基）；
+//   4. 断点状态归 DebugModel：ICodeEditor selectedLines → addBreakpoints/removeBreakpoints/getBreakpoints；
+//   5. toggleBreakpoint 命令对位 VSCode ToggleBreakpointAction.run（逐行增删，经 ICodeEditorService 取编辑器）。
+// 命令 id 与接口均对位基准公开契约，测试只经公开 API 断言。
 
 #include "doctest/doctest.h"
 
@@ -13,7 +15,8 @@
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/log/common/logService.h"
-#include "workbench/common/editor/debugEditor.h"
+#include "workbench/contrib/debug/common/debugModel.h"
+#include "workbench/services/editor/common/codeEditor.h"
 
 #include <QApplication>
 #include <QFile>
@@ -38,8 +41,36 @@ public:
     }
 };
 
-// 进程级命令表是单例；某条命令是否由本 contribution 注册，用注册前后的 hasHandler 差量判定。
-// 命令 id 逐字对齐 VSCode debugCommands.ts:72-73 / debugBrowser.ts。
+// 测试用 IDebugService：持有真实 DebugModel（断点状态唯一源），对位 DebugService 的断点入口。
+class FakeDebugService final : public workbench::IDebugService
+{
+public:
+    workbench::State state() const override { return workbench::State::Inactive; }
+    workbench::DebugModel &getModel() override { return m_model; }
+    const workbench::DebugModel &getModel() const override { return m_model; }
+    QVector<workbench::Breakpoint> addBreakpoints(const QString &uri, const QVector<int> &lines) override
+    {
+        return m_model.addBreakpoints(uri, lines);
+    }
+    void removeBreakpoints(const QString &id) override { m_model.removeBreakpoints(id); }
+    bool canSetBreakpointsIn(bool hasModel) const override { return m_model.canSetBreakpointsIn(hasModel); }
+
+private:
+    workbench::DebugModel m_model;
+};
+
+// 测试用 ICodeEditorService：注入一个当前编辑器（对位 getFocusedCodeEditor/getActiveCodeEditor）。
+class FakeCodeEditorService final : public workbench::ICodeEditorService
+{
+public:
+    explicit FakeCodeEditorService(workbench::ICodeEditor *editor) : m_editor(editor) {}
+    workbench::ICodeEditor *getFocusedCodeEditor() const override { return m_editor; }
+    workbench::ICodeEditor *getActiveCodeEditor() const override { return m_editor; }
+
+private:
+    workbench::ICodeEditor *m_editor = nullptr;
+};
+
 const char *const kDebugCommandIds[] = {
     "workbench.action.debug.start",    "workbench.action.debug.run",           "workbench.action.debug.continue",
     "workbench.action.debug.stepOver", "workbench.action.debug.stepInto",      "workbench.action.debug.stepOut",
@@ -52,20 +83,23 @@ TEST_CASE("script_debug: VSCode debug 命令与 Ribbon 由 contribution 注册�
 {
     FakeCommandService fake;
     log::LogService log;
+    FakeDebugService debug;
+    FakeCodeEditorService codeEditors(nullptr);
     auto collection = std::make_shared<ServiceCollection>();
     commands::ICommandService *commandService = &fake;
     collection->set(workbench::Extensions::CommandService, commandService);
     collection->set(workbench::Extensions::LogService, &log);
+    collection->set(workbench::Extensions::DebugService, static_cast<workbench::IDebugService *>(&debug));
+    collection->set(workbench::Extensions::CodeEditorService,
+                    static_cast<workbench::ICodeEditorService *>(&codeEditors));
     InstantiationService services(collection);
 
-    // 记录注册前状态：命令可能被别的 target 注册过，用差量判定本 contribution 的登记。
     QHash<QString, bool> before;
     for (const char *id : kDebugCommandIds)
         before[QString::fromLatin1(id)] = commands::commandsRegistry().hasHandler(QString::fromLatin1(id));
 
     {
         contrib::scripting::ScriptDebugContribution contribution(services.accessor());
-
         for (const char *id : kDebugCommandIds)
         {
             const QString qid = QString::fromLatin1(id);
@@ -74,13 +108,11 @@ TEST_CASE("script_debug: VSCode debug 命令与 Ribbon 由 contribution 注册�
             CHECK(meta != nullptr);
             CHECK(meta->provider == QStringLiteral("core.scriptDebug"));
         }
-        // Ribbon 页/组与菜单项按 owner 登记。
         const auto items =
             workbench::menuRegistry().getMenuItems(workbench::MenuId::menubar(QStringLiteral("ribbon.page.script")));
         CHECK(!items.isEmpty());
     }
 
-    // dispose 后：本 contribution 新增的命令被撤销；原本就有的保持原状。
     for (const char *id : kDebugCommandIds)
     {
         const QString qid = QString::fromLatin1(id);
@@ -88,7 +120,7 @@ TEST_CASE("script_debug: VSCode debug 命令与 Ribbon 由 contribution 注册�
     }
 }
 
-TEST_CASE("script_debug: Scintilla 编辑器实现 IDebugEditor 调试接缝（行号 1 基）")
+TEST_CASE("script_debug: Scintilla 实现 ICodeEditor 接缝 + DebugModel 断点状态（1 基）")
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     static int argc = 1;
@@ -107,24 +139,91 @@ TEST_CASE("script_debug: Scintilla 编辑器实现 IDebugEditor 调试接缝（�
     workbench::IResourceEditorInput ref{path, QStringLiteral("text/x-lua"), QStringLiteral("debug.lua")};
     scintillaeditor::ScintillaEditorWidget editor(nullptr, ref);
 
-    auto *dbg = qobject_cast<workbench::IDebugEditor *>(&editor);
-    REQUIRE(dbg != nullptr);
-    CHECK(dbg->debugName() == QStringLiteral("debug.lua"));
-    CHECK(dbg->debugSource().contains("local a = 1"));
+    // ICodeEditor 接缝：getModel().uri / getValue / getPosition().lineNumber / getSelections()。
+    auto *code = qobject_cast<workbench::ICodeEditor *>(&editor);
+    REQUIRE(code != nullptr);
+    CHECK(code->hasModel());
+    CHECK(code->modelUri() == path);
+    CHECK(code->modelValue().contains("local a = 1"));
+    editor.send(SCI_GOTOPOS, 24); // 第 3 行起点
+    CHECK(code->currentLine() == 3);
+    CHECK(code->selectedLines() == QList<int>{3});
 
-    // 断点 1 基：切第 2 行 → 查询/枚举命中；再切 → 取消。
-    CHECK(dbg->toggleBreakpoint(2));
-    CHECK(dbg->hasBreakpoint(2));
-    CHECK(dbg->breakpoints() == QList<int>{2});
-    CHECK(!dbg->toggleBreakpoint(2));
-    CHECK(!dbg->hasBreakpoint(2));
+    // 断点状态归 DebugModel（对位 VSCode）：addBreakpoints/getBreakpoints/removeBreakpoints。
+    FakeDebugService debug;
+    using namespace nextpilot::plotscope::workbench;
+    const auto added = debug.addBreakpoints(code->modelUri(), {2, 3});
+    CHECK(added.size() == 2);
+    CHECK(debug.getModel().getBreakpoints({code->modelUri(), 2}).size() == 1);
+    CHECK(debug.getModel().getBreakpoints({code->modelUri(), 3}).size() == 1);
+    // 幂等：同 uri+行号重复 add 不新增。
+    debug.addBreakpoints(code->modelUri(), {2});
+    CHECK(debug.getModel().getBreakpoints({code->modelUri()}).size() == 2);
+    // 按 id 删除。
+    debug.removeBreakpoints(added[0].id);
+    CHECK(debug.getModel().getBreakpoints({code->modelUri(), 2}).isEmpty());
 
-    // -1 = 当前光标行：光标置第 3 行起点（offset 24）→ 切断点命中第 3 行。
-    editor.send(SCI_GOTOPOS, 24);
-    CHECK(dbg->toggleBreakpoint(-1));
-    CHECK(dbg->hasBreakpoint(3));
+    // widget 监听 DebugModel 变更画断点 decoration：注入后 refreshBreakpoints 触发（不抛错）。
+    editor.setDebugService(&debug);
+    // 当前暂停行状态归 DebugModel（对位 current-line decoration）。
+    debug.getModel().setDebugLine(code->modelUri(), 3);
+    CHECK(debug.getModel().debugLine(code->modelUri()) == 3);
+    debug.getModel().setDebugLine(code->modelUri(), 0);
+    CHECK(debug.getModel().debugLine(code->modelUri()) == 0);
+}
 
-    // 暂停行 1 基高亮，0 清除；两次调用不抛错。
-    dbg->setDebugLine(3);
-    dbg->setDebugLine(0);
+TEST_CASE("script_debug: toggleBreakpoint 命令对位 VSCode ToggleBreakpointAction.run")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "ps_test_script_debug2";
+    static char *argv[] = {arg0, nullptr};
+    static QApplication app2(argc, argv);
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.path() + QStringLiteral("/bp.lua");
+    {
+        QFile f(path);
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write("local a = 1\nlocal b = 2\n");
+    }
+    workbench::IResourceEditorInput ref{path, QStringLiteral("text/x-lua"), QStringLiteral("bp.lua")};
+    scintillaeditor::ScintillaEditorWidget editor(nullptr, ref);
+    editor.send(SCI_GOTOPOS, 12); // 第 2 行起点
+    auto *code = qobject_cast<workbench::ICodeEditor *>(&editor);
+    REQUIRE(code != nullptr);
+    CHECK(code->currentLine() == 2);
+
+    FakeCommandService fake;
+    log::LogService log;
+    FakeDebugService debug;
+    FakeCodeEditorService codeEditors(code);
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::LogService, &log);
+    collection->set(workbench::Extensions::DebugService, static_cast<workbench::IDebugService *>(&debug));
+    collection->set(workbench::Extensions::CodeEditorService,
+                    static_cast<workbench::ICodeEditorService *>(&codeEditors));
+    InstantiationService services(collection);
+    editor.setDebugService(&debug);
+
+    {
+        contrib::scripting::ScriptDebugContribution contribution(services.accessor());
+        const QString id = QStringLiteral("editor.debug.action.toggleBreakpoint");
+        auto cmd = commands::commandsRegistry().getCommand(id);
+        // 显式检查（clang-tidy bugprone-unchecked-optional-access 不识别 doctest 的 REQUIRE）。
+        if (!cmd.has_value())
+        {
+            FAIL("toggleBreakpoint 命令未注册");
+            return;
+        }
+
+        // 执行：当前行（2）应加入断点。
+        cmd->handler(services.accessor(), {});
+        CHECK(debug.getModel().getBreakpoints({path, 2}).size() == 1);
+        // 再执行：同行断点被删除（对位基准 toggle 语义）。
+        cmd->handler(services.accessor(), {});
+        CHECK(debug.getModel().getBreakpoints({path, 2}).isEmpty());
+    }
 }

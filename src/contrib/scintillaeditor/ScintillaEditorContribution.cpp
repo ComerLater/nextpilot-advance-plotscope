@@ -5,6 +5,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
+#include "workbench/contrib/debug/common/debugModel.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
@@ -71,7 +72,9 @@ ScintillaEditorContribution::ScintillaEditorContribution(
                                               workbench::StatusbarAlignment::RIGHT);
     }
 
-    m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar);
+    // 对位 VSCode BreakpointEditorContribution 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
+    auto *debug = accessor.get(workbench::Extensions::DebugService);
+    m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug);
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
 

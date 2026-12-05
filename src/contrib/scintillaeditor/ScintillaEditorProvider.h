@@ -9,6 +9,7 @@
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 class IStatusbarService;
+class IDebugService;
 }
 
 namespace nextpilot::plotscope::scintillaeditor {
@@ -22,7 +23,8 @@ class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::Cu
 {
 public:
     explicit ScintillaEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme,
-                                     nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr);
+                                     nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
+                                     nextpilot::plotscope::workbench::IDebugService *debug = nullptr);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
@@ -47,6 +49,7 @@ private:
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    nextpilot::plotscope::workbench::IDebugService *m_debug = nullptr;
     // 资源键（resource + mime）→ 共享输入 + 视图（同资源多组视图共用一份模型）。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     QHash<QString, QList<QPointer<ScintillaEditorWidget>>> m_widgets;

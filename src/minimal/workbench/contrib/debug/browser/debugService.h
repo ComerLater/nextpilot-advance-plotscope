@@ -13,54 +13,42 @@
 //     本骨架不注册空实现（避免死代码）；
 //   - 基准 Promise → 同步承载，Event → Qt 信号，IDebugSession → 不透明句柄（语言差异）。
 
+#include "workbench/contrib/debug/common/debugModel.h"
+
 #include <QObject>
 #include <QString>
+#include <QVector>
 
 namespace nextpilot::plotscope::workbench {
 
-// 对位基准 debug.ts:217 State（四值，顺序一致）。
-enum class State
-{
-    Inactive = 0,
-    Initializing = 1,
-    Stopped = 2,
-    Running = 3
-};
-
-// 对位基准 debug.ts:224 getStateLabel。
-inline QString getStateLabel(State state)
-{
-    switch (state)
-    {
-        case State::Initializing: return QStringLiteral("initializing");
-        case State::Stopped: return QStringLiteral("stopped");
-        case State::Running: return QStringLiteral("running");
-        default: return QStringLiteral("inactive");
-    }
-}
-
-// 对位基准 IDebugSession（不透明会话句柄，C++ 侧只承载 id + 名称）。
-struct IDebugSession
-{
-    QString id;
-    QString name;
-};
+// State / getStateLabel / IDebugSession / IDebugService 接口已下沉到 common/debugModel.h
+// （基准它们本就在 debug.ts common）；本头只承载 DebugService 实现（对位 browser/debugService.ts）。
 
 // 对位基准 IDebugService（debug.ts:1154）。C++ 承载：进程级单例 instance()
 // （同 markerService 惯例），Event → Qt 信号，Promise → 同步返回。
-class DebugService : public QObject
+class DebugService : public QObject, public IDebugService
 {
     Q_OBJECT
 public:
     static DebugService &instance();
 
     // 对位基准 IDebugService.state：当前无会话，恒 Inactive。
-    State state() const { return m_state; }
+    State state() const override { return m_state; }
 
     // 对位基准 IDebugService 会话入口骨架：当前无 DAP 后端，start 不建立真实会话，
     // 仅切换状态并发出生命周期信号，供 repl/状态视图订阅；lua 调试器接入后替换为真实会话。
     bool startSession(const QString &name);
     void stopSession();
+
+    // IL0JGB：lua 调试器接入，补 IDebugService 源码断点子集（接口声明见 common/debugModel.h）。
+    DebugModel &getModel() override { return m_model; }
+    const DebugModel &getModel() const override { return m_model; }
+    QVector<Breakpoint> addBreakpoints(const QString &uri, const QVector<int> &lineNumbers) override
+    {
+        return m_model.addBreakpoints(uri, lineNumbers);
+    }
+    void removeBreakpoints(const QString &id) override { m_model.removeBreakpoints(id); }
+    bool canSetBreakpointsIn(bool hasModel) const override { return m_model.canSetBreakpointsIn(hasModel); }
 
 Q_SIGNALS:
     // 对位基准 onDidChangeState: Event<State>。
@@ -77,6 +65,7 @@ private:
 
     State m_state = State::Inactive;
     IDebugSession m_current;
+    DebugModel m_model; // 对位 IDebugService.model：断点集合唯一源
 };
 
 } // namespace nextpilot::plotscope::workbench
