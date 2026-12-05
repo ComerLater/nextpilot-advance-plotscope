@@ -1,5 +1,9 @@
 #include "PlotEditorWidget.h"
 
+#include "PlaybackEngine.h"
+#include "TimelineWidget.h"
+#include "ViewState.h"
+#include "GridPickPopup.h"
 #include "fastplot/Axes.h"
 #include "fastplot/Figure.h"
 #include "fastplot/Line.h"
@@ -8,11 +12,25 @@
 #include "fastplot/PlotData.h"
 #include "fastplot/Viewport.h"
 #include "fastplot/Zoomer.h"
+#include "fastplot/AttitudeIndicator.h"
+#include "fastplot/CompassRose.h"
+#include "fastplot/DialGauge.h"
+#include "fastplot/Bar.h"
+#include "fastplot/Histogram.h"
+#include "fastplot/Spectrum.h"
+#include "fastplot/TrackPlot.h"
+#include "fastplot/Trajectory3D.h"
+#include "fastplot/WaterfallPlot.h"
+#include "fastplot/Instrument.h"
 #include "platform/theme/common/themeService.h"
 
+#include <QContextMenuEvent>
 #include <QEvent>
 #include <QFile>
 #include <QFocusEvent>
+#include <QMenu>
+#include <QAction>
+#include <QCursor>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -78,6 +96,12 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     m_plotTabs->tabBar()->setElideMode(Qt::ElideRight);
     root->addWidget(m_plotTabs, 1);
 
+    // 播放控制：会话级时间游标 + 底部时间条。有数据时亮出（老 GUI 能力迁入）。
+    m_playback = new PlaybackEngine(this);
+    m_timeline = new TimelineWidget(m_playback, this);
+    m_timeline->setVisible(false);
+    root->addWidget(m_timeline, 0);
+
     m_sampleX.resize(64);
     m_sampleY.resize(64);
     for (int i = 0; i < 64; ++i)
@@ -120,15 +144,34 @@ void PlotEditorWidget::markDirty(bool dirty)
 
 void PlotEditorWidget::renderDocument(const QJsonObject &doc)
 {
+    // 拆除旧页期间屏蔽事件过滤器对 currentAxes() 的访问（见 m_rebuilding 注释）。
+    struct RebuildGuard
+    {
+        bool &flag;
+        explicit RebuildGuard(bool &f) : flag(f) { flag = true; }
+        ~RebuildGuard() { flag = false; }
+    } guard(m_rebuilding);
+
     // 重建文档内页签：ArrayData 是非拥有视图，曲线只存裸指针。
     // 顺序要紧——先拆掉旧 Figure（曲线随之析构），再清 m_curveData，
     // 最后逐页造新 Figure 并把新数据 push_back 进 deque（尾部追加不搬动旧元素）。
-    m_plotTabs->clear();
+    // QTabWidget::clear() 只移除页签、不删除 widget——必须显式 delete 每一页，
+    // 否则每次重渲染都泄漏一整套 Figure/Instrument（曲线/仪表还持着旧数据指针）。
+    while (m_plotTabs->count() > 0)
+    {
+        QWidget *old = m_plotTabs->widget(0);
+        m_plotTabs->removeTab(0);
+        delete old;
+    }
     m_pages.clear();
     m_curveData.clear();
+    m_instrumentData.clear();
+    m_realData.clear();
     m_interactions.clear();
     m_abStates.clear();
     m_bookmarks.clear();
+    qDeleteAll(m_viewStates);
+    m_viewStates.clear();
 
     const QJsonArray pages = doc.value(QStringLiteral("pages")).toArray();
     int pageIndex = 0;
@@ -153,11 +196,7 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
             canvases.append(QJsonObject()); // 空布局也显示一个空坐标系
 
         for (int ci = 0; ci < canvases.size(); ++ci)
-        {
-            fastplot::Axes *axes = (ci == 0) ? figure->axes() : figure->addAxes();
-            renderCanvas(axes, canvases.at(ci), pageIndex * 100 + ci);
-            attachInteractions(axes);
-        }
+            renderView(figure, canvases.at(ci), pageIndex * 100 + ci);
         for (int ai = 0; ai < figure->axesCount(); ++ai)
             figure->axesAt(ai)->replot();
 
@@ -166,6 +205,11 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         m_pages.append(figure);
         m_abStates.append(ABState{});
         m_bookmarks.append(QVector<QVariant>());
+        auto *viewState = new ViewState(this);
+        if (fastplot::Axes *axes = figure->axes())
+            viewState->resetBaseline({axes->viewport().xLower(), axes->viewport().xUpper(), axes->viewport().yLower(),
+                                      axes->viewport().yUpper()});
+        m_viewStates.append(viewState);
         ++pageIndex;
     }
 }
@@ -203,6 +247,106 @@ fastplot::Axes *PlotEditorWidget::currentAxes() const
     return figure ? figure->axes() : nullptr;
 }
 
+QWidget *PlotEditorWidget::currentPrimaryView() const
+{
+    fastplot::Figure *figure = currentFigure();
+    return figure ? figure->primaryView() : nullptr;
+}
+
+int PlotEditorWidget::currentSampleCount() const
+{
+    fastplot::Axes *axes = currentAxes();
+    return axes && axes->curveCount() > 0 && axes->curveAt(0).data() ? static_cast<int>(axes->curveAt(0).data()->size())
+                                                                     : 0;
+}
+
+// ---- 播放组：会话级时间游标（迁入的老 GUI 能力，纯逻辑无老门面）----
+void PlotEditorWidget::setPlaybackRange(double lo, double hi)
+{
+    m_playback->setRange(lo, hi);
+    m_timeline->setVisible(hi > lo);
+}
+void PlotEditorWidget::play() { m_playback->play(); }
+void PlotEditorWidget::pause() { m_playback->pause(); }
+void PlotEditorWidget::togglePlay() { m_playback->togglePlay(); }
+void PlotEditorWidget::setCurrentTime(double t) { m_playback->setCurrentTime(t); }
+void PlotEditorWidget::stepForward() { m_playback->setCurrentTime(m_playback->currentTime() + m_playback->step()); }
+void PlotEditorWidget::setLooping(bool looping) { m_playback->setLooping(looping); }
+void PlotEditorWidget::setPlaybackRate(double rate) { m_playback->setRate(rate); }
+bool PlotEditorWidget::isPlaying() const { return m_playback->isPlaying(); }
+bool PlotEditorWidget::isLooping() const { return m_playback->isLooping(); }
+QObject *PlotEditorWidget::playbackEngine() const { return m_playback; }
+
+// ---- 视图撤销（迁入的 ViewState 能力，按页维护视口范围历史）----
+void PlotEditorWidget::recordViewState()
+{
+    const int cur = currentPlotPage();
+    fastplot::Axes *axes = currentAxes();
+    if (cur < 0 || cur >= m_viewStates.size() || !axes)
+        return;
+    ViewState::Range r{axes->viewport().xLower(), axes->viewport().xUpper(), axes->viewport().yLower(),
+                       axes->viewport().yUpper()};
+    m_viewStates[cur]->record(r);
+}
+
+bool PlotEditorWidget::canUndoView() const
+{
+    const int cur = currentPlotPage();
+    return cur >= 0 && cur < m_viewStates.size() && m_viewStates.at(cur)->canUndo();
+}
+
+bool PlotEditorWidget::undoViewState()
+{
+    const int cur = currentPlotPage();
+    fastplot::Axes *axes = currentAxes();
+    if (cur < 0 || cur >= m_viewStates.size() || !axes)
+        return false;
+    ViewState::Range r;
+    if (!m_viewStates[cur]->takeUndo(&r))
+        return false;
+    axes->setXRange(r.xLo, r.xHi);
+    axes->setYRange(r.yLo, r.yHi);
+    axes->replot();
+    return true;
+}
+
+// ---- 工作区快照撤销：整文档 QJsonObject 栈（对位老 WorkspaceHistory，纯契约内）----
+void PlotEditorWidget::pushDocumentUndo()
+{
+    if (m_documentUndo.size() >= 64)
+        m_documentUndo.removeFirst();
+    m_documentUndo.append(m_document); // QJsonObject 隐式共享，浅拷贝安全
+}
+
+bool PlotEditorWidget::canUndoDocument() const { return !m_documentUndo.isEmpty(); }
+
+bool PlotEditorWidget::undoDocument()
+{
+    if (m_documentUndo.isEmpty())
+        return false;
+    m_document = m_documentUndo.takeLast();
+    const int cur = qBound(0, currentPlotPage(), m_document.value(QStringLiteral("pages")).toArray().size() - 1);
+    renderDocument(m_document); // 内部 guard 屏蔽重建期事件过滤器
+    setCurrentPlotPage(cur);
+    markDirty(true);
+    return true;
+}
+
+// ---- 网格选择弹窗（迁入的 GridPickPopup 能力）----
+void PlotEditorWidget::pickGridLayout()
+{
+    int rows = 1, cols = 1;
+    // 从当前页 axes 数反推一个近似规格作为弹窗初值。
+    if (fastplot::Figure *figure = currentFigure())
+    {
+        const int n = figure->axesCount();
+        cols = qMax(1, static_cast<int>(qCeil(qSqrt(static_cast<double>(n)))));
+        rows = qMax(1, (n + cols - 1) / cols);
+    }
+    if (execGridPick(this, QCursor::pos(), rows, cols, &rows, &cols))
+        setGridLayout(rows, cols);
+}
+
 // ---- 交互三件套：直接用库组件，parent=Axes 随页析构，不碰老 Interaction ----
 void PlotEditorWidget::attachInteractions(fastplot::Axes *axes)
 {
@@ -230,6 +374,9 @@ void PlotEditorWidget::attachInteractions(fastplot::Axes *axes)
 
 bool PlotEditorWidget::eventFilter(QObject *watched, QEvent *event)
 {
+    // 重建期间旧 Figure 正在析构，currentAxes() 可能指向失效对象，一律放行。
+    if (m_rebuilding)
+        return QWidget::eventFilter(watched, event);
     // Ctrl+左键：A/B；Shift+左键：时间书签；Esc：清 A/B。
     // 只转给当前 Axes，其它事件交回库组件（Zoomer/Panner/Picker）。
     auto *axes = qobject_cast<fastplot::Axes *>(watched);
@@ -264,6 +411,34 @@ bool PlotEditorWidget::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+// 右键上下文菜单：对位老架构 AxesView 的右键操作，全部调本 widget 的命令方法，
+// 不经过 Intent/门面；菜单项是视图内部行为，与 Ribbon 命令共享同一套底层能力。
+void PlotEditorWidget::contextMenuEvent(QContextMenuEvent *event)
+{
+    if (m_rebuilding)
+        return;
+    QMenu menu(this);
+    auto add = [&menu](const QString &label, auto slot) {
+        QAction *a = menu.addAction(label);
+        QObject::connect(a, &QAction::triggered, slot);
+    };
+    add(QStringLiteral("A/B 测量"), [this] { toggleAB(); });
+    add(QStringLiteral("时间书签"), [this] { addBookmark(); });
+    menu.addSeparator();
+    add(QStringLiteral("放大"), [this] { zoomIn(); });
+    add(QStringLiteral("缩小"), [this] { zoomOut(); });
+    add(QStringLiteral("自适应"), [this] { autoScale(); });
+    add(QStringLiteral("撤销视图"), [this] { undoViewState(); });
+    menu.addSeparator();
+    add(QStringLiteral("网格布局…"), [this] { pickGridLayout(); });
+    add(QStringLiteral("左右拆分"), [this] { splitHorizontal(); });
+    add(QStringLiteral("上下拆分"), [this] { splitVertical(); });
+    menu.addSeparator();
+    add(QStringLiteral("新建页"), [this] { newPage(); });
+    add(QStringLiteral("删除页"), [this] { closeCurrentPage(); });
+    menu.exec(event->globalPos());
+}
+
 void PlotEditorWidget::refreshReadout(fastplot::Axes *axes, double x)
 {
     if (!axes || axes->curveCount() == 0)
@@ -290,6 +465,8 @@ void PlotEditorWidget::refreshReadout(fastplot::Axes *axes, double x)
     }
     const QString header = QStringLiteral("t = %1 s").arg(x, 0, 'f', 3);
     axes->setCursorReadout(x, true, false, header, rows);
+    if (m_cursorTimeCallback)
+        m_cursorTimeCallback(x);
 }
 
 void PlotEditorWidget::applyAB(fastplot::Axes *axes, double a, double b, bool hasB)
@@ -497,6 +674,7 @@ int PlotEditorWidget::bookmarkCount() const
 // ---- 页面组：操作文档 pages[] 后重渲染，脏标记置位 ----
 void PlotEditorWidget::newPage()
 {
+    pushDocumentUndo();
     QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
     QJsonObject canvas;
     canvas.insert(QStringLiteral("id"), QStringLiteral("c"));
@@ -518,6 +696,7 @@ void PlotEditorWidget::newPage()
 
 void PlotEditorWidget::closeCurrentPage()
 {
+    pushDocumentUndo();
     const int cur = currentPlotPage();
     QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
     if (cur < 0 || cur >= pages.size() || pages.size() <= 1)
@@ -585,6 +764,7 @@ void PlotEditorWidget::splitVertical()
 // ---- 图表类型组：改当前页 canvas 的 viewType 并重渲染 ----
 void PlotEditorWidget::setChartType(const QString &kind)
 {
+    pushDocumentUndo();
     const int cur = currentPlotPage();
     QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
     if (cur < 0 || cur >= pages.size() || kind.isEmpty())
@@ -621,6 +801,168 @@ bool PlotEditorWidget::screenshot(const QString &path)
     return exportPng(path);
 }
 
+bool PlotEditorWidget::isInstrumentType(const QString &viewType)
+{
+    static const QStringList kInstrumentTypes = {
+        QStringLiteral("horizon"), QStringLiteral("attitude"),  QStringLiteral("compass"),
+        QStringLiteral("gauge"),   QStringLiteral("bar"),       QStringLiteral("histogram"),
+        QStringLiteral("fft"),     QStringLiteral("traj3d"),    QStringLiteral("map"),
+        QStringLiteral("track"),   QStringLiteral("surface3d"), QStringLiteral("waterfall"),
+    };
+    return kInstrumentTypes.contains(viewType);
+}
+
+void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &canvas, int index)
+{
+    if (!figure)
+        return;
+    const QString viewType = canvas.value(QStringLiteral("viewType")).toString();
+    const QString title = canvas.value(QStringLiteral("title")).toString();
+    const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);
+    const QColor bg = m_theme ? m_theme->color(QStringLiteral("editor.background")) : QColor(0x10, 0x16, 0x1c);
+
+    if (!isInstrumentType(viewType))
+    {
+        // 坐标系类：timeseries / xy / scatter（都走 Axes+Line）。
+        fastplot::Axes *axes = (figure->primaryView() == nullptr && figure->axesCount() > 0 && index % 100 == 0)
+                                   ? figure->axes()
+                                   : figure->addAxes();
+        figure->setPrimaryView(nullptr);
+        renderCanvas(axes, canvas, index);
+        attachInteractions(axes);
+        return;
+    }
+
+    // 仪表类：优先用 resolveSamples 取真实/演示数据，装进对应 Instrument 组件。
+    auto pushData = [this](const double *x, const double *y, qsizetype n) -> const fastplot::ArrayData * {
+        m_instrumentData.push_back(fastplot::ArrayData(x, y, n, static_cast<quint64>(m_instrumentData.size()) + 1));
+        return &m_instrumentData.back();
+    };
+    auto pushXY = [&pushData](const QVector<double> &x, const QVector<double> &y) {
+        return pushData(x.constData(), y.constData(), x.size());
+    };
+    const SampleRef sample = resolveSamples(canvas);
+    const fastplot::ArrayData *curve = pushData(sample.x, sample.y, sample.n);
+
+    fastplot::Instrument *instrument = nullptr;
+    if (viewType == QStringLiteral("horizon") || viewType == QStringLiteral("attitude"))
+    {
+        auto *w = new fastplot::AttitudeIndicator(figure);
+        w->setRollPitch(m_sampleY.last(), m_sampleY.first() * 5.0);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("compass"))
+    {
+        auto *w = new fastplot::CompassRose(figure);
+        w->setHeading(qBound(0.0, m_sampleX.last() * 36.0, 360.0));
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("gauge"))
+    {
+        auto *w = new fastplot::DialGauge(figure);
+        w->setTitle(title.isEmpty() ? QStringLiteral("数值") : title);
+        w->setRange(-1.0, 1.0);
+        w->setValue(m_sampleY.last());
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("bar"))
+    {
+        auto *w = new fastplot::Bar(figure);
+        QStringList labels;
+        QVector<double> values;
+        for (int i = 0; i < 6; ++i)
+        {
+            labels << QStringLiteral("C%1").arg(i + 1);
+            values << m_sampleY.at((i * 10) % m_sampleY.size());
+        }
+        w->setBars(labels, values);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("histogram"))
+    {
+        auto *w = new fastplot::Histogram(figure);
+        w->setData(curve);
+        w->setBins(12);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("fft"))
+    {
+        auto *w = new fastplot::Spectrum(figure);
+        w->setSampleDt(m_sampleX.size() > 1 ? (m_sampleX.at(1) - m_sampleX.at(0)) : 1.0);
+        w->setData(curve);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("traj3d"))
+    {
+        auto *w = new fastplot::Trajectory3D(figure);
+        // x=时间、y=sin、z=cos，凑一条演示 3D 轨迹。
+        QVector<double> z(m_sampleY.size());
+        for (int i = 0; i < z.size(); ++i)
+            z[i] = qCos(m_sampleX.at(i));
+        const fastplot::ArrayData *zc = pushXY(m_sampleX, z);
+        const fastplot::ArrayData *yc = pushXY(m_sampleX, m_sampleY);
+        w->setTracks(yc, yc, zc);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("map") || viewType == QStringLiteral("track"))
+    {
+        auto *w = new fastplot::TrackPlot(figure);
+        // 演示经纬度：用 sin/cos 画一个近似圆的轨迹。
+        QVector<double> lat(m_sampleY.size());
+        for (int i = 0; i < lat.size(); ++i)
+            lat[i] = qCos(m_sampleX.at(i));
+        const fastplot::ArrayData *latc = pushXY(m_sampleX, lat);
+        const fastplot::ArrayData *lonc = pushXY(m_sampleX, m_sampleY);
+        w->setTrack(lonc, latc);
+        instrument = w;
+    }
+    else if (viewType == QStringLiteral("surface3d") || viewType == QStringLiteral("waterfall"))
+    {
+        auto *w = new fastplot::WaterfallPlot(figure);
+        QVector<const fastplot::IPlotData *> series;
+        QVector<QColor> colors;
+        for (int k = 0; k < 4; ++k)
+        {
+            QVector<double> row(m_sampleY.size());
+            for (int i = 0; i < row.size(); ++i)
+                row[i] = qSin(m_sampleX.at(i) + k * 0.5);
+            series.append(pushXY(m_sampleX, row));
+            colors.append(QColor::fromHsvF(k / 4.0, 0.7, 0.9));
+        }
+        w->setSeries(series, colors);
+        instrument = w;
+    }
+
+    if (instrument)
+    {
+        instrument->setBackground(bg);
+        instrument->setInk(ink);
+        figure->setPrimaryView(instrument);
+    }
+}
+
+PlotEditorWidget::SampleRef PlotEditorWidget::resolveSamples(const QJsonObject &canvas)
+{
+    // 契约内数据接入：canvas 声明 datasetOrigin + channels，宿主注入 provider 后取真实通道。
+    const QString origin = canvas.value(QStringLiteral("datasetOrigin")).toString();
+    const QJsonArray channels = canvas.value(QStringLiteral("channels")).toArray();
+    if (m_dataProvider && !origin.isEmpty() && !channels.isEmpty())
+    {
+        const QString qualified = channels.first().toString();
+        const int dot = qualified.indexOf(QLatin1Char('.'));
+        const QString table = dot > 0 ? qualified.left(dot) : qualified;
+        const QString column = dot > 0 ? qualified.mid(dot + 1) : QString();
+        ChannelData data = m_dataProvider(origin, table, column);
+        if (data.valid())
+        {
+            m_realData.push_back(std::move(data));
+            const ChannelData &held = m_realData.back();
+            return {held.time.constData(), held.value.constData(), held.time.size()};
+        }
+    }
+    return {m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size()};
+}
+
 void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &canvas, int index)
 {
     if (!axes)
@@ -632,8 +974,8 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
 
     axes->clearCurves();
     const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);
-    m_curveData.push_back(fastplot::ArrayData(m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size(),
-                                              static_cast<quint64>(index) + 1));
+    const SampleRef s = resolveSamples(canvas);
+    m_curveData.push_back(fastplot::ArrayData(s.x, s.y, s.n, static_cast<quint64>(index) + 1));
     // 取回引用而非下标：deque 尾部追加不搬动已有元素，引用在整个文档生命周期稳定。
     axes->plot(fastplot::Line::fromData(&m_curveData.back(), ink, 1.6));
     axes->autoScale();

@@ -95,6 +95,40 @@ int main(int argc, char *argv[])
         CHECK(widget.plotPageCount() == 1); // 空文档回落到默认单页
     }
 
+    // 数据注入（契约内）：canvas 声明 datasetOrigin+channels，provider 按 origin/table.column
+    // 返回真实通道；不注入时回落 demo。证明数据绑定能力就位且不需老的 DatasetId/AppContext 门面。
+    {
+        const QString path = dir.filePath(QStringLiteral("bound.psplot"));
+        const QByteArray json = R"({
+            "version":1,"name":"绑定数据",
+            "pages":[{"id":"p1","title":"真实通道",
+              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+                "datasetOrigin":"file:///log.ulg","channels":["sensor.t","sensor.x"]}}}]
+        })";
+        {
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        PlotEditorWidget widget(nullptr, refFor(path));
+        CHECK(widget.currentSampleCount() == 64); // 无 provider：demo 采样
+        int called = 0;
+        widget.setDataProvider([&called](const QString &origin, const QString &table, const QString &column) {
+            ++called;
+            CHECK(origin == QStringLiteral("file:///log.ulg"));
+            CHECK(table == QStringLiteral("sensor"));
+            CHECK(column == QStringLiteral("t"));
+            PlotEditorWidget::ChannelData data;
+            data.time = {0, 1, 2, 3, 4};
+            data.value = {0, 1, 0, -1, 0};
+            return data;
+        });
+        // 触发重渲染以走注入路径。
+        widget.setChartType(QStringLiteral("timeseries"));
+        CHECK(called >= 1);
+        CHECK(widget.currentSampleCount() == 5); // 真实通道 5 点而非 demo 64 点
+    }
+
     // 文档内多 plot 页签：一个 .psplot 的多页 = 多个图页签，标题取各页 title。
     {
         const QString multi = dir.filePath(QStringLiteral("multi.psplot"));
@@ -154,6 +188,50 @@ int main(int argc, char *argv[])
         CHECK(widget.axesCount() >= axesBefore);
         widget.splitVertical();
         CHECK(widget.axesCount() >= axesBefore);
+
+        // 12 种图表类型真实渲染：逐型切换，仪表类应产生 fastplot Instrument
+        // 主视图（不再是清一色 Axes），坐标系类则回到 Axes。
+        const QString kAllTypes[] = {
+            QStringLiteral("timeseries"), QStringLiteral("xy"),      QStringLiteral("scatter"),
+            QStringLiteral("traj3d"),     QStringLiteral("map"),     QStringLiteral("bar"),
+            QStringLiteral("histogram"),  QStringLiteral("fft"),     QStringLiteral("surface3d"),
+            QStringLiteral("horizon"),    QStringLiteral("compass"), QStringLiteral("gauge"),
+        };
+        widget.setCurrentPlotPage(0);
+        for (const QString &kind : kAllTypes)
+        {
+            widget.setChartType(kind);
+            QApplication::processEvents();
+            QWidget *view = widget.currentPrimaryView();
+            const bool instrumentType =
+                (kind == QStringLiteral("traj3d") || kind == QStringLiteral("map") || kind == QStringLiteral("bar") ||
+                 kind == QStringLiteral("histogram") || kind == QStringLiteral("fft") ||
+                 kind == QStringLiteral("surface3d") || kind == QStringLiteral("horizon") ||
+                 kind == QStringLiteral("compass") || kind == QStringLiteral("gauge"));
+            if (instrumentType)
+                CHECK(view != nullptr); // 仪表类必须真的换上组件
+            else
+                CHECK(view == nullptr); // 坐标系类隐藏仪表主视图
+        }
+        // 具体组件类型抽样校验，防止"换了但又没换对"。
+        widget.setChartType(QStringLiteral("horizon"));
+        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::AttitudeIndicator"));
+        widget.setChartType(QStringLiteral("gauge"));
+        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::DialGauge"));
+        widget.setChartType(QStringLiteral("fft"));
+        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::Spectrum"));
+        widget.setChartType(QStringLiteral("timeseries"));
+
+        // 工作区撤销：setChartType 入栈，撤销应回到上一次图型（当前页仍存在）。
+        const int pagesBeforeUndo = widget.plotPageCount();
+        widget.setChartType(QStringLiteral("gauge"));
+        CHECK(widget.currentPrimaryView() != nullptr);
+        CHECK(widget.canUndoDocument());
+        CHECK(widget.undoDocument());
+        CHECK(widget.plotPageCount() == pagesBeforeUndo);
+        // 撤销后 timeseries 是无仪表主视图的坐标系页。
+        CHECK(widget.currentPrimaryView() == nullptr);
+
         QApplication::processEvents();
         widget.hide();
     }
@@ -186,6 +264,7 @@ int main(int argc, char *argv[])
         CHECK(!plotItems.isEmpty());
         bool hasNewPage = false, hasExportPng = false, hasChartType = false;
         bool hasAB = false, hasBookmark = false, hasPan = false, hasSplitH = false, hasScreenshot = false;
+        bool hasPlay = false;
         for (const RibbonMenuItem &item : plotItems)
         {
             if (item.command == QStringLiteral("plot.page.new"))
@@ -204,6 +283,8 @@ int main(int argc, char *argv[])
                 hasSplitH = true;
             if (item.command == QStringLiteral("plot.screenshot"))
                 hasScreenshot = true;
+            if (item.command == QStringLiteral("plot.play.toggle"))
+                hasPlay = true;
         }
         CHECK(hasNewPage);
         CHECK(hasExportPng);
@@ -213,8 +294,9 @@ int main(int argc, char *argv[])
         CHECK(hasPan);
         CHECK(hasSplitH);
         CHECK(hasScreenshot);
+        CHECK(hasPlay);
         const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
-        CHECK(groups.size() >= 7); // 页面/布局/显示/交互/导出/图表类型/曲线与轴
+        CHECK(groups.size() >= 8); // 页面/布局/显示/交互/播放/导出/图表类型/曲线与轴
 
         const IResourceEditorInput plotRef = refFor(QStringLiteral("/tmp/frame.psplot"));
         QWidget *opened = workbench.editorService()->openEditor(QString::fromLatin1(kViewType), plotRef);
@@ -252,6 +334,20 @@ int main(int argc, char *argv[])
         execPlot(QStringLiteral("plot.tool.zoomInMode"));
         CHECK(plotWidget->tool() == QStringLiteral("zoomIn"));
         execPlot(QStringLiteral("plot.tool.pan"));
+
+        // 播放组：会话级时间游标 API + Ribbon 命令端到端。
+        CHECK(plotWidget->playbackEngine() != nullptr);
+        plotWidget->setPlaybackRange(0.0, 10.0);
+        plotWidget->setCurrentTime(3.0);
+        plotWidget->stepForward();
+        execPlot(QStringLiteral("plot.play.toggle"));
+        CHECK(plotWidget->isPlaying());
+        execPlot(QStringLiteral("plot.play.toggle"));
+        CHECK(!plotWidget->isPlaying());
+        execPlot(QStringLiteral("plot.play.replay"));
+        execPlot(QStringLiteral("plot.play.step"));
+        execPlot(QStringLiteral("plot.play.loop"));
+        CHECK(plotWidget->isLooping());
 
         // 强制走绘制路径：ArrayData 若只挂在栈上，曲线持悬空指针，
         // 这里 show + processEvents 触发 Axes::paintEvent 会直接段错误。

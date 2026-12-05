@@ -16,6 +16,7 @@
 
 class QEvent;
 class QFocusEvent;
+class QContextMenuEvent;
 class QTabWidget;
 
 namespace nextpilot::plotscope::fastplot {
@@ -25,10 +26,16 @@ class ArrayData;
 class Zoomer;
 class Panner;
 class Picker;
+class Instrument;
 } // namespace nextpilot::plotscope::fastplot
 
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
+}
+namespace nextpilot::plotscope::plot {
+class PlaybackEngine;
+class TimelineWidget;
+class ViewState;
 }
 
 namespace nextpilot::plotscope::plot {
@@ -59,6 +66,21 @@ public:
     // 焦点回调：widget 获得焦点时通知 provider 记为本会话的激活绘图页，
     // Ribbon 命令据此定位作用对象（不经过工作台的 Intent/命令总线）。
     void setFocusCallback(std::function<void(PlotEditorWidget *)> callback) { m_focusCallback = std::move(callback); }
+    // 游标时间回调：悬停读数变化时上报当前 t（供状态栏 plot.axes.cursor 项显示）。
+    void setCursorTimeCallback(std::function<void(double)> callback) { m_cursorTimeCallback = std::move(callback); }
+
+    // 数据注入点（VSCode 契约内）：宿主按 datasetOrigin + table.column 提供通道数据。
+    // 这是非拥有视图——返回的数组必须活得比本次渲染久（由调用方持有）；
+    // 未注入时回落到内置 demo 采样，保证绘图页独立可用。
+    // 用它替代老 ChannelView/DatasetId/AppContext 门面，不引入任何老架构依赖。
+    struct ChannelData
+    {
+        QVector<double> time;
+        QVector<double> value;
+        bool valid() const { return !time.isEmpty() && time.size() == value.size(); }
+    };
+    using DataProvider = std::function<ChannelData(const QString &origin, const QString &table, const QString &column)>;
+    void setDataProvider(DataProvider provider) { m_dataProvider = std::move(provider); }
 
     // ---- Ribbon「绘图」页交互命令（作用于当前页 Figure/Axes）----
     // 显示组
@@ -90,6 +112,33 @@ public:
     int axesCount() const;
     // 图表类型组
     void setChartType(const QString &kind);
+    // 当前页正在显示的视图部件：坐标系类为 nullptr，仪表类为对应 fastplot::Instrument。
+    // 供命令/测试查询真实渲染状态（不依赖 findChild 遍历）。
+    QWidget *currentPrimaryView() const;
+    // 当前页第一条曲线的点数（demo 固定 64；注入真实通道后为通道长度）。
+    int currentSampleCount() const;
+    // 播放组：会话级时间游标 + 播放/暂停/循环/速率/步进（迁入的老 GUI 能力）。
+    void setPlaybackRange(double lo, double hi);
+    void play();
+    void pause();
+    void togglePlay();
+    void setCurrentTime(double t);
+    void stepForward(); // 按当前 step 前进一帧
+    void setLooping(bool looping);
+    void setPlaybackRate(double rate);
+    bool isPlaying() const;
+    bool isLooping() const;
+    QObject *playbackEngine() const;
+    // 视图撤销：视图范围状态的前进/回退（迁入的 ViewState 能力）。
+    void recordViewState();
+    bool undoViewState();
+    bool canUndoView() const;
+    // 工作区撤销：文档快照栈（页面增删/布局/图型切换的整步回退，纯契约内实现）。
+    void pushDocumentUndo();
+    bool undoDocument();
+    bool canUndoDocument() const;
+    // 网格选择弹窗：交互选 r×c 后套用当前页布局。
+    void pickGridLayout();
     // 导出组
     bool exportPng(const QString &path);
     bool exportCsv(const QString &path);
@@ -101,6 +150,7 @@ private slots:
 protected:
     void focusInEvent(QFocusEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
     void markDirty(bool dirty);
@@ -108,6 +158,22 @@ private:
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
     void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
+    // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，
+    // 否则回落 demo 采样。返回的指针指向 m_realData / m_sampleX / m_sampleY（本次渲染期有效）。
+    struct SampleRef
+    {
+        const double *x = nullptr;
+        const double *y = nullptr;
+        qsizetype n = 0;
+    };
+    SampleRef resolveSamples(const QJsonObject &canvas);
+    // 按 viewType 把一个 canvas 渲染成坐标系曲线或仪表视图：
+    //   timeseries/xy/scatter → Axes+Line（走 renderCanvas）；
+    //   horizon/compass/gauge/bar/histogram/fft/traj3d/map/surface3d → fastplot Instrument。
+    // 返回的部件挂在 figure 上，非拥有；数据由 m_curveData / m_instrumentData 持有。
+    void renderView(nextpilot::plotscope::fastplot::Figure *figure, const QJsonObject &canvas, int index);
+    // 判定某 viewType 是否为仪表类（非坐标系）。
+    static bool isInstrumentType(const QString &viewType);
     // 给一个 Axes 挂上库自带的交互三件套（滚轮/框选缩放、拖拽平移、十字光标读数）。
     // 事件过滤器随 Axes 析构自动释放；不引入老架构的 Interaction/AxesView。
     void attachInteractions(nextpilot::plotscope::fastplot::Axes *axes);
@@ -124,6 +190,13 @@ private:
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     QJsonObject m_document; // 内存持有的绘图文档，来源/写回 .psplot，但不作为文本显示
     QTabWidget *m_plotTabs = nullptr;
+    // 播放控制：会话级引擎 + 底部时间条（迁入的老 GUI 能力，纯 Widgets）。
+    PlaybackEngine *m_playback = nullptr;
+    TimelineWidget *m_timeline = nullptr;
+    // 视图状态撤销：按页记录视口范围（迁入的 ViewState 能力）。
+    QVector<ViewState *> m_viewStates;
+    // 工作区快照撤销栈：只存"变更前"的 QJsonObject（文档全部结构），上限 64 步。
+    QVector<QJsonObject> m_documentUndo;
     // 一页一个 Figure，与 JSON 的 pages[] 一一对应；页签切换即换 Figure。
     QVector<nextpilot::plotscope::fastplot::Figure *> m_pages;
     QVector<double> m_sampleX;
@@ -131,6 +204,12 @@ private:
     // ArrayData 是非拥有视图：曲线只持裸指针，数据必须活得和 Figure 一样久。
     // 用 deque：尾部 push_back 不会使已有元素的引用失效，页数不受预留容量限制。
     std::deque<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
+    // 仪表视图同理：Instrument 里的 Histogram/Spectrum/Bar/Track/Trajectory3D/Waterfall
+    // 只持 ArrayData 裸指针；用 deque 尾部追加保证引用稳定，活到下次 renderDocument。
+    std::deque<nextpilot::plotscope::fastplot::ArrayData> m_instrumentData;
+    // 注入的真实通道数据：deque 尾部追加不搬动已有元素，QVector::constData() 指针稳定。
+    std::deque<ChannelData> m_realData;
+    DataProvider m_dataProvider;
     // 交互三件套按 Axes 持有（QObject 父子由 Axes 托管，析构随 Figure 一起走）。
     // 用裸指针仅作状态记录，不负责释放。
     struct InteractionSet
@@ -150,8 +229,12 @@ private:
     QVector<ABState> m_abStates;            // 与 m_pages 一一对应（每页一套 A/B）
     QVector<QVector<QVariant>> m_bookmarks; // 每页一组时间书签（VariantMap: t/label/selected）
     bool m_dirty = false;
+    // 重建期间为 true：拆除旧页会触发 Qt 隐藏子 Axes → eventFilter 若此时调用
+    // currentAxes() 会碰到正在析构的 Figure。重建期间一律放行事件。
+    bool m_rebuilding = false;
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(PlotEditorWidget *)> m_focusCallback;
+    std::function<void(double)> m_cursorTimeCallback;
 };
 
 } // namespace nextpilot::plotscope::plot

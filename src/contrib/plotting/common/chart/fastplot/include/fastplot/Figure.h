@@ -36,6 +36,16 @@ public:
     Axes *axesAt(int index) const { return m_axes.value(index, nullptr); }
     int axesCount() const { return m_axes.size(); }
 
+    // 附加视图部件：承载非坐标系类图表（仪表盘 / 罗盘 / 3D 轨迹 / 频谱等
+    // fastplot::Instrument 子类）。它们不是 Axes——没有坐标轴、缩放、LOD，
+    // 因此单独成族，避免把两种模型混进 axes()。
+    // 语义：一个 Figure 同一时刻只显示"主视图"——要么是 axes（默认），要么
+    // 是 setPrimaryView 装入的部件；调用 setPrimaryView 后默认 Axes 被隐藏
+    // （不销毁，布局命令仍可再用），传 nullptr 恢复回 Axes。
+    // 部件所有权归 Figure（QObject 父子），随 Figure 析构。
+    void setPrimaryView(QWidget *view);
+    QWidget *primaryView() const { return m_primaryView; }
+
     // 清空所有坐标系内容（不删除 Figure 本身）。
     void clear();
 
@@ -47,6 +57,7 @@ private:
     QVector<Axes *> m_axes;
     // 网格槽位 -> axes 在 m_axes 里的下标；-1 表示空。
     QVector<int> m_slots;
+    QWidget *m_primaryView = nullptr;
     int m_rows = 1;
     int m_cols = 1;
 };

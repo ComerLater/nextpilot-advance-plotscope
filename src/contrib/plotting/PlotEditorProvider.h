@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workbench/common/editor/editorInput.h"
+#include "PlotEditorWidget.h" // DataProvider 嵌套类型
 
 #include <QHash>
 #include <QPointer>
@@ -30,12 +31,18 @@ public:
 
     // Ribbon 命令作用于当前激活的绘图页：widget 获焦时回调记录。
     PlotEditorWidget *activeEditor() const { return m_activeEditor.data(); }
+    // 游标时间上报（供状态栏项显示）；每个新建 editor 都挂上该回调。
+    void setCursorTimeCallback(std::function<void(double)> callback) { m_cursorTimeCallback = std::move(callback); }
+    // 数据注入点：宿主按 datasetOrigin + table.column 提供通道；每个新建 editor 都挂上。
+    void setDataProvider(PlotEditorWidget::DataProvider provider) { m_dataProvider = std::move(provider); }
 
 private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QHash<QString, QPointer<PlotEditorWidget>> m_editors;
     QPointer<PlotEditorWidget> m_activeEditor;
     std::function<void(bool)> m_dirtyCallback;
+    std::function<void(double)> m_cursorTimeCallback;
+    PlotEditorWidget::DataProvider m_dataProvider;
 };
 
 } // namespace nextpilot::plotscope::plot

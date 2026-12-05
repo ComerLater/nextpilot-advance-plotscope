@@ -16,6 +16,10 @@ add_library(ps_contrib_plot OBJECT
     PlotEditorContribution.cpp PlotEditorContribution.h
     PlotEditorProvider.cpp PlotEditorProvider.h
     PlotEditorWidget.cpp PlotEditorWidget.h
+    PlaybackEngine.cpp PlaybackEngine.h
+    TimelineWidget.cpp TimelineWidget.h
+    ViewState.cpp ViewState.h
+    GridPickPopup.cpp GridPickPopup.h
 )
 target_include_directories(ps_contrib_plot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ps_contrib_plot PUBLIC ps_minimal ps_plot fastplot Qt6::Widgets Qt6::Core PRIVATE ps_minimal)

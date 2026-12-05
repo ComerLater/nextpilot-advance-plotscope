@@ -20,6 +20,12 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
             m_dirtyCallback(dirty);
     });
     editor->setFocusCallback([this](PlotEditorWidget *focused) { m_activeEditor = focused; });
+    editor->setCursorTimeCallback([this](double t) {
+        if (m_cursorTimeCallback)
+            m_cursorTimeCallback(t);
+    });
+    if (m_dataProvider)
+        editor->setDataProvider(m_dataProvider);
     m_editors.insert(ref.resource, editor);
     if (!m_activeEditor)
         m_activeEditor = editor; // 首个 editor 默认激活，Ribbon 命令不至于无对象

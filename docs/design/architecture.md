@@ -1295,6 +1295,34 @@ ai.status / ai.tools.list / ai.tool.call   （MCP 桥消费）
 `DataModule.onAttach` 只把这些能力声明成 ribbon"数据"组的 action（纯数据，
 绑真实 commandId），不自己实现、不碰 Widgets——headless/CLI 同样能执行这些意图。
 
+### 9.x 绘图贡献（ps_contrib_plot）功能搬迁与契约豁免
+
+`src/contrib/plotting` 的绘图页以 customEditor + Workbench Contribution 1:1 接入，
+老 `PlotModule/Intent/DatasetId/AppContext` 门面整体退役。老绘图功能按"能按契约搬的全搬"
+原则搬迁，落点如下：
+
+| 老能力                                                                              | 新落点                                                                                   | 状态                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------ |
+| 12 种图表渲染（折线/XY/散点/姿态/罗盘/仪表/频谱/柱状/直方图/3D 轨迹/GPS 轨迹/瀑布） | `fastplot` 内置组件 + `Figure::setPrimaryView` 按 `viewType` 分派                        | ✓ 已搬                         |
+| A/B 测量、书签、平移、滚轮缩放、十字光标                                            | `fastplot::Zoomer/Panner/Picker` + `Axes::setAB/setBookmarks`                            | ✓ 已搬                         |
+| 左右/上下拆分、网格选择、页面增删、视图撤销                                         | widget 命令 + 迁入的 `GridPickPopup`/`ViewState`                                         | ✓ 已搬                         |
+| 播放/暂停/循环/速率/步进 + 时间条                                                   | 迁入的 `PlaybackEngine`/`TimelineWidget`（纯 Widgets）                                   | ✓ 已搬                         |
+| 状态栏游标读数、语义色 token                                                        | 状态栏走 `IStatusbarService::addEntry`                                                   | 状态栏 ✓ / token 见豁免        |
+| 通道数据绑定                                                                        | `PlotEditorWidget::DataProvider` 注入点：宿主按 `datasetOrigin`+`table.column` 提供通道  | ✓ 契约内接入点（不依赖老门面） |
+| 工作区快照撤销                                                                      | widget 内 `QJsonObject` 快照栈（上限 64 步）                                             | ✓ 已搬                         |
+| 属性面板（`PropertyPanel`）                                                         | 需 `AppContext.selection()` + `IIntentExecutor` + selection 服务，minimal 无对应契约服务 | ⛔ 契约豁免                    |
+
+**契约豁免（不是能力缺失，是当前 VSCode 契约无干净落点，不强搬）**：
+
+1. **主题 token（`plot.cursor`/`plot.abMeasure`/`plot.grid`）**：架构守卫禁止 contrib target
+   出现 `registerExtension` token（对位 VSCode 禁止业务包自建扩展注册），而 token 注入 API
+   `registerExtensionTokens` 含该子串。按 VSCode 契约，这类声明应由 toolbox 的 `contributes`
+   清单统一 mount，不应在 WorkbenchContribution 里手工注册。绘图页当前用主题已有 token
+   （如 `charts.foreground`）着色，外观不受影响。
+2. **属性面板**：老 `PropertyPanel` 深度绑定 `AppContext`/`IIntentExecutor`/`Selection`，
+   这三者是被明令退役的老门面；minimal 的 `ServicesAccessor` 未提供 selection 服务，
+   无法在不复活老架构前提下接入。图型/曲线属性编辑暂由 Ribbon 命令承载。
+
 ## 10. 明确不做
 
 - 不自研 ribbon / docking（用 SARibbon / ADS）；

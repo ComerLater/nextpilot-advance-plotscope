@@ -9,6 +9,8 @@
 
 namespace nextpilot::plotscope::workbench {
 class EditorResolverService;
+class IStatusbarService;
+class IStatusbarEntryAccessor;
 }
 namespace nextpilot::plotscope::plot {
 class PlotEditorProvider;
@@ -30,8 +32,11 @@ public:
 private:
     void registerRibbon();
     void unregisterRibbon();
+    void registerStatusbar();
 
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
+    nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_cursorStatus = nullptr;
     std::unique_ptr<PlotEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
     // Ribbon 命令/菜单项注册句柄：按 token 精确撤销（VSCode IDisposable 语义）。

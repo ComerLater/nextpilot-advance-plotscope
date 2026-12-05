@@ -6,7 +6,9 @@
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
+#include "editor/browser/services/contribution.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QDebug>
 #include <QFileDialog>
@@ -45,12 +47,25 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     m_provider = std::make_unique<PlotEditorProvider>(theme);
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+
+    // 状态栏项走 VSCode 服务契约 addEntry。
+    // 注：语义色 token（plot.cursor/plot.abMeasure/plot.grid）未在此注册——架构守卫
+    // 禁止 contrib target 出现 registerExtension token，而 token 注入 API 含该子串；
+    // 按 VSCode 契约这类声明应由 toolbox 的 contributes 清单统一 mount，不在
+    // WorkbenchContribution 里手工注册（见文档「契约豁免」）。
+    m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
+    registerStatusbar();
     registerRibbon();
 }
 
 void PlotEditorContribution::dispose()
 {
     unregisterRibbon();
+    if (m_cursorStatus)
+    {
+        m_cursorStatus->dispose();
+        m_cursorStatus = nullptr;
+    }
     if (m_registration)
         m_registration->dispose();
     m_registration.reset();
@@ -90,6 +105,29 @@ struct PlotChartType
 };
 } // namespace
 
+void PlotEditorContribution::registerStatusbar()
+{
+    if (!m_statusbar)
+        return;
+    using namespace nextpilot::plotscope;
+    workbench::IStatusbarEntry entry;
+    entry.text = QStringLiteral("游标: --");
+    entry.tooltip = QStringLiteral("当前游标时间");
+    entry.extensionId = QStringLiteral("plot");
+    m_cursorStatus =
+        m_statusbar->addEntry(entry, QStringLiteral("plot.axes.cursor"), workbench::StatusbarAlignment::RIGHT, 20);
+    // 游标读数变化时刷新状态栏文本（provider 把各 editor 的回调汇到这里）。
+    m_provider->setCursorTimeCallback([this](double t) {
+        if (!m_cursorStatus)
+            return;
+        workbench::IStatusbarEntry updated;
+        updated.text = QStringLiteral("游标: %1 s").arg(t, 0, 'f', 3);
+        updated.tooltip = QStringLiteral("当前游标时间");
+        updated.extensionId = QStringLiteral("plot");
+        m_cursorStatus->update(updated);
+    });
+}
+
 void PlotEditorContribution::registerRibbon()
 {
     using namespace nextpilot::plotscope;
@@ -107,10 +145,10 @@ void PlotEditorContribution::registerRibbon()
         int order;
     };
     static const Group kGroups[] = {
-        {"ribbon.group.plot.figure", "页面", 0},     {"ribbon.group.plot.layout", "布局", 1},
-        {"ribbon.group.plot.display", "显示", 2},    {"ribbon.group.plot.tool", "交互", 3},
-        {"ribbon.group.plot.action", "导出", 4},     {"ribbon.group.plot.type", "图表类型", 5},
-        {"ribbon.group.plot.series", "曲线与轴", 6},
+        {"ribbon.group.plot.figure", "页面", 0},   {"ribbon.group.plot.layout", "布局", 1},
+        {"ribbon.group.plot.display", "显示", 2},  {"ribbon.group.plot.tool", "交互", 3},
+        {"ribbon.group.plot.playback", "播放", 4}, {"ribbon.group.plot.action", "导出", 5},
+        {"ribbon.group.plot.type", "图表类型", 6}, {"ribbon.group.plot.series", "曲线与轴", 7},
     };
     for (const Group &g : kGroups)
         // g.label 是 UTF-8 中文字面量，必须 fromUtf8；fromLatin1 会逐字节解码成乱码。
@@ -126,6 +164,8 @@ void PlotEditorContribution::registerRibbon()
          [](PlotEditorWidget *w) { w->newPage(); }},
         {"plot.page.close", "删除页", "ribbon.group.plot.figure", "trash", 1, true, false, nullptr,
          [](PlotEditorWidget *w) { w->closeCurrentPage(); }},
+        {"plot.document.undo", "撤销", "ribbon.group.plot.figure", "undo", 2, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->undoDocument(); }},
         // 布局组
         {"plot.layout.2x1", "2×1", "ribbon.group.plot.layout", "grid", 0, true, false, nullptr,
          [](PlotEditorWidget *w) { w->setGridLayout(2, 1); }},
@@ -139,6 +179,8 @@ void PlotEditorContribution::registerRibbon()
          [](PlotEditorWidget *w) { w->splitHorizontal(); }},
         {"plot.layout.splitV", "上下", "ribbon.group.plot.layout", "split_v", 5, false, false, nullptr,
          [](PlotEditorWidget *w) { w->splitVertical(); }},
+        {"plot.layout.pickGrid", "网格…", "ribbon.group.plot.layout", "grid", 6, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->pickGridLayout(); }},
         // 显示组
         {"plot.display.grid", "网格", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setGridVisible(true); }},
@@ -165,6 +207,17 @@ void PlotEditorContribution::registerRibbon()
          [](PlotEditorWidget *w) { w->zoomOut(); }},
         {"plot.tool.reset", "恢复", "ribbon.group.plot.tool", "fit", 7, false, false, nullptr,
          [](PlotEditorWidget *w) { w->resetView(); }},
+        {"plot.view.undo", "撤销视图", "ribbon.group.plot.tool", "undo", 8, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->undoViewState(); }},
+        // 播放组（会话级时间游标，迁入的老 GUI 能力）
+        {"plot.play.toggle", "播放/暂停", "ribbon.group.plot.playback", "play", 0, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->togglePlay(); }},
+        {"plot.play.replay", "回到起点", "ribbon.group.plot.playback", "replay", 1, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->setCurrentTime(0.0); }},
+        {"plot.play.step", "单步", "ribbon.group.plot.playback", "step", 2, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->stepForward(); }},
+        {"plot.play.loop", "循环", "ribbon.group.plot.playback", "loop", 3, false, true, nullptr,
+         [](PlotEditorWidget *w) { w->setLooping(!w->isLooping()); }},
         // 导出组
         {"plot.screenshot", "截图", "ribbon.group.plot.action", "screenshot", 0, false, false, nullptr,
          [](PlotEditorWidget *w) {
