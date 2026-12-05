@@ -1,0 +1,228 @@
+#include "DataContribution.h"
+
+#include "DataService.h"
+#include "Dataset.h"
+#include "DatasetRegistry.h"
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
+#include "workbench/common/contributions.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
+
+#include <QDebug>
+#include <QVariant>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace nextpilot::plotscope::contrib::data {
+
+using nextpilot::plotscope::data::DataService;
+using nextpilot::plotscope::data::dataService;
+using nextpilot::plotscope::data::setDataService;
+
+namespace {
+
+constexpr const char *kOwner = "core.data";
+constexpr const char *kRibbonPage = "ribbon.page.data";
+constexpr const char *kRibbonGroup = "ribbon.group.data.common";
+
+// 数据命令 id：沿用数据模块的领域语义，处理器只作用于进程级数据中枢（DatasetRegistry）。
+constexpr const char *kDatasetAdd = "data.dataset.add";
+constexpr const char *kDatasetClear = "data.dataset.clear";
+constexpr const char *kDatasetList = "data.dataset.list";
+
+using namespace nextpilot::plotscope;
+
+QVariant executeDatasetAdd(const QVariantMap &args)
+{
+    auto *service = dataService();
+    if (!service)
+        return QVariant(false);
+    const QString name = args.value(QStringLiteral("name")).toString();
+    dataset::Dataset ds(name.isEmpty() ? QStringLiteral("dataset") : name);
+    const dataset::DatasetId id = service->datasets().add(std::move(ds));
+    return QVariant(static_cast<qlonglong>(id));
+}
+
+QVariant executeDatasetClear(const QVariantMap &)
+{
+    auto *service = dataService();
+    if (!service)
+        return QVariant(false);
+    service->datasets().clear();
+    return QVariant(true);
+}
+
+QVariant executeDatasetList(const QVariantMap &)
+{
+    auto *service = dataService();
+    if (!service)
+        return QStringList();
+    QStringList lines;
+    for (dataset::DatasetId id : service->datasets().ids())
+    {
+        const dataset::Dataset *ds = service->datasets().get(id);
+        lines.append(QStringLiteral("#%1 %2").arg(id).arg(ds ? ds->name() : QStringLiteral("?")));
+    }
+    return lines;
+}
+
+} // namespace
+
+DataContribution::DataContribution(const instantiation::ServicesAccessor &accessor)
+{
+    using namespace nextpilot::plotscope;
+    m_commands = accessor.get(workbench::Extensions::CommandService);
+    m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
+
+    // 数据中枢：进程级实例，工作台销毁时由本贡献释放。
+    m_registered = true;
+    m_serviceOwner = std::make_unique<DataService>();
+    setDataService(m_serviceOwner.get());
+
+    registerCommands();
+    registerRibbon();
+    registerStatusbar();
+}
+
+DataContribution::~DataContribution() { unregister(); }
+
+void DataContribution::dispose() { unregister(); }
+
+void DataContribution::unregister()
+{
+    if (!m_registered)
+        return;
+    for (auto &d : m_disposables)
+        if (d)
+            d->dispose();
+    m_disposables.clear();
+    if (m_datasetCountEntry)
+    {
+        m_datasetCountEntry->dispose();
+        m_datasetCountEntry = nullptr;
+    }
+    commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
+    workbench::menuRegistry().removeMenuMetadata(QString::fromLatin1(kOwner));
+    m_serviceOwner.reset();
+    setDataService(nullptr);
+    m_registered = false;
+}
+
+void DataContribution::registerCommands()
+{
+    using namespace nextpilot::plotscope;
+    auto reg = [this](const char *id, commands::CommandHandler handler) {
+        auto token = commands::commandsRegistry().registerCommand(QString::fromLatin1(id), std::move(handler));
+        if (token)
+            m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(token)));
+    };
+    reg(kDatasetAdd, &executeDatasetAdd);
+    reg(kDatasetClear, &executeDatasetClear);
+    reg(kDatasetList, &executeDatasetList);
+}
+
+void DataContribution::registerRibbon()
+{
+    using namespace nextpilot::plotscope;
+    auto &menus = workbench::menuRegistry();
+    auto &cmds = commands::commandsRegistry();
+    const QString owner = QString::fromLatin1(kOwner);
+    const QString page = QString::fromLatin1(kRibbonPage);
+    const QString group = QString::fromLatin1(kRibbonGroup);
+
+    menus.registerMenu(page, QStringLiteral("数据"), 2, owner);
+    menus.registerMenuGroup(page, group, QStringLiteral("常用"), 0, owner);
+
+    struct Action
+    {
+        const char *id;
+        const char *label;
+        const char *icon;
+        int order;
+        bool large;
+    };
+    static const Action kActions[] = {
+        {kDatasetAdd, "新建数据集", "add", 0, true},
+        {kDatasetList, "数据集列表", "list", 1, false},
+        {kDatasetClear, "清空数据集", "trash", 2, false},
+    };
+    for (const Action &a : kActions)
+    {
+        const QString id = QString::fromLatin1(a.id);
+        commands::CommandPresentation meta;
+        meta.id = id;
+        meta.title = QString::fromUtf8(a.label);
+        meta.category = QStringLiteral("数据");
+        meta.icon = QString::fromLatin1(a.icon);
+        meta.provider = owner;
+        meta.large = a.large;
+        cmds.addCommandPresentation(meta);
+        auto item = menus.appendMenuItem(
+            workbench::MenuId::menubar(page),
+            workbench::RibbonMenuItem(id, group, QString(), QVariant(), a.order, owner, QString::fromUtf8(a.label),
+                                      QString::fromLatin1(a.icon), id, false, a.large, QString()));
+        if (item)
+            m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(item)));
+    }
+}
+
+void DataContribution::registerStatusbar()
+{
+    using namespace nextpilot::plotscope;
+    if (!m_statusbar)
+        return;
+    auto *service = dataService();
+    if (!service)
+        return;
+
+    workbench::IStatusbarEntry entry;
+    entry.name = QStringLiteral("Dataset Count");
+    entry.text = QStringLiteral("数据集: 0");
+    entry.ariaLabel = QStringLiteral("数据集数量");
+    entry.tooltip = QStringLiteral("已载入数据集数量");
+    entry.extensionId = QStringLiteral("data");
+    m_datasetCountEntry =
+        m_statusbar->addEntry(entry, QStringLiteral("data.dataset.count"), workbench::StatusbarAlignment::LEFT, 10);
+
+    // 订阅数据中枢变化更新计数（QObject 信号 → lambda；context 用发送者本身，随 registry 自动断连）。
+    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetAdded, &service->datasets(),
+                     [this](dataset::DatasetId) { updateDatasetCount(); });
+    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetRemoved, &service->datasets(),
+                     [this](dataset::DatasetId) { updateDatasetCount(); });
+}
+
+void DataContribution::updateDatasetCount()
+{
+    auto *service = dataService();
+    if (!m_datasetCountEntry || !service)
+        return;
+    workbench::IStatusbarEntry entry;
+    entry.text = QStringLiteral("数据集: %1").arg(service->datasets().ids().size());
+    entry.name = QStringLiteral("Dataset Count");
+    m_datasetCountEntry->update(entry);
+}
+
+} // namespace nextpilot::plotscope::contrib::data
+
+namespace {
+
+// 静态自注册 TU：对位 VSCode 模块副作用导入。构造函数 noexcept + factory 用
+// make_unique(...).release()——满足 LLVM 23 两条静态初始化检查。
+struct DataContributionRegistrar
+{
+    DataContributionRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        workbench::registerWorkbenchContribution2(
+            QStringLiteral("core.data"),
+            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+                [](const instantiation::ServicesAccessor &a) {
+                    return std::make_unique<contrib::data::DataContribution>(a).release();
+                }),
+            workbench::LifecyclePhase::Starting);
+    }
+};
+[[maybe_unused]] const DataContributionRegistrar g_dataContributionRegistered;
+
+} // namespace

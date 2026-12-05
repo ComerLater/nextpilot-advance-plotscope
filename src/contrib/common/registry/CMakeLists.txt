@@ -8,6 +8,7 @@ add_library(ps_business_registry STATIC
     include/TypedRegistry.h
     include/StaticAutoRegistry.h
 )
-target_include_directories(ps_business_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# contrib/common/include：TypedRegistry.h include "ErrorCodes.h"（错误码归属 contrib/common）。
+target_include_directories(ps_business_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/contrib/common/include)
 target_link_libraries(ps_business_registry PUBLIC Qt6::Core ps_foundation)
 set_target_properties(ps_business_registry PROPERTIES AUTOMOC ON)

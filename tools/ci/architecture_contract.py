@@ -81,7 +81,8 @@ LAYER_EXACT = {
     # CLI/工作台共用的命令行解析与进程诊断层（对位 VSCode argvHelper + cliProcessMain）：
     # 消费 L3 的 ps_contributions，被 L6 入口产物链接，层号与入口支撑库一致。
     "ps_cli_core": 5,
-    "ps_data_tablemodel": 4,
+    # 数据表格只读模型：纯 QtCore + ps_dataset，属数据地基 L1，被贡献与 headless 测试共用。
+    "ps_data_tablemodel": 1,
 }
 
 # 顺序敏感：L4 前缀必须在通用 service 前缀之前。
@@ -100,9 +101,21 @@ LAYER_MIN_EDGES = 1
 
 SHELL_TARGETS = ("ps_workbench_browser", "plotscope-minimal")
 BUSINESS_TARGET_PREFIXES = ("ps_contrib_", "ps_module_", "ps_toolbox_", "ps_parser_", "ps_plugin_")
-# ps_protocol / ps_plot / fastplot 是 contrib/<包> 下的 L1 逻辑库（见 LAYER_EXACT），
-# 协议页与绘图页作为活跃 contrib 直接调用它们的校验/试算/绘图能力。
-L4_ALLOWED_INTERNAL_LINKS = ("ps_minimal", "ps_protocol", "ps_plot", "fastplot")
+# contrib/<包> 下的 L1/L0 机制库（见 LAYER_EXACT），被活跃 contrib 直接调用：
+# ps_protocol / ps_plot / fastplot 是协议页与绘图页的逻辑库；
+# ps_dataset / ps_business_registry / ps_kernel / ps_foundation 是数据地基库，
+# 数据工作台贡献经它们访问数据集与对象树。按层号由层契约守卫继续检查依赖方向。
+L4_ALLOWED_INTERNAL_LINKS = (
+    "ps_minimal",
+    "ps_protocol",
+    "ps_plot",
+    "fastplot",
+    "ps_dataset",
+    "ps_business_registry",
+    "ps_kernel",
+    "ps_foundation",
+    "ps_data_tablemodel",
+)
 L4_TARGET_PREFIXES = {
     "contrib": "ps_contrib_",
     "toolbox": "ps_toolbox_",

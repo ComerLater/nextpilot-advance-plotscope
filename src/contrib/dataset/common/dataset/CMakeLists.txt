@@ -17,8 +17,10 @@ add_library(ps_dataset STATIC
     include/IngestChannel.h
 )
 
-target_include_directories(ps_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# src/ 根：DatasetRegistry.h include "contrib/common/result.h" 等跨层头走完整路径。
+target_include_directories(ps_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
 # ps_kernel: Rust ps-abi（Dataset 的 C ABI 门）；ps_foundation: errors.h（DataRepository 返回类型）。
+# ps_business_registry: RegistryTree/TypedRegistry（DatasetRegistry/SourceRegistry 上树）。
 # Qt6::Gui：ChannelMime.h 的 QMimeData 属 QtGui 值类型，不是 Widgets，headless 亦可链。
-target_link_libraries(ps_dataset PUBLIC ps_kernel ps_actions ps_contributions ps_views ps_foundation Qt6::Core Qt6::Gui)
+target_link_libraries(ps_dataset PUBLIC ps_kernel ps_business_registry ps_foundation Qt6::Core Qt6::Gui)
 set_target_properties(ps_dataset PROPERTIES AUTOMOC ON)

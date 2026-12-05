@@ -40,10 +40,10 @@ if(NOT PS_WORKBENCH_ONLY)
     " 当前只支持 PS_WORKBENCH_ONLY=ON（plotscope-minimal / plotscope-minimal-cli）。")
 endif()
 
-# === Rust kernel（数据地基，仅完整产品需要）===
+# === Rust kernel（数据地基）===
 # Dataset 的数据本体、typed 表、ring、LOD、缓存、滤波全部由 Rust 实现；
 # C++ 侧只 include ps_kernel.h 这一张 C ABI 门。ps-abi staticlib 路径相对 src/ 自身。
-if(NOT PS_WORKBENCH_ONLY)
+# 工作台模式下数据仍是中枢（plot 经 Dataset 门面读通道），故 kernel 随工作台一起编。
 find_program(PS_CARGO NAMES cargo HINTS "$ENV{HOME}/.cargo/bin")
 if(NOT PS_CARGO)
   message(FATAL_ERROR "找不到 cargo：Dataset 由 Rust kernel 管理，请先安装 rustup")
@@ -121,7 +121,6 @@ if(WIN32)
   target_link_libraries(ps_kernel INTERFACE
     ws2_32 ntdll userenv bcrypt advapi32 ole32 oleaut32 synchronization)
 endif()
-endif() # NOT PS_WORKBENCH_ONLY
 
 # === 公共基础头（header-only，最底层）===
 # errors.h 归位到这里：dataset / registry / intent / uischema 等机制库共享，
@@ -160,11 +159,11 @@ endif()
 # === 注册表最小核（header-only，先于 core 定义）===
 
 # === 数据地基（可独立链接，先于 core 定义）===
-# Dataset/DataRepository 只依赖 Rust kernel + Qt Core + foundation；
-# core  PUBLIC 链它，消费者得以只链 dataset 而不吞整个骨架。
-if(NOT PS_WORKBENCH_ONLY)
-  add_subdirectory(contrib/dataset/common/dataset)
-endif()
+# 业务对象树 registry（L1 机制库）：DatasetRegistry/SourceRegistry 依赖它，工作台模式也要编。
+add_subdirectory(contrib/common/registry)
+# Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
+# 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
+add_subdirectory(contrib/dataset/common/dataset)
 
 # 意图契约库：Intent/Job/执行器抽象，只依赖 foundation + Qt Core。
 
@@ -208,6 +207,7 @@ add_subdirectory(minimal/workbench/services/notification)
 add_subdirectory(minimal/workbench/services/dialogs)
 
 # B7 core 已消亡：类型全部迁入 libs/*，消费者直接链对应库。
+# recording 仍依赖已删除的 ps_context，暂不回编（铁律不支持的保持退役）。
 if(NOT PS_WORKBENCH_ONLY)
   add_subdirectory(contrib/dataset/common/recording)
 endif()
@@ -226,7 +226,6 @@ if(PS_WORKBENCH_ONLY)
     message(STATUS "[装配] 工作台模式：跳过 contrib 子目录")
 else()
 add_subdirectory(contrib/common)
-add_subdirectory(contrib/dataset)
 add_subdirectory(contrib/analysis)
 add_subdirectory(contrib/workspace)
 add_subdirectory(contrib/report)
@@ -294,6 +293,10 @@ add_subdirectory(contrib/plotting)
 # Scintilla 文本编辑器 Contribution：随产品目标链接，不进 minimal 闭包。
 add_subdirectory(contrib/scintillaeditor)
 
+# dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
+# 地基库 ps_dataset / ps_recording 已在上方（工作台模式）编入；数据贡献随产品目标链接。
+add_subdirectory(contrib/dataset)
+
 
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。
 add_subdirectory(minimal/code)
@@ -302,7 +305,7 @@ add_subdirectory(minimal/code)
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
@@ -319,7 +322,7 @@ if(TARGET ps_contrib_scripting)
     ps_add_cli_target(plotscope-cli plotscope-cli)
     # contrib OBJECT 库的编辑器实现依赖 Widgets 符号，故补链 Qt6::Widgets/Gui；
     # 入口仍是 QCoreApplication，不建窗口——链接面带 Widgets ≠ 运行时起 GUI。
-    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot Qt6::Widgets Qt6::Gui)
+    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset Qt6::Widgets Qt6::Gui)
     add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
     add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
     add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)
