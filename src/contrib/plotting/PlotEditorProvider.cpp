@@ -19,7 +19,10 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
         if (m_dirtyCallback)
             m_dirtyCallback(dirty);
     });
+    editor->setFocusCallback([this](PlotEditorWidget *focused) { m_activeEditor = focused; });
     m_editors.insert(ref.resource, editor);
+    if (!m_activeEditor)
+        m_activeEditor = editor; // 首个 editor 默认激活，Ribbon 命令不至于无对象
     return editor;
 }
 

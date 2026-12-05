@@ -5,6 +5,7 @@
 #include "platform/instantiation/common/instantiation.h"
 
 #include <memory>
+#include <vector>
 
 namespace nextpilot::plotscope::workbench {
 class EditorResolverService;
@@ -27,9 +28,15 @@ public:
     void dispose() override;
 
 private:
+    void registerRibbon();
+    void unregisterRibbon();
+
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
     std::unique_ptr<PlotEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
+    // Ribbon 命令/菜单项注册句柄：按 token 精确撤销（VSCode IDisposable 语义）。
+    std::vector<std::unique_ptr<nextpilot::plotscope::base::IDisposable>> m_ribbonDisposables;
+    bool m_ribbonRegistered = false;
 };
 
 } // namespace nextpilot::plotscope::plot

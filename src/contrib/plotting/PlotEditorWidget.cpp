@@ -7,6 +7,7 @@
 #include "platform/theme/common/themeService.h"
 
 #include <QFile>
+#include <QFocusEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -162,6 +163,198 @@ void PlotEditorWidget::setCurrentPlotPage(int index)
 {
     if (m_plotTabs)
         m_plotTabs->setCurrentIndex(index);
+}
+
+int PlotEditorWidget::currentPlotPage() const { return m_plotTabs ? m_plotTabs->currentIndex() : -1; }
+
+void PlotEditorWidget::focusInEvent(QFocusEvent *event)
+{
+    QWidget::focusInEvent(event);
+    if (m_focusCallback)
+        m_focusCallback(this);
+}
+
+fastplot::Figure *PlotEditorWidget::currentFigure() const
+{
+    const int i = currentPlotPage();
+    if (i < 0 || i >= m_pages.size())
+        return nullptr;
+    return m_pages.at(i);
+}
+
+fastplot::Axes *PlotEditorWidget::currentAxes() const
+{
+    fastplot::Figure *figure = currentFigure();
+    return figure ? figure->axes() : nullptr;
+}
+
+// ---- 显示组 ----
+void PlotEditorWidget::setGridVisible(bool visible)
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        axes->setGridVisible(visible);
+        axes->replot();
+    }
+}
+
+void PlotEditorWidget::setBoxVisible(bool visible)
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        axes->setBoxVisible(visible);
+        axes->replot();
+    }
+}
+
+void PlotEditorWidget::setLegendVisible(bool visible)
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        axes->setLegendVisible(visible);
+        axes->replot();
+    }
+}
+
+void PlotEditorWidget::autoScale()
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        axes->autoScale();
+        axes->replot();
+    }
+}
+
+// ---- 交互组：视口导航用 setXRange/setYRange 实现 zoom/pan ----
+void PlotEditorWidget::zoomIn()
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
+        const double yc = (axes->viewport().yLower() + axes->viewport().yUpper()) / 2.0;
+        const double xr = (axes->viewport().xUpper() - axes->viewport().xLower()) * 0.4;
+        const double yr = (axes->viewport().yUpper() - axes->viewport().yLower()) * 0.4;
+        axes->setXRange(xc - xr, xc + xr);
+        axes->setYRange(yc - yr, yc + yr);
+        axes->replot();
+    }
+}
+
+void PlotEditorWidget::zoomOut()
+{
+    if (fastplot::Axes *axes = currentAxes())
+    {
+        const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
+        const double yc = (axes->viewport().yLower() + axes->viewport().yUpper()) / 2.0;
+        const double xr = (axes->viewport().xUpper() - axes->viewport().xLower()) * 0.6;
+        const double yr = (axes->viewport().yUpper() - axes->viewport().yLower()) * 0.6;
+        axes->setXRange(xc - xr, xc + xr);
+        axes->setYRange(yc - yr, yc + yr);
+        axes->replot();
+    }
+}
+
+void PlotEditorWidget::resetView() { autoScale(); }
+
+// ---- 页面组：操作文档 pages[] 后重渲染，脏标记置位 ----
+void PlotEditorWidget::newPage()
+{
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    QJsonObject canvas;
+    canvas.insert(QStringLiteral("id"), QStringLiteral("c"));
+    canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+    canvas.insert(QStringLiteral("title"), QStringLiteral("新画布"));
+    QJsonObject root;
+    root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+    root.insert(QStringLiteral("canvas"), canvas);
+    QJsonObject page;
+    page.insert(QStringLiteral("id"), QStringLiteral("p"));
+    page.insert(QStringLiteral("title"), QStringLiteral("页 %1").arg(pages.size() + 1));
+    page.insert(QStringLiteral("root"), root);
+    pages.append(page);
+    m_document.insert(QStringLiteral("pages"), pages);
+    renderDocument(m_document);
+    setCurrentPlotPage(pages.size() - 1);
+    markDirty(true);
+}
+
+void PlotEditorWidget::closeCurrentPage()
+{
+    const int cur = currentPlotPage();
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (cur < 0 || cur >= pages.size() || pages.size() <= 1)
+        return; // 至少保留一页
+    pages.removeAt(cur);
+    m_document.insert(QStringLiteral("pages"), pages);
+    renderDocument(m_document);
+    setCurrentPlotPage(qMin(cur, pages.size() - 1));
+    markDirty(true);
+}
+
+// ---- 布局组：当前页 Figure 增删坐标系 / 网格布局 ----
+void PlotEditorWidget::addAxes()
+{
+    if (fastplot::Figure *figure = currentFigure())
+    {
+        figure->addAxes();
+        figure->update();
+    }
+}
+
+void PlotEditorWidget::removeAxes()
+{
+    if (fastplot::Figure *figure = currentFigure())
+        if (figure->axesCount() > 1)
+        {
+            // Figure 无删除接口，整页重渲染回落为单坐标系（保持纯逻辑，不改库）。
+            renderDocument(m_document);
+        }
+}
+
+void PlotEditorWidget::setGridLayout(int rows, int cols)
+{
+    if (fastplot::Figure *figure = currentFigure())
+    {
+        const int need = rows * cols;
+        while (figure->axesCount() < need)
+            figure->addAxes();
+        for (int i = 0; i < figure->axesCount(); ++i)
+            figure->subplot(rows, cols, i);
+        figure->update();
+    }
+}
+
+// ---- 图表类型组：改当前页 canvas 的 viewType 并重渲染 ----
+void PlotEditorWidget::setChartType(const QString &kind)
+{
+    const int cur = currentPlotPage();
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (cur < 0 || cur >= pages.size() || kind.isEmpty())
+        return;
+    QJsonObject page = pages.at(cur).toObject();
+    QJsonObject root = page.value(QStringLiteral("root")).toObject();
+    QJsonObject canvas = root.value(QStringLiteral("canvas")).toObject();
+    canvas.insert(QStringLiteral("viewType"), kind);
+    root.insert(QStringLiteral("canvas"), canvas);
+    page.insert(QStringLiteral("root"), root);
+    pages.replace(cur, page);
+    m_document.insert(QStringLiteral("pages"), pages);
+    renderDocument(m_document);
+    setCurrentPlotPage(cur);
+    markDirty(true);
+}
+
+// ---- 导出组：fastplot 原生导出 ----
+bool PlotEditorWidget::exportPng(const QString &path)
+{
+    fastplot::Axes *axes = currentAxes();
+    return axes && axes->exportPng(path);
+}
+
+bool PlotEditorWidget::exportCsv(const QString &path)
+{
+    fastplot::Axes *axes = currentAxes();
+    return axes && axes->exportCsv(path);
 }
 
 void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &canvas, int index)

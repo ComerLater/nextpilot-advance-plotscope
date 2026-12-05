@@ -14,6 +14,7 @@
 #include <deque>
 #include <functional>
 
+class QFocusEvent;
 class QTabWidget;
 
 namespace nextpilot::plotscope::fastplot {
@@ -45,13 +46,44 @@ public:
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
-    // 文档内绘图页签：一页 = 一套 Figure，页签数即 pages 数（只读观察，供测试/状态栏查询）。
+    // 文档内绘图页签：一页 = 一套 Figure，页签数即 pages 数（供 Ribbon 命令操作）。
     int plotPageCount() const;
     QString plotPageTitle(int index) const;
     void setCurrentPlotPage(int index);
+    int currentPlotPage() const;
+
+    // 焦点回调：widget 获得焦点时通知 provider 记为本会话的激活绘图页，
+    // Ribbon 命令据此定位作用对象（不经过工作台的 Intent/命令总线）。
+    void setFocusCallback(std::function<void(PlotEditorWidget *)> callback) { m_focusCallback = std::move(callback); }
+
+    // ---- Ribbon「绘图」页交互命令（作用于当前页 Figure/Axes）----
+    // 显示组
+    void setGridVisible(bool visible);
+    void setBoxVisible(bool visible);
+    void setLegendVisible(bool visible);
+    void autoScale();
+    // 交互组（视口导航）
+    void zoomIn();
+    void zoomOut();
+    void resetView();
+    // 页面组
+    void newPage();
+    void closeCurrentPage();
+    // 布局组
+    void addAxes();
+    void removeAxes();
+    void setGridLayout(int rows, int cols);
+    // 图表类型组
+    void setChartType(const QString &kind);
+    // 导出组
+    bool exportPng(const QString &path);
+    bool exportCsv(const QString &path);
 
 private slots:
     void applyTheme();
+
+protected:
+    void focusInEvent(QFocusEvent *event) override;
 
 private:
     void markDirty(bool dirty);
@@ -59,6 +91,9 @@ private:
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
     void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
+    // 当前页 Figure / 主 Axes（页签为空时返回 nullptr，命令优雅降级）。
+    nextpilot::plotscope::fastplot::Figure *currentFigure() const;
+    nextpilot::plotscope::fastplot::Axes *currentAxes() const;
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QMetaObject::Connection m_themeConnection;
@@ -74,6 +109,7 @@ private:
     std::deque<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
+    std::function<void(PlotEditorWidget *)> m_focusCallback;
 };
 
 } // namespace nextpilot::plotscope::plot

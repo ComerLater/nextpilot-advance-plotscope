@@ -3,6 +3,8 @@
 #include "PlotEditorWidget.h"
 #include "product.h"
 #include "workbench.h"
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
 #include "parts/editor/editorPart.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -146,10 +148,43 @@ int main(int argc, char *argv[])
         CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/frame.psplot"))) == QString::fromLatin1(kViewType));
         CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/notes.txt"))).isEmpty());
 
+        // Ribbon「绘图」页按 VSCode contributes 契约就位：页/组在 MenuRegistry，
+        // 按钮在 menubar/<page>，命令注册在 CommandsRegistry。
+        auto &menus = menuRegistry();
+        const QString plotMenu = MenuId::menubar(QStringLiteral("ribbon.page.plot"));
+        const auto plotItems = menus.getMenuItems(plotMenu);
+        CHECK(!plotItems.isEmpty());
+        bool hasNewPage = false, hasExportPng = false, hasChartType = false;
+        for (const RibbonMenuItem &item : plotItems)
+        {
+            if (item.command == QStringLiteral("plot.page.new"))
+                hasNewPage = true;
+            if (item.command == QStringLiteral("plot.export.png"))
+                hasExportPng = true;
+            if (item.command.startsWith(QStringLiteral("plot.type.")))
+                hasChartType = true;
+        }
+        CHECK(hasNewPage);
+        CHECK(hasExportPng);
+        CHECK(hasChartType);
+        const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
+        CHECK(groups.size() >= 7); // 页面/布局/显示/交互/导出/图表类型/曲线与轴
+
         const IResourceEditorInput plotRef = refFor(QStringLiteral("/tmp/frame.psplot"));
         QWidget *opened = workbench.editorService()->openEditor(QString::fromLatin1(kViewType), plotRef);
         CHECK(opened != nullptr);
-        CHECK(dynamic_cast<PlotEditorWidget *>(opened) != nullptr);
+        auto *plotWidget = dynamic_cast<PlotEditorWidget *>(opened);
+        CHECK(plotWidget != nullptr);
+
+        // Ribbon 命令执行：handler 经 provider 的 activeEditor 作用到当前绘图页。
+        // 首个 editor 默认激活；执行「新建页」应让页数 +1。
+        const int pagesBefore = plotWidget->plotPageCount();
+        QString cmdError;
+        const QVariant cmdResult = nextpilot::plotscope::commands::commandsRegistry().executeById(
+            QStringLiteral("plot.page.new"), QVariantMap(), &cmdError);
+        CHECK(cmdError.isEmpty());
+        CHECK(cmdResult.isValid());
+        CHECK(plotWidget->plotPageCount() == pagesBefore + 1);
 
         // 强制走绘制路径：ArrayData 若只挂在栈上，曲线持悬空指针，
         // 这里 show + processEvents 触发 Axes::paintEvent 会直接段错误。
