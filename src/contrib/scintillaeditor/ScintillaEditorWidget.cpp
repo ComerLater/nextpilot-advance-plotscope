@@ -10,6 +10,8 @@
 #include <QFileSystemWatcher>
 #include <QFileInfo>
 
+#include <algorithm>
+
 #include "SciLexer.h"
 #include "Scintilla.h"
 
@@ -79,6 +81,11 @@ constexpr int kFoldSymbols[] = {SC_MARK_BOXPLUS, SC_MARK_BOXMINUS,          SC_M
 static_assert(sizeof(kFoldMarkers) / sizeof(kFoldMarkers[0]) == sizeof(kFoldSymbols) / sizeof(kFoldSymbols[0]),
               "fold marker/symbol count mismatch");
 
+// 调试标记：与折叠槽位（SC_MARKNUM_FOLDER* = 25..31）分离，用低编号。
+constexpr int kBreakpointMarker = 0; // SC_MARK_CIRCLE
+constexpr int kDebugLineMarker = 1;  // SC_MARK_ARROW / SC_MARK_BACKGROUND
+constexpr int kBreakpointMargin = 2; // 行号(0) / 折叠(1) 之后
+
 } // namespace
 
 ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
@@ -94,12 +101,17 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     send(SCI_SETINDENT, 4);
     send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEBEFORE_EXPANDED | SC_FOLDFLAG_LINEAFTER_EXPANDED);
 
-    // 行号（margin 0）+ 折叠（margin 1）。
+    // 行号（margin 0）+ 折叠（margin 1）+ 断点（margin 2，对位 VSCode glyph margin）。
     send(SCI_SETMARGINTYPEN, 0, SC_MARGIN_NUMBER);
     send(SCI_SETMARGINWIDTHN, 0, 42);
     send(SCI_SETMARGINTYPEN, 1, SC_MARGIN_SYMBOL);
     send(SCI_SETMARGINWIDTHN, 1, 16);
     send(SCI_SETMARGINSENSITIVEN, 1, 1);
+    send(SCI_SETMARGINTYPEN, kBreakpointMargin, SC_MARGIN_SYMBOL);
+    send(SCI_SETMARGINWIDTHN, kBreakpointMargin, 16);
+    send(SCI_SETMARGINSENSITIVEN, kBreakpointMargin, 1);
+    send(SCI_MARKERDEFINE, kBreakpointMarker, SC_MARK_CIRCLE);
+    send(SCI_MARKERDEFINE, kDebugLineMarker, SC_MARK_ARROW);
 
     // 先装 lexer（SCI_SETILEXER 注入折叠计算能力）。
     configureLexer();
@@ -182,12 +194,70 @@ void ScintillaEditorWidget::configureFolding()
 
 void ScintillaEditorWidget::onMarginClicked(Scintilla::Position position, Scintilla::KeyMod, int margin)
 {
-    if (margin != 1)
+    if (margin != 1 && margin != kBreakpointMargin)
         return;
     const int line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(position)));
+    if (margin == kBreakpointMargin)
+    {
+        // 对位 VSCode editor.debug.action.toggleBreakpoint：点击 glyph margin 切换断点。
+        // Scintilla 给 0 基行；IDebugEditor 契约用 1 基（对齐 VSCode / Lua currentline）。
+        toggleBreakpoint(line + 1);
+        return;
+    }
     // 对位 VSCode：点击折叠栏切换该行折叠。用 SCI_FOLDLINE 而非 TOGGLEFOLD，
     // 因为 marker 在父行，点击任意折叠标记都按所在行开合。
     send(SCI_FOLDLINE, static_cast<uptr_t>(line), static_cast<sptr_t>(SC_FOLDACTION_TOGGLE));
+}
+
+QByteArray ScintillaEditorWidget::debugSource() const
+{
+    // SCI_GETTEXT 不含结尾 NUL：按 SCI_GETLENGTH 截，保留内嵌 \0。
+    const sptr_t length = send(SCI_GETLENGTH);
+    QByteArray buffer(static_cast<int>(length) + 1, '\0');
+    send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
+    buffer.resize(static_cast<int>(length));
+    return buffer;
+}
+
+QString ScintillaEditorWidget::debugName() const { return m_ref.label.isEmpty() ? m_ref.resource : m_ref.label; }
+
+bool ScintillaEditorWidget::toggleBreakpoint(int line)
+{
+    // 契约行号 1 基；-1 表示当前光标行（对位 editor.debug.action.toggleBreakpoint 无参入口）。
+    if (line < 0)
+    {
+        const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
+        line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos))) + 1;
+    }
+    // Scintilla marker 用 0 基；集合存 1 基，与 Lua currentline / VSCode 断点行号一致。
+    const int scLine = line - 1;
+    if (m_breakpoints.contains(line))
+    {
+        send(SCI_MARKERDELETE, static_cast<uptr_t>(scLine), static_cast<sptr_t>(kBreakpointMarker));
+        m_breakpoints.remove(line);
+        return false;
+    }
+    m_breakpoints.insert(line);
+    send(SCI_MARKERADD, static_cast<uptr_t>(scLine), static_cast<sptr_t>(kBreakpointMarker));
+    return true;
+}
+
+bool ScintillaEditorWidget::hasBreakpoint(int line) const { return m_breakpoints.contains(line); }
+
+QList<int> ScintillaEditorWidget::breakpoints() const
+{
+    QList<int> result = m_breakpoints.values();
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+void ScintillaEditorWidget::setDebugLine(int line)
+{
+    send(SCI_MARKERDELETEALL, static_cast<uptr_t>(kDebugLineMarker));
+    m_debugLine = line;
+    // 契约行号 1 基，0 = 清除；Scintilla marker 用 0 基。
+    if (line > 0)
+        send(SCI_MARKERADD, static_cast<uptr_t>(line - 1), static_cast<sptr_t>(kDebugLineMarker));
 }
 
 void ScintillaEditorWidget::onCharAdded(int ch)
@@ -257,6 +327,12 @@ void ScintillaEditorWidget::applyTheme()
     send(SCI_STYLECLEARALL);
     send(SCI_SETMARGINBACKN, 0, colorToScintilla(bg));
     send(SCI_SETMARGINBACKN, 1, colorToScintilla(bg));
+    send(SCI_SETMARGINBACKN, kBreakpointMargin, colorToScintilla(bg));
+    // 断点/暂停 marker 用已登记 token：断点取错误色，暂停行取选区色。
+    send(SCI_MARKERSETFORE, kBreakpointMarker, colorToScintilla(colorOr("editorError.foreground", "#F44747")));
+    send(SCI_MARKERSETBACK, kBreakpointMarker, colorToScintilla(bg));
+    send(SCI_MARKERSETFORE, kDebugLineMarker, colorToScintilla(colorOr("editor.selectionBackground", "#264F78")));
+    send(SCI_MARKERSETBACK, kDebugLineMarker, colorToScintilla(bg));
     // 折叠 marker 与括号高亮随主题。只用本仓 registry 已登记的 token——
     // 未登记 token 会返回洋红哨兵 #FF00FF（isValid 为真会被误用），故不写未登记名。
     const QColor foldFg = colorOr("tree.indentGuidesStroke", "#585858");

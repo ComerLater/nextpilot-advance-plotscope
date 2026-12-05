@@ -51,7 +51,7 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     editor.priority = kPriority;
     doc.customEditors.append(editor);
 
-    // 对位 ScriptingContribution：先 validate 再 declare，失败不留半挂载。
+    // customEditor 声明统一范式：先 validate 再 declare，失败不留半挂载。
     if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
         qWarning() << "[ScintillaEditorContribution] customEditor 声明失败";
     else

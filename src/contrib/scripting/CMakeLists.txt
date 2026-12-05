@@ -4,15 +4,13 @@ if(NOT TARGET lua::lua)
     message(FATAL_ERROR "缺少 lua::lua 目标：主工程 CMakeLists.txt 需要先引入 3rdparty/lua")
 endif()
 
-# 普通 Workbench Contribution：只保留 Lua 编辑器与 LuaEngine。
-# 旧 batch/python/filter/marker/transform 业务文件不参与本 target。
+# 普通 Workbench Contribution：脚本调试（VSCode debug 命令）+ LuaEngine。
+# .lua 编辑器由 Scintilla contribution 独占（priority 20），旧 LuaEditorWidget/Provider
+# 与重复的 ScriptingContribution 已删除；旧 batch/python/filter/marker/transform
+# 业务文件不参与本 target。
 add_library(ps_contrib_scripting OBJECT
-    ScriptingContribution.cpp
-    ScriptingContribution.h
-    LuaEditorProvider.cpp
-    LuaEditorProvider.h
-    LuaEditorWidget.cpp
-    LuaEditorWidget.h
+    ScriptDebugContribution.cpp
+    ScriptDebugContribution.h
     LuaEngine.cpp
     LuaEngine.h
 )

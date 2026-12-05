@@ -1,12 +1,15 @@
 #pragma once
 
 #include "workbench/common/editor/editorInput.h"
+#include "workbench/common/editor/debugEditor.h"
 
 #include "ScintillaEditBase.h"
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSet>
 
 class QFileSystemWatcher;
 
@@ -20,10 +23,13 @@ namespace nextpilot::plotscope::scintillaeditor {
 class ScintillaFindWidget;
 
 // 基于 ScintillaEditBase（本身即 QAbstractScrollArea）的文本编辑器控件：行号、折叠、
-// 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐 LuaEditorWidget
-// （save / dirty / 脏回调 / resource）。直接继承 ScintillaEditBase，不多包一层 QWidget。
-class ScintillaEditorWidget final : public ScintillaEditBase
+// 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐其它 customEditor
+// （save / dirty / 脏回调 / resource，见 ProtocolEditorProvider / PlotEditorProvider）。
+// 直接继承 ScintillaEditBase，不多包一层 QWidget。
+class ScintillaEditorWidget final : public ScintillaEditBase, public workbench::IDebugEditor
 {
+    Q_OBJECT
+    Q_INTERFACES(nextpilot::plotscope::workbench::IDebugEditor)
 public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
@@ -57,6 +63,14 @@ public:
     bool isWordWrap() const;
     // 从焦点控件向上找所属的 Scintilla 编辑器（命令层用；focus 可能在内部控件）。
     static ScintillaEditorWidget *fromFocus(QWidget *focus);
+
+    // ---- IDebugEditor（对位 VSCode IDebugEditorContribution）----
+    QByteArray debugSource() const override;
+    QString debugName() const override;
+    bool toggleBreakpoint(int line) override;
+    bool hasBreakpoint(int line) const override;
+    QList<int> breakpoints() const override;
+    void setDebugLine(int line) override;
 
     // 查找/替换（对位 VSCode FindController）：flags 为 SCFIND_* 组合（大小写/全词）。
     // find 命中后选中并返回 true；循环查找（到底从头续查）。
@@ -97,6 +111,10 @@ private:
     // 用时间戳而非计数：计数遇 Qt 合并写入会残留、watcher 失效会永久吞真实变更；时间窗口自愈。
     QElapsedTimer m_internalWriteTimer;
     qint64 m_lastInternalWriteMs = -1;
+
+    // 调试断点行（1 起）。marker 0=断点、1=暂停行；margin 2=断点栏。
+    QSet<int> m_breakpoints;
+    int m_debugLine = 0;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

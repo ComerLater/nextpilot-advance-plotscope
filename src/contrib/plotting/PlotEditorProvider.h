@@ -14,7 +14,7 @@ namespace nextpilot::plotscope::plot {
 
 class PlotEditorWidget;
 
-// 绘图页作为 customEditor provider：契约形状对齐 LuaEditorProvider / ProtocolEditorProvider。
+// 绘图页作为 customEditor provider：契约形状对齐 ScintillaEditorProvider / ProtocolEditorProvider。
 // 只接管 *.psplot，保存/脏标记/另存/只读四语义由 widget 实现。
 class PlotEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {

@@ -213,12 +213,20 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_file_explorer PROPERTIES AUTOMOC ON)
     add_test(NAME ps_file_explorer COMMAND ps_test_file_explorer)
 
-    # scripting 作为普通 Workbench Contribution：LuaEngine commands 通道 + 沙箱白名单。
+    # scripting 作为普通 Workbench Contribution：LuaEngine commands 通道 + 沙箱白名单（doctest）。
     add_executable(ps_test_lua_engine_workbench test_lua_engine_workbench.cpp)
-    target_link_libraries(ps_test_lua_engine_workbench PRIVATE ps_contrib_scripting ps_commands Qt6::Core)
-    set_target_properties(ps_test_lua_engine_workbench PROPERTIES AUTOMOC ON)
-    add_test(NAME ps_lua_engine_workbench COMMAND ps_test_lua_engine_workbench)
-    set_tests_properties(ps_lua_engine_workbench PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    target_link_libraries(ps_test_lua_engine_workbench PRIVATE ps_contrib_scripting ps_commands ps_test_main Qt6::Core)
+    set_target_properties(ps_test_lua_engine_workbench PROPERTIES AUTOMOC OFF)
+    ps_doctest_discover_tests(ps_test_lua_engine_workbench TEST_PREFIX "lua_engine_workbench.")
+
+    # IL0JGB：脚本调试贡献（VSCode debug 命令/Ribbon + IDebugEditor 接缝），doctest。
+    # 同时链 scripting 与 scintillaeditor 两个 contrib 的公开面，测跨包协作接缝。
+    add_executable(ps_test_script_debug test_script_debug.cpp)
+    target_link_libraries(ps_test_script_debug PRIVATE
+        ps_contrib_scripting ps_contrib_scintillaeditor ps_minimal
+        ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_script_debug PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_script_debug TEST_PREFIX "script_debug.")
 
     # 协议页作为 1:1 customEditor：声明 / 防冒名 / 资源匹配 / 四语义 / 撤销。
     add_executable(ps_test_protocol_editor test_protocol_editor.cpp)

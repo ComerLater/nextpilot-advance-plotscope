@@ -1,25 +1,12 @@
-// LuaEngine 在 Workbench Contribution 目标里的独立验收：commands 通道 + 沙箱白名单。
+// LuaEngine 在 Workbench Contribution 目标里的独立验收（doctest）：commands 通道 + 沙箱白名单。
+// 编辑器 provider 冒烟已迁到新机制调试测试（IDebugEditor 接缝），本测试只验引擎。
+#include "doctest/doctest.h"
+
 #include "LuaEngine.h"
-#include "LuaEditorProvider.h"
 #include "platform/commands/common/commands.h"
 
-#include <QApplication>
-#include <QTemporaryDir>
 #include <QVariant>
 #include <QVariantMap>
-
-#include <cstdio>
-#include <cstdlib>
-
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                     \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
 
 namespace {
 
@@ -40,9 +27,8 @@ public:
 
 } // namespace
 
-int main(int argc, char *argv[])
+TEST_CASE("lua_engine: commands 通道与沙箱白名单")
 {
-    QApplication app(argc, argv);
     FakeCommandService commands;
     nextpilot::plotscope::script::LuaEngine engine(commands);
 
@@ -57,22 +43,4 @@ int main(int argc, char *argv[])
     CHECK(!engine.runString(QStringLiteral("package.loaded").toUtf8()));
     CHECK(!engine.runString(QStringLiteral("debug.traceback()").toUtf8()));
     CHECK(!engine.runString(QStringLiteral("coroutine.create(function() end)").toUtf8()));
-
-    QTemporaryDir dir;
-    CHECK(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("smoke.lua"));
-    {
-        QFile f(path);
-        CHECK(f.open(QIODevice::WriteOnly | QIODevice::Text));
-        f.write("print('smoke')\n");
-    }
-    nextpilot::plotscope::workbench::IResourceEditorInput ref{path, QStringLiteral("text/x-lua"),
-                                                              QStringLiteral("smoke.lua")};
-    nextpilot::plotscope::script::LuaEditorProvider provider(commands);
-    CHECK(provider.canOpen(ref));
-    QWidget *editor = provider.createEditor(ref, nullptr);
-    CHECK(editor != nullptr);
-
-    std::fprintf(stdout, "[ok] LuaEngine commands 通道、沙箱白名单与 .lua editor provider\n");
-    return 0;
 }
