@@ -19,6 +19,8 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSplitter>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -88,8 +90,14 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     m_validation->setReadOnly(true);
     m_validation->setMaximumHeight(90);
     rightLayout->addWidget(m_validation);
-    m_figure = new fastplot::Figure(right);
-    rightLayout->addWidget(m_figure, 1);
+    // 文档内绘图页签：一页 = 一套 Figure。documentMode 让页签融入编辑器内容，
+    // 与工作台顶层的 editor tab 分层；scroll buttons 支撑很多页时横向滚动。
+    m_plotTabs = new QTabWidget(right);
+    m_plotTabs->setDocumentMode(true);
+    m_plotTabs->setUsesScrollButtons(true);
+    m_plotTabs->tabBar()->setExpanding(false);
+    m_plotTabs->tabBar()->setElideMode(Qt::ElideRight);
+    rightLayout->addWidget(m_plotTabs, 1);
     m_split->addWidget(right);
     m_split->setStretchFactor(0, 1);
     m_split->setStretchFactor(1, 2);
@@ -134,8 +142,9 @@ void PlotEditorWidget::applyTheme()
                                 .arg(background.name(), foreground.name(), grid.name()));
     m_validation->setStyleSheet(QStringLiteral("QTextEdit{background:%1;color:%2;border:1px solid %3;}")
                                     .arg(background.name(), dim.name(), grid.name()));
-    if (m_figure && m_figure->axes())
-        m_figure->axes()->setBackground(background);
+    for (fastplot::Figure *page : m_pages)
+        if (page && page->axes())
+            page->axes()->setBackground(background);
 }
 
 QJsonObject PlotEditorWidget::currentDocument(QString *err) const
@@ -235,31 +244,58 @@ void PlotEditorWidget::onPreview()
 
 void PlotEditorWidget::renderDocument(const QJsonObject &doc)
 {
-    // ArrayData 是非拥有视图，曲线只存裸指针：数据必须存活到 Figure 析构。
-    // 先预留容量（最多 16 页），保证后续 append 不触发 QVector 扩容搬家，
-    // 否则已挂到曲线上的 &m_curveData[i] 会失效。
+    // 重建文档内页签：ArrayData 是非拥有视图，曲线只存裸指针。
+    // 顺序要紧——先拆掉旧 Figure（曲线随之析构），再清 m_curveData，
+    // 最后逐页造新 Figure 并把新数据 push_back 进 deque（尾部追加不搬动旧元素）。
+    m_plotTabs->clear();
+    m_pages.clear();
     m_curveData.clear();
-    m_curveData.reserve(16);
-
-    if (m_figure->axesCount() == 0)
-        m_figure->addAxes();
 
     const QJsonArray pages = doc.value(QStringLiteral("pages")).toArray();
-    int index = 0;
+    int pageIndex = 0;
     for (const QJsonValue &value : pages)
     {
-        const QJsonObject root = value.toObject().value(QStringLiteral("root")).toObject();
-        QJsonObject canvas;
+        const QJsonObject page = value.toObject();
+        const QJsonObject root = page.value(QStringLiteral("root")).toObject();
+
+        auto *figure = new fastplot::Figure(m_plotTabs);
+        // 页内布局树：root 是 canvas 就一个 Axes；否则把 child canvas 铺成多个 Axes。
+        QVector<QJsonObject> canvases;
         if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
-            canvas = root.value(QStringLiteral("canvas")).toObject();
-        fastplot::Axes *axes = (index == 0) ? m_figure->axes() : m_figure->addAxes();
-        renderCanvas(axes, canvas, index);
-        ++index;
-        if (index >= 16)
-            break;
+            canvases.append(root.value(QStringLiteral("canvas")).toObject());
+        else
+            for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+            {
+                const QJsonObject node = child.toObject();
+                if (node.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+                    canvases.append(node.value(QStringLiteral("canvas")).toObject());
+            }
+        if (canvases.isEmpty())
+            canvases.append(QJsonObject()); // 空布局也显示一个空坐标系
+
+        for (int ci = 0; ci < canvases.size(); ++ci)
+        {
+            fastplot::Axes *axes = (ci == 0) ? figure->axes() : figure->addAxes();
+            renderCanvas(axes, canvases.at(ci), pageIndex * 100 + ci);
+        }
+        for (int ai = 0; ai < figure->axesCount(); ++ai)
+            figure->axesAt(ai)->replot();
+
+        const QString title = page.value(QStringLiteral("title")).toString();
+        m_plotTabs->addTab(figure, title.isEmpty() ? QStringLiteral("页 %1").arg(pageIndex + 1) : title);
+        m_pages.append(figure);
+        ++pageIndex;
     }
-    for (int i = 0; i < m_figure->axesCount(); ++i)
-        m_figure->axesAt(i)->replot();
+}
+
+int PlotEditorWidget::plotPageCount() const { return m_pages.size(); }
+
+QString PlotEditorWidget::plotPageTitle(int index) const { return m_plotTabs ? m_plotTabs->tabText(index) : QString(); }
+
+void PlotEditorWidget::setCurrentPlotPage(int index)
+{
+    if (m_plotTabs)
+        m_plotTabs->setCurrentIndex(index);
 }
 
 void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &canvas, int index)
@@ -273,9 +309,10 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
 
     axes->clearCurves();
     const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);
-    m_curveData.append(fastplot::ArrayData(m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size(),
-                                           static_cast<quint64>(index) + 1));
-    axes->plot(fastplot::Line::fromData(&m_curveData.last(), ink, 1.6));
+    m_curveData.push_back(fastplot::ArrayData(m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size(),
+                                              static_cast<quint64>(index) + 1));
+    // 取回引用而非下标：deque 尾部追加不搬动已有元素，引用在整个文档生命周期稳定。
+    axes->plot(fastplot::Line::fromData(&m_curveData.back(), ink, 1.6));
     axes->autoScale();
 }
 

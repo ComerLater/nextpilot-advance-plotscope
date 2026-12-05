@@ -90,6 +90,40 @@ int main(int argc, char *argv[])
         CHECK(provider.readonly() == false);
         CHECK(widget.save());
         CHECK(QFile::exists(path));
+        CHECK(widget.plotPageCount() == 1); // 空文档回落到默认单页
+    }
+
+    // 文档内多 plot 页签：一个 .psplot 的多页 = 多个图页签，标题取各页 title。
+    {
+        const QString multi = dir.filePath(QStringLiteral("multi.psplot"));
+        const QByteArray json = R"({
+            "version": 1, "name": "多页绘图",
+            "pages": [
+                {"id":"p1","title":"姿态角","root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"Roll"}}},
+                {"id":"p2","title":"角速度","root":{"kind":"canvas","canvas":{"id":"c2","viewType":"timeseries","title":"Gyro"}}},
+                {"id":"p3","title":"控制输出","root":{"kind":"canvas","canvas":{"id":"c3","viewType":"timeseries","title":"PWM"}}}
+            ]
+        })";
+        {
+            QFile f(multi);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        PlotEditorWidget widget(nullptr, refFor(multi));
+        CHECK(widget.plotPageCount() == 3);
+        CHECK(widget.plotPageTitle(0) == QStringLiteral("姿态角"));
+        CHECK(widget.plotPageTitle(1) == QStringLiteral("角速度"));
+        CHECK(widget.plotPageTitle(2) == QStringLiteral("控制输出"));
+        // 逐页 show + paint：任一页曲线数据悬空都会在这里段错误。
+        widget.resize(1024, 640);
+        widget.show();
+        QApplication::processEvents();
+        for (int i = 0; i < widget.plotPageCount(); ++i)
+        {
+            widget.setCurrentPlotPage(i);
+            QApplication::processEvents();
+        }
+        widget.hide();
     }
 
     handle->dispose();

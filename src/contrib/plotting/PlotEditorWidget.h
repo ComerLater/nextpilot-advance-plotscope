@@ -11,12 +11,14 @@
 
 #include <QMetaObject>
 
+#include <deque>
 #include <functional>
 
 class QAction;
 class QLineEdit;
 class QPlainTextEdit;
 class QSplitter;
+class QTabWidget;
 class QTextEdit;
 
 namespace nextpilot::plotscope::fastplot {
@@ -47,6 +49,11 @@ public:
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
+    // 文档内绘图页签：一页 = 一套 Figure，页签数即 pages 数（只读观察，供测试/状态栏查询）。
+    int plotPageCount() const;
+    QString plotPageTitle(int index) const;
+    void setCurrentPlotPage(int index);
+
 private slots:
     void onNew();
     void onOpen();
@@ -73,12 +80,14 @@ private:
     QTextEdit *m_validation = nullptr;
     QAction *m_saveButton = nullptr;
     QSplitter *m_split = nullptr;
-    nextpilot::plotscope::fastplot::Figure *m_figure = nullptr;
+    QTabWidget *m_plotTabs = nullptr;
+    // 一页一个 Figure，与 JSON 的 pages[] 一一对应；页签切换即换 Figure。
+    QVector<nextpilot::plotscope::fastplot::Figure *> m_pages;
     QVector<double> m_sampleX;
     QVector<double> m_sampleY;
     // ArrayData 是非拥有视图：曲线只持裸指针，数据必须活得和 Figure 一样久。
-    // 存成员并预留容量，避免 QVector 扩容搬家使已挂到曲线上的指针失效。
-    QVector<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
+    // 用 deque：尾部 push_back 不会使已有元素的引用失效，页数不受预留容量限制。
+    std::deque<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
 };
