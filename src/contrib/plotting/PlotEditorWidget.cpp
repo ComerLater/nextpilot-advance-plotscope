@@ -913,7 +913,7 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         auto *w = new fastplot::Bar(figure);
         QStringList labels;
         QVector<double> values;
-        for (int i = 0; i < 6; ++i)
+        for (qsizetype i = 0; i < 6; ++i)
         {
             labels << QStringLiteral("C%1").arg(i + 1);
             values << m_sampleY.at((i * 10) % m_sampleY.size());

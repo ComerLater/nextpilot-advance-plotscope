@@ -107,12 +107,35 @@ jobs:
           printf '%s\n' "${FILES[@]}"
           printf 'files=%s\n' "${FILES[*]}" >> "$GITHUB_OUTPUT"
 
-      - name: Install clang-tidy
+      - name: Install clang-tidy (pinned in requirements.txt)
         if: steps.changed.outputs.files != ''
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-tidy ninja-build
-          clang-tidy --version
+          set -euo pipefail
+          # Same policy as clang-format in lint.yml: pin the version in requirements.txt
+          # (single source of truth) and extract the wheel's static binary, so the
+          # developer venv and CI run byte-identical clang-tidy. Do NOT fall back to
+          # `apt-get install clang-tidy`: the distro package is version-unpinned and
+          # older releases (<=15) misreport `auto *p = new T()` as "not initialized".
+          V="$(sed -n 's/^clang-tidy==//p' requirements.txt)"
+          if [ -z "$V" ]; then echo "::error::clang-tidy is not pinned in requirements.txt"; exit 1; fi
+          python3 -m pip download --no-deps -q -d "$RUNNER_TEMP/ct" "clang-tidy==$V"
+          W="$(find "$RUNNER_TEMP/ct" -maxdepth 1 -name '*.whl' -print -quit)"
+          python3 -m zipfile -e "$W" "$RUNNER_TEMP/ct/x"
+          CT="$RUNNER_TEMP/ct/x/clang_tidy/data/bin/clang-tidy"
+          chmod +x "$CT"
+          echo "$CT" > "$RUNNER_TEMP/clang-tidy-path"
+          # The wheel ships a static clang with no libstdc++ headers of its own; point
+          # CPATH at the runner's GCC C++ includes so Qt headers resolve <type_traits>
+          # and bits/c++config.h. BOTH the generic (c++/VER) and target-specific
+          # (x86_64-linux-gnu/c++/VER) dirs are needed; taking only the first yields
+          # "bits/c++config.h file not found" on the runner.
+          GCC_INC="$(echo | c++ -std=c++17 -E -x c++ - -v 2>&1 \
+            | sed -n '/#include <...> search starts here:/,/End of search list/p' \
+            | grep '/c++/' | grep -v '/backward' | tr -d ' ' | paste -sd: -)"
+          if [ -z "$GCC_INC" ]; then echo "::error::cannot locate GCC C++ include dirs"; exit 1; fi
+          echo "CPATH=$GCC_INC" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY_BIN=$CT" >> "$GITHUB_ENV"
+          "$CT" --version
 
       - name: Read toolchain versions（toolchain.json 为唯一源）
         if: steps.changed.outputs.files != ''
@@ -177,7 +200,7 @@ jobs:
               continue
             fi
             echo "=== $f ===" | tee -a "$LOG"
-            clang-tidy -p build "$f" 2>&1 | tee -a "$LOG"
+            "$CLANG_TIDY_BIN" -p build "$f" 2>&1 | tee -a "$LOG"
           done
           echo "tidy skipped TUs: $SKIPPED"
           N=$(grep -c 'warning:' "$LOG")

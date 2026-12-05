@@ -171,15 +171,39 @@ def main() -> int:
 
     log = tmp / "tidy.log"
     log.write_bytes(b"")
+    # 二进制对齐 requirements.txt：PS_CLANG_TIDY 指向 venv/CI 解包的锁定版本，
+    # 否则回退 PATH。与 check-format 的 PS_CLANG_FORMAT 同源策略。
+    tidy_bin = os.environ.get("PS_CLANG_TIDY") or "clang-tidy"
+    # wheel 版 clang-tidy 是静态 clang，不带 libstdc++ 头；自动探测 GCC 的 C++ include
+    # 注入 CPATH，否则 Qt 头会报 "'type_traits' file not found" 的伪 compiler error。
+    # 系统 apt 版 clang-tidy 不受影响（CPATH 只是补充搜索路径）。
+    child_env = os.environ.copy()
+    if "CPATH" not in child_env:
+        probe = subprocess.run(
+            ["c++", "-std=c++17", "-E", "-x", "c++", "-", "-v"],
+            input="",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        block = probe.stderr
+        if "search starts here:" in block:
+            includes = block.split("search starts here:", 1)[1].split("End of search list", 1)[0]
+            cxx_dirs = [
+                ln.strip() for ln in includes.splitlines() if "/c++/" in ln and "/backward" not in ln and ln.strip()
+            ]
+            if cxx_dirs:
+                child_env["CPATH"] = ":".join(cxx_dirs)
     with log.open("ab") as handle:
         for item in files:
             handle.write(f"=== {item} ===\n".encode())
             subprocess.run(
-                ["clang-tidy", "-p", str(ctx.work), item],
+                [tidy_bin, "-p", str(ctx.work), item],
                 cwd=ctx.root,
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 check=False,
+                env=child_env,
             )
     return gate(log, ctx, args.max)
 

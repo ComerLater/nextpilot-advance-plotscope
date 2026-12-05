@@ -105,13 +105,18 @@ jobs:
           # Version is pinned to what developers install locally: clang-format output
           # differs across releases, so an unpinned install would make the gate flaky.
           #
+          # Version is read from requirements.txt (the single source of truth) so the
+          # developer venv and CI cannot drift. Bump there, not here.
+          #
           # Deliberately does NOT use `pip install --user`: on the runner that drops
           # console scripts into ~/.local/bin, and GITHUB_PATH only takes effect for
           # *later* steps, so the same-step `clang-format --version` probe cannot see
           # them. That step was observed failing with an opaque exit code 16 — unrelated
           # to formatting. Extracting the wheel gives one static binary and no
           # site-packages/entry-point indirection at all.
-          python3 -m pip download --no-deps -q -d "$RUNNER_TEMP/cf" 'clang-format==23.1.5'
+          V="$(sed -n 's/^clang-format==//p' requirements.txt)"
+          if [ -z "$V" ]; then echo "::error::clang-format is not pinned in requirements.txt"; exit 1; fi
+          python3 -m pip download --no-deps -q -d "$RUNNER_TEMP/cf" "clang-format==$V"
           W="$(find "$RUNNER_TEMP/cf" -maxdepth 1 -name '*.whl' -print -quit)"
           python3 -m zipfile -e "$W" "$RUNNER_TEMP/cf/x"
           CF="$RUNNER_TEMP/cf/x/clang_format/data/bin/clang-format"
