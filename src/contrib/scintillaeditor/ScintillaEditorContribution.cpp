@@ -5,7 +5,9 @@
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
+#include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
+#include "workbench/services/extensions/common/extensionContributions.h"
 
 #include <QApplication>
 #include <QDebug>
@@ -27,6 +29,10 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     using namespace nextpilot::plotscope;
     m_registry = accessor.get(workbench::Extensions::EditorResolverService);
     auto *theme = accessor.get(workbench::Extensions::ThemeService);
+    // 对位 VSCode editorStatus 贡献：状态栏光标项由 contribution 注册**一次**（全局单例项），
+    // 非每个 editor view 各注册。Starting 阶段状态栏服务以 StatusbarSpecs 登记可取。
+    // 本仓 registerSpec 即 StatusBarItem::show() 的底层，条目进 m_specs 后由 updateEntry/flash 推运行态文案。
+    m_statusbar = accessor.get(workbench::Extensions::StatusbarSpecs);
     if (!m_registry)
         return;
 
@@ -50,7 +56,20 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     else
         m_registry->declare(doc, QString::fromLatin1(kOwner));
 
-    m_provider = std::make_unique<ScintillaEditorProvider>(theme);
+    // 光标位置项声明一次（对位 VSCode editor contribution 的全局项）。
+    // statusbarPart.watch() 会补建已声明 spec，故 Starting 阶段声明也能显示。
+    if (m_statusbar)
+    {
+        workbench::ContributedStatus cursor;
+        cursor.id = QStringLiteral("editor.scintilla.cursor");
+        cursor.alignment = workbench::StatusbarAlignment::RIGHT;
+        cursor.entry.name = QStringLiteral("Editor Cursor Position");
+        cursor.entry.text = QStringLiteral("Ln 1, Col 1");
+        cursor.entry.ariaLabel = cursor.entry.text;
+        m_statusbar->registerSpec(cursor);
+    }
+
+    m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar);
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
 
@@ -81,6 +100,8 @@ void ScintillaEditorContribution::dispose()
     m_wordWrapCommand.reset();
     m_registration.reset();
     m_provider.reset();
+    if (m_statusbar)
+        m_statusbar->unregisterSpec(QStringLiteral("editor.scintilla.cursor"));
     if (m_registry)
         m_registry->undeclare(QString::fromLatin1(kOwner));
 }

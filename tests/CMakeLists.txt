@@ -148,6 +148,7 @@ if(PS_WORKBENCH_ONLY)
     add_executable(ps_test_scintilla_editor test_scintilla_editor.cpp)
     target_link_libraries(ps_test_scintilla_editor PRIVATE
         ps_contrib_scintillaeditor ps_minimal
+        ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
         Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_scintilla_editor PROPERTIES AUTOMOC ON)
     add_test(NAME ps_scintilla_editor COMMAND ps_test_scintilla_editor)

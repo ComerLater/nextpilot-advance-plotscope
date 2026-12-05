@@ -1011,6 +1011,24 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         ref.label = QFileInfo(target).fileName();
         return m_editorService->saveAs(input, ref) != nullptr;
     }
+    if (op == QStringLiteral("workbench.action.files.saveAll"))
+    {
+        // 对位 VSCode IEditorService.saveAll → save(getAllModifiedEditors())：
+        // 遍历所有组的脏编辑器逐个保存；全部成功返回 true。
+        if (!m_editorService)
+            return false;
+        bool all = true;
+        for (int g = 0; g < m_parts.editor->groupCount(); ++g)
+        {
+            EditorGroupModel *model = m_parts.editor->groupModel(g);
+            if (!model)
+                continue;
+            for (const EditorInputPtr &input : model->getEditors(workbench::EditorsOrder::Sequential))
+                if (input && input->isDirty() && !m_editorService->save(input))
+                    all = false;
+        }
+        return all;
+    }
     if (op == QStringLiteral("workbench.action.showCommands"))
     {
         showCommandPalette();

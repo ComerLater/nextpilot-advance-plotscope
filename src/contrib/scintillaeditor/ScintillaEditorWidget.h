@@ -7,8 +7,11 @@
 #include <QMetaObject>
 #include <QPointer>
 
+class QFileSystemWatcher;
+
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
+class IStatusbarService;
 }
 
 namespace nextpilot::plotscope::scintillaeditor {
@@ -22,7 +25,8 @@ class ScintillaEditorWidget final : public ScintillaEditBase
 {
 public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
-                          const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr);
+                          const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
+                          nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr);
     ~ScintillaEditorWidget() override;
 
     bool save();
@@ -72,6 +76,9 @@ private:
     void onMarginClicked(Scintilla::Position position, Scintilla::KeyMod modifiers, int margin);
     void onCharAdded(int ch);
     void onUpdateUi();
+    void updateCursorStatus();
+    void onFileChanged(const QString &path);
+    void rewatchFile(const QString &path);
     void markDirty(bool dirty);
     bool writeTo(const QString &path);
 
@@ -82,6 +89,10 @@ private:
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
     QPointer<ScintillaFindWidget> m_findWidget;
+    nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    QPointer<QFileSystemWatcher> m_fileWatcher;
+    // 自保存写盘也会触发 fileChanged（异步）；用计数标志消费掉本次通知，避免误报外部变更。
+    int m_pendingInternalWrite = 0;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor

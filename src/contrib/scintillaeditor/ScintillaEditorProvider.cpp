@@ -116,7 +116,9 @@ private:
     QList<std::function<void()>> m_saveListeners;
 };
 
-ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme) : m_theme(theme)
+ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme,
+                                                 workbench::IStatusbarService *statusbar)
+    : m_theme(theme), m_statusbar(statusbar)
 {
     // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
@@ -158,7 +160,7 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     if (input == nullptr)
         return nullptr;
 
-    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent);
+    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar);
     if (input->available())
         editor->applyModelText(input->text());
     wireDirtyCallback(editor);
