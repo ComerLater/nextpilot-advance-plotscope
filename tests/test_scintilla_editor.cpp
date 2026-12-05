@@ -155,6 +155,21 @@ int main(int argc, char **argv)
         CHECK(f.readAll() == QByteArray("local x = 1\n"));
     }
     CHECK(!input->isDirty());
+    // A2（对位 VSCode AbstractTextResourceEditorInput.doSave(saveAs=true)）：
+    // saveAs 落盘到新资源并返回"新资源身份的输入"，旧输入保持身份不变。
+    {
+        const QString asPath = dir.path() + QStringLiteral("/as.lua");
+        workbench::IResourceEditorInput asRef{asPath, QStringLiteral("text/plain"), QStringLiteral("as.lua")};
+        auto savedAs = input->saveAs(asRef);
+        CHECK(savedAs != nullptr);
+        CHECK(savedAs->resource().resource == asPath);
+        CHECK(input->resource().resource == path); // 旧输入身份不变（基准返回新 input）
+        QFile f(asPath);
+        CHECK(f.open(QIODevice::ReadOnly));
+        CHECK(f.readAll() == QByteArray("local x = 1\n"));
+        // 只读能力位（对位基准 EditorInput.isReadonly/capabilities）：正常文件无能力位。
+        CHECK(!workbench::hasCapability(savedAs->capabilities(), workbench::EditorInputCapabilities::Readonly));
+    }
     delete widget;
 
     // 编辑器解析优先级（产品决策）：.py/.lua 都归 Scintilla(priority 20)，

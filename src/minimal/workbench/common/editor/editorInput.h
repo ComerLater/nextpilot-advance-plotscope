@@ -39,6 +39,38 @@ class EditorInput;
 // 共享输入句柄（对位基准 EditorInput 对象引用；本仓按共享所有权持有）。
 using EditorInputPtr = std::shared_ptr<EditorInput>;
 
+// 对位基准 EditorInputCapabilities（vs/workbench/common/editor.ts:1051）：位标志，
+// 数值与基准逐位一致（Readonly=1<<1、Untitled=1<<2 …… ProvidesTitle=1<<14）。
+// 只列全量枚举，生产实现目前只用到 Readonly/Untitled；其余位为 1:1 预留，不自创。
+enum class EditorInputCapabilities : int
+{
+    None = 0,
+    Readonly = 1 << 1,
+    Untitled = 1 << 2,
+    Singleton = 1 << 3,
+    RequiresTrust = 1 << 4,
+    CanSplitInGroup = 1 << 5,
+    ForceDescription = 1 << 6,
+    CanDropIntoEditor = 1 << 7,
+    MultipleEditors = 1 << 8,
+    Scratchpad = 1 << 9,
+    ForceReveal = 1 << 10,
+    RequiresModal = 1 << 11,
+    ExcludeFromEditorLimit = 1 << 12,
+    CannotClose = 1 << 13,
+    ProvidesTitle = 1 << 14,
+};
+
+// 以 static_cast 判定位标志，不定义 operator|/&：手写运算符会参与 ADS DockWidgetArea
+// 的重载解析（Q_DECLARE_FLAGS 的 operator| 在全局），导致 int→DockWidgetArea 编译错误。
+// 生产只返回单个标志，无需组合能力位。
+inline bool hasCapability(EditorInputCapabilities caps, EditorInputCapabilities flag)
+{
+    const int c = static_cast<int>(caps);
+    const int f = static_cast<int>(flag);
+    return f == 0 ? c == 0 : (c & f) != 0;
+}
+
 class EditorInput
 {
 public:
@@ -52,16 +84,22 @@ public:
     // 模型内容变化时回调工作台。对位基准 editorInput.ts:72 onDidChangeDirty（C++ 以回调承载 Event）。
     virtual void setDirtyCallback(std::function<void(bool)> callback) { (void)callback; }
 
+    // ---- capabilities（对位基准 editorInput.ts:117 capabilities / :129 isReadonly）----
+    virtual EditorInputCapabilities capabilities() const { return EditorInputCapabilities::None; }
+    bool isReadonly() const { return hasCapability(capabilities(), EditorInputCapabilities::Readonly); }
+
     // 保存本输入承载的模型。对位基准 editorInput.ts:249 save(group, options?)，
     // 差异：C++ 无 GroupIdentifier/ISaveOptions，group 由工作台在调用前选定 activeEditor，故不入参。
     // 返回 false 表示失败或被取消（对位基准返回 undefined）。
     virtual bool save() { return true; }
     // 另存到 ref 指定的新目标。对位基准 editorInput.ts:257 saveAs(group, options?)，
-    // options.saveAs 的落点在 C++ 以目标 IResourceEditorInput 显式承载。
-    virtual bool saveAs(const IResourceEditorInput &ref)
+    // 基准返回"结果 input（通常是**另一个**）"或 undefined（失败/取消）；C++ 以
+    // EditorInputPtr 承载同一语义：成功返回新输入（新资源身份），失败/取消返回 nullptr。
+    // 工作台拿到新输入后经 EditorService 替换旧 input（对位基准 replaceEditors 流程）。
+    virtual EditorInputPtr saveAs(const IResourceEditorInput &ref)
     {
         (void)ref;
-        return true;
+        return nullptr;
     }
     // 保存成功后通知各视图刷新保存点。1TO1-EXEMPT:addSaveListener（登记见 vscode-alignment.md §3）。
     // 基准 EditorInput（vs/workbench/common/editor/editorInput.ts:61）无 onDidSave/save-listener；

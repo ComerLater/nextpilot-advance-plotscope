@@ -986,6 +986,28 @@ bool Workbench::runShellAction(const QString &op, QString *error)
             return m_editorService->save(input);
         return false; // 无活动编辑器：不吞命令，交给上层报错。
     }
+    if (op == QStringLiteral("workbench.action.files.saveAs"))
+    {
+        // 对位 VSCode fileCommands.ts SAVE_FILE_AS_COMMAND_ID：命令层取 activeGroup.activeEditor，
+        // 弹保存对话框取目标，经 IEditorService.saveAs 落盘并返回新资源身份的输入（替换在服务层完成）。
+        QWidget *focus = QApplication::focusWidget();
+        int group = -1;
+        group = focus && m_parts.editor->containsFocus(focus) ? m_parts.editor->groupIndexOfContent(focus)
+                                                              : m_parts.editor->activeGroupIndex();
+        EditorGroupModel *model = nullptr;
+        model = group >= 0 ? m_parts.editor->groupModel(group) : nullptr;
+        const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
+        if (!input || !m_editorService)
+            return false;
+        const QString current = input->resource().resource;
+        const QString target = QFileDialog::getSaveFileName(this, QStringLiteral("另存为"), current);
+        if (target.isEmpty())
+            return true; // 用户取消：不报错，命令已消费（对位基准 save cancelled）。
+        IResourceEditorInput ref = input->resource();
+        ref.resource = target;
+        ref.label = QFileInfo(target).fileName();
+        return m_editorService->saveAs(input, ref) != nullptr;
+    }
     if (op == QStringLiteral("workbench.action.showCommands"))
     {
         showCommandPalette();

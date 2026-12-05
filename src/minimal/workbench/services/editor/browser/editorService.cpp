@@ -107,9 +107,55 @@ bool EditorService::save(const EditorInputPtr &input)
     return input && input->save();
 }
 
-bool EditorService::saveAs(const EditorInputPtr &input, const IResourceEditorInput &ref)
+EditorInputPtr EditorService::saveAs(const EditorInputPtr &input, const IResourceEditorInput &ref)
 {
-    return input && input->saveAs(ref);
+    // 对位基准 editorService.ts:1070-1097 save({saveAs:true})：
+    // 1) input.saveAs() 落盘并返回"新资源身份"的输入；
+    // 2) 若与旧输入不再 matches（资源身份变了），替换所有持有它的组里的旧输入；
+    // 3) 失败/取消（nullptr）则不替换。
+    // 差异：C++ 无 IEditorPane.getViewState，viewState 保留做不到（仓内形态差异，登记例外）。
+    if (!input)
+        return nullptr;
+    EditorInputPtr result = input->saveAs(ref);
+    if (!result)
+        return nullptr;
+    if (result->resource() == input->resource())
+        return result; // 身份未变：无需替换（对位基准 editor.matches(result)）
+
+    // 对位基准 editorService.save 的 replaceEditors：另存为得到新资源后，以新资源
+    // 重新走 openEditor（createInput + createView 完整接线，模型/脏回调/视图表均由
+    // provider 正规建立），再关闭旧页签。result 仅作"新资源身份"与成功标志，
+    // 不直接拿它建视图——否则新 input 不在 provider 的模型表里，脏态无法回写。
+    // 差异：C++ 无 IEditorPane.getViewState，viewState 保留做不到（仓内形态差异）。
+    for (auto it = m_viewsByRef.constBegin(); it != m_viewsByRef.constEnd(); ++it)
+    {
+        if (m_inputByRef.value(it.key()) != input)
+            continue;
+        const QString oldKey = it.key();
+        const QString viewType = editorViewTypeFor(result->resource());
+        if (viewType.isEmpty())
+            continue;
+        for (const QPointer<QWidget> &oldView : it.value())
+        {
+            if (oldView.isNull())
+                continue;
+            const int group = m_editor ? m_editor->groupIndexOfContent(oldView.data()) : -1;
+            // 先激活旧视图所在的组，让新视图落到同一组（对位基准保留 group）。
+            if (group >= 0 && m_editor)
+                m_editor->setActiveGroup(group);
+            // 按新资源开视图（从新路径读盘、完整接线），再关旧页签，避免中途无可见内容。
+            QWidget *fresh = openEditor(viewType, result->resource());
+            if (!fresh)
+                continue;
+            if (m_editor)
+                m_editor->closeContent(oldView.data());
+        }
+        // 旧键的视图已关：清掉簿记；新键由 openEditor 正规登记（pruneViews 也会收敛）。
+        m_viewsByRef.remove(oldKey);
+        m_inputByRef.remove(oldKey);
+        return result;
+    }
+    return result;
 }
 
 void EditorService::pruneViews(const QString &refKey)

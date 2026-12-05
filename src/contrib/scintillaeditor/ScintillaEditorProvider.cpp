@@ -25,6 +25,11 @@ public:
     workbench::IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
     void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
+    // 对位基准 EditorInput.capabilities / isReadonly：加载失败（unavailable）时为只读。
+    workbench::EditorInputCapabilities capabilities() const override
+    {
+        return m_unavailable ? workbench::EditorInputCapabilities::Readonly : workbench::EditorInputCapabilities::None;
+    }
     bool save() override
     {
         if (m_ref.resource.isEmpty() || m_unavailable)
@@ -47,21 +52,25 @@ public:
             if (listener)
                 listener();
     }
-    bool saveAs(const workbench::IResourceEditorInput &ref) override
+    // 对位基准 AbstractTextResourceEditorInput.doSave(saveAs=true)：落盘到新资源后返回
+    // "新资源身份的 input"（基准返回 {resource: target}，由 editorService 替换）。
+    // 新输入复用同一份模型文本、共享保存通知链；调用方（EditorService）据此替换旧 input。
+    workbench::EditorInputPtr saveAs(const workbench::IResourceEditorInput &ref) override
     {
         if (ref.resource.isEmpty())
-            return false;
+            return nullptr;
         QSaveFile file(ref.resource);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            return false;
+            return nullptr;
         if (file.write(m_text) != m_text.size())
-            return false;
+            return nullptr;
         if (!file.commit())
-            return false;
-        m_ref = ref;
+            return nullptr;
+        auto result = std::make_shared<ScintillaEditorInput>(ref);
+        result->m_text = m_text;
         setDirty(false);
         notifySaved();
-        return true;
+        return result;
     }
 
     const QByteArray &text() const { return m_text; }
@@ -185,7 +194,9 @@ bool ScintillaEditorProvider::save(const workbench::IResourceEditorInput &ref)
 
 bool ScintillaEditorProvider::saveAs(const workbench::IResourceEditorInput &ref)
 {
-    // ref.resource 为另存目标；来源取当前唯一打开的输入（工作台暂未传来源）。
+    // 兼容口（CustomTextEditorProvider::saveAs 为 bool，见 editorInput.h）：
+    // 转调输入的新契约（返回新资源身份的输入），成功则按新资源重键本 provider 的模型/视图表。
+    // 工作台主路径走 EditorService.saveAs → EditorInput.saveAs，不经此口。
     for (auto it = m_inputs.begin(); it != m_inputs.end(); ++it)
     {
         auto *input = static_cast<ScintillaEditorInput *>(it.value().get());
