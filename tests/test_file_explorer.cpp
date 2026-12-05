@@ -329,12 +329,7 @@ int main(int argc, char **argv)
             CHECK(text->document()->isModified());
             // 保存统一走中央命令 workbench.action.files.save：按聚焦编辑器路由到
             // provider.save，不再依赖控件自装的 QShortcut。
-            // macOS offscreen 下 setFocus 不自动激活顶层窗口，focusWidget 可能仍未落到
-            // 编辑器，命令会按 activeGroup 兜底路由到别的页。显式激活并推一次事件循环，
-            // 保证各平台都按当前编辑器路由。
-            text->activateWindow();
             text->setFocus();
-            QCoreApplication::processEvents();
             QString saveError;
             CHECK(workbench->invokeCommand(QStringLiteral("workbench.action.files.save"), &saveError));
             QCoreApplication::processEvents();
