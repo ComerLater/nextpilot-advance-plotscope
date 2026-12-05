@@ -50,7 +50,6 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build -R 'workbench|settings|instanti
 | 文件资源管理器      | 必跑     | `ps_file_explorer`                                              |
 | 端到端冒烟          | 必跑     | `plotscope-minimal --smoke`                                     |
 | 旧完整产品 GUI 契约 | 暂停     | `tests/test_gui.cpp`、`tests/test_architecture.cpp`             |
-| UI 自动化驱动       | 暂停     | `tests/ui_driver.cpp`，用于目检与场景复现                       |
 
 暂停项不在 `PS_WORKBENCH_ONLY=ON` 下构建，业务扩展接回后再逐个恢复，不能作为当前必跑用例。
 

@@ -4319,22 +4319,6 @@ int main(int argc, char *argv[])
         OK("Interaction 3/3：改名生效并去空白，空白名被忽略");
     }
 
-    // === D18a：协议对话框启动器注册到外壳可达的 hub（工作台零业务对话框 include/构造）===
-    {
-        // 模块呈现层加载后，协议动作 id 都应有启动器；外工作台只按 id 触发。
-        const QStringList ids{QStringLiteral("app.action.protocolInspector"),
-                              QStringLiteral("app.action.protocolEditor"),
-                              QStringLiteral("protocol.new"),
-                              QStringLiteral("protocol.open"),
-                              QStringLiteral("protocol.validate"),
-                              QStringLiteral("protocol.editor")};
-        for (const QString &id : ids)
-            CHECK(DialogLauncherHub::has(id));
-        // 未注册的任意 id 不应误触发（no-op 契约）。
-        CHECK(!DialogLauncherHub::has(QStringLiteral("protocol.no.such.launcher")));
-        OK("D18a：协议对话框启动器已注册、工作台按 id 触发、未注册 id 安全 no-op");
-    }
-
     // 退出前先拆模块：reportExportHost 是本函数栈对象、先于 application 析构，
     // 而 ~App 里还有一次 deactivateAll；不先拆，那次 onDetach 就落在已亡 host 上。
     application.stop();

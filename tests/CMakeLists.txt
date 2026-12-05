@@ -202,6 +202,18 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_lua_engine_workbench PROPERTIES AUTOMOC ON)
     add_test(NAME ps_lua_engine_workbench COMMAND ps_test_lua_engine_workbench)
     set_tests_properties(ps_lua_engine_workbench PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 协议页作为 1:1 customEditor：声明 / 防冒名 / 资源匹配 / 四语义 / 撤销。
+    add_executable(ps_test_protocol_editor test_protocol_editor.cpp)
+    target_include_directories(ps_test_protocol_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/protocol)
+    target_link_libraries(ps_test_protocol_editor PRIVATE
+        ps_contrib_protocol ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
+        ps_minimal Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_protocol_editor PROPERTIES AUTOMOC ON)
+    add_test(NAME ps_protocol_editor COMMAND ps_test_protocol_editor)
+    set_tests_properties(ps_protocol_editor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+
     set_tests_properties(ps_file_explorer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
@@ -457,18 +469,6 @@ add_test(NAME ps_protocol COMMAND ps_test_protocol)
 # （CI 首次门禁即此现象）。用 RUN_SERIAL 让它在独占 CPU 下跑，保住断言不放宽。
 set_tests_properties(ps_protocol PROPERTIES RUN_SERIAL TRUE)
 
-# === 协议模块意图面（ng/modules/protocol 建立在 ps_protocol 之上）===
-# headless：只链模块 + 库 + foundation，不拉 Widgets。
-# 覆盖 4 个 op 的正常/拒绝双路：op 认领、validate 分阶段、preview 双入口、模板库往返。
-
-endif()
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_protocol_module）
-add_executable(ps_test_protocol_module test_protocol_module.cpp)
-target_link_libraries(ps_test_protocol_module PRIVATE
-    ps_contrib_protocol ps_protocol ps_host ps_context ps_foundation Qt6::Core)
-set_target_properties(ps_test_protocol_module PROPERTIES AUTOMOC ON)
-add_test(NAME ps_protocol_module COMMAND ps_test_protocol_module)
-
 endif()
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_architecture）
 add_executable(ps_test_architecture test_architecture.cpp)
@@ -501,25 +501,10 @@ add_test(NAME ps_transform COMMAND ps_test_transform)
 # 独立可执行文件：GUI 依赖 Qt Widgets，与 headless 测试分开，
 # 保证 headless（CLI）构建不被 Widgets 污染。
 
-# UI 自动化驱动工具（offscreen 截图 + Qt 事件注入）。不是 ctest 用例：
-# 由人工/脚本带 JSON 步骤文件运行，用法见 docs/develop/testing.md。
-
 endif()
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_ui_driver）
-add_executable(ps_ui_driver ui_driver.cpp)
-target_include_directories(ps_ui_driver PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
-target_link_libraries(ps_ui_driver PRIVATE
-    ps_workbench_browser ps_workbench_theme ps_widgets
-    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_protocol_gui ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
-    ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
-    ps_toolbox_automotive_gui
-    ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Test)
-set_target_properties(ps_ui_driver PROPERTIES AUTOMOC ON)
-
 # === 工作台基线契约（Step 1）：不链任何业务模块/工具箱 ===
 # 装配清单里一个业务目标都不出现；工作台若偷偷依赖业务，本目标编译即失败。
 
-endif()
 # === 模块段（Step 2 第 1 个）：工作台 + data 模块 ===
 # 只链 data 模块与公共解析器；plot/script/protocol/analysis/report 的段归它们自己的文件，
 # 这条目标里出现它们就说明段越界了（横向依赖会在链接期暴露）。
@@ -551,7 +536,7 @@ target_link_libraries(ps_test_gui PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_protocol_gui ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     # 领域面板呈现层（OBJECT 库）：自注册 TU 必须显式链接进来。
     ps_toolbox_automotive_gui
@@ -664,7 +649,7 @@ target_link_libraries(ps_test_instrument PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_protocol_gui ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_recording
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)
@@ -683,7 +668,7 @@ target_link_libraries(ps_test_plot_io PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_protocol_gui ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_recording
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)
@@ -721,7 +706,7 @@ add_executable(ps_test_live_udp test_live_udp.cpp)
 target_include_directories(ps_test_live_udp PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
 target_link_libraries(ps_test_live_udp PRIVATE
     ps_workbench_browser ps_workbench_theme ps_widgets
-    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_protocol_gui ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataset ps_contrib_dataset_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_toolbox_automotive_gui
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)
