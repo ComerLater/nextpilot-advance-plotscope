@@ -530,14 +530,14 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 一条硬规则：**模块里不允许出现任何领域词汇**（飞行、姿态、CAN、电池……）。
 模块提供**机制 + 插槽**，具体内容由扩展填。
 
-| 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                         |
-| -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------- |
-| `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义     |
-| `mod.plot`     | View 宿主：多页面、画布、LOD 取数、交互框架                                                     | `view.canvas` 中央区                    | 不知道画哪种曲线                 |
-| `mod.analysis` | 分析调度：执行、进度、结果、报告触发                                                            | `analysis.result` 面板                  | 不知道算什么指标                 |
-| `mod.report`   | 报告导出：声明「报告」页与 `report.export` 入口（PDF 管线在外壳层）                             | `ribbon.page.report` 页                 | 不知道报告内容结构               |
-| `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                   |
-| `mod.protocol` | 协议编辑：模板库、意图处理（`protocol.*`）                                                      | 协议编辑器入口                          | 不做解码（解码在 libs/protocol） |
+| 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                       |
+| -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------ |
+| `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义   |
+| `mod.plot`     | View 宿主：多页面、画布、LOD 取数、交互框架                                                     | `view.canvas` 中央区                    | 不知道画哪种曲线               |
+| `mod.analysis` | 分析调度：执行、进度、结果、报告触发                                                            | `analysis.result` 面板                  | 不知道算什么指标               |
+| `mod.report`   | 报告导出：声明「报告」页与 `report.export` 入口（PDF 管线在外壳层）                             | `ribbon.page.report` 页                 | 不知道报告内容结构             |
+| `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                 |
+| `mod.protocol` | 协议页：Workbench Contribution，声明 `workbench.editor.protocol` customEditor 并注册 provider   | 中央区协议页签（`*.psproto`）           | 不做解码（解码在 ps_protocol） |
 
 > Source 与 Dataset 合在一个 `mod.data` 里（`DataModule`），是当前实现形态：
 > 打开数据源与浏览数据集是同一条数据通路的两侧，拆分留待通路稳定后按需评审。
@@ -1139,8 +1139,8 @@ QWidget *p = ui.openView("automotive.canBrowser");
   读文件展开为 `template` 文本注入解析器；`DataLoadHandler` 调用该钩子，但
   Workspace 申请单仍记录原始 `templatePath`，保证可重放。
 - 新增通用 `ImportDialog` 的 `file` 字段类型（QLineEdit + 浏览按钮），供协议模板选择。
-- 薄协议编辑器 `ProtocolEditorDialog`：新建 / 打开 / 保存 / 校验 / 试算单帧，
-  逻辑全部委托 `ps_protocol`，不复制任何解码规则。
+- 协议页 `workbench.editor.protocol`：以 customEditor 接入中央区页签，新建 / 打开 /
+  保存 / 校验 / 试算单帧，逻辑全部委托 `ps_protocol`，不复制任何解码规则；不经意图注册。
 - `PropertySchema`（`libs/uischema`）属性契约：schema 由提供者声明、属性表只是视图，
   先定契约避免 plotting 属性页与协议编辑器长出两份私有属性面板。
 
@@ -1267,14 +1267,13 @@ plot.*            （plot 模块：画布、曲线、导出、视图状态）
 script.*          （script 模块：Lua 执行、工作台、调试）
 settings.* / theme.*
 analysis.*
-protocol.*
 report.*
 ai.status / ai.tools.list / ai.tool.call   （MCP 桥消费）
 ```
 
 `IntentResult` 必须可序列化 → GUI 操作能录成 Job、脚本能回放同一序列。
 
-### data.* 系统级意图：归口宿主，只搬有底层支撑的能力
+### data.\* 系统级意图：归口宿主，只搬有底层支撑的能力
 
 数据加载与派生操作（`data.load` / `data.reload` / `data.export` / `data.recent` /
 `data.clearCache`）都是**宿主级 handler**，不归属可卸载模块——因为它们要访问

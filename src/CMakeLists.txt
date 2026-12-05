@@ -210,10 +210,8 @@ add_subdirectory(minimal/workbench/common)
 
 
 # === 协议逻辑库（顺序段协议解码内核）===
-# 纯逻辑（只 Qt Core），SPI 解析器与协议编辑器共用；放在 toolbox 之前。
-if(NOT PS_WORKBENCH_ONLY)
-  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/protocol/common/protocol" "${CMAKE_CURRENT_BINARY_DIR}/contrib/protocol/common/protocol")
-endif()
+# 纯逻辑（只 Qt Core），协议页与 SPI 解析器共用；工作台模式也编它，供协议页贡献使用。
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/protocol/common/protocol" "${CMAKE_CURRENT_BINARY_DIR}/contrib/protocol/common/protocol")
 # 业务扩展整包不进构建——目录与代码原位保留，只是不编译、不测试。
 # 接回一个扩展就把它从下面的跳过段里挪出来；一次只接一个，接一个绿一个。
 if(PS_WORKBENCH_ONLY)
@@ -222,7 +220,6 @@ else()
 add_subdirectory(contrib/common)
 add_subdirectory(contrib/dataset)
 add_subdirectory(contrib/plotting)
-add_subdirectory(contrib/protocol)
 add_subdirectory(contrib/analysis)
 add_subdirectory(contrib/workspace)
 add_subdirectory(contrib/report)
@@ -287,15 +284,18 @@ add_subdirectory(contrib/examples/hello)
 # 工作台模式也编它，便于单独验收 Lua 编辑器；不链接到 plotscope-minimal。
 add_subdirectory(contrib/scripting)
 
+# protocol 协议页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
+add_subdirectory(contrib/protocol)
+
 
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。
 add_subdirectory(minimal/code)
 
-# 产品目标：复用 minimal 的唯一入口 workbench.cpp，只多链接 scripting contribution。
+# 产品目标：复用 minimal 的唯一入口 workbench.cpp，只多链接 contribution。
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
