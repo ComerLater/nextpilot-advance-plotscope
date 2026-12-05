@@ -125,6 +125,36 @@ int main(int argc, char *argv[])
             widget.setCurrentPlotPage(i);
             QApplication::processEvents();
         }
+
+        // 交互层回来：A/B、书签、三态工具、视口缩放、布局拆分。
+        widget.setCurrentPlotPage(0);
+        CHECK(!widget.abEnabled());
+        widget.toggleAB();
+        CHECK(widget.abEnabled());
+        widget.toggleAB();
+        CHECK(!widget.abEnabled()); // 再按清除
+
+        CHECK(widget.bookmarkCount() == 0);
+        widget.addBookmark();
+        CHECK(widget.bookmarkCount() == 1);
+
+        widget.setTool(QStringLiteral("pan"));
+        CHECK(widget.tool() == QStringLiteral("pan"));
+        widget.setTool(QStringLiteral("zoomIn"));
+        CHECK(widget.tool() == QStringLiteral("zoomIn"));
+        widget.setTool(QStringLiteral("zoomOut"));
+        CHECK(widget.tool() == QStringLiteral("zoomOut"));
+        widget.setTool(QStringLiteral("pan"));
+
+        widget.zoomIn();
+        widget.zoomOut();
+        widget.resetView();
+        const int axesBefore = widget.axesCount();
+        widget.splitHorizontal();
+        CHECK(widget.axesCount() >= axesBefore);
+        widget.splitVertical();
+        CHECK(widget.axesCount() >= axesBefore);
+        QApplication::processEvents();
         widget.hide();
     }
 
@@ -155,6 +185,7 @@ int main(int argc, char *argv[])
         const auto plotItems = menus.getMenuItems(plotMenu);
         CHECK(!plotItems.isEmpty());
         bool hasNewPage = false, hasExportPng = false, hasChartType = false;
+        bool hasAB = false, hasBookmark = false, hasPan = false, hasSplitH = false, hasScreenshot = false;
         for (const RibbonMenuItem &item : plotItems)
         {
             if (item.command == QStringLiteral("plot.page.new"))
@@ -163,10 +194,25 @@ int main(int argc, char *argv[])
                 hasExportPng = true;
             if (item.command.startsWith(QStringLiteral("plot.type.")))
                 hasChartType = true;
+            if (item.command == QStringLiteral("plot.ab.toggle"))
+                hasAB = true;
+            if (item.command == QStringLiteral("plot.bookmark.add"))
+                hasBookmark = true;
+            if (item.command == QStringLiteral("plot.tool.pan"))
+                hasPan = true;
+            if (item.command == QStringLiteral("plot.layout.splitH"))
+                hasSplitH = true;
+            if (item.command == QStringLiteral("plot.screenshot"))
+                hasScreenshot = true;
         }
         CHECK(hasNewPage);
         CHECK(hasExportPng);
         CHECK(hasChartType);
+        CHECK(hasAB);
+        CHECK(hasBookmark);
+        CHECK(hasPan);
+        CHECK(hasSplitH);
+        CHECK(hasScreenshot);
         const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
         CHECK(groups.size() >= 7); // 页面/布局/显示/交互/导出/图表类型/曲线与轴
 
@@ -185,6 +231,27 @@ int main(int argc, char *argv[])
         CHECK(cmdError.isEmpty());
         CHECK(cmdResult.isValid());
         CHECK(plotWidget->plotPageCount() == pagesBefore + 1);
+
+        // 交互命令也走同一条 VSCode 命令注册链：handler 作用到当前激活页。
+        auto execPlot = [&](const QString &id) {
+            QString err;
+            const QVariant r = commands::commandsRegistry().executeById(id, QVariantMap(), &err);
+            CHECK(err.isEmpty());
+            CHECK(r.isValid());
+        };
+        CHECK(!plotWidget->abEnabled());
+        execPlot(QStringLiteral("plot.ab.toggle"));
+        CHECK(plotWidget->abEnabled());
+        execPlot(QStringLiteral("plot.ab.toggle"));
+        CHECK(!plotWidget->abEnabled());
+        const int marksBefore = plotWidget->bookmarkCount();
+        execPlot(QStringLiteral("plot.bookmark.add"));
+        CHECK(plotWidget->bookmarkCount() == marksBefore + 1);
+        execPlot(QStringLiteral("plot.tool.pan"));
+        CHECK(plotWidget->tool() == QStringLiteral("pan"));
+        execPlot(QStringLiteral("plot.tool.zoomInMode"));
+        CHECK(plotWidget->tool() == QStringLiteral("zoomIn"));
+        execPlot(QStringLiteral("plot.tool.pan"));
 
         // 强制走绘制路径：ArrayData 若只挂在栈上，曲线持悬空指针，
         // 这里 show + processEvents 触发 Axes::paintEvent 会直接段错误。

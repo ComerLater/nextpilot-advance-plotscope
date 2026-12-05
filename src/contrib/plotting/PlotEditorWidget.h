@@ -14,6 +14,7 @@
 #include <deque>
 #include <functional>
 
+class QEvent;
 class QFocusEvent;
 class QTabWidget;
 
@@ -21,6 +22,9 @@ namespace nextpilot::plotscope::fastplot {
 class Figure;
 class Axes;
 class ArrayData;
+class Zoomer;
+class Panner;
+class Picker;
 } // namespace nextpilot::plotscope::fastplot
 
 namespace nextpilot::plotscope::workbench {
@@ -62,10 +66,18 @@ public:
     void setBoxVisible(bool visible);
     void setLegendVisible(bool visible);
     void autoScale();
-    // 交互组（视口导航）
+    // 交互组（视口导航）——按钮式 + 库组件鼠标式（Zoomer/Panner/Picker）双入口
     void zoomIn();
     void zoomOut();
     void resetView();
+    void setTool(const QString &tool); // pan / zoomIn / zoomOut 三态工具（老 plot.tool 对齐）
+    QString tool() const { return m_tool; }
+    // A/B 双游标测量（Ctrl+左键 / Ribbon 按钮），作用于当前 Axes
+    void toggleAB();
+    bool abEnabled() const;
+    // 时间书签（Shift+左键 / Ribbon 按钮），作用于当前 Axes
+    void addBookmark();
+    int bookmarkCount() const;
     // 页面组
     void newPage();
     void closeCurrentPage();
@@ -73,17 +85,22 @@ public:
     void addAxes();
     void removeAxes();
     void setGridLayout(int rows, int cols);
+    void splitHorizontal();
+    void splitVertical();
+    int axesCount() const;
     // 图表类型组
     void setChartType(const QString &kind);
     // 导出组
     bool exportPng(const QString &path);
     bool exportCsv(const QString &path);
+    bool screenshot(const QString &path);
 
 private slots:
     void applyTheme();
 
 protected:
     void focusInEvent(QFocusEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void markDirty(bool dirty);
@@ -91,6 +108,13 @@ private:
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
     void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
+    // 给一个 Axes 挂上库自带的交互三件套（滚轮/框选缩放、拖拽平移、十字光标读数）。
+    // 事件过滤器随 Axes 析构自动释放；不引入老架构的 Interaction/AxesView。
+    void attachInteractions(nextpilot::plotscope::fastplot::Axes *axes);
+    // 悬停读数：从曲线最近样本构造逐曲线读数行，喂给 Axes 的 CursorReadoutOverlay。
+    void refreshReadout(nextpilot::plotscope::fastplot::Axes *axes, double x);
+    // A/B 测量：按首条可见曲线在 [a,b] 上采样，填 Δy/斜率读数 + 直角三角形。
+    void applyAB(nextpilot::plotscope::fastplot::Axes *axes, double a, double b, bool hasB);
     // 当前页 Figure / 主 Axes（页签为空时返回 nullptr，命令优雅降级）。
     nextpilot::plotscope::fastplot::Figure *currentFigure() const;
     nextpilot::plotscope::fastplot::Axes *currentAxes() const;
@@ -107,6 +131,24 @@ private:
     // ArrayData 是非拥有视图：曲线只持裸指针，数据必须活得和 Figure 一样久。
     // 用 deque：尾部 push_back 不会使已有元素的引用失效，页数不受预留容量限制。
     std::deque<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
+    // 交互三件套按 Axes 持有（QObject 父子由 Axes 托管，析构随 Figure 一起走）。
+    // 用裸指针仅作状态记录，不负责释放。
+    struct InteractionSet
+    {
+        nextpilot::plotscope::fastplot::Zoomer *zoomer = nullptr;
+        nextpilot::plotscope::fastplot::Panner *panner = nullptr;
+        nextpilot::plotscope::fastplot::Picker *picker = nullptr;
+    };
+    QVector<InteractionSet> m_interactions;
+    QString m_tool = QStringLiteral("pan");
+    struct ABState
+    {
+        bool enabled = false;
+        double a = 0.0;
+        double b = 0.0;
+    };
+    QVector<ABState> m_abStates;            // 与 m_pages 一一对应（每页一套 A/B）
+    QVector<QVector<QVariant>> m_bookmarks; // 每页一组时间书签（VariantMap: t/label/selected）
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(PlotEditorWidget *)> m_focusCallback;

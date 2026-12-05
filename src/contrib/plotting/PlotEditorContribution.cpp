@@ -113,8 +113,9 @@ void PlotEditorContribution::registerRibbon()
         {"ribbon.group.plot.series", "曲线与轴", 6},
     };
     for (const Group &g : kGroups)
-        menus.registerMenuGroup(QString::fromLatin1(kRibbonPage), QString::fromLatin1(g.id),
-                                QString::fromLatin1(g.label), g.order, owner);
+        // g.label 是 UTF-8 中文字面量，必须 fromUtf8；fromLatin1 会逐字节解码成乱码。
+        menus.registerMenuGroup(QString::fromLatin1(kRibbonPage), QString::fromLatin1(g.id), QString::fromUtf8(g.label),
+                                g.order, owner);
 
     // 当前激活绘图页；无页时命令优雅降级（handler 内自行判空）。
     auto active = [this]() { return m_provider ? m_provider->activeEditor() : nullptr; };
@@ -134,6 +135,10 @@ void PlotEditorContribution::registerRibbon()
          [](PlotEditorWidget *w) { w->addAxes(); }},
         {"plot.layout.remove", "删除", "ribbon.group.plot.layout", "trash", 3, false, false, nullptr,
          [](PlotEditorWidget *w) { w->removeAxes(); }},
+        {"plot.layout.splitH", "左右", "ribbon.group.plot.layout", "split_h", 4, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->splitHorizontal(); }},
+        {"plot.layout.splitV", "上下", "ribbon.group.plot.layout", "split_v", 5, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->splitVertical(); }},
         // 显示组
         {"plot.display.grid", "网格", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setGridVisible(true); }},
@@ -143,22 +148,39 @@ void PlotEditorContribution::registerRibbon()
          [](PlotEditorWidget *w) { w->setLegendVisible(true); }},
         {"plot.display.autoscale", "重绘", "ribbon.group.plot.display", "plot_refresh", 3, true, false, nullptr,
          [](PlotEditorWidget *w) { w->autoScale(); }},
-        // 交互组
-        {"plot.tool.zoomIn", "放大", "ribbon.group.plot.tool", "zoom_in", 0, false, false, nullptr,
+        // 交互组：三态工具 + 单步缩放/恢复 + A/B + 书签（对齐老 plot.tool/ab/bookmark）
+        {"plot.bookmark.add", "标记", "ribbon.group.plot.tool", "marker", 0, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->addBookmark(); }},
+        {"plot.ab.toggle", "AB", "ribbon.group.plot.tool", "ruler", 1, false, true, nullptr,
+         [](PlotEditorWidget *w) { w->toggleAB(); }},
+        {"plot.tool.pan", "移动", "ribbon.group.plot.tool", "hand", 2, false, true, nullptr,
+         [](PlotEditorWidget *w) { w->setTool(QStringLiteral("pan")); }},
+        {"plot.tool.zoomInMode", "放大", "ribbon.group.plot.tool", "zoom_in", 3, false, true, nullptr,
+         [](PlotEditorWidget *w) { w->setTool(QStringLiteral("zoomIn")); }},
+        {"plot.tool.zoomOutMode", "缩小", "ribbon.group.plot.tool", "zoom_out", 4, false, true, nullptr,
+         [](PlotEditorWidget *w) { w->setTool(QStringLiteral("zoomOut")); }},
+        {"plot.tool.stepIn", "放大+", "ribbon.group.plot.tool", "zoom_in", 5, false, false, nullptr,
          [](PlotEditorWidget *w) { w->zoomIn(); }},
-        {"plot.tool.zoomOut", "缩小", "ribbon.group.plot.tool", "zoom_out", 1, false, false, nullptr,
+        {"plot.tool.stepOut", "缩小-", "ribbon.group.plot.tool", "zoom_out", 6, false, false, nullptr,
          [](PlotEditorWidget *w) { w->zoomOut(); }},
-        {"plot.tool.reset", "恢复", "ribbon.group.plot.tool", "fit", 2, false, false, nullptr,
+        {"plot.tool.reset", "恢复", "ribbon.group.plot.tool", "fit", 7, false, false, nullptr,
          [](PlotEditorWidget *w) { w->resetView(); }},
         // 导出组
-        {"plot.export.png", "导出 PNG", "ribbon.group.plot.action", "export", 0, false, false, nullptr,
+        {"plot.screenshot", "截图", "ribbon.group.plot.action", "screenshot", 0, false, false, nullptr,
+         [](PlotEditorWidget *w) {
+             const QString path =
+                 QFileDialog::getSaveFileName(w, QStringLiteral("截图"), QString(), QStringLiteral("PNG (*.png)"));
+             if (!path.isEmpty())
+                 w->screenshot(path);
+         }},
+        {"plot.export.png", "导出 PNG", "ribbon.group.plot.action", "export", 1, false, false, nullptr,
          [](PlotEditorWidget *w) {
              const QString path =
                  QFileDialog::getSaveFileName(w, QStringLiteral("导出 PNG"), QString(), QStringLiteral("PNG (*.png)"));
              if (!path.isEmpty())
                  w->exportPng(path);
          }},
-        {"plot.export.csv", "导出 CSV", "ribbon.group.plot.action", "export_data", 1, false, false, nullptr,
+        {"plot.export.csv", "导出 CSV", "ribbon.group.plot.action", "export_data", 2, false, false, nullptr,
          [](PlotEditorWidget *w) {
              const QString path =
                  QFileDialog::getSaveFileName(w, QStringLiteral("导出 CSV"), QString(), QStringLiteral("CSV (*.csv)"));

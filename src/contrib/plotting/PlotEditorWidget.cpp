@@ -3,18 +3,27 @@
 #include "fastplot/Axes.h"
 #include "fastplot/Figure.h"
 #include "fastplot/Line.h"
+#include "fastplot/Panner.h"
+#include "fastplot/Picker.h"
 #include "fastplot/PlotData.h"
+#include "fastplot/Viewport.h"
+#include "fastplot/Zoomer.h"
 #include "platform/theme/common/themeService.h"
 
+#include <QEvent>
 #include <QFile>
 #include <QFocusEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include <QtMath>
+
+#include <limits>
 
 namespace nextpilot::plotscope::plot {
 namespace {
@@ -117,6 +126,9 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
     m_plotTabs->clear();
     m_pages.clear();
     m_curveData.clear();
+    m_interactions.clear();
+    m_abStates.clear();
+    m_bookmarks.clear();
 
     const QJsonArray pages = doc.value(QStringLiteral("pages")).toArray();
     int pageIndex = 0;
@@ -144,6 +156,7 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         {
             fastplot::Axes *axes = (ci == 0) ? figure->axes() : figure->addAxes();
             renderCanvas(axes, canvases.at(ci), pageIndex * 100 + ci);
+            attachInteractions(axes);
         }
         for (int ai = 0; ai < figure->axesCount(); ++ai)
             figure->axesAt(ai)->replot();
@@ -151,6 +164,8 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         const QString title = page.value(QStringLiteral("title")).toString();
         m_plotTabs->addTab(figure, title.isEmpty() ? QStringLiteral("页 %1").arg(pageIndex + 1) : title);
         m_pages.append(figure);
+        m_abStates.append(ABState{});
+        m_bookmarks.append(QVector<QVariant>());
         ++pageIndex;
     }
 }
@@ -186,6 +201,151 @@ fastplot::Axes *PlotEditorWidget::currentAxes() const
 {
     fastplot::Figure *figure = currentFigure();
     return figure ? figure->axes() : nullptr;
+}
+
+// ---- 交互三件套：直接用库组件，parent=Axes 随页析构，不碰老 Interaction ----
+void PlotEditorWidget::attachInteractions(fastplot::Axes *axes)
+{
+    if (!axes)
+        return;
+    auto *zoomer = new fastplot::Zoomer(axes, axes); // 滚轮缩放 / 右键框选 / 键盘 + - 0 方向键
+    auto *panner = new fastplot::Panner(axes, axes); // 左键拖拽平移
+    auto *picker = new fastplot::Picker(axes, axes); // 悬停十字光标
+    // 本 widget 也过滤 Axes 事件：Ctrl+左键=A/B、Shift+左键=书签、Esc=清 A/B。
+    // 后装先跑，修饰键事件先被这里拦下，普通拖拽仍落到 panner/zoomer。
+    axes->installEventFilter(this);
+    // 三态工具默认值：pan 模式——左键平移，滚轮缩放；放大/缩小工具切到 Zoomer 左键框选。
+    panner->setEnabled(m_tool == QStringLiteral("pan"));
+    zoomer->setLeftBand(m_tool == QStringLiteral("zoomIn") || m_tool == QStringLiteral("zoomOut"));
+    zoomer->setBandZoomOut(m_tool == QStringLiteral("zoomOut"));
+    // 悬停读数：Picker 只发数据坐标，格式化/采样在本视图层做。
+    QObject::connect(picker, &fastplot::Picker::hovered, this, [this, axes](double x, double, bool valid) {
+        refreshReadout(axes, x);
+        if (!valid)
+            axes->setCursorReadout(0.0, false, false, QString(), {});
+        axes->update();
+    });
+    m_interactions.append(InteractionSet{zoomer, panner, picker});
+}
+
+bool PlotEditorWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    // Ctrl+左键：A/B；Shift+左键：时间书签；Esc：清 A/B。
+    // 只转给当前 Axes，其它事件交回库组件（Zoomer/Panner/Picker）。
+    auto *axes = qobject_cast<fastplot::Axes *>(watched);
+    if (!axes || axes != currentAxes())
+        return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::MouseButtonPress)
+    {
+        auto *m = static_cast<QMouseEvent *>(event);
+        if (m->button() == Qt::LeftButton && axes->plotRect().contains(m->pos()))
+        {
+            if (m->modifiers() & Qt::ControlModifier)
+            {
+                toggleAB();
+                return true;
+            }
+            if (m->modifiers() & Qt::ShiftModifier)
+            {
+                addBookmark();
+                return true;
+            }
+        }
+    }
+    else if (event->type() == QEvent::KeyPress)
+    {
+        auto *k = static_cast<QKeyEvent *>(event);
+        if (k->key() == Qt::Key_Escape && abEnabled())
+        {
+            toggleAB(); // 已开启则清除
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void PlotEditorWidget::refreshReadout(fastplot::Axes *axes, double x)
+{
+    if (!axes || axes->curveCount() == 0)
+        return;
+    QVector<fastplot::Axes::ReadoutRow> rows;
+    for (int i = 0; i < axes->curveCount() && rows.size() < 8; ++i)
+    {
+        const fastplot::Line &line = axes->curveAt(i);
+        if (!line.isVisible() || !line.data())
+            continue;
+        const fastplot::IPlotData *data = line.data();
+        qsizetype best = 0;
+        double bestDx = std::numeric_limits<double>::max();
+        for (qsizetype j = 0; j < data->size(); ++j)
+        {
+            const double dx = std::fabs(data->xAt(j) - x);
+            if (dx < bestDx)
+            {
+                bestDx = dx;
+                best = j;
+            }
+        }
+        rows.append({QStringLiteral("曲线 %1").arg(i + 1), QString::number(data->yAt(best), 'g', 6), line.ink()});
+    }
+    const QString header = QStringLiteral("t = %1 s").arg(x, 0, 'f', 3);
+    axes->setCursorReadout(x, true, false, header, rows);
+}
+
+void PlotEditorWidget::applyAB(fastplot::Axes *axes, double a, double b, bool hasB)
+{
+    if (!axes)
+        return;
+    QVector<fastplot::Axes::ReadoutRow> rows;
+    bool triangle = false;
+    double ayPix = 0.0, byPix = 0.0;
+    const double dt = b - a;
+    auto sample = [](const fastplot::IPlotData *data, double t, double *out) {
+        if (!data || data->size() == 0)
+            return false;
+        qsizetype best = 0;
+        double bestDx = std::numeric_limits<double>::max();
+        for (qsizetype i = 0; i < data->size(); ++i)
+        {
+            const double dx = std::fabs(data->xAt(i) - t);
+            if (dx < bestDx)
+            {
+                bestDx = dx;
+                best = i;
+            }
+        }
+        *out = data->yAt(best);
+        return true;
+    };
+    for (int i = 0; i < axes->curveCount() && rows.size() < 6; ++i)
+    {
+        const fastplot::Line &line = axes->curveAt(i);
+        if (!line.isVisible() || !line.data())
+            continue;
+        double va = 0.0, vb = 0.0;
+        const bool oka = sample(line.data(), a, &va);
+        const bool okb = hasB && sample(line.data(), b, &vb);
+        const QString dy = (oka && okb) ? QString::number(vb - va, 'g', 6) : QStringLiteral("--");
+        const QString k = (oka && okb && std::fabs(dt) > 1e-12)
+                              ? QString::number((vb - va) / dt, 'g', 5) + QStringLiteral("/s")
+                              : QStringLiteral("--");
+        rows.append({QStringLiteral("曲线 %1").arg(i + 1), QStringLiteral("Δy %1  k %2").arg(dy, k), line.ink()});
+        if (!triangle && oka && okb && line.yAxis() == fastplot::AxisSide::Left)
+        {
+            const QRectF plot = axes->plotRect();
+            const double lo = axes->viewport().yLower();
+            const double hi = axes->viewport().yUpper();
+            if (hi > lo)
+            {
+                ayPix = plot.bottom() - plot.height() * (va - lo) / (hi - lo);
+                byPix = plot.bottom() - plot.height() * (vb - lo) / (hi - lo);
+                triangle = true;
+            }
+        }
+    }
+    const QString header =
+        hasB ? QStringLiteral("Δx = %1 s（时间轴）").arg(dt, 0, 'f', 4) : QStringLiteral("A = %1 s").arg(a, 0, 'f', 4);
+    axes->setAB(true, a, b, hasB, header, rows, triangle, ayPix, byPix, 0.0);
 }
 
 // ---- 显示组 ----
@@ -256,6 +416,84 @@ void PlotEditorWidget::zoomOut()
 
 void PlotEditorWidget::resetView() { autoScale(); }
 
+// ---- 三态工具：pan 走 Panner 左键拖动；zoomIn/zoomOut 交给 Zoomer 左键框选 ----
+void PlotEditorWidget::setTool(const QString &tool)
+{
+    m_tool = tool;
+    const bool pan = tool == QStringLiteral("pan");
+    const bool zoomOut = tool == QStringLiteral("zoomOut");
+    const bool band = tool == QStringLiteral("zoomIn") || zoomOut;
+    for (const InteractionSet &set : m_interactions)
+    {
+        if (set.panner)
+            set.panner->setEnabled(pan);
+        if (set.zoomer)
+        {
+            set.zoomer->setLeftBand(band);
+            set.zoomer->setBandZoomOut(zoomOut);
+        }
+    }
+}
+
+void PlotEditorWidget::toggleAB()
+{
+    const int cur = currentPlotPage();
+    if (cur < 0 || cur >= m_abStates.size())
+        return;
+    fastplot::Axes *axes = currentAxes();
+    if (!axes)
+        return;
+    ABState &state = m_abStates[cur];
+    if (state.enabled)
+    {
+        axes->setAB(false, 0, 0, false, QString(), {}, false, 0, 0, 0.0);
+        state.enabled = false;
+        axes->update();
+        return;
+    }
+    // 以视口中点为中心生成一组 A/B，间距约视窗 10%（对齐老 Ctrl+左键行为）。
+    const double lo = axes->viewport().xLower();
+    const double hi = axes->viewport().xUpper();
+    const double center = axes->cursorReadoutActive() ? axes->cursorReadoutX() : lo;
+    const double span = qMax(1e-9, hi - lo) * 0.10;
+    state.a = center - span * 0.5;
+    state.b = center + span * 0.5;
+    state.enabled = true;
+    applyAB(axes, state.a, state.b, true);
+}
+
+bool PlotEditorWidget::abEnabled() const
+{
+    const int cur = currentPlotPage();
+    return cur >= 0 && cur < m_abStates.size() && m_abStates.at(cur).enabled;
+}
+
+void PlotEditorWidget::addBookmark()
+{
+    const int cur = currentPlotPage();
+    fastplot::Axes *axes = currentAxes();
+    if (cur < 0 || cur >= m_bookmarks.size() || !axes)
+        return;
+    double t = axes->cursorReadoutActive() ? axes->cursorReadoutX() : axes->viewport().xLower();
+    m_bookmarks[cur].append(QVariantMap{{QStringLiteral("t"), t},
+                                        {QStringLiteral("label"), QStringLiteral("t=%1").arg(t, 0, 'f', 3)},
+                                        {QStringLiteral("selected"), false}});
+    QVector<fastplot::Axes::BookmarkMark> marks;
+    for (const QVariant &v : m_bookmarks.at(cur))
+    {
+        const QVariantMap m = v.toMap();
+        marks.append({m.value(QStringLiteral("label")).toString(), m.value(QStringLiteral("t")).toDouble(),
+                      m.value(QStringLiteral("label")).toString(), m.value(QStringLiteral("selected")).toBool()});
+    }
+    axes->setBookmarks(marks);
+}
+
+int PlotEditorWidget::bookmarkCount() const
+{
+    const int cur = currentPlotPage();
+    return cur >= 0 && cur < m_bookmarks.size() ? m_bookmarks.at(cur).size() : 0;
+}
+
 // ---- 页面组：操作文档 pages[] 后重渲染，脏标记置位 ----
 void PlotEditorWidget::newPage()
 {
@@ -324,6 +562,26 @@ void PlotEditorWidget::setGridLayout(int rows, int cols)
     }
 }
 
+int PlotEditorWidget::axesCount() const
+{
+    fastplot::Figure *figure = currentFigure();
+    return figure ? figure->axesCount() : 0;
+}
+
+void PlotEditorWidget::splitHorizontal()
+{
+    // 左右拆分：把当前页补到 2 列，每个坐标系占一列。
+    setGridLayout(1, 2);
+    markDirty(true);
+}
+
+void PlotEditorWidget::splitVertical()
+{
+    // 上下拆分：把当前页补到 2 行，每个坐标系占一行。
+    setGridLayout(2, 1);
+    markDirty(true);
+}
+
 // ---- 图表类型组：改当前页 canvas 的 viewType 并重渲染 ----
 void PlotEditorWidget::setChartType(const QString &kind)
 {
@@ -355,6 +613,12 @@ bool PlotEditorWidget::exportCsv(const QString &path)
 {
     fastplot::Axes *axes = currentAxes();
     return axes && axes->exportCsv(path);
+}
+
+bool PlotEditorWidget::screenshot(const QString &path)
+{
+    // 截图 = PNG 另存，走 fastplot 所见即所得离屏渲染。
+    return exportPng(path);
 }
 
 void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &canvas, int index)
