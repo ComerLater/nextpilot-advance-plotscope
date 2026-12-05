@@ -1,9 +1,13 @@
 // Scintilla 编辑器贡献：lexer 工厂、语言推断、编辑器注册与文件读写冒烟。
 #include "ScintillaEditorProvider.h"
+#include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
+
+#include "Scintilla.h"
+#include "SciLexer.h"
 
 #include <QApplication>
 #include <QFile>
@@ -25,6 +29,40 @@
 
 using namespace nextpilot::plotscope;
 
+// 假主题服务：light/dark 两套 keyword 色，用于验证 widget 随主题切换刷新 Scintilla 样式。
+class FakeThemeService final : public workbench::IThemeService
+{
+public:
+    QString currentTheme() const override { return m_id; }
+    QColor color(const QString &token) const override
+    {
+        bool dark = false;
+        dark = m_id == QStringLiteral("dark");
+        if (token == QStringLiteral("keyword"))
+            return dark ? QColor(QStringLiteral("#569cd6")) : QColor(QStringLiteral("#0000ff"));
+        if (token == QStringLiteral("editor.foreground"))
+            return dark ? QColor(QStringLiteral("#d4d4d4")) : QColor(QStringLiteral("#333333"));
+        if (token == QStringLiteral("editor.background"))
+            return dark ? QColor(QStringLiteral("#1e1e1e")) : QColor(QStringLiteral("#ffffff"));
+        return QColor();
+    }
+    QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &)> listener) override
+    {
+        m_listener = std::move(listener);
+        return QMetaObject::Connection();
+    }
+    void switchTo(const QString &id)
+    {
+        m_id = id;
+        if (m_listener)
+            m_listener(id);
+    }
+
+private:
+    QString m_id = QStringLiteral("dark");
+    std::function<void(const QString &)> m_listener;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -40,6 +78,50 @@ int main(int argc, char **argv)
     Scintilla::ILexer5 *python = scintillaeditor::createLexer("python");
     CHECK(python != nullptr);
     CHECK(scintillaeditor::createLexer("rust") == nullptr);
+
+    // 编辑能力配置：折叠属性 + marker + 缩进引导线 + 括号高亮，均须真实下发到 Scintilla。
+    {
+        QTemporaryDir cfgDir;
+        CHECK(cfgDir.isValid());
+        const QString cfgPath = cfgDir.path() + QStringLiteral("/fold.lua");
+        {
+            QFile f(cfgPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("if x then\n  local y = 1\nend\n") > 0);
+        }
+        workbench::IResourceEditorInput cfgRef{cfgPath, QStringLiteral("text/plain"), QStringLiteral("fold.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, cfgRef);
+        CHECK(editor.send(SCI_GETINDENTATIONGUIDES) == SC_IV_REAL);
+        CHECK(editor.send(SCI_GETMARGINTYPEN, 1) == SC_MARGIN_SYMBOL);
+        CHECK(editor.send(SCI_GETMARGINSENSITIVEN, 1) == 1);
+        // 折叠 marker 已定义：读回的符号须等于设定的 BOXPLUS（非 EMPTY）。
+        CHECK(editor.send(SCI_MARKERSYMBOLDEFINED, SC_MARKNUM_FOLDER) == SC_MARK_BOXPLUS);
+        // ILexer5 强制着色后，lexer 应算出折叠头（"if x then" 行带 HEADERFLAG）。
+        editor.send(SCI_COLOURISE, 0, static_cast<sptr_t>(-1));
+        CHECK(editor.send(SCI_GETFOLDLEVEL, 0) & SC_FOLDLEVELHEADERFLAG);
+    }
+
+    // 主题皮肤跟随：构造时按 dark 取色，切到 light 后 widget 须实时刷新 Scintilla 样式。
+    {
+        QTemporaryDir themeDir;
+        CHECK(themeDir.isValid());
+        const QString themePath = themeDir.path() + QStringLiteral("/theme.lua");
+        {
+            QFile f(themePath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local x = 1\n") > 0);
+        }
+        FakeThemeService theme;
+        workbench::IResourceEditorInput themeRef{themePath, QStringLiteral("text/plain"), QStringLiteral("theme.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(&theme, themeRef);
+        // colorToScintilla 以 0xRRGGBB 下发；dark keyword 为 #569CD6。
+        CHECK(editor.send(SCI_STYLEGETFORE, SCE_LUA_WORD) == 0x569CD6);
+        theme.switchTo(QStringLiteral("light"));
+        // 切 light 后 keyword 应变为 #0000FF，证明 onDidChangeTheme → applyTheme 生效。
+        CHECK(editor.send(SCI_STYLEGETFORE, SCE_LUA_WORD) == 0x0000FF);
+        // 背景（STYLE_DEFAULT）同样从 dark #1E1E1E → light #FFFFFF。
+        CHECK(editor.send(SCI_STYLEGETBACK, STYLE_DEFAULT) == 0xFFFFFF);
+    }
 
     // provider 只接 .lua/.py。
     scintillaeditor::ScintillaEditorProvider provider(nullptr);

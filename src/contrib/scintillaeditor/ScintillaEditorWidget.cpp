@@ -25,10 +25,13 @@ struct StyleRule
 };
 
 constexpr StyleRule kLuaStyles[] = {
-    {SCE_LUA_COMMENT, "comment", "#6A9955"},    {SCE_LUA_COMMENTLINE, "comment", "#6A9955"},
-    {SCE_LUA_COMMENTDOC, "comment", "#6A9955"}, {SCE_LUA_NUMBER, "number", "#B5CEA8"},
-    {SCE_LUA_WORD, "keyword", "#569CD6"},       {SCE_LUA_STRING, "string", "#CE9178"},
-    {SCE_LUA_CHARACTER, "string", "#CE9178"},   {SCE_LUA_LITERALSTRING, "string", "#CE9178"},
+    {SCE_LUA_COMMENT, "comment", "#6A9955"},      {SCE_LUA_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_LUA_COMMENTDOC, "comment", "#6A9955"},   {SCE_LUA_NUMBER, "number", "#B5CEA8"},
+    {SCE_LUA_WORD, "keyword", "#569CD6"},         {SCE_LUA_WORD2, "keyword", "#569CD6"},
+    {SCE_LUA_WORD3, "keyword", "#569CD6"},        {SCE_LUA_STRING, "string", "#CE9178"},
+    {SCE_LUA_CHARACTER, "string", "#CE9178"},     {SCE_LUA_LITERALSTRING, "string", "#CE9178"},
+    {SCE_LUA_OPERATOR, "operator", "#D4D4D4"},    {SCE_LUA_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+    {SCE_LUA_PREPROCESSOR, "keyword", "#C586C0"},
 };
 
 constexpr StyleRule kPythonStyles[] = {
@@ -39,9 +42,21 @@ constexpr StyleRule kPythonStyles[] = {
     {SCE_P_FTRIPLEDOUBLE, "string", "#CE9178"}, {SCE_P_CHARACTER, "string", "#CE9178"},
     {SCE_P_WORD, "keyword", "#569CD6"},         {SCE_P_WORD2, "keyword", "#569CD6"},
     {SCE_P_CLASSNAME, "keyword", "#4EC9B0"},    {SCE_P_DEFNAME, "keyword", "#DCDCAA"},
+    {SCE_P_OPERATOR, "operator", "#D4D4D4"},    {SCE_P_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+    {SCE_P_DECORATOR, "keyword", "#C586C0"},    {SCE_P_ATTRIBUTE, "keyword", "#9CDCFE"},
 };
 
 bool isPython(const char *language) { return language != nullptr && qstrcmp(language, "python") == 0; }
+
+// 折叠标记共 7 个槽位（展开/收起/子层/尾部/中间尾/中部/末尾）。
+// 用 Scintilla 标准符号，颜色在 applyTheme 里随主题设置。
+constexpr int kFoldMarkers[] = {SC_MARKNUM_FOLDER,     SC_MARKNUM_FOLDEROPEN,    SC_MARKNUM_FOLDERSUB,
+                                SC_MARKNUM_FOLDERTAIL, SC_MARKNUM_FOLDERMIDTAIL, SC_MARKNUM_FOLDEROPENMID,
+                                SC_MARKNUM_FOLDEREND};
+constexpr int kFoldSymbols[] = {SC_MARK_BOXPLUS, SC_MARK_BOXMINUS,          SC_MARK_VLINE,           SC_MARK_LCORNER,
+                                SC_MARK_TCORNER, SC_MARK_BOXMINUSCONNECTED, SC_MARK_BOXPLUSCONNECTED};
+static_assert(sizeof(kFoldMarkers) / sizeof(kFoldMarkers[0]) == sizeof(kFoldSymbols) / sizeof(kFoldSymbols[0]),
+              "fold marker/symbol count mismatch");
 
 } // namespace
 
@@ -64,7 +79,9 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     send(SCI_SETMARGINWIDTHN, 1, 16);
     send(SCI_SETMARGINSENSITIVEN, 1, 1);
 
+    // 先装 lexer（SCI_SETILEXER 注入折叠计算能力）。
     configureLexer();
+    send(SCI_SETINDENTATIONGUIDES, SC_IV_REAL);
 
     QFile file(m_ref.resource);
     if (file.open(QIODevice::ReadOnly))
@@ -74,12 +91,17 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     }
     send(SCI_EMPTYUNDOBUFFER);
     send(SCI_SETSAVEPOINT);
+    // 文本就位后再定义折叠 marker 并强制着色计算层级（SETTEXT 会重置折叠状态）。
+    configureFolding();
 
     applyTheme();
     if (m_theme)
         m_themeConnection = m_theme->onDidChangeTheme([this](const QString &) { applyTheme(); });
 
     connect(this, &ScintillaEditBase::savePointChanged, this, [this](bool dirty) { markDirty(dirty); });
+    connect(this, &ScintillaEditBase::marginClicked, this, &ScintillaEditorWidget::onMarginClicked);
+    connect(this, &ScintillaEditBase::charAdded, this, &ScintillaEditorWidget::onCharAdded);
+    connect(this, &ScintillaEditBase::updateUi, this, [this]() { onUpdateUi(); });
 }
 
 ScintillaEditorWidget::~ScintillaEditorWidget()
@@ -107,6 +129,82 @@ void ScintillaEditorWidget::configureLexer()
     }
 }
 
+void ScintillaEditorWidget::configureFolding()
+{
+    // ILexer5 机制：SCI_SETILEXER 装入 Lexilla lexer 后，Scintilla 自动调用其 Fold()
+    // 计算层级（LexerLua::Fold 已实现）。老式 `fold` 属性只对基于 LexerBase 的 lexer
+    // 生效，对继承 DefaultLexer 的 LexerLua 无效，故不下发该属性。
+    // 7 个折叠槽位：marker 编号 → 符号；颜色在 applyTheme 里随主题设置。
+    for (int i = 0; i < static_cast<int>(sizeof(kFoldMarkers) / sizeof(kFoldMarkers[0])); ++i)
+        send(SCI_MARKERDEFINE, static_cast<uptr_t>(kFoldMarkers[i]), static_cast<sptr_t>(kFoldSymbols[i]));
+    send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEBEFORE_EXPANDED | SC_FOLDFLAG_LINEAFTER_EXPANDED);
+    // 强制一次全文着色，触发 lexer 计算折叠层级（否则首屏前 marker 为空）。
+    send(SCI_COLOURISE, 0, static_cast<sptr_t>(-1));
+}
+
+void ScintillaEditorWidget::onMarginClicked(Scintilla::Position position, Scintilla::KeyMod, int margin)
+{
+    if (margin != 1)
+        return;
+    const int line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(position)));
+    // 对位 VSCode：点击折叠栏切换该行折叠。用 SCI_FOLDLINE 而非 TOGGLEFOLD，
+    // 因为 marker 在父行，点击任意折叠标记都按所在行开合。
+    send(SCI_FOLDLINE, static_cast<uptr_t>(line), static_cast<sptr_t>(SC_FOLDACTION_TOGGLE));
+}
+
+void ScintillaEditorWidget::onCharAdded(int ch)
+{
+    // 智能缩进仅在回车时处理：继承上一行缩进，按语言块结构加/减一级。
+    if (ch != '\n' && ch != '\r')
+        return;
+    const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
+    const int line = static_cast<int>(send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos)));
+    if (line <= 0)
+        return;
+    const int prevLine = line - 1;
+    int indent = static_cast<int>(send(SCI_GETLINEINDENTATION, static_cast<uptr_t>(prevLine)));
+    const sptr_t prevLen = send(SCI_LINELENGTH, static_cast<uptr_t>(prevLine));
+    QByteArray prev(static_cast<int>(prevLen) + 1, '\0');
+    send(SCI_GETLINE, static_cast<uptr_t>(prevLine), reinterpret_cast<sptr_t>(prev.data()));
+    const QByteArray trimmed = prev.trimmed();
+
+    const bool python = isPython(m_language);
+    // 上一行开启新块 → 缩进加一级：Python 以 ':' 结尾；Lua 以 then/do/function/repeat/else/elseif 结尾。
+    const bool opensBlock =
+        python ? trimmed.endsWith(':')
+               : (trimmed.endsWith("then") || trimmed.endsWith("do") || trimmed.endsWith("function") ||
+                  trimmed.endsWith("repeat") || trimmed.endsWith("else") || trimmed.endsWith("elseif"));
+    // 上一行闭合块 → 新行缩进减一级：Lua 的 end/until/else/elseif 开头。
+    const bool closesBlock = !python && (trimmed.startsWith("end") || trimmed.startsWith("until") ||
+                                         trimmed.startsWith("elseif") || trimmed.startsWith("else"));
+
+    if (opensBlock)
+        indent += 4;
+    if (closesBlock)
+        indent = qMax(0, indent - 4);
+    send(SCI_SETLINEINDENTATION, static_cast<uptr_t>(line), static_cast<sptr_t>(indent));
+}
+
+void ScintillaEditorWidget::onUpdateUi()
+{
+    // 括号匹配高亮：光标前一个字符若为括号则高亮其配对，失配时红标；否则清除。
+    const Scintilla::Position pos = send(SCI_GETCURRENTPOS);
+    if (pos <= 0)
+        return;
+    const int ch = static_cast<int>(send(SCI_GETCHARAT, static_cast<uptr_t>(pos - 1)));
+    const bool isBrace = ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '{' || ch == '}';
+    if (!isBrace)
+    {
+        send(SCI_BRACEHIGHLIGHT, static_cast<uptr_t>(-1), static_cast<sptr_t>(-1));
+        return;
+    }
+    const Scintilla::Position match = send(SCI_BRACEMATCH, static_cast<uptr_t>(pos - 1));
+    if (match >= 0)
+        send(SCI_BRACEHIGHLIGHT, static_cast<uptr_t>(pos - 1), static_cast<sptr_t>(match));
+    else
+        send(SCI_BRACEBADLIGHT, static_cast<uptr_t>(pos - 1));
+}
+
 void ScintillaEditorWidget::applyTheme()
 {
     auto colorOr = [this](const char *token, const char *fallback) -> QColor {
@@ -121,6 +219,18 @@ void ScintillaEditorWidget::applyTheme()
     send(SCI_STYLECLEARALL);
     send(SCI_SETMARGINBACKN, 0, colorToScintilla(bg));
     send(SCI_SETMARGINBACKN, 1, colorToScintilla(bg));
+    // 折叠 marker 与括号高亮随主题。只用本仓 registry 已登记的 token——
+    // 未登记 token 会返回洋红哨兵 #FF00FF（isValid 为真会被误用），故不写未登记名。
+    const QColor foldFg = colorOr("tree.indentGuidesStroke", "#585858");
+    for (int marker : kFoldMarkers)
+    {
+        send(SCI_MARKERSETFORE, static_cast<uptr_t>(marker), static_cast<sptr_t>(colorToScintilla(foldFg)));
+        send(SCI_MARKERSETBACK, static_cast<uptr_t>(marker), static_cast<sptr_t>(colorToScintilla(bg)));
+    }
+    send(SCI_STYLESETFORE, STYLE_BRACELIGHT, colorToScintilla(colorOr("editor.selectionBackground", "#264F78")));
+    send(SCI_STYLESETBOLD, STYLE_BRACELIGHT, 1);
+    send(SCI_STYLESETFORE, STYLE_BRACEBAD, colorToScintilla(colorOr("editorError.foreground", "#F44747")));
+    send(SCI_SETINDENTATIONGUIDES, SC_IV_REAL);
     send(SCI_SETCARETLINEVISIBLE, 1);
     send(SCI_SETCARETLINEBACK, colorToScintilla(colorOr("editor.lineHighlightBackground", "#2A2A2A")));
 

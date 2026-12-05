@@ -38,6 +38,10 @@ public:
 private:
     void applyTheme();
     void configureLexer();
+    void configureFolding();
+    void onMarginClicked(Scintilla::Position position, Scintilla::KeyMod modifiers, int margin);
+    void onCharAdded(int ch);
+    void onUpdateUi();
     void markDirty(bool dirty);
     bool writeTo(const QString &path);
 
