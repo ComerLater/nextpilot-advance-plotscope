@@ -11,6 +11,7 @@
 #include "SciLexer.h"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QTimer>
@@ -413,8 +414,13 @@ int main(int argc, char **argv)
             CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
             CHECK(f.write("local x = 999\n") > 0);
         }
-        QTimer::singleShot(300, &loop, &QEventLoop::quit);
-        loop.exec();
+        // 外部写盘的 fileChanged 是异步的：QFileSystemWatcher 在 macOS 走 FSEvents，
+        // 事件投递延迟不固定，固定 300ms 在慢 runner 上会漏报（flaky）。
+        // 按 test_file_explorer 的宽限期写法轮询到条件成立；超时仍走下面的原断言。
+        QElapsedTimer flashWait;
+        flashWait.start();
+        while (flashWait.elapsed() < 2000 && sb.m_flashCount < 1)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         CHECK(sb.m_flashCount >= 1);
         CHECK(sb.m_flashText.contains(QStringLiteral("watch.lua")));
     }

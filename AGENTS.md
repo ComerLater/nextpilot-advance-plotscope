@@ -110,5 +110,6 @@ Windows PowerShell 下把 `python3` 换成 `py`（或 `python`）。
 
   LLVM 23 新增的两条相关 check 及修法（自注册 TU 对位）：`bugprone-throwing-static-initialization` → 静态对象改 `noexcept` 构造函数（见 `PlotEditorContribution.cpp`）；`bugprone-unhandled-exception-at-new` → factory 的 `new` 改 `std::make_unique<T>(...).release()`（需 `<memory>`）。
 
-- **查 CI 结果**：`gh` 未登录时，用 WebFetch 读 `https://api.github.com/repos/ComerLater/nextpilot-advance-plotscope/commits/<sha>/check-runs`（公开、无需 token）拿每个 check 的 conclusion；`build (macOS)` 在本分支长期 failure（既有平台问题，非代码改动引入），判断合入请以 `tidy` / `build+test` / `format` 为准。
+- **查 CI 结果**：`gh` 未登录时，用 WebFetch 读 `https://api.github.com/repos/ComerLater/nextpilot-advance-plotscope/commits/<sha>/check-runs`（公开、无需 token）拿每个 check 的 conclusion；job 明细读 `/actions/runs/<run_id>/jobs`，失败 annotation 读 `/check-runs/<check_run_id>/annotations`。**job 日志正文 API 需 admin 权限（匿名 403）**，且 check-run 的 `output.summary/text` 对 Actions 恒为 null——拿不到具体失败测试名时，看 workflow 是否把 ctest 失败写进 `$GITHUB_STEP_SUMMARY`（网页端可见）。
+- **macOS ctest flaky 教训**：`build (macOS)` 编译成功但 `Run CTest (offscreen)` 偶发失败时，先查历史横跳（同代码 success/failed 交替 = flaky，非回归），别误判为"既有平台问题"——main 上同 job 是 success。本仓库两处 macOS 平台敏感点已修（提交见 git log）：① `test_scintilla_editor.cpp` 文件外部变更测试用 `QFileSystemWatcher`→macOS FSEvents，异步延迟可能 > 固定 `300ms`，改轮询宽限期（≤2000ms）；② `test_file_explorer.cpp` 保存命令按 `QApplication::focusWidget()` 路由，macOS offscreen 下 `setFocus()` 不激活顶层窗，需 `activateWindow()+processEvents()`。修法一律"改等待/激活机制、不改断言、不删测试"。
 - **VSCode 基准** clone 在 `/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1d7a-69810fde0000/vscode-1.148.0`，不靠 WebFetch 翻源码。
