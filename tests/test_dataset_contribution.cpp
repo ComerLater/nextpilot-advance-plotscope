@@ -1349,3 +1349,56 @@ TEST_CASE("dataset: data.source.properties 属性详情（迁移核对补测）"
     data::setDataService(nullptr);
     delete service;
 }
+
+TEST_CASE("dataset: data.series/export/marker 脚本数据出口（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+    for (const char *id : {"data.series", "data.export", "data.marker"})
+        CHECK(commands::commandsRegistry().getCommand(QString::fromLatin1(id)).has_value());
+
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"),
+                    QVector<double>{10.0, 20.0, 30.0});
+    const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+
+    QVariantMap args;
+    args.insert(QStringLiteral("dataset"), static_cast<qlonglong>(dsId));
+    args.insert(QStringLiteral("table"), QStringLiteral("imu"));
+    args.insert(QStringLiteral("column"), QStringLiteral("roll"));
+    const auto series = cmd("data.series", args).toMap();
+    CHECK(series.value(QStringLiteral("ok")).toBool());
+    CHECK(series.value(QStringLiteral("count")).toInt() == 3);
+    CHECK(series.value(QStringLiteral("t")).toList().size() == 3);
+    CHECK(series.value(QStringLiteral("v")).toList().at(2).toDouble() == 30.0);
+
+    // 缺列拒绝。
+    QVariantMap bad = args;
+    bad.insert(QStringLiteral("column"), QString());
+    CHECK_FALSE(cmd("data.series", bad).toMap().value(QStringLiteral("ok")).toBool());
+
+    // marker：无 Luau 引擎、无派生源时明确失败（不假装成功）。
+    QVariantMap markerArgs;
+    markerArgs.insert(QStringLiteral("name"), QStringLiteral("nonexistent"));
+    CHECK_FALSE(cmd("data.marker", markerArgs).toMap().value(QStringLiteral("ok")).toBool());
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}

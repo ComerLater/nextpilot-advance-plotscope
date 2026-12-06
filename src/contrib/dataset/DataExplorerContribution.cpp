@@ -150,6 +150,10 @@ constexpr const char *kCmdDisconnect = "data.disconnect";
 constexpr const char *kCmdReconnect = "data.reconnect";
 // 数据树节点属性详情（对位老属性面板 provider，VSCode 贡献内自包含）。
 constexpr const char *kCmdSourceProperties = "data.source.properties";
+// 老 DataCommandsHandler 最后三条命令：脚本/CLI/MCP 数据出口与标记。
+constexpr const char *kCmdSeries = "data.series";
+constexpr const char *kCmdExport = "data.export";
+constexpr const char *kCmdMarker = "data.marker";
 
 // 最近打开的文件列表：QSettings 落盘（对位老面板 SettingsStore 的最近列表）。
 constexpr int kRecentMax = 8;
@@ -1788,6 +1792,139 @@ QVariant executeSourceProperties(const QVariantMap &args)
     return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("schema"), schema}};
 }
 
+// data.series：脚本/CLI/MCP 的标准数据出口（对位老 series()）。派生名穿透 →
+// 有界读通道 → dataset 级 transform 配方（非破坏视图）→ t/v 数组。
+QVariant executeSeries(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    if (dsId < 0 && service->datasets().ids().size() == 1)
+        dsId = service->datasets().ids().first();
+    const Dataset *ds = service->datasets().get(dsId);
+    if (!ds)
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("数据集不存在")}};
+
+    const QString column = args.value(QStringLiteral("column")).toString();
+    if (column.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("需要 column 参数")}};
+
+    // 派生名穿透：column 命中 DerivedSeriesStore 且数据集匹配 → 直接回缓存。
+    if (const auto *entry = service->derived().get(column))
+    {
+        if (entry->datasetId == dsId)
+        {
+            const int n = qMin(entry->t.size(), entry->v.size());
+            if (n <= 0)
+                return QVariantMap{{QStringLiteral("ok"), false},
+                                   {QStringLiteral("error"), QStringLiteral("派生序列无样本")}};
+            QVariantList ts, vs;
+            for (int i = 0; i < n; ++i)
+            {
+                ts.append(entry->t.at(i));
+                vs.append(entry->v.at(i));
+            }
+            return QVariantMap{{QStringLiteral("ok"), true},
+                               {QStringLiteral("dataset"), dsId},
+                               {QStringLiteral("table"), entry->table},
+                               {QStringLiteral("column"), column},
+                               {QStringLiteral("derived"), true},
+                               {QStringLiteral("filter"), entry->filterId},
+                               {QStringLiteral("count"), n},
+                               {QStringLiteral("t"), ts},
+                               {QStringLiteral("v"), vs}};
+        }
+    }
+
+    // 表的缺省：唯一表兜底（与 data.export 同口径）。
+    QString table = args.value(QStringLiteral("table")).toString();
+    if (table.isEmpty() && ds->tableCount() == 1)
+        table = ds->tableNames().first();
+    int limit = qBound(1, args.value(QStringLiteral("limit"), 4096).toInt(), 200000);
+    const auto channel = ds->channel(table, column, limit);
+    if (!channel || channel->empty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("通道无样本: %1.%2").arg(table, column)}};
+
+    // dataset 级 transform 配方（非破坏视图）：命中 origin+table+column 时记录 descriptorId。
+    QString transformId;
+    const int srcId = service->sources().sourceOfDataset(dsId);
+    if (const auto *src = srcId >= 0 ? service->sources().get(srcId) : nullptr)
+    {
+        auto settings = workspaceSettings();
+        const QVariantList list = loadTransforms(settings);
+        for (const QVariant &v : list)
+        {
+            const auto spec = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(v.toMap()));
+            if (spec.origin == src->origin && spec.table == table && spec.column == column)
+            {
+                transformId = spec.transform.value(QStringLiteral("descriptorId")).toString();
+                break;
+            }
+        }
+    }
+
+    QVariantList ts, vs;
+    for (int i = 0; i < channel->size(); ++i)
+    {
+        ts.append(channel->time.at(i));
+        vs.append(channel->value.at(i));
+    }
+    QVariantMap out{{QStringLiteral("ok"), true},
+                    {QStringLiteral("dataset"), dsId},
+                    {QStringLiteral("table"), table},
+                    {QStringLiteral("column"), column},
+                    {QStringLiteral("count"), channel->size()},
+                    {QStringLiteral("t"), ts},
+                    {QStringLiteral("v"), vs}};
+    if (!transformId.isEmpty())
+        out.insert(QStringLiteral("transform"), transformId);
+    return out;
+}
+
+// data.export：老 data.export 是 CSV 导出的通用入口，新侧统一到 data.export.csv（别名）。
+QVariant executeExport(const QVariantMap &args) { return executeCommandValue(QStringLiteral("data.export.csv"), args); }
+
+// data.marker：老 Luau Marker 规则引擎在 scripting 包（dataset 不能跨包链接）。
+// 本命令把已登记的派生序列作为标记序列消费：code 参数指定派生名，产出 t/v 给画布标记层。
+// 真正的 Luau 规则执行仍由 scripting 的 MarkerEngine 承担（plot.markers.set 命令面）。
+QVariant executeMarker(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    const QString code = args.value(QStringLiteral("code")).toString();
+    const QString name = args.value(QStringLiteral("name"), code).toString();
+    // 先尝试 scripting 侧的 Luau marker 命令（若该贡献已加载）。
+    if (!code.isEmpty())
+    {
+        const QVariant r = executeCommandValue(QStringLiteral("plot.markers.set"), args);
+        if (!r.isNull() && r.toMap().value(QStringLiteral("ok"), true).toBool())
+            return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("engine"), QStringLiteral("luau")}};
+    }
+    // 降级：从派生序列取标记值（dataset 内可实现，非 Luau 规则）。
+    if (const auto *entry = service->derived().get(name))
+    {
+        const int n = qMin(entry->t.size(), entry->v.size());
+        QVariantList ts, vs;
+        for (int i = 0; i < n; ++i)
+        {
+            ts.append(entry->t.at(i));
+            vs.append(entry->v.at(i));
+        }
+        return QVariantMap{{QStringLiteral("ok"), true},   {QStringLiteral("engine"), QStringLiteral("derived")},
+                           {QStringLiteral("name"), name}, {QStringLiteral("count"), n},
+                           {QStringLiteral("t"), ts},      {QStringLiteral("v"), vs}};
+    }
+    return QVariantMap{
+        {QStringLiteral("ok"), false},
+        {QStringLiteral("error"), QStringLiteral("没有可用的标记源（Luau 规则引擎未加载或派生名不存在）")}};
+}
+
 // 数据源行卡片底色：比树底色略深，明暗主题自适应（取 base 向 text 混 6%）。
 QColor sourceCardColor(const QPalette &pal)
 {
@@ -3122,6 +3259,9 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     regCmd(kCmdDisconnect, &executeDisconnect);
     regCmd(kCmdReconnect, &executeReconnect);
     regCmd(kCmdSourceProperties, &executeSourceProperties);
+    regCmd(kCmdSeries, &executeSeries);
+    regCmd(kCmdExport, &executeExport);
+    regCmd(kCmdMarker, &executeMarker);
     m_registered = true;
 }
 
