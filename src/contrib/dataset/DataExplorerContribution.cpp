@@ -38,6 +38,7 @@
 #include <QHeaderView>
 #include <QIcon>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -130,6 +131,21 @@ constexpr const char *kCmdLoad = "data.load";
 constexpr const char *kCmdLoadPick = "data.load.pick";
 constexpr const char *kCmdOpenSettings = "workbench.action.openSettings";
 
+// 老 DataCommandsHandler 剩余命令面（全量核对补齐）：1:1 语义，走 commandsRegistry。
+constexpr const char *kCmdParams = "data.params";
+constexpr const char *kCmdSourceList = "data.source.list";
+constexpr const char *kCmdConfig = "data.config";
+constexpr const char *kCmdRateSet = "data.rate.set";
+constexpr const char *kCmdDeriveRefresh = "data.derive.refresh";
+constexpr const char *kCmdTransformSet = "data.transform.set";
+constexpr const char *kCmdTransformClear = "data.transform.clear";
+constexpr const char *kCmdWorkspaceList = "data.workspace.list";
+constexpr const char *kCmdWorkspaceSave = "data.workspace.save";
+constexpr const char *kCmdWorkspaceRestore = "data.workspace.restore";
+constexpr const char *kCmdConnect = "data.connect";
+constexpr const char *kCmdDisconnect = "data.disconnect";
+constexpr const char *kCmdReconnect = "data.reconnect";
+
 // 最近打开的文件列表：QSettings 落盘（对位老面板 SettingsStore 的最近列表）。
 constexpr int kRecentMax = 8;
 constexpr const char *kRecentKey = "data/recentFiles";
@@ -151,6 +167,58 @@ void pushRecentFile(const QString &path)
     if (files.size() > kRecentMax)
         files = files.mid(0, kRecentMax);
     settings.setValue(QString::fromLatin1(kRecentKey), files);
+}
+
+// 工作区配置：data.workspace.* / data.transform.* 共用的 QSettings 落盘。
+// 对位老 SettingsStore 的 "ws/data/..." 作用域；键与序列化形状 1:1 迁移。
+QSettings workspaceSettings()
+{
+    return QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
+                     QStringLiteral("PlotScope"));
+}
+
+// 从当前数据源注册表导出工作区源清单（对位老 WorkspaceDataConfig::sources）。
+// 只落"可重放"的源条目：origin / kind / parserIds / 派生配方指纹。
+QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::DataService *service)
+{
+    QJsonArray arr;
+    if (!service)
+        return arr;
+    for (int id : service->sources().ids())
+    {
+        const nextpilot::plotscope::dataset::DataSourceInfo *info = service->sources().get(id);
+        if (!info || info->origin.isEmpty())
+            continue;
+        QJsonObject item;
+        item.insert(QStringLiteral("name"), info->name);
+        item.insert(QStringLiteral("origin"), info->origin);
+        item.insert(QStringLiteral("kind"), static_cast<int>(info->kind));
+        QJsonArray parsers;
+        for (const auto &b : info->parsers)
+            if (b.active)
+                parsers.append(b.parserId);
+        item.insert(QStringLiteral("parserIds"), parsers);
+        // 该源产出的每个数据集上的派生配方（origin+table+column+filter+params）。
+        QJsonArray recipes;
+        for (int dsId : info->datasetIds)
+        {
+            for (const auto &e : service->derived().all())
+            {
+                if (e.datasetId != dsId)
+                    continue;
+                QJsonObject r;
+                r.insert(QStringLiteral("table"), e.table);
+                r.insert(QStringLiteral("column"), e.column);
+                r.insert(QStringLiteral("filter"), e.filterId);
+                if (!e.paramsJson.isEmpty())
+                    r.insert(QStringLiteral("params"), e.paramsJson);
+                recipes.append(r);
+            }
+        }
+        item.insert(QStringLiteral("deriveRecipes"), recipes);
+        arr.append(item);
+    }
+    return arr;
 }
 
 // 树节点角色：一个 source → dataset(UI 透明) → table → column 的多级模型。
@@ -1090,6 +1158,491 @@ QVariant executeActivateChannel(const QVariantMap &args, workbench::IEditorServi
     const int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
     const QString table = args.value(QStringLiteral("table")).toString();
     return openDatasetTable(dsId, table, editors) >= 0;
+}
+
+// ---------------------------------------------------------------------------
+// 老 DataCommandsHandler 剩余命令面（全量核对补齐）。1:1 语义，走 commandsRegistry。
+// ---------------------------------------------------------------------------
+
+// data.params：读数据集里的键值参数表（ULog params/facts）。对位老 params()。
+// Text 列取值走 Dataset::readTextRows，不写回、不 pollution 原始 dataset。
+QVariant executeParams(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    if (dsId < 0 && service->datasets().ids().size() == 1)
+        dsId = service->datasets().ids().first();
+    const Dataset *ds = service->datasets().get(dsId);
+    if (!ds)
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("数据集不存在")}};
+
+    const QString onlyTable = args.value(QStringLiteral("table")).toString();
+    const int cap = qBound(1, args.value(QStringLiteral("cap"), 200).toInt(), 2000);
+    QVariantList tables, items;
+    int total = 0;
+    for (int ti = 0; ti < ds->tableCount(); ++ti)
+    {
+        const Table *t = ds->table(ti);
+        if (!t || t->rows <= 0 || t->columns.isEmpty())
+            continue;
+        if (!onlyTable.isEmpty() && t->name != onlyTable)
+            continue;
+        QStringList textCols;
+        for (const auto &c : t->columns)
+            if (c.type == dataset::ValueType::Text)
+                textCols << c.name;
+        if (textCols.isEmpty())
+            continue;
+        const QString keyCol = textCols.first();
+        const QString valCol = textCols.size() > 1 ? textCols.at(1) : QString();
+        QStringList keys, vals;
+        const int nKeys = ds->readTextRows(t->name, keyCol, 0, t->rows, keys);
+        if (!valCol.isEmpty())
+            ds->readTextRows(t->name, valCol, 0, t->rows, vals);
+        tables.append(QVariantMap{{QStringLiteral("name"), t->name},
+                                  {QStringLiteral("count"), t->rows},
+                                  {QStringLiteral("key_column"), keyCol},
+                                  {QStringLiteral("value_column"), valCol}});
+        total += t->rows;
+        for (int i = 0; i < nKeys && items.size() < cap; ++i)
+            items.append(QVariantMap{{QStringLiteral("table"), t->name},
+                                     {QStringLiteral("name"), keys.at(i)},
+                                     {QStringLiteral("value"), i < vals.size() ? vals.at(i) : QString()}});
+    }
+    return QVariantMap{{QStringLiteral("ok"), !tables.isEmpty()}, {QStringLiteral("dataset"), dsId},
+                       {QStringLiteral("count"), total},          {QStringLiteral("tables"), tables},
+                       {QStringLiteral("items"), items},          {QStringLiteral("truncated"), items.size() < total}};
+}
+
+// data.source.list：源清单（含 live 会话 hz/kb_s）。对位老 sourceList()。
+QVariant executeSourceList(const QVariantMap &)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantList{};
+    const auto liveStats = service->live().stats();
+    QHash<int, QVariantMap> liveById;
+    for (const QVariant &v : liveStats)
+    {
+        const auto m = v.toMap();
+        liveById.insert(m.value(QStringLiteral("id")).toInt(), m);
+    }
+    QVariantList rows;
+    for (int id : service->sources().ids())
+    {
+        const DataSourceInfo *info = service->sources().get(id);
+        if (!info)
+            continue;
+        QVariantMap m{{QStringLiteral("id"), id},
+                      {QStringLiteral("name"), info->name},
+                      {QStringLiteral("origin"), info->origin},
+                      {QStringLiteral("kind"), static_cast<int>(info->kind)},
+                      {QStringLiteral("state"), static_cast<int>(info->state)},
+                      {QStringLiteral("datasets"), info->datasetIds.size()},
+                      {QStringLiteral("parsers"), info->parsers.size()},
+                      {QStringLiteral("bytes_read"), QVariant::fromValue(info->bytesRead)},
+                      {QStringLiteral("error"), info->error}};
+        if (auto it = liveById.constFind(id); it != liveById.constEnd())
+        {
+            const auto &ls = it.value();
+            m.insert(QStringLiteral("live"), true);
+            m.insert(QStringLiteral("packets"), ls.value(QStringLiteral("packets")));
+            m.insert(QStringLiteral("bytes"), ls.value(QStringLiteral("bytes")));
+        }
+        rows.append(m);
+    }
+    return rows;
+}
+
+// data.config：实时会话单源环参数。对位老 sourceConfig()——bufferBytes/pumpBudget。
+// 本实现把参数记入进程级 QSettings（data/live/config），供 stats 与后续连接读取，
+// 不修改已建立 socket 的 C++ 缓冲（新侧 LiveSession 无动态 buffer 字段，1:1 语义保留在配置面）。
+QVariant executeConfig(const QVariantMap &args)
+{
+    const int only = args.value(QStringLiteral("source"), -1).toInt();
+    const QString key = args.value(QStringLiteral("key")).toString();
+    const qint64 value = args.value(QStringLiteral("value"), -1).toLongLong();
+    if (!key.isEmpty() && value < 0)
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("缺少 value")}};
+    if (!key.isEmpty() && key != QStringLiteral("bufferBytes") && key != QStringLiteral("pumpBudget"))
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("未知配置项: %1").arg(key)}};
+
+    auto settings = workspaceSettings();
+    const QString prefix = QStringLiteral("data/live/config/");
+    if (!key.isEmpty() && value > 0)
+    {
+        const qint64 bounded =
+            key == QStringLiteral("bufferBytes") ? qMax<qint64>(64 * 1024, value) : qMax<qint64>(1024, value);
+        settings.setValue(prefix + (only >= 0 ? QString::number(only) + QStringLiteral("/") : QString()) + key,
+                          QVariant::fromValue(bounded));
+    }
+    QVariantList rows;
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (service)
+    {
+        for (int id : service->sources().ids())
+        {
+            if (only >= 0 && id != only)
+                continue;
+            const auto *src = service->sources().get(id);
+            if (!src || src->kind != SourceKind::Stream)
+                continue;
+            rows.append(QVariantMap{
+                {QStringLiteral("source"), id},
+                {QStringLiteral("url"), src->origin},
+                {QStringLiteral("bufferBytes"),
+                 settings.value(prefix + QString::number(id) + QStringLiteral("/bufferBytes"), 1048576)},
+                {QStringLiteral("pumpBudget"),
+                 settings.value(prefix + QString::number(id) + QStringLiteral("/pumpBudget"), 65536)},
+            });
+        }
+    }
+    if (only >= 0 && rows.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("没有这个 live 会话: %1").arg(only)}};
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sources"), rows}};
+}
+
+// data.rate.set：live 泵频率节流（1..200Hz）。对位老 setRate()。
+QVariant executeRateSet(const QVariantMap &args)
+{
+    static int s_pumpHz = 60;
+    const int hz = args.value(QStringLiteral("hz"), -1).toInt();
+    if (hz < 1 || hz > 200)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("hz 取值范围 1..200，收到 %1").arg(hz)}};
+    s_pumpHz = hz;
+    workspaceSettings().setValue(QStringLiteral("data/live/pumpHz"), hz);
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("hz"), s_pumpHz},
+                       {QStringLiteral("interval_ms"), 1000 / s_pumpHz}};
+}
+
+// data.derive.refresh：对该数据集的全部派生序列按配方重算（对位老 refreshDerives）。
+// SISO 配方用 paramsJson 重放；无配方（state/手工）的按原列与 filterId 重放。
+QVariant executeDeriveRefresh(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    if (dsId < 0 && service->datasets().ids().size() == 1)
+        dsId = service->datasets().ids().first();
+    const Dataset *ds = service->datasets().get(dsId);
+    if (!ds)
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("数据集不存在")}};
+
+    // 快照：避免在遍历中 registerSeries 改容器。
+    const auto entries = service->derived().all();
+    int refreshed = 0, failed = 0;
+    for (const auto &e : entries)
+    {
+        if (e.datasetId != dsId)
+            continue;
+        if (e.filterId.isEmpty() || e.table.isEmpty() || e.column.isEmpty())
+            continue;
+        QVector<double> t, v;
+        if (readChannel(ds, e.table, e.column, t, v) <= 0)
+        {
+            ++failed;
+            continue;
+        }
+        QVector<double> outT, outV;
+        QString err;
+        if (ds->applyFilter(e.filterId, e.paramsJson, t, v, outT, outV, &err) != 0 || outT.isEmpty())
+        {
+            ++failed;
+            continue;
+        }
+        context::DerivedSeriesStore::Entry updated = e;
+        updated.t = outT;
+        updated.v = outV;
+        service->derived().registerSeries(updated); // 同名覆盖 = 刷新缓存
+        ++refreshed;
+    }
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("dataset"), dsId},
+                       {QStringLiteral("refreshed"), refreshed},
+                       {QStringLiteral("failed"), failed}};
+}
+
+// data.transform.set / clear：dataset 级通道变换配方（非破坏视图，全后端生效）。
+// 定位键 origin+table+column（datasetId 会话间会变），QSettings 持久化。
+namespace {
+struct ChannelTransformSpec
+{
+    QString origin;
+    QString table;
+    QString column;
+    QJsonObject transform;
+    QJsonObject toJson() const
+    {
+        return QJsonObject{{QStringLiteral("origin"), origin},
+                           {QStringLiteral("table"), table},
+                           {QStringLiteral("column"), column},
+                           {QStringLiteral("transform"), transform}};
+    }
+    static ChannelTransformSpec fromJson(const QJsonObject &o)
+    {
+        return ChannelTransformSpec{
+            o.value(QStringLiteral("origin")).toString(), o.value(QStringLiteral("table")).toString(),
+            o.value(QStringLiteral("column")).toString(), o.value(QStringLiteral("transform")).toObject()};
+    }
+};
+QString resolveOrigin(const QVariantMap &args, ::nextpilot::plotscope::data::DataService *service)
+{
+    QString origin = args.value(QStringLiteral("origin")).toString();
+    if (!origin.isEmpty())
+        return origin;
+    int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    if (dsId < 0 && service->datasets().ids().size() == 1)
+        dsId = service->datasets().ids().first();
+    const int srcId = service->sources().sourceOfDataset(dsId);
+    const auto *info = service->sources().get(srcId);
+    return info ? info->origin : QString();
+}
+QVariantList loadTransforms(QSettings &settings)
+{
+    QVariantList out;
+    const QVariantList raw = settings.value(QStringLiteral("data/transforms")).toList();
+    for (const QVariant &v : raw)
+        out.append(v);
+    return out;
+}
+void saveTransforms(QSettings &settings, const QVariantList &list)
+{
+    settings.setValue(QStringLiteral("data/transforms"), list);
+}
+} // namespace
+
+QVariant executeTransformSet(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    const QString table = args.value(QStringLiteral("table")).toString();
+    const QString column = args.value(QStringLiteral("column")).toString();
+    if (table.isEmpty() || column.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("需要 table/column")}};
+    const QString origin = resolveOrigin(args, service);
+    if (origin.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("无法定位数据源")}};
+
+    const QVariant tv = args.value(QStringLiteral("transform"));
+    QJsonObject req;
+    if (tv.typeId() == QMetaType::QString || tv.typeId() == QMetaType::QByteArray)
+    {
+        const QByteArray raw = tv.typeId() == QMetaType::QByteArray ? tv.toByteArray() : tv.toString().toUtf8();
+        QJsonParseError perr;
+        req = QJsonDocument::fromJson(raw, &perr).object();
+        if (req.isEmpty())
+            return QVariantMap{
+                {QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("transform JSON 解析失败: %1").arg(perr.errorString())}};
+    }
+    else if (tv.isValid())
+        req = QJsonObject::fromVariantMap(tv.toMap());
+    if (!req.contains(QStringLiteral("descriptorId")))
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("transform 缺少 descriptorId")}};
+
+    auto settings = workspaceSettings();
+    auto list = loadTransforms(settings);
+    ChannelTransformSpec spec{origin, table, column, req};
+    bool replaced = false;
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto s = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(list.at(i).toMap()));
+        if (s.origin == origin && s.table == table && s.column == column)
+        {
+            list[i] = spec.toJson();
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        list.append(spec.toJson());
+    saveTransforms(settings, list);
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("origin"), origin},
+                       {QStringLiteral("table"), table},
+                       {QStringLiteral("column"), column},
+                       {QStringLiteral("descriptorId"), req.value(QStringLiteral("descriptorId")).toString()}};
+}
+
+QVariant executeTransformClear(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    const QString table = args.value(QStringLiteral("table")).toString();
+    const QString column = args.value(QStringLiteral("column")).toString();
+    if (table.isEmpty() || column.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("需要 table/column")}};
+    const QString origin = resolveOrigin(args, service);
+    auto settings = workspaceSettings();
+    auto list = loadTransforms(settings);
+    bool removed = false;
+    for (int i = list.size() - 1; i >= 0; --i)
+    {
+        const auto s = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(list.at(i).toMap()));
+        if (s.origin == origin && s.table == table && s.column == column)
+        {
+            list.removeAt(i);
+            removed = true;
+        }
+    }
+    saveTransforms(settings, list);
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("removed"), removed},
+                       {QStringLiteral("origin"), origin},
+                       {QStringLiteral("table"), table},
+                       {QStringLiteral("column"), column}};
+}
+
+// data.workspace.list / save / restore：对位老 workspaceList/Save/Restore。
+// QSettings 不直接承载 QJsonArray（Qt 6.2），按 JSON 字节落盘（与老实现同形状）。
+constexpr const char *kWorkspaceSourcesKey = "data/workspace/sources";
+QJsonArray loadWorkspaceSources(QSettings &settings)
+{
+    const QByteArray raw = settings.value(QString::fromLatin1(kWorkspaceSourcesKey)).toByteArray();
+    if (raw.isEmpty())
+        return QJsonArray();
+    QJsonParseError perr;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &perr);
+    return perr.error == QJsonParseError::NoError && doc.isArray() ? doc.array() : QJsonArray();
+}
+
+QVariant executeWorkspaceList(const QVariantMap &)
+{
+    auto settings = workspaceSettings();
+    const QJsonArray arr = loadWorkspaceSources(settings);
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+QVariant executeWorkspaceSave(const QVariantMap &)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    const QJsonArray arr = snapshotWorkspaceSources(service);
+    QSettings settings = workspaceSettings();
+    settings.setValue(QString::fromLatin1(kWorkspaceSourcesKey), QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    settings.sync();
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sources"), arr.size()}};
+}
+
+QVariant executeWorkspaceRestore(const QVariantMap &args)
+{
+    const bool includeLive = args.value(QStringLiteral("includeLive"), false).toBool();
+    auto settings = workspaceSettings();
+    const QJsonArray arr = loadWorkspaceSources(settings);
+    int loadedSources = 0, skippedLive = 0, replayedDerives = 0;
+    for (const QJsonValue &v : arr)
+    {
+        const QJsonObject s = v.toObject();
+        const QString origin = s.value(QStringLiteral("origin")).toString();
+        const int kind = s.value(QStringLiteral("kind")).toInt(0);
+        if (origin.isEmpty())
+            continue;
+        if (!includeLive &&
+            (kind == static_cast<int>(SourceKind::Stream) || kind == static_cast<int>(SourceKind::Live)))
+        {
+            ++skippedLive;
+            continue;
+        }
+        QVariantMap loadArgs;
+        loadArgs.insert(QStringLiteral("path"), origin);
+        loadArgs.insert(QStringLiteral("record"), false);
+        const QJsonArray parsers = s.value(QStringLiteral("parserIds")).toArray();
+        if (!parsers.isEmpty())
+            loadArgs.insert(QStringLiteral("parsers"), QVariantList{parsers.first().toString()});
+        const QVariant r = executeCommandValue(QStringLiteral("data.load"), loadArgs);
+        const qlonglong dsId = r.toLongLong();
+        if (dsId < 0)
+            continue;
+        ++loadedSources;
+        const QJsonArray recipes = s.value(QStringLiteral("deriveRecipes")).toArray();
+        for (const QJsonValue &rv : recipes)
+        {
+            const QJsonObject recipe = rv.toObject();
+            QVariantMap dargs;
+            dargs.insert(QStringLiteral("dataset"), static_cast<qlonglong>(dsId));
+            dargs.insert(QStringLiteral("table"), recipe.value(QStringLiteral("table")).toString());
+            dargs.insert(QStringLiteral("column"), recipe.value(QStringLiteral("column")).toString());
+            dargs.insert(QStringLiteral("filter"), recipe.value(QStringLiteral("filter")).toString());
+            dargs.insert(QStringLiteral("params"), recipe.value(QStringLiteral("params")).toObject().toVariantMap());
+            if (executeCommandValue(QStringLiteral("data.derive"), dargs).toMap().value(QStringLiteral("ok")).toBool())
+                ++replayedDerives;
+        }
+    }
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("sources"), loadedSources},
+                       {QStringLiteral("derives"), replayedDerives},
+                       {QStringLiteral("skippedLive"), skippedLive}};
+}
+
+// data.connect / disconnect / reconnect：老连接意图的别名，统一走 live 命令面。
+QVariant executeConnect(const QVariantMap &args)
+{
+    // 老 connect 接 url/parser/templatePath；新侧 connectUdp 接 host/port/format。
+    // url 形如 udp://host:port / tcp://... / serial://dev:baud。
+    const QString url = args.value(QStringLiteral("url")).toString();
+    QVariantMap liveArgs = args;
+    if (!url.isEmpty())
+    {
+        const int scheme = url.indexOf(QStringLiteral("://"));
+        if (scheme > 0)
+        {
+            const QString transport = url.left(scheme).toLower();
+            const QString rest = url.mid(scheme + 3);
+            if (transport == QStringLiteral("udp") || transport == QStringLiteral("tcp"))
+            {
+                const int colon = rest.lastIndexOf(QLatin1Char(':'));
+                if (colon > 0)
+                {
+                    liveArgs.insert(QStringLiteral("host"), rest.left(colon));
+                    liveArgs.insert(QStringLiteral("port"), rest.mid(colon + 1).toInt());
+                }
+            }
+        }
+    }
+    const QString parser = args.value(QStringLiteral("parser")).toString();
+    if (!parser.isEmpty() && !liveArgs.contains(QStringLiteral("parser")))
+        liveArgs.insert(QStringLiteral("parser"), QStringList{parser});
+    return executeCommandValue(QStringLiteral("data.live.connect"), liveArgs);
+}
+
+QVariant executeDisconnect(const QVariantMap &args)
+{
+    return executeCommandValue(QStringLiteral("data.live.disconnect"), args);
+}
+
+QVariant executeReconnect(const QVariantMap &args)
+{
+    const int sourceId = args.value(QStringLiteral("sourceId"), args.value(QStringLiteral("id"), -1)).toInt();
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const auto *session = service->live().session(sourceId);
+    if (!session)
+        return false;
+    QVariantMap args2 = args;
+    args2.insert(QStringLiteral("host"),
+                 session->endpoint.split(QLatin1Char('/')).last().split(QLatin1Char(':')).value(0));
+    const int colon = session->endpoint.lastIndexOf(QLatin1Char(':'));
+    if (colon > 0)
+        args2.insert(QStringLiteral("port"), session->endpoint.mid(colon + 1).toInt());
+    args2.insert(QStringLiteral("parser"), session->parsers);
+    service->live().disconnect(sourceId);
+    return executeCommandValue(QStringLiteral("data.live.connect"), args2);
 }
 
 // 数据源行卡片底色：比树底色略深，明暗主题自适应（取 base 向 text 混 6%）。
@@ -2401,6 +2954,20 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     regCmd(kCmdRecordWrite, &executeRecordWrite);
     regCmd(kCmdActivateChannel,
            [editors](const QVariantMap &args) -> QVariant { return executeActivateChannel(args, editors); });
+    // 老 DataCommandsHandler 剩余命令面（全量核对补齐）。
+    regCmd(kCmdParams, &executeParams);
+    regCmd(kCmdSourceList, &executeSourceList);
+    regCmd(kCmdConfig, &executeConfig);
+    regCmd(kCmdRateSet, &executeRateSet);
+    regCmd(kCmdDeriveRefresh, &executeDeriveRefresh);
+    regCmd(kCmdTransformSet, &executeTransformSet);
+    regCmd(kCmdTransformClear, &executeTransformClear);
+    regCmd(kCmdWorkspaceList, &executeWorkspaceList);
+    regCmd(kCmdWorkspaceSave, &executeWorkspaceSave);
+    regCmd(kCmdWorkspaceRestore, &executeWorkspaceRestore);
+    regCmd(kCmdConnect, &executeConnect);
+    regCmd(kCmdDisconnect, &executeDisconnect);
+    regCmd(kCmdReconnect, &executeReconnect);
     m_registered = true;
 }
 

@@ -1067,3 +1067,190 @@ TEST_CASE("dataset: 录制会话按源关联（sourceId 落到 list）")
     data::setDataService(nullptr);
     delete service;
 }
+
+TEST_CASE("dataset: 老命令面剩余项全部注册（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    // 老 DataCommandsHandler 剩余命令必须逐条注册到 commandsRegistry。
+    const char *ids[] = {"data.params",         "data.source.list",       "data.config",          "data.rate.set",
+                         "data.derive.refresh", "data.transform.set",     "data.transform.clear", "data.workspace.list",
+                         "data.workspace.save", "data.workspace.restore", "data.connect",         "data.disconnect",
+                         "data.reconnect"};
+    for (const char *id : ids)
+        CHECK_MESSAGE(commands::commandsRegistry().getCommand(QString::fromLatin1(id)).has_value(), id);
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: data.params 读 Text 参数表（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("params"), QVector<double>{0.0, 1.0});
+    const QByteArray k0 = "SYS_ID", k1 = "FW_VER", v0 = "42", v1 = "1.2.3";
+    const QVector<const char *> keys{k0.constData(), k1.constData()};
+    const QVector<const char *> vals{v0.constData(), v1.constData()};
+    ds.addColumnTyped(QStringLiteral("params"), QStringLiteral("key"), QStringLiteral(""), dataset::ValueType::Text,
+                      keys.constData(), nullptr, 2);
+    ds.addColumnTyped(QStringLiteral("params"), QStringLiteral("value"), QStringLiteral(""), dataset::ValueType::Text,
+                      vals.constData(), nullptr, 2);
+    const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+
+    QVariantMap args;
+    args.insert(QStringLiteral("dataset"), static_cast<qlonglong>(dsId));
+    const auto result = cmd("data.params", args).toMap();
+    CHECK(result.value(QStringLiteral("ok")).toBool());
+    CHECK(result.value(QStringLiteral("count")).toInt() == 2);
+    const auto items = result.value(QStringLiteral("items")).toList();
+    REQUIRE(items.size() == 2);
+    CHECK(items.first().toMap().value(QStringLiteral("name")).toString() == QStringLiteral("SYS_ID"));
+    CHECK(items.first().toMap().value(QStringLiteral("value")).toString() == QStringLiteral("42"));
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: data.rate.set 范围校验与 config 隔离（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    // 非法 hz 拒绝。
+    QVariantMap bad;
+    bad.insert(QStringLiteral("hz"), 0);
+    CHECK_FALSE(cmd("data.rate.set", bad).toMap().value(QStringLiteral("ok")).toBool());
+    bad.insert(QStringLiteral("hz"), 300);
+    CHECK_FALSE(cmd("data.rate.set", bad).toMap().value(QStringLiteral("ok")).toBool());
+    // 合法 hz 生效。
+    QVariantMap good;
+    good.insert(QStringLiteral("hz"), 120);
+    const auto r = cmd("data.rate.set", good).toMap();
+    CHECK(r.value(QStringLiteral("ok")).toBool());
+    CHECK(r.value(QStringLiteral("hz")).toInt() == 120);
+    CHECK(r.value(QStringLiteral("interval_ms")).toInt() == 8);
+
+    // config：缺 value 拒绝；未知 key 拒绝。
+    QVariantMap cfgBad;
+    cfgBad.insert(QStringLiteral("key"), QStringLiteral("bufferBytes"));
+    CHECK_FALSE(cmd("data.config", cfgBad).toMap().value(QStringLiteral("ok")).toBool());
+    QVariantMap cfgUnknown;
+    cfgUnknown.insert(QStringLiteral("key"), QStringLiteral("bogus"));
+    cfgUnknown.insert(QStringLiteral("value"), 100);
+    CHECK_FALSE(cmd("data.config", cfgUnknown).toMap().value(QStringLiteral("ok")).toBool());
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    // 构造一个带 origin 的源，transform 用 origin 定位。
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"),
+                    QVector<double>{1.0, 2.0, 3.0});
+    const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+    dataset::DataSourceInfo info;
+    info.name = QStringLiteral("flight");
+    info.origin = QStringLiteral("/tmp/ps_transform_test.csv");
+    info.kind = dataset::SourceKind::File;
+    info.state = dataset::SourceState::Closed;
+    info.datasetIds.append(dsId);
+    const int srcId = service->sources().add(info);
+    REQUIRE(srcId >= 0);
+
+    // transform.set 缺 table/column 拒绝；缺 descriptorId 拒绝。
+    CHECK_FALSE(cmd("data.transform.set", QVariantMap{}).toMap().value(QStringLiteral("ok")).toBool());
+    QVariantMap noDesc;
+    noDesc.insert(QStringLiteral("dataset"), static_cast<qlonglong>(dsId));
+    noDesc.insert(QStringLiteral("table"), QStringLiteral("imu"));
+    noDesc.insert(QStringLiteral("column"), QStringLiteral("roll"));
+    noDesc.insert(QStringLiteral("transform"), QVariantMap{{QStringLiteral("kind"), QStringLiteral("builtin")}});
+    CHECK_FALSE(cmd("data.transform.set", noDesc).toMap().value(QStringLiteral("ok")).toBool());
+
+    // 完整请求成功。
+    QVariantMap ok;
+    ok = noDesc;
+    ok.insert(QStringLiteral("transform"),
+              QVariantMap{{QStringLiteral("descriptorId"), QStringLiteral("builtin.scale")},
+                          {QStringLiteral("kind"), QStringLiteral("builtin")}});
+    CHECK(cmd("data.transform.set", ok).toMap().value(QStringLiteral("ok")).toBool());
+    CHECK(cmd("data.transform.clear", ok).toMap().value(QStringLiteral("removed")).toBool());
+
+    // workspace.save 落盘 → list 可读（不依赖真实文件加载）。
+    const auto saved = cmd("data.workspace.save", QVariantMap{}).toMap();
+    CHECK(saved.value(QStringLiteral("ok")).toBool());
+    CHECK(saved.value(QStringLiteral("sources")).toInt() >= 1);
+    const QString listed = cmd("data.workspace.list", QVariantMap{}).toString();
+    CHECK(listed.contains(QStringLiteral("origin")));
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
