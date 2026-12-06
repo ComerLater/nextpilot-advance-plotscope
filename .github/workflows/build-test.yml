@@ -713,8 +713,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             "### ctest failed on Windows" | Out-File -Append "$env:GITHUB_STEP_SUMMARY"
             '```' | Out-File -Append "$env:GITHUB_STEP_SUMMARY"
-            if (Test-Path build\Testing\Temporary\LastTest.log) {
-              Get-Content build\Testing\Temporary\LastTest.log -Tail 150 | Out-File -Append "$env:GITHUB_STEP_SUMMARY"
+            $lastLog = 'build\Testing\Temporary\LastTest.log'
+            if (Test-Path $lastLog) {
+              $lines = Get-Content $lastLog
+              $lines | Select-Object -Last 150 | Out-File -Append "$env:GITHUB_STEP_SUMMARY"
+              # 失败用例名与错误行写进 ::error:: annotation：check-runs API 匿名可读，
+              # 而 step summary 只有仓库 owner 在网页登录态才看得到。定位跨机失败时靠它取证。
+              $failMark = ($lines | Select-String -Pattern 'The following tests FAILED' | Select-Object -First 1)
+              if ($null -ne $failMark) {
+                $from = [Math]::Max(0, $failMark.LineNumber - 1)
+                $lines[$from..($lines.Count - 1)] | ForEach-Object { "::error::$($_.Substring(0, [Math]::Min(300, $_.Length)))" }
+              }
+              $lines | Select-String -Pattern 'Unable to find executable|Exit code|SegFault|0xc0000135|FAILED' | Select-Object -First 12 | ForEach-Object { "::error::$($_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)))" }
             }
             '```' | Out-File -Append "$env:GITHUB_STEP_SUMMARY"
             exit 1
