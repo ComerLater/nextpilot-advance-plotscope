@@ -31,6 +31,7 @@ constexpr const char *kRibbonPage = "ribbon.page.data";
 constexpr const char *kGroupSources = "ribbon.group.data.sources";
 constexpr const char *kCmdLoad = "data.load";
 constexpr const char *kCmdPick = "data.load.pick";
+constexpr const char *kCmdRecent = "data.recent";
 constexpr const char *kDataTableViewType = "workbench.editor.dataTable";
 
 // dataset:/<id>/<table>：数据表格 customEditor 的资源形态。
@@ -119,6 +120,13 @@ void DataLoadContribution::registerCommands()
             QCoreApplication::processEvents(); // 让阻塞摄取前的"加载中"有机会绘制
         }
         const int id = loadAndOpen(dataService(), m_editors, path, format);
+        if (id != dataset::kInvalidDataset && m_commands)
+        {
+            // 加载成功记入最近文件（data.recent 命令读写同一处，不复制 QSettings key）。
+            QVariantMap recentArgs;
+            recentArgs.insert(QStringLiteral("path"), path);
+            m_commands->executeCommand(QString::fromLatin1(kCmdRecent), recentArgs);
+        }
         if (m_statusbar)
             m_statusbar->updateEntry(QStringLiteral("data.load.progress"), id == dataset::kInvalidDataset
                                                                                ? QStringLiteral("加载失败")

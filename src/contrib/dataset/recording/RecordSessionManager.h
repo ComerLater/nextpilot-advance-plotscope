@@ -1,0 +1,75 @@
+#pragma once
+
+// 录制会话管理（sink 层）：进程级持有所有录制路，每路 = 格式 × 后端 的一个 Recorder。
+//
+// 架构定位（对齐 PlotScope 数据流 source → parse → dataset → sink）：
+//   sink 是数据流的出口——把已解析数据或原始字节送到文件/UDP 等目的地。
+//   本类是老 DataManagerPanel data.record.list / data.record.* 意图的 1:1 迁移，
+//   但走 VSCode 命令面（commandsRegistry），不依赖已退役的 intent/executor。
+//
+// 正交组合：一路录制由 (formatId, backendId, endpoint) 唯一确定：
+//   format  = raw（保真字节流）/ mcap（带 channel 与时间戳的容器）
+//   backend = file（落盘）/ udp（组播投递）
+// 多路互不干扰——同一数据源可同时 raw→file、mcap→udp。
+//
+// 生命周期归 DataService（进程级），装卸 contribution 不影响进行中的录制。
+
+#include "Recorder.h"
+
+#include <QHash>
+#include <QString>
+#include <QVariantList>
+#include <QVector>
+
+namespace nextpilot::plotscope::rec {
+
+// 一路录制的元信息（data.record.list 的一条）。
+struct RecordSessionInfo
+{
+    int id = -1;
+    QString formatId;
+    QString backendId;
+    QString endpoint;
+    QString topic;     // 写入用的默认通道名（mcap 用）
+    qint64 bytes = 0;  // 已写字节数
+    bool open = false; // 录制器是否仍打开
+};
+
+// 录制会话管理器：进程级单例形态，由 DataService 持有。
+// 命令面 data.record.start/stop/list/write 经此消费。
+class RecordSessionManager final
+{
+public:
+    RecordSessionManager();
+    ~RecordSessionManager();
+
+    // 开一路录制。formatId/backendId 必须是已注册的格式/后端（内置 raw/mcap × file/udp）。
+    // 成功返回 session id（>=0），失败返回 -1 并填 err。
+    int start(const QString &formatId, const QString &backendId, const QString &endpoint,
+              const QString &topic = QStringLiteral("/data"), QString *err = nullptr);
+
+    // 写一条带通道与时间戳的消息（mcap 保留 channel/time；raw 忽略）。
+    bool writeMessage(int id, const QByteArray &payload, quint64 timeNs, QString *err = nullptr);
+
+    // 写原始字节（raw 保真；mcap 走默认通道）。
+    bool writeBytes(int id, const QByteArray &data, QString *err = nullptr);
+
+    // 停止并关闭一路录制。
+    bool stop(int id, QString *err = nullptr);
+
+    // 停止全部（DataService 析构/测试清理用）。
+    void stopAll();
+
+    // data.record.list：所有录制路快照（老面板 updateLiveStatus 的录制段）。
+    QVariantList list() const;
+
+    // 只读元信息。
+    const RecordSessionInfo *session(int id) const;
+
+private:
+    struct Session;
+    QHash<int, Session *> m_sessions;
+    int m_nextId = 1;
+};
+
+} // namespace nextpilot::plotscope::rec

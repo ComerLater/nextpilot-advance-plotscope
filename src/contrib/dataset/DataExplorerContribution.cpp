@@ -4,6 +4,11 @@
 #include "DataService.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
+#include "DerivedSeriesStore.h"
+#include "LiveSession.h"
+#include "recording/RecordSessionManager.h"
+#include "recording/RecordingBackend.h"
+#include "recording/RecordingFormat.h"
 #include "Source.h"
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
@@ -16,18 +21,27 @@
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QColor>
 #include <QCursor>
 #include <QDrag>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QHeaderView>
 #include <QIcon>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QFormLayout>
 #include <QMenu>
 #include <QMimeData>
 #include <QMessageBox>
@@ -37,10 +51,13 @@
 #include <QPixmap>
 #include <QPolygonF>
 #include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTextStream>
 #include <QToolButton>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QUrl>
@@ -73,6 +90,59 @@ constexpr const char *kCmdRenameSource = "data.source.rename";
 constexpr const char *kCmdSourceInfo = "data.source.info";
 constexpr const char *kCmdRemoveAll = "data.removeAll";
 constexpr const char *kCmdExportCsv = "data.export.csv";
+constexpr const char *kCmdClearCache = "data.clearCache";
+constexpr const char *kCmdCacheStats = "data.cache.stats";
+constexpr const char *kCmdReload = "data.reload";
+constexpr const char *kCmdRecent = "data.recent";
+// 派生/过滤/状态：老 DataManagerPanel 经 data.derive/data.filter/data.state 意图
+// 下发的分析命令，按 VSCode 契约统一落到命令注册表；内核全部在 dataset 包内
+// （Dataset::applyFilter/previewFilter/readColumnF64 + DerivedSeriesStore）。
+constexpr const char *kCmdDerive = "data.derive";
+constexpr const char *kCmdFilter = "data.filter";
+constexpr const char *kCmdState = "data.state";
+constexpr const char *kCmdDeriveList = "data.derive.list";
+constexpr const char *kCmdDeriveRemove = "data.derive.remove";
+// plot 侧分析动作（由 plot 贡献桥接到命令面）：dataset 包只按 id 调用，不直连 plot 类型。
+constexpr const char *kCmdExpandColumns = "plot.expandColumns";
+constexpr const char *kCmdOverlaySame = "plot.overlaySame";
+constexpr const char *kCmdCompareSame = "plot.compareSame";
+constexpr const char *kCmdAlign = "plot.align";
+// 实时连接：重建老 LiveConnectDialog + data.live.stats 语义，走命令面。
+constexpr const char *kCmdLiveConnect = "data.live.connect";
+constexpr const char *kCmdLiveStats = "data.live.stats";
+constexpr const char *kCmdLivePause = "data.live.pause";
+constexpr const char *kCmdLiveDisconnect = "data.live.disconnect";
+// sink 层：录制命令面（data.record.*）——格式 × 后端正交组合。
+constexpr const char *kCmdRecordStart = "data.record.start";
+constexpr const char *kCmdRecordStop = "data.record.stop";
+constexpr const char *kCmdRecordList = "data.record.list";
+constexpr const char *kCmdRecordWrite = "data.record.write";
+constexpr const char *kCmdLoad = "data.load";
+constexpr const char *kCmdLoadPick = "data.load.pick";
+constexpr const char *kCmdOpenSettings = "workbench.action.openSettings";
+
+// 最近打开的文件列表：QSettings 落盘（对位老面板 SettingsStore 的最近列表）。
+constexpr int kRecentMax = 8;
+constexpr const char *kRecentKey = "data/recentFiles";
+QStringList readRecentFiles()
+{
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
+                       QStringLiteral("PlotScope"));
+    return settings.value(QString::fromLatin1(kRecentKey)).toStringList();
+}
+void pushRecentFile(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
+                       QStringLiteral("PlotScope"));
+    QStringList files = settings.value(QString::fromLatin1(kRecentKey)).toStringList();
+    files.removeAll(path);
+    files.prepend(path);
+    if (files.size() > kRecentMax)
+        files = files.mid(0, kRecentMax);
+    settings.setValue(QString::fromLatin1(kRecentKey), files);
+}
 
 // 树节点角色：一个 source → dataset(UI 透明) → table → column 的多级模型。
 constexpr int kRoleDatasetId = Qt::UserRole + 1;
@@ -289,6 +359,59 @@ QVariant executeExportCsv(const QVariantMap &args)
     return exported;
 }
 
+// data.clearCache：重置解析缓存命中统计（老面板"清除全部解析缓存"）。
+QVariant executeClearCache(const QVariantMap &)
+{
+    ::nextpilot::plotscope::context::resetParseCacheCounters();
+    return true;
+}
+
+// data.cache.stats：返回解析缓存命中/未命中/写出统计。
+QVariant executeCacheStats(const QVariantMap &)
+{
+    auto &c = ::nextpilot::plotscope::context::parseCacheCounters();
+    QVariantMap out;
+    out.insert(QStringLiteral("hits"), c.hits);
+    out.insert(QStringLiteral("misses"), c.misses);
+    out.insert(QStringLiteral("writes"), c.writes);
+    return out;
+}
+
+// data.reload：重栽数据源——按原 origin/parsers 重新 openFile，产出新源。
+// 老机制先移除旧源再重载；这里保持旧源直到新源成功，避免失败时数据全丢。
+QVariant executeReloadSource(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const int id = args.value(QStringLiteral("id"), -1).toInt();
+    const DataSourceInfo *info = service->sources().get(id);
+    if (!info || info->origin.isEmpty())
+        return false;
+    QStringList parserIds;
+    for (const auto &binding : info->parsers)
+        if (binding.active && !binding.parserId.isEmpty())
+            parserIds.append(binding.parserId);
+    const auto result = service->orchestrator().openFile(info->origin, parserIds);
+    if (!result.ok())
+        return false;
+    // 新源成功后移除旧源（连带其旧数据集），避免重复。
+    QVector<int> oldDatasets;
+    service->sources().remove(id, &oldDatasets);
+    for (int dsId : oldDatasets)
+        service->datasets().remove(dsId);
+    return QVariant(result.value());
+}
+
+// data.recent：无参返回最近文件列表；带 path 时先记录再返回（加载贡献经命令面追加）。
+QVariant executeRecentFiles(const QVariantMap &args)
+{
+    const QString path = args.value(QStringLiteral("path")).toString();
+    if (!path.isEmpty())
+        pushRecentFile(path);
+    return readRecentFiles();
+}
+
 // data.removeAll：清空全部数据源（clear 发 sourceRemoved）。
 QVariant executeRemoveAllSources(const QVariantMap &)
 {
@@ -297,6 +420,398 @@ QVariant executeRemoveAllSources(const QVariantMap &)
         return false;
     service->sources().clear();
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// 派生 / 过滤 / 状态视图：1:1 复刻老 DataManagerPanel 的分析能力。
+// 内核全部在 dataset 包内（Dataset::readTimeRows/readColumnRows/applyFilter、
+// DerivedSeriesStore），只把老 intent 入口换成 VSCode 命令面。派生结果不写回
+// 原始 dataset，登记到进程级 DerivedSeriesStore，画布/数据树经派生名穿透读取。
+// ---------------------------------------------------------------------------
+
+// 内置派生配方（对位老面板 kDeriveRecipes）：id 直接传给 Rust ps_filter kernel。
+struct DeriveRecipe
+{
+    const char *id;
+    const char *label;
+    const char *params;
+};
+const DeriveRecipe kDeriveRecipes[] = {
+    {"absolute", "绝对值", "{}"},
+    {"normalize", "归一化", "{}"},
+    {"scale", "缩放/偏移", "{\"value_scale\":1,\"value_offset\":0}"},
+    {"derivative", "微分", "{}"},
+    {"integral", "积分", "{}"},
+    {"moving_average", "滑动平均", "{\"window\":10}"},
+    {"moving_rms", "滑动均方根", "{\"window\":10}"},
+    {"moving_variance", "滑动方差", "{\"window\":10}"},
+};
+
+// 派生点数硬上限（内存铁律：分析结果的常驻内存与数据规模无关）。
+constexpr int kDeriveCap = 200000;
+
+// 从 dataset 读一条通道的 (t, v)，两者行数对齐，返回实际点数。
+int readChannel(const dataset::Dataset *ds, const QString &table, const QString &column, QVector<double> &t,
+                QVector<double> &v)
+{
+    if (!ds)
+        return 0;
+    const int n = ds->readColumnRows(table, column, 0, kDeriveCap, v);
+    if (n <= 0)
+        return 0;
+    t.resize(n);
+    ds->readTimeRows(table, 0, n, t);
+    if (t.size() > n)
+        t.resize(n);
+    return n;
+}
+
+// 执行派生配方：算结果 → 登记到 DerivedSeriesStore。成功返回派生名。
+QString applyDerive(int dsId, const QString &table, const QString &column, const QString &filterId,
+                    const QJsonObject &params, const QString &nameHint, QString *err)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+    {
+        if (err)
+            *err = QStringLiteral("数据服务未初始化");
+        return QString();
+    }
+    const dataset::Dataset *ds = service->datasets().get(dsId);
+    if (!ds)
+    {
+        if (err)
+            *err = QStringLiteral("数据集不存在: %1").arg(dsId);
+        return QString();
+    }
+    QVector<double> t, v;
+    if (readChannel(ds, table, column, t, v) <= 0)
+    {
+        if (err)
+            *err = QStringLiteral("通道无数据: %1.%2").arg(table, column);
+        return QString();
+    }
+    QVector<double> outT, outV;
+    const int rc = ds->applyFilter(filterId, params, t, v, outT, outV, err);
+    if (rc != 0 || outT.isEmpty())
+    {
+        if (err && err->isEmpty())
+            *err = QStringLiteral("算子「%1」执行失败（%2）").arg(filterId).arg(rc);
+        return QString();
+    }
+    const QString name = nameHint.isEmpty() ? QStringLiteral("%1.%2[%3]").arg(table, column, filterId) : nameHint;
+    context::DerivedSeriesStore::Entry entry;
+    entry.name = name;
+    entry.datasetId = dsId;
+    entry.table = table;
+    entry.column = column;
+    entry.filterId = filterId;
+    entry.paramsJson = params;
+    entry.t = outT;
+    entry.v = outV;
+    service->derived().registerSeries(entry);
+    return name;
+}
+
+// data.derive：列右键「添加变换…」/派生配方的命令入口。
+// 参数：dataset/table/column/filter/params(对象)/name(可选)。
+QVariant executeDerive(const QVariantMap &args)
+{
+    const int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    const QString table = args.value(QStringLiteral("table")).toString();
+    const QString column = args.value(QStringLiteral("column")).toString();
+    const QString filterId = args.value(QStringLiteral("filter")).toString();
+    const QJsonObject params = QJsonObject::fromVariantMap(args.value(QStringLiteral("params")).toMap());
+    QString name = args.value(QStringLiteral("name")).toString();
+    if (name.isEmpty())
+        name = QStringLiteral("%1.%2[%3]").arg(table, column, filterId);
+
+    QString err;
+    const QString result = applyDerive(dsId, table, column, filterId, params, name, &err);
+    if (result.isEmpty())
+    {
+        QMessageBox::warning(nullptr, QStringLiteral("派生失败"), err);
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
+    }
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    const int count = service && service->derived().get(result) ? service->derived().get(result)->v.size() : 0;
+    QVariantMap out;
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("name"), result);
+    out.insert(QStringLiteral("count"), count);
+    return out;
+}
+
+// data.filter：有状态过滤器编辑器入口（复用同一派生内核，结果只读叠加）。
+QVariant executeFilter(const QVariantMap &args) { return executeDerive(args); }
+
+// data.state：整条通道游程编码成状态段（老面板「状态视图」）。状态值以派生序列
+// 承载（v 存离散状态码），画布可作顶部色带消费；同样不写回原始数据集。
+QVariant executeState(const QVariantMap &args)
+{
+    const int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    const QString table = args.value(QStringLiteral("table")).toString();
+    const QString column = args.value(QStringLiteral("column")).toString();
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+    const dataset::Dataset *ds = service->datasets().get(dsId);
+    QVector<double> t, v;
+    if (readChannel(ds, table, column, t, v) <= 0)
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("通道无数据")}};
+
+    // 游程编码：状态变化处保留点，形成阶梯色带的端点序列。
+    QVector<double> st, sv;
+    st.reserve(v.size());
+    sv.reserve(v.size());
+    for (int i = 0; i < v.size(); ++i)
+    {
+        if (i == 0 || v[i] != v[i - 1] || i == v.size() - 1)
+        {
+            st.append(t[i]);
+            sv.append(v[i]);
+        }
+    }
+    const QString name = QStringLiteral("%1.%2[state]").arg(table, column);
+    context::DerivedSeriesStore::Entry entry;
+    entry.name = name;
+    entry.datasetId = dsId;
+    entry.table = table;
+    entry.column = column;
+    entry.filterId = QStringLiteral("state");
+    entry.t = st;
+    entry.v = sv;
+    service->derived().registerSeries(entry);
+    return QVariantMap{
+        {QStringLiteral("ok"), true}, {QStringLiteral("name"), name}, {QStringLiteral("count"), sv.size()}};
+}
+
+// data.derive.list：枚举派生序列（老面板派生通道清单 / 删除派生的数据源）。
+QVariant executeDeriveList(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantList{};
+    const int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    QVariantList list;
+    for (const auto &e : service->derived().all())
+    {
+        if (dsId >= 0 && e.datasetId != dsId)
+            continue;
+        list.append(QVariantMap{{QStringLiteral("name"), e.name},
+                                {QStringLiteral("dataset"), e.datasetId},
+                                {QStringLiteral("table"), e.table},
+                                {QStringLiteral("column"), e.column},
+                                {QStringLiteral("filter"), e.filterId},
+                                {QStringLiteral("points"), e.v.size()}});
+    }
+    return list;
+}
+
+// data.derive.remove：删除一条派生序列（老面板「删除派生通道」）。
+QVariant executeDeriveRemove(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const QString name = args.value(QStringLiteral("name")).toString();
+    if (!name.isEmpty())
+        return service->derived().remove(name);
+    return service->derived().removeAllForDataset(args.value(QStringLiteral("dataset"), -1).toInt()) > 0;
+}
+
+// ---------------------------------------------------------------------------
+// 实时连接：重建老 LiveConnectDialog，走命令面 + LiveSessionManager。
+// ---------------------------------------------------------------------------
+
+// data.live.connect：连接 UDP 端点。参数 host/port/format/parser（可选）。
+// 无参数时弹对话框收集（老 LiveConnectDialog 的 GUI，minimal 同样可建）。
+QVariant executeLiveConnect(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+
+    QString host = args.value(QStringLiteral("host")).toString();
+    int port = args.value(QStringLiteral("port"), -1).toInt();
+    QString format = args.value(QStringLiteral("format"), QStringLiteral("csv")).toString();
+    if (host.isEmpty() || port < 0)
+    {
+        // 交互入口：UDP 连接对话框。
+        QDialog dlg;
+        dlg.setWindowTitle(QStringLiteral("连接实时数据源（UDP）"));
+        auto *lay = new QFormLayout(&dlg);
+        auto *hostEdit = new QLineEdit(host.isEmpty() ? QStringLiteral("127.0.0.1") : host, &dlg);
+        auto *portSpin = new QSpinBox(&dlg);
+        portSpin->setRange(1, 65535);
+        portSpin->setValue(port > 0 ? port : 5600);
+        auto *formatCombo = new QComboBox(&dlg);
+        formatCombo->addItem(QStringLiteral("CSV"), QStringLiteral("csv"));
+        formatCombo->addItem(QStringLiteral("ULog"), QStringLiteral("ulg"));
+        formatCombo->addItem(QStringLiteral("JSON"), QStringLiteral("json"));
+        const int fmtIdx = formatCombo->findData(format);
+        if (fmtIdx >= 0)
+            formatCombo->setCurrentIndex(fmtIdx);
+        lay->addRow(QStringLiteral("主机"), hostEdit);
+        lay->addRow(QStringLiteral("端口"), portSpin);
+        lay->addRow(QStringLiteral("格式"), formatCombo);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        lay->addRow(buttons);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        if (dlg.exec() != QDialog::Accepted)
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
+        host = hostEdit->text().trimmed();
+        port = portSpin->value();
+        format = formatCombo->currentData().toString();
+    }
+
+    QStringList parsers = args.value(QStringLiteral("parser")).toStringList();
+    QString err;
+    const int sourceId = service->live().connectUdp(host, static_cast<quint16>(port), parsers, format, &err);
+    if (sourceId < 0)
+    {
+        QMessageBox::warning(nullptr, QStringLiteral("连接失败"), err);
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
+    }
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sourceId"), sourceId}};
+}
+
+// data.live.stats：实时会话快照（老面板 updateLiveStatus）。
+QVariant executeLiveStats(const QVariantMap &)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    return service ? service->live().stats() : QVariantList{};
+}
+
+// data.live.pause：暂停/恢复接收。args: sourceId/paused。
+QVariant executeLivePause(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    return service->live().pause(args.value(QStringLiteral("sourceId"), -1).toInt(),
+                                 args.value(QStringLiteral("paused"), true).toBool());
+}
+
+// data.live.disconnect：断开会话。args: sourceId。
+QVariant executeLiveDisconnect(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    return service->live().disconnect(args.value(QStringLiteral("sourceId"), -1).toInt());
+}
+
+// ---------------------------------------------------------------------------
+// sink 层：录制命令面（data.record.*）。
+// 1:1 迁移老 DataManagerPanel 的 data.record.list 语义，但走 VSCode 命令面。
+// 一路录制 = 格式(raw/mcap) × 后端(file/udp) × 端点。
+// ---------------------------------------------------------------------------
+
+// data.record.start：开一路录制。参数 format/backend/endpoint/topic 可选；
+// 缺少时弹对话框收集（老面板录制配置 GUI，minimal 同样可建对话框）。
+QVariant executeRecordStart(const QVariantMap &args)
+{
+    using namespace nextpilot::plotscope::rec;
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+
+    QString format = args.value(QStringLiteral("format")).toString();
+    QString backend = args.value(QStringLiteral("backend")).toString();
+    QString endpoint = args.value(QStringLiteral("endpoint")).toString();
+    const QString topic = args.value(QStringLiteral("topic"), QStringLiteral("/data")).toString();
+
+    if (format.isEmpty() || backend.isEmpty() || endpoint.isEmpty())
+    {
+        QDialog dlg;
+        dlg.setWindowTitle(QStringLiteral("开始录制（sink）"));
+        auto *lay = new QFormLayout(&dlg);
+        auto *formatCombo = new QComboBox(&dlg);
+        for (const QString &id : RecordingFormatHub::ids())
+        {
+            const RecordingFormat *f = RecordingFormatHub::format(id);
+            formatCombo->addItem(f ? f->displayName : id, id);
+        }
+        auto *backendCombo = new QComboBox(&dlg);
+        for (const QString &id : RecordingBackendHub::ids())
+        {
+            const RecordingBackend *b = RecordingBackendHub::backend(id);
+            backendCombo->addItem(b ? b->displayName : id, id);
+        }
+        auto *endpointEdit = new QLineEdit(endpoint, &dlg);
+        endpointEdit->setPlaceholderText(QStringLiteral("file: 路径  /  udp: host:port"));
+        auto *topicEdit = new QLineEdit(topic, &dlg);
+        lay->addRow(QStringLiteral("格式"), formatCombo);
+        lay->addRow(QStringLiteral("后端"), backendCombo);
+        lay->addRow(QStringLiteral("端点"), endpointEdit);
+        lay->addRow(QStringLiteral("通道名"), topicEdit);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        lay->addRow(buttons);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        if (dlg.exec() != QDialog::Accepted)
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
+        format = formatCombo->currentData().toString();
+        backend = backendCombo->currentData().toString();
+        endpoint = endpointEdit->text().trimmed();
+    }
+
+    QString err;
+    const int id = service->record().start(format, backend, endpoint, topic, &err);
+    if (id < 0)
+    {
+        QMessageBox::warning(nullptr, QStringLiteral("录制启动失败"), err);
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
+    }
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("id"), id}};
+}
+
+// data.record.write：向一路录制写数据。args: id/payload/base64 或 bytes/timeNs。
+// 数据旁路入口——source/dataset 侧解析出字节后经此送入 sink。
+QVariant executeRecordWrite(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const int id = args.value(QStringLiteral("id"), -1).toInt();
+    const quint64 timeNs = static_cast<quint64>(args.value(QStringLiteral("timeNs"), 0).toLongLong());
+    QByteArray payload;
+    if (args.contains(QStringLiteral("payload")))
+        payload = QByteArray::fromBase64(args.value(QStringLiteral("payload")).toByteArray());
+    else if (args.contains(QStringLiteral("bytes")))
+        payload = args.value(QStringLiteral("bytes")).toByteArray();
+    QString err;
+    const bool ok = args.contains(QStringLiteral("timeNs")) ? service->record().writeMessage(id, payload, timeNs, &err)
+                                                            : service->record().writeBytes(id, payload, &err);
+    if (!ok && !err.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
+    return ok;
+}
+
+// data.record.stop：停止一路录制。args: id（缺省停全部）。
+QVariant executeRecordStop(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    if (!args.contains(QStringLiteral("id")))
+    {
+        service->record().stopAll();
+        return true;
+    }
+    return service->record().stop(args.value(QStringLiteral("id"), -1).toInt());
+}
+
+// data.record.list：录制路快照（老面板 updateLiveStatus 的录制段显示源）。
+QVariant executeRecordList(const QVariantMap &)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    return service ? service->record().list() : QVariantList{};
 }
 
 // data.channel.activate：激活通道——对位老面板"画到当前画布"。新架构没有独立
@@ -598,7 +1113,35 @@ public:
         emptyHint->setWordWrap(true);
         emptyHint->setObjectName(QStringLiteral("textDim"));
         emptyLay->addWidget(emptyHint);
+
+        auto *openBtn = new QPushButton(QStringLiteral("打开数据文件…"), m_empty);
+        openBtn->setObjectName(QStringLiteral("dataOpenFile"));
+        connect(openBtn, &QPushButton::clicked, this, [] { executeIfRegistered(kCmdLoadPick); });
+        emptyLay->addWidget(openBtn);
+
+        auto *recentBtn = new QPushButton(QStringLiteral("最近文件…"), m_empty);
+        recentBtn->setObjectName(QStringLiteral("dataRecentFiles"));
+        connect(recentBtn, &QPushButton::clicked, this, [this] { showRecentFilesMenu(QCursor::pos()); });
+        emptyLay->addWidget(recentBtn);
+
+        auto *liveBtn = new QPushButton(QStringLiteral("连接实时数据源（UDP）…"), m_empty);
+        liveBtn->setObjectName(QStringLiteral("dataLiveConnect"));
+        connect(liveBtn, &QPushButton::clicked, this, [] { executeIfRegistered(kCmdLiveConnect); });
+        emptyLay->addWidget(liveBtn);
         lay->addWidget(m_empty, 1);
+
+        // 底部状态条：live 绿点 + record 红点（对位老面板 updateLiveStatus）。
+        m_liveStatus = new QLabel(this);
+        m_liveStatus->setTextFormat(Qt::RichText);
+        m_liveStatus->setObjectName(QStringLiteral("textDim"));
+        m_liveStatus->setContentsMargins(8, 2, 8, 2);
+        m_liveStatus->hide();
+        lay->addWidget(m_liveStatus);
+        auto *statusTimer = new QTimer(this);
+        statusTimer->setInterval(1000);
+        connect(statusTimer, &QTimer::timeout, this, &DataSourceTreeWidget::refreshStatus);
+        statusTimer->start();
+        refreshStatus();
 
         connect(m_tree, &QTreeWidget::itemDoubleClicked, this, &DataSourceTreeWidget::onDoubleClicked);
         connect(m_tree, &QTreeWidget::itemClicked, this, &DataSourceTreeWidget::onClicked);
@@ -636,6 +1179,40 @@ public:
     void showChip(int chip) { selectChip(chip); }
 
 private:
+    // 状态条：live 绿点（会话/包数）+ record 红点（格式/字节数），走命令面读取。
+    void refreshStatus()
+    {
+        if (!m_liveStatus)
+            return;
+        QString text;
+        const QVariantList liveRows = executeCommandValue(kCmdLiveStats).toList();
+        if (!liveRows.isEmpty())
+        {
+            const QVariantMap m = liveRows.first().toMap();
+            text += QStringLiteral("<span style=\"color:#2e7d32;font-weight:600\">\u25CF</span> %1 · %2 包")
+                        .arg(m.value(QStringLiteral("name"), QStringLiteral("live")).toString().toHtmlEscaped())
+                        .arg(m.value(QStringLiteral("packets")).toLongLong());
+        }
+        const QVariantList recRows = executeCommandValue(kCmdRecordList).toList();
+        for (const QVariant &v : recRows)
+        {
+            const QVariantMap m = v.toMap();
+            if (!m.value(QStringLiteral("open")).toBool())
+                continue;
+            text += QStringLiteral(" <span style=\"color:#d9363e;font-weight:600\">\u25CF</span> %1/%2 %3 KB")
+                        .arg(m.value(QStringLiteral("format")).toString().toHtmlEscaped(),
+                             m.value(QStringLiteral("backend")).toString().toHtmlEscaped())
+                        .arg(double(m.value(QStringLiteral("bytes")).toLongLong()) / 1024.0, 0, 'f', 1);
+        }
+        if (text.isEmpty())
+        {
+            m_liveStatus->hide();
+            return;
+        }
+        m_liveStatus->setText(text);
+        m_liveStatus->show();
+    }
+
     void rebuildTree()
     {
         const bool blocked = m_tree->blockSignals(true);
@@ -966,6 +1543,29 @@ private:
         }
     }
 
+    void showRecentFilesMenu(const QPoint &globalPos)
+    {
+        const QStringList files = executeCommandValue(kCmdRecent).toStringList();
+        if (files.isEmpty())
+        {
+            QMessageBox::information(this, QStringLiteral("最近文件"), QStringLiteral("暂无最近文件"));
+            return;
+        }
+        QMenu menu(this);
+        for (const QString &path : files)
+        {
+            QAction *a = menu.addAction(QFileInfo(path).fileName());
+            a->setToolTip(path);
+            a->setData(path);
+        }
+        QAction *chosen = menu.exec(globalPos);
+        if (!chosen)
+            return;
+        QVariantMap args;
+        args.insert(QStringLiteral("path"), chosen->data().toString());
+        executeIfRegistered(kCmdLoad, args);
+    }
+
     void onContextMenu(const QPoint &pos)
     {
         QTreeWidgetItem *item = m_tree->itemAt(pos);
@@ -986,8 +1586,21 @@ private:
             QAction *rename = menu.addAction(QStringLiteral("重命名…"));
             QAction *toggle =
                 isLive ? menu.addAction(paused ? QStringLiteral("继续接收") : QStringLiteral("暂停接收")) : nullptr;
+            QAction *reloadAct = menu.addAction(QStringLiteral("重载数据源"));
             QAction *infoAct = menu.addAction(QStringLiteral("数据源信息…"));
             QAction *exportAct = menu.addAction(QStringLiteral("导出数据集 CSV…"));
+            QAction *exportDirAct = menu.addAction(QStringLiteral("导出全部表到 CSV 目录…"));
+            QAction *clearCacheAct = menu.addAction(QStringLiteral("清除解析缓存"));
+            QAction *activeAct = menu.addAction(QStringLiteral("设为活动数据源"));
+            QAction *settingsAct = menu.addAction(QStringLiteral("数据设置…"));
+            QMenu *alignMenu = menu.addMenu(QStringLiteral("时间对齐"));
+            QAction *alBase = alignMenu->addAction(QStringLiteral("设为时间基准（起点）"));
+            QAction *alStart = alignMenu->addAction(QStringLiteral("起点对齐到基准"));
+            QAction *alEnd = alignMenu->addAction(QStringLiteral("终点对齐到基准"));
+            QAction *alCenter = alignMenu->addAction(QStringLiteral("中点对齐到基准"));
+            QMenu *recordMenu = menu.addMenu(QStringLiteral("录制（sink）"));
+            QAction *recordStart = recordMenu->addAction(QStringLiteral("开始录制…"));
+            QAction *recordStop = recordMenu->addAction(QStringLiteral("停止全部录制"));
             menu.addSeparator();
             QAction *remove = menu.addAction(QStringLiteral("移除数据源"));
             QAction *removeAll = menu.addAction(QStringLiteral("移除全部数据源"));
@@ -995,7 +1608,11 @@ private:
             QAction *chosen = menu.exec(global);
             QVariantMap args;
             args.insert(QStringLiteral("id"), sid.toInt());
-            if (chosen == rename)
+            if (chosen == reloadAct)
+            {
+                executeIfRegistered(kCmdReload, args);
+            }
+            else if (chosen == rename)
             {
                 const QString name =
                     QInputDialog::getText(this, QStringLiteral("重命名数据源"), QStringLiteral("名称:"),
@@ -1037,6 +1654,57 @@ private:
             {
                 executeIfRegistered(kCmdRemoveAll);
             }
+            else if (chosen == clearCacheAct)
+            {
+                executeIfRegistered(kCmdClearCache);
+            }
+            else if (chosen == exportDirAct)
+            {
+                if (info && !info->datasetIds.isEmpty())
+                {
+                    const QString dir =
+                        QFileDialog::getExistingDirectory(this, QStringLiteral("导出全部表到 CSV 目录"));
+                    if (!dir.isEmpty())
+                    {
+                        QVariantMap expArgs;
+                        expArgs.insert(QStringLiteral("id"), info->datasetIds.first());
+                        expArgs.insert(QStringLiteral("dir"), dir);
+                        executeCommandValue(kCmdExportCsv, expArgs);
+                    }
+                }
+            }
+            else if (chosen == activeAct)
+            {
+                m_shownSourceId = sid.toInt();
+                rebuildTree();
+            }
+            else if (chosen == settingsAct)
+            {
+                executeIfRegistered(kCmdOpenSettings);
+            }
+            else if (chosen == alBase || chosen == alStart || chosen == alEnd || chosen == alCenter)
+            {
+                // 时间对齐走 plot 侧命令面（桥接到 plot.align）；mode 与老面板五项口径一致。
+                QVariantMap alignArgs;
+                if (chosen == alBase || chosen == alStart)
+                    alignArgs.insert(QStringLiteral("mode"), QStringLiteral("start"));
+                else if (chosen == alEnd)
+                    alignArgs.insert(QStringLiteral("mode"), QStringLiteral("end"));
+                else
+                    alignArgs.insert(QStringLiteral("mode"), QStringLiteral("center"));
+                const QVariant r = executeCommandValue(kCmdAlign, alignArgs);
+                if (r.isNull())
+                    QMessageBox::information(this, QStringLiteral("时间对齐"),
+                                             QStringLiteral("画布未就绪，无法执行时间对齐。"));
+            }
+            else if (chosen == recordStart)
+            {
+                executeIfRegistered(kCmdRecordStart); // 无参数 → 弹录制配置对话框
+            }
+            else if (chosen == recordStop)
+            {
+                executeIfRegistered(kCmdRecordStop); // 无 id → 停全部
+            }
             return;
         }
 
@@ -1044,36 +1712,222 @@ private:
         {
             QMenu menu(this);
             QAction *viewTable = menu.addAction(QStringLiteral("查看数据表格"));
-            if (menu.exec(global) == viewTable)
+            QAction *expand = menu.addAction(QStringLiteral("展开数据列到画布（≤8 条）"));
+            QAction *chosen = menu.exec(global);
+            if (chosen == viewTable)
             {
                 QVariantMap args;
                 args.insert(QStringLiteral("id"), item->data(0, kRoleDatasetId));
                 args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
                 executeCommandValue(kCmdOpenTable, args);
             }
+            else if (chosen == expand)
+            {
+                QVariantMap args;
+                args.insert(QStringLiteral("dataset"), item->data(0, kRoleDatasetId));
+                args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
+                const QVariant r = executeCommandValue(kCmdExpandColumns, args);
+                if (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool())
+                    QMessageBox::information(this, QStringLiteral("展开数据列"),
+                                             QStringLiteral("画布未就绪或该表没有可画的数值列。"));
+            }
             return;
         }
 
         if (kind == QStringLiteral("column"))
         {
+            const int dsId = item->data(0, kRoleDatasetId).toInt();
+            const QString table = item->data(0, kRoleTable).toString();
+            const QString column = item->data(0, kRoleColumn).toString();
+
+            // 分析命令的公共参数：dataset/table/column，所有派生/过滤/状态共用。
+            auto baseArgs = [&] {
+                QVariantMap a;
+                a.insert(QStringLiteral("dataset"), dsId);
+                a.insert(QStringLiteral("table"), table);
+                a.insert(QStringLiteral("column"), column);
+                return a;
+            };
+
             QMenu menu(this);
             QAction *plot = menu.addAction(QStringLiteral("画到当前画布"));
             QAction *viewTable = menu.addAction(QStringLiteral("查看数据表格"));
+            menu.addSeparator();
+
+            // 派生：8 个内置配方（对位老面板「添加变换…」）。参数用对话框可编辑。
+            QMenu *deriveMenu = menu.addMenu(QStringLiteral("派生列"));
+            QList<QAction *> deriveActs;
+            for (const DeriveRecipe &r : kDeriveRecipes)
+            {
+                QAction *a = deriveMenu->addAction(QString::fromUtf8(r.label));
+                a->setData(QString::fromUtf8(r.id));
+                deriveActs << a;
+            }
+            QAction *customDerive = menu.addAction(QStringLiteral("添加变换…"));
+            QAction *filterAct = menu.addAction(QStringLiteral("过滤…"));
+            QAction *stateAct = menu.addAction(QStringLiteral("状态视图"));
+            QAction *derivesAct = menu.addAction(QStringLiteral("已派生通道…"));
+            menu.addSeparator();
+            QAction *overlayAct = menu.addAction(QStringLiteral("叠加全部同名通道…"));
+            overlayAct->setToolTip(QStringLiteral("把其它源的的同名通道叠到当前画布，曲线名带源前缀"));
+            QAction *compareAct = menu.addAction(QStringLiteral("对比同名通道…"));
+            compareAct->setToolTip(QStringLiteral("只取两条、双色对比，并给出终点对齐的偏移建议"));
+
             QAction *chosen = menu.exec(global);
             if (chosen == plot || chosen == viewTable)
             {
-                QVariantMap args;
-                args.insert(QStringLiteral("dataset"), item->data(0, kRoleDatasetId));
-                args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
-                args.insert(QStringLiteral("column"), item->data(0, kRoleColumn));
+                QVariantMap args = baseArgs();
                 if (chosen == plot)
                     executeIfRegistered(kCmdActivateChannel, args);
                 else
                 {
                     QVariantMap tableArgs;
-                    tableArgs.insert(QStringLiteral("id"), item->data(0, kRoleDatasetId));
-                    tableArgs.insert(QStringLiteral("table"), item->data(0, kRoleTable));
+                    tableArgs.insert(QStringLiteral("id"), dsId);
+                    tableArgs.insert(QStringLiteral("table"), table);
                     executeCommandValue(kCmdOpenTable, tableArgs);
+                }
+                return;
+            }
+            if (chosen == overlayAct || chosen == compareAct)
+            {
+                QVariantMap args = baseArgs();
+                const char *cmd = chosen == overlayAct ? kCmdOverlaySame : kCmdCompareSame;
+                const QVariant r = executeCommandValue(cmd, args);
+                if (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool())
+                    QMessageBox::information(this, QStringLiteral("同名通道"),
+                                             QStringLiteral("画布未就绪，或没有其它源的同名通道可比。"));
+                return;
+            }
+            // 内置配方：直接带默认参数下发 data.derive。
+            for (QAction *a : deriveActs)
+            {
+                if (chosen != a)
+                    continue;
+                QVariantMap args = baseArgs();
+                args.insert(QStringLiteral("filter"), a->data().toString());
+                // 用配方表里的默认参数（如 scale 的缩放/偏移、滑动窗口）。
+                for (const DeriveRecipe &r : kDeriveRecipes)
+                    if (a->data().toString() == QLatin1String(r.id))
+                    {
+                        QJsonParseError e;
+                        const QJsonObject p = QJsonDocument::fromJson(QByteArray(r.params), &e).object();
+                        args.insert(QStringLiteral("params"), p);
+                        break;
+                    }
+                executeCommandValue(kCmdDerive, args);
+                return;
+            }
+            if (chosen == customDerive)
+            {
+                // 重建老「统一变换编辑器」：minimal 同样是 Qt Widgets，可建对话框。
+                QDialog dlg(this);
+                dlg.setWindowTitle(QStringLiteral("变换编辑器 · %1.%2").arg(table, column));
+                auto *lay = new QFormLayout(&dlg);
+                auto *op = new QComboBox(&dlg);
+                for (const DeriveRecipe &r : kDeriveRecipes)
+                    op->addItem(QString::fromUtf8(r.label), QString::fromUtf8(r.id));
+                auto *scale = new QDoubleSpinBox(&dlg);
+                scale->setDecimals(4);
+                scale->setRange(-1e9, 1e9);
+                scale->setValue(1.0);
+                auto *offset = new QDoubleSpinBox(&dlg);
+                offset->setDecimals(4);
+                offset->setRange(-1e9, 1e9);
+                auto *window = new QSpinBox(&dlg);
+                window->setRange(1, 100000);
+                window->setValue(10);
+                lay->addRow(QStringLiteral("算子"), op);
+                lay->addRow(QStringLiteral("缩放"), scale);
+                lay->addRow(QStringLiteral("偏移"), offset);
+                lay->addRow(QStringLiteral("窗口"), window);
+                auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+                lay->addRow(buttons);
+                QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+                QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+                if (dlg.exec() != QDialog::Accepted)
+                    return;
+                const QString filterId = op->currentData().toString();
+                QJsonObject params;
+                if (filterId == QLatin1String("scale"))
+                {
+                    params.insert(QStringLiteral("value_scale"), scale->value());
+                    params.insert(QStringLiteral("value_offset"), offset->value());
+                }
+                else if (filterId.startsWith(QLatin1String("moving")))
+                    params.insert(QStringLiteral("window"), window->value());
+                QVariantMap args = baseArgs();
+                args.insert(QStringLiteral("filter"), filterId);
+                args.insert(QStringLiteral("params"), params);
+                executeCommandValue(kCmdDerive, args);
+                return;
+            }
+            if (chosen == filterAct)
+            {
+                // 重建老「过滤器编辑器」：选算子 + 参数，走同一派生内核（只读叠加）。
+                QDialog dlg(this);
+                dlg.setWindowTitle(QStringLiteral("过滤器 · %1.%2").arg(table, column));
+                auto *lay = new QFormLayout(&dlg);
+                auto *op = new QComboBox(&dlg);
+                for (const DeriveRecipe &r : kDeriveRecipes)
+                    op->addItem(QString::fromUtf8(r.label), QString::fromUtf8(r.id));
+                auto *window = new QSpinBox(&dlg);
+                window->setRange(1, 100000);
+                window->setValue(10);
+                lay->addRow(QStringLiteral("过滤器"), op);
+                lay->addRow(QStringLiteral("窗口"), window);
+                auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+                lay->addRow(buttons);
+                QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+                QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+                if (dlg.exec() != QDialog::Accepted)
+                    return;
+                const QString filterId = op->currentData().toString();
+                QJsonObject params;
+                if (filterId.startsWith(QLatin1String("moving")))
+                    params.insert(QStringLiteral("window"), window->value());
+                QVariantMap args = baseArgs();
+                args.insert(QStringLiteral("filter"), filterId);
+                args.insert(QStringLiteral("params"), params);
+                args.insert(QStringLiteral("name"), QStringLiteral("%1.%2[filter:%3]").arg(table, column, filterId));
+                executeCommandValue(kCmdFilter, args);
+                return;
+            }
+            if (chosen == stateAct)
+            {
+                executeCommandValue(kCmdState, baseArgs());
+                return;
+            }
+            if (chosen == derivesAct)
+            {
+                QVariantMap args = baseArgs();
+                const QVariantList derived = executeCommandValue(kCmdDeriveList, args).toList();
+                QMenu listMenu(this);
+                QList<QAction *> removes;
+                for (const QVariant &v : derived)
+                {
+                    const QVariantMap m = v.toMap();
+                    QAction *a = listMenu.addAction(QStringLiteral("%1  (%2 点)")
+                                                        .arg(m.value(QStringLiteral("name")).toString())
+                                                        .arg(m.value(QStringLiteral("points")).toInt()));
+                    a->setData(m.value(QStringLiteral("name")));
+                    removes << a;
+                }
+                if (removes.isEmpty())
+                    listMenu.addAction(QStringLiteral("（暂无派生通道）"))->setEnabled(false);
+                else
+                    listMenu.addSeparator();
+                QAction *clearAll = listMenu.addAction(QStringLiteral("删除本列全部派生"));
+                QAction *pick = listMenu.exec(global);
+                if (pick == clearAll)
+                {
+                    args.insert(QStringLiteral("name"), QString());
+                    executeIfRegistered(kCmdDeriveRemove, args);
+                }
+                else if (pick && removes.contains(pick))
+                {
+                    QVariantMap rmArgs = baseArgs();
+                    rmArgs.insert(QStringLiteral("name"), pick->data().toString());
+                    executeIfRegistered(kCmdDeriveRemove, rmArgs);
                 }
             }
         }
@@ -1105,6 +1959,7 @@ private:
     ChannelTreeWidget *m_tree = nullptr;
     QLineEdit *m_filter = nullptr;
     QLabel *m_srcCount = nullptr;
+    QLabel *m_liveStatus = nullptr;
     QWidget *m_empty = nullptr;
     QToolButton *m_chips[3] = {nullptr, nullptr, nullptr};
     int m_shownSourceId = -1;
@@ -1222,6 +2077,23 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     regCmd(kCmdSourceInfo, &executeSourceInfo);
     regCmd(kCmdRemoveAll, &executeRemoveAllSources);
     regCmd(kCmdExportCsv, &executeExportCsv);
+    regCmd(kCmdClearCache, &executeClearCache);
+    regCmd(kCmdCacheStats, &executeCacheStats);
+    regCmd(kCmdReload, &executeReloadSource);
+    regCmd(kCmdRecent, &executeRecentFiles);
+    regCmd(kCmdDerive, &executeDerive);
+    regCmd(kCmdFilter, &executeFilter);
+    regCmd(kCmdState, &executeState);
+    regCmd(kCmdDeriveList, &executeDeriveList);
+    regCmd(kCmdDeriveRemove, &executeDeriveRemove);
+    regCmd(kCmdLiveConnect, &executeLiveConnect);
+    regCmd(kCmdLiveStats, &executeLiveStats);
+    regCmd(kCmdLivePause, &executeLivePause);
+    regCmd(kCmdLiveDisconnect, &executeLiveDisconnect);
+    regCmd(kCmdRecordStart, &executeRecordStart);
+    regCmd(kCmdRecordStop, &executeRecordStop);
+    regCmd(kCmdRecordList, &executeRecordList);
+    regCmd(kCmdRecordWrite, &executeRecordWrite);
     regCmd(kCmdActivateChannel,
            [editors](const QVariantMap &args) -> QVariant { return executeActivateChannel(args, editors); });
     m_registered = true;

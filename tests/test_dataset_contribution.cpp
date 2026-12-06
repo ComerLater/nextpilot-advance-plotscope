@@ -13,6 +13,7 @@
 #include "DataTableModel.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
+#include "DerivedSeriesStore.h"
 #include "SourceRegistry.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
@@ -25,6 +26,8 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QSettings>
+#include <QUdpSocket>
 #include <QTableView>
 #include <QTreeWidget>
 #include <QUrl>
@@ -537,4 +540,382 @@ TEST_CASE("dataset: data.export.csv 真导出文件内容而非 no-op")
 
     contribution->dispose();
     data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/reload）")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+
+    data::DataService service;
+    data::setDataService(&service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto run = [&](const QString &cmd, const QVariantMap &args = {}) {
+        const auto c = commands::commandsRegistry().getCommand(cmd);
+        REQUIRE_MESSAGE(c.has_value(), "command not registered: ", cmd.toStdString());
+        return c->handler(accessor, args);
+    };
+
+    // data.cache.stats / data.clearCache：返回统计字典、清零后可再读。
+    const QVariantMap stats = run(QStringLiteral("data.cache.stats")).toMap();
+    CHECK(stats.contains(QStringLiteral("hits")));
+    CHECK(stats.contains(QStringLiteral("misses")));
+    CHECK(stats.contains(QStringLiteral("writes")));
+    CHECK(run(QStringLiteral("data.clearCache")).toBool());
+
+    // data.reload：加载真实 CSV 建源后，按原 origin 重栽产出新源。
+    const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
+    const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
+    REQUIRE(loaded.ok());
+    const int oldId = service.orchestrator().sourceId();
+    REQUIRE(service.sources().get(oldId) != nullptr);
+    const QVariant reloaded = run(QStringLiteral("data.reload"), {{QStringLiteral("id"), oldId}});
+    CHECK(reloaded.toInt() > 0);                    // 返回新源 id
+    CHECK(service.sources().get(oldId) == nullptr); // 旧源已移除
+    CHECK(service.sources().count() == 1);          // 只剩重栽的新源
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: data.recent 记录并回读最近文件（去重/置顶）")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+
+    data::DataService service;
+    data::setDataService(&service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto recent = [&](const QString &path = QString()) {
+        const auto c = commands::commandsRegistry().getCommand(QStringLiteral("data.recent"));
+        REQUIRE_MESSAGE(c.has_value(), "data.recent not registered");
+        QVariantMap args;
+        if (!path.isEmpty())
+            args.insert(QStringLiteral("path"), path);
+        return c->handler(accessor, args).toStringList();
+    };
+
+    // 与实现同作用域，先备份键值再清理，测试后恢复用户真实最近文件。
+    const QString key = QStringLiteral("data/recentFiles");
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
+                       QStringLiteral("PlotScope"));
+    const QVariant backup = settings.value(key);
+    settings.remove(key);
+    settings.sync();
+
+    const QString a = QStringLiteral("/tmp/a.csv");
+    const QString b = QStringLiteral("/tmp/b.csv");
+    CHECK(recent(a).first() == a);
+    CHECK(recent(b).first() == b);
+    const QStringList listed = recent();
+    CHECK(listed.size() == 2);
+    CHECK(listed.first() == b);   // 最新在前
+    CHECK(recent(a).size() == 2); // 重复添加去重
+    CHECK(recent().first() == a); // 重复项置顶
+
+    if (backup.isValid())
+        settings.setValue(key, backup);
+    else
+        settings.remove(key);
+    settings.sync();
+    contribution->dispose();
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: 派生/过滤/状态命令落地（dataService 派生 store 贯通）")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_derive_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+
+    // 造一条 imu.x 通道（time 0..4，value 1..5）供派生使用。
+    auto ds = dataset::Dataset::create(QStringLiteral("derive-flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0, 1, 2, 3, 4});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"), QVector<double>{1, 2, 3, 4, 5});
+    const dataset::DatasetId id = service->datasets().add(std::move(ds));
+
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+    auto channelArgs = [&] {
+        QVariantMap a;
+        a.insert(QStringLiteral("dataset"), id);
+        a.insert(QStringLiteral("table"), QStringLiteral("imu"));
+        a.insert(QStringLiteral("column"), QStringLiteral("x"));
+        return a;
+    };
+
+    // 五个分析命令全部注册。
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.derive")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.filter")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.state")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.derive.list")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.derive.remove")).has_value());
+
+    // data.derive：绝对值算子 → 派生 store 登记一条序列。
+    QVariantMap dargs = channelArgs();
+    dargs.insert(QStringLiteral("filter"), QStringLiteral("absolute"));
+    dargs.insert(QStringLiteral("params"), QVariantMap{});
+    const QVariantMap dres = cmd("data.derive", dargs).toMap();
+    CHECK(dres.value(QStringLiteral("ok")).toBool());
+    CHECK(service->derived().count() == 1);
+    CHECK(service->derived().get(QStringLiteral("imu.x[absolute]")) != nullptr);
+
+    // data.derive.list 可枚举（派生名 + 点数）。
+    const QVariantList listed = cmd("data.derive.list", channelArgs()).toList();
+    CHECK(listed.size() == 1);
+    CHECK(listed.first().toMap().value(QStringLiteral("name")).toString() == QStringLiteral("imu.x[absolute]"));
+
+    // data.filter：同一内核，结果只读叠加（过滤用滑动平均），新增一条派生。
+    QVariantMap fargs = channelArgs();
+    fargs.insert(QStringLiteral("filter"), QStringLiteral("moving_average"));
+    fargs.insert(QStringLiteral("params"), QVariantMap{{QStringLiteral("window"), 2}});
+    fargs.insert(QStringLiteral("name"), QStringLiteral("imu.x[filter:avg]"));
+    const QVariantMap fres = cmd("data.filter", fargs).toMap();
+    CHECK(fres.value(QStringLiteral("ok")).toBool());
+    CHECK(service->derived().count() == 2);
+
+    // data.state：游程编码（本例值单调变化，每段一个点 → 5 段）。
+    const QVariantMap sres = cmd("data.state", channelArgs()).toMap();
+    CHECK(sres.value(QStringLiteral("ok")).toBool());
+    CHECK(service->derived().get(QStringLiteral("imu.x[state]")) != nullptr);
+    CHECK(service->derived().count() == 3);
+
+    // data.derive.remove：按名删除一条。
+    QVariantMap rargs = channelArgs();
+    rargs.insert(QStringLiteral("name"), QStringLiteral("imu.x[absolute]"));
+    CHECK(cmd("data.derive.remove", rargs).toBool());
+    CHECK(service->derived().count() == 2);
+    CHECK(service->derived().get(QStringLiteral("imu.x[absolute]")) == nullptr);
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/disconnect）")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_live_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    // 四个实时命令全部注册。
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.connect")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.stats")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.pause")).has_value());
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.disconnect")).has_value());
+
+    // 无会话时 stats 为空。
+    CHECK(cmd("data.live.stats", {}).toList().isEmpty());
+
+    // 显式参数连接 UDP（不弹对话框）。用一个高位端口避免冲突。
+    const quint16 port = 45832;
+    QVariantMap cargs;
+    cargs.insert(QStringLiteral("host"), QStringLiteral("127.0.0.1"));
+    cargs.insert(QStringLiteral("port"), port);
+    cargs.insert(QStringLiteral("format"), QStringLiteral("csv"));
+    const QVariantMap cres = cmd("data.live.connect", cargs).toMap();
+    REQUIRE_MESSAGE(cres.value(QStringLiteral("ok")).toBool(), "data.live.connect failed");
+    const int sourceId = cres.value(QStringLiteral("sourceId")).toInt();
+    CHECK(sourceId >= 0);
+    CHECK(cmd("data.live.stats", {}).toList().size() == 1);
+
+    // 发一个 CSV 数据报，事件循环处理后 stats.packets 增长。
+    QUdpSocket sender;
+    sender.writeDatagram(QByteArray("t,v\n0,1\n1,2\n"), QHostAddress::LocalHost, port);
+    for (int i = 0; i < 20; ++i)
+        QApplication::processEvents();
+    const QVariantList stats = cmd("data.live.stats", {}).toList();
+    REQUIRE(stats.size() == 1);
+    CHECK(stats.first().toMap().value(QStringLiteral("packets")).toLongLong() >= 1);
+
+    // 暂停 / 恢复 / 断开命令真执行。
+    QVariantMap pargs;
+    pargs.insert(QStringLiteral("sourceId"), sourceId);
+    pargs.insert(QStringLiteral("paused"), true);
+    CHECK(cmd("data.live.pause", pargs).toBool());
+    pargs.insert(QStringLiteral("paused"), false);
+    CHECK(cmd("data.live.pause", pargs).toBool());
+    CHECK(cmd("data.live.disconnect", pargs).toBool());
+    CHECK(cmd("data.live.stats", {}).toList().isEmpty());
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    // 四个 sink 命令全部注册。
+    for (const char *id : {"data.record.start", "data.record.stop", "data.record.list", "data.record.write"})
+        CHECK(commands::commandsRegistry().getCommand(QString::fromLatin1(id)).has_value());
+
+    // 内置格式/后端齐备：raw/mcap × file/udp。
+    using namespace nextpilot::plotscope::rec;
+    CHECK(RecordingFormatHub::count() >= 2);
+    CHECK(RecordingFormatHub::format(QStringLiteral("raw")) != nullptr);
+    CHECK(RecordingFormatHub::format(QStringLiteral("mcap")) != nullptr);
+    CHECK(RecordingBackendHub::count() >= 2);
+    CHECK(RecordingBackendHub::backend(QStringLiteral("file")) != nullptr);
+    CHECK(RecordingBackendHub::backend(QStringLiteral("udp")) != nullptr);
+
+    const QString dir = QDir::tempPath();
+    const QString rawPath = dir + QStringLiteral("/ps_sink_test.raw");
+    QFile::remove(rawPath);
+
+    // raw → file：真实落盘，验证魔数头与字节数。
+    QVariantMap startArgs;
+    startArgs.insert(QStringLiteral("format"), QStringLiteral("raw"));
+    startArgs.insert(QStringLiteral("backend"), QStringLiteral("file"));
+    startArgs.insert(QStringLiteral("endpoint"), rawPath);
+    const QVariantMap started = cmd("data.record.start", startArgs).toMap();
+    REQUIRE_MESSAGE(started.value(QStringLiteral("ok")).toBool(), "raw→file 录制启动失败");
+    const int id = started.value(QStringLiteral("id")).toInt();
+    CHECK(id >= 0);
+
+    // list 反映进行中的录制。
+    const QVariantList during = cmd("data.record.list", {}).toList();
+    REQUIRE(during.size() == 1);
+    CHECK(during.first().toMap().value(QStringLiteral("format")).toString() == QStringLiteral("raw"));
+    CHECK(during.first().toMap().value(QStringLiteral("backend")).toString() == QStringLiteral("file"));
+
+    // 写入原始字节（旁路 sink）。
+    QVariantMap writeArgs;
+    writeArgs.insert(QStringLiteral("id"), id);
+    writeArgs.insert(QStringLiteral("bytes"), QByteArray("t,v\n0,1\n1,2\n"));
+    CHECK(cmd("data.record.write", writeArgs).toBool());
+
+    // 停止并验证文件头（PSRAW 魔数）+ 内容。
+    QVariantMap stopArgs;
+    stopArgs.insert(QStringLiteral("id"), id);
+    CHECK(cmd("data.record.stop", stopArgs).toBool());
+    CHECK(cmd("data.record.list", {}).toList().isEmpty());
+    QFile f(rawPath);
+    REQUIRE(f.open(QIODevice::ReadOnly));
+    const QByteArray content = f.readAll();
+    f.close();
+    CHECK(content.startsWith(QByteArray("PSRAW\0\0", 8)));
+    CHECK(content.contains("t,v"));
+
+    // mcap → file：真实落盘，验证 MCAP 魔数。
+    const QString mcapPath = dir + QStringLiteral("/ps_sink_test.mcap");
+    QFile::remove(mcapPath);
+    QVariantMap margs;
+    margs.insert(QStringLiteral("format"), QStringLiteral("mcap"));
+    margs.insert(QStringLiteral("backend"), QStringLiteral("file"));
+    margs.insert(QStringLiteral("endpoint"), mcapPath);
+    const QVariantMap mstarted = cmd("data.record.start", margs).toMap();
+    REQUIRE_MESSAGE(mstarted.value(QStringLiteral("ok")).toBool(), "mcap→file 录制启动失败");
+    const int mid = mstarted.value(QStringLiteral("id")).toInt();
+    QVariantMap mw;
+    mw.insert(QStringLiteral("id"), mid);
+    mw.insert(QStringLiteral("payload"), QByteArray("hello").toBase64());
+    mw.insert(QStringLiteral("timeNs"), QVariant::fromValue<quint64>(1234));
+    CHECK(cmd("data.record.write", mw).toBool());
+    QVariantMap mstop;
+    mstop.insert(QStringLiteral("id"), mid);
+    CHECK(cmd("data.record.stop", mstop).toBool());
+    QFile mf(mcapPath);
+    REQUIRE(mf.open(QIODevice::ReadOnly));
+    const QByteArray mhead = mf.read(8);
+    mf.close();
+    CHECK(mhead.size() == 8);
+    CHECK(static_cast<quint8>(mhead[0]) == 0x89);
+    CHECK(mhead.mid(1, 7) == QByteArray("MCAP0\r\n"));
+
+    QFile::remove(rawPath);
+    QFile::remove(mcapPath);
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
 }

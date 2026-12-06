@@ -242,6 +242,30 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
             return Result<QVariant>(QVariant(true));
         });
 
+    // 数据树右键的多源分析动作：handler 在 CanvasActions（viewAction），
+    // 这里把它们桥接到命令面，供 dataset 贡献按 VSCode 命令契约调用。
+    // 参数口径与 viewAction 一致：expandColumns 收 dataset/table，
+    // overlaySame/compareSame 收 dataset/column；原样透传。
+    // plot.align 收 mode=start|center|end，做多源时间对齐（同类桥接）。
+    for (const char *opName : {"plot.expandColumns", "plot.overlaySame", "plot.compareSame", "plot.align"})
+    {
+        const QString op = QString::fromLatin1(opName);
+        nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+            op, [act, op](const QVariantMap &args) -> Result<QVariant> {
+                QVariantMap p = paramsOf(args);
+                // 命令面可能用 "table"/"column" 顶层键；paramsOf 只处理 data JSON，
+                // 这里把顶层参数原样并回，保证 dataset 直传的参数不丢。
+                for (auto it = args.constBegin(); it != args.constEnd(); ++it)
+                    if (!p.contains(it.key()))
+                        p.insert(it.key(), it.value());
+                QVariant result;
+                Result<QVariant> out(result);
+                if (!act.view(op, p, &out) || !out)
+                    return Result<QVariant>(fail(QStringLiteral("E_VIEW_ACTION"), op + QStringLiteral(" 未注册")));
+                return out;
+            });
+    }
+
     installed = true;
     return true;
 }
