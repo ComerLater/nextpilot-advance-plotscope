@@ -427,6 +427,11 @@ def _names(root: Path, args: list[str], patterns: tuple[str, ...]) -> list[str]:
         text=False,
         check=False,
     )
+    # fail-closed：git diff/ls-files 失败（如无效 rev rc=128）不能静默当"无改动"放行，
+    # 否则错误 scope 会绕过整道门禁。直接报错退出，让调用方看到真实原因。
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        raise SystemExit(f"[gate] git {' '.join(args)} 失败（rc={result.returncode}）：{detail}")
     return [item.decode("utf-8") for item in result.stdout.split(b"\0") if item]
 
 

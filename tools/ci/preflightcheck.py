@@ -28,7 +28,7 @@ bootstrap()
 PYTHON = os.environ.get("PS_PYTHON") or sys.executable
 JOBS = str(int(os.environ.get("PS_JOBS") or jobs()))
 TMP = Path(os.environ.get("PS_TMPDIR") or tmpdir())
-SCOPE = "worktree"
+SCOPE = ""  # main() 在 discover() 前按 stage 填入 git diff 参数串；此处仅占位
 BASE = ""
 INCLUDE: tuple[str, ...] = ()
 IGNORE: tuple[str, ...] = ()

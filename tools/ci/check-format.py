@@ -2,7 +2,7 @@
 """统一格式化 / 校验入口：C/C++、Markdown、Python 三类。
 
 用法：
-    tools/ci/check-format.py --scope --cached --action write  修复暂存区改动（commit 阶段调用）
+    tools/ci/check-format.py --scope=--cached --action write  修复暂存区改动（commit 阶段调用）
     tools/ci/check-format.py --scope HEAD^                   校验改动相对 revision
     tools/ci/check-format.py --scope main...HEAD             校验分支增量（push/ci 默认）
     tools/ci/check-format.py --all                           全量格式化 md + py
@@ -291,9 +291,11 @@ def main() -> int:
                     run(["git", "add", "--", *files], check=False)
     elif MODE == "check":
         if "..." in SCOPE or ".." in SCOPE:
-            if not BASE or git(ROOT, "rev-parse", "--verify", "--quiet", f"{BASE}^{{commit}}").returncode:
-                BASE = "HEAD~1"
-            print(f"format: scope={SCOPE}，base = {BASE}")
+            if BASE and git(ROOT, "rev-parse", "--verify", "--quiet", f"{BASE}^{{commit}}").returncode:
+                # 无效基线不能静默换成 HEAD~1——那会让用户以为查的是指定基线，实际查了别的。
+                print(f"format: --check 的 BASE {BASE!r} 不是有效 revision", file=sys.stderr)
+                return 2
+            print(f"format: scope={SCOPE}，base = {BASE or 'HEAD~1'}")
         else:
             print(f"format: scope={SCOPE}")
         if want("cpp"):

@@ -32,7 +32,7 @@ Windows PowerShell 下把 `python3` 换成 `py`（或 `python`）。
 --scope HEAD~1               # 工作区相对 HEAD~1
 --scope main...HEAD          # 分支增量（三点，push/ci 用这个换基线）
 --scope "HEAD^ HEAD"         # 两个提交之间（带空格要加引号）
---scope --cached             # 暂存区（commit 默认）
+--scope=--cached             # 暂存区（commit 默认；以 -- 开头的值要用等号）
 ```
 
 约束：`push` / `ci` 是门禁，scope 必须含 `...` 或 `..`（分支增量），否则拒绝；自由处理请用 `--stage develop`。`ALLOW_REFORMAT=1` 放行重排告警，仅限 owner 批准的独立 `style:` 提交。

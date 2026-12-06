@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -30,14 +31,19 @@ RANGE_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 WARN_RE = re.compile(r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+): (?:warning|error): ")
 
 
-def added_lines(base: str, root: Path) -> dict[str, set[int]]:
-    """返回 {相对路径: 新增行号集合}，只看 .cpp/.cxx（clang-tidy 的 TU 范围）。"""
+def added_lines(scope: str, root: Path) -> dict[str, set[int]]:
+    """返回 {相对路径: 新增行号集合}，只看 .cpp/.cxx（clang-tidy 的 TU 范围）。
+
+    scope 是完整 git diff 参数串，与 check_runtime.changed() 用同一份解析，
+    保证门禁取的文件集和这里算的新增行一致（两点/三点/单 rev 都成立）。
+    """
+    tokens = shlex.split(scope) if scope else []
     out = git(
         root,
         "diff",
         "-U0",
         "--diff-filter=d",
-        f"{base}...HEAD",
+        *tokens,
         "--",
         "*.cpp",
         "*.cxx",
@@ -88,8 +94,9 @@ def resolve_base(root: Path) -> str | None:
 
 def gate(log_path: Path, ctx, max_findings: int) -> int:
     """只阻断本次变更新增行上的 finding，存量问题不阻断。"""
-    base = ctx.base
-    if not base:
+    scope = ctx.scope
+    if not scope:
+        # scope 为空时按兜底基线构造三点增量，与旧行为一致。
         base = resolve_base(ctx.root) or ""
         if not base:
             print(
@@ -98,8 +105,9 @@ def gate(log_path: Path, ctx, max_findings: int) -> int:
             )
             return 2
         print(f"[tidy] scope 未给基线，回退到 {base}")
+        scope = f"{base}...HEAD"
 
-    touched = added_lines(base, ctx.root)
+    touched = added_lines(scope, ctx.root)
     if not touched:
         print("[tidy] 本次没有新增的 C++ 行，跳过")
         return 0
