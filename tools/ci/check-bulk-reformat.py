@@ -22,9 +22,6 @@ def main() -> int:
         print("ALLOW_REFORMAT=1，跳过整文件重排告警")
         return 0
 
-    if ctx.scope == "all":
-        print("scope=all，整文件重排告警不适用")
-        return 0
     diff = diff_args(ctx)
     allow = set()
     allowlist = ctx.root / "tools/ci/bulk-reformat-allowlist.txt"

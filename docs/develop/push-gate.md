@@ -17,13 +17,25 @@ CI 与本地同一口径：特性分支和手动触发取 `merge-base(目标分�
 
 ```bash
 python3 tools/ci/preflightcheck.py --stage commit   # 模拟提交：暂存区格式化 + 重排告警
-python3 tools/ci/preflightcheck.py --stage push --scope branch:origin/main  # 推前：格式 / 脚本 / workflow / mypy / 重排告警
+python3 tools/ci/preflightcheck.py --stage push     # 推前：格式 / 脚本 / workflow / mypy / 重排告警
 python3 tools/ci/preflightcheck.py --stage ci       # 全量：加 构建 + ctest + tidy + arch-guard
 ```
 
 Windows PowerShell 下把 `python3` 换成 `py`（或 `python`）。
 
-`--stage` 只接受 `develop` / `commit` / `push` / `ci`：`develop` 是本地手动，默认 `scope=worktree`；`commit` 强制 `staged + write`；`push` / `ci` 强制 `branch + check`。手动跑可用 `--scope worktree|changed|head|staged|all|branch|branch:<rev>|<rev>` 指定文件集（`changed`=工作区未提交，`head`=最近一次提交），`HEAD^`、`HEAD~1`、hash、`origin/main` 都可直接作为 scope；分支基线写成 `branch:origin/main`。`ALLOW_REFORMAT=1` 放行重排告警，仅限 owner 批准的独立 `style:` 提交。
+`--stage` 只接受 `develop` / `commit` / `push` / `ci`：不写 `--scope` 时按 stage 自动填充默认值——`develop`=`HEAD`（工作区）、`commit`=`--cached`（强制写盘）、`push` / `ci`=`<base>...HEAD`（三点增量，base 取 upstream / CI 环境变量）。
+
+`--scope` 的值是 **git diff 参数串，原样透传给 git diff**，不另造语法。常用：
+
+```bash
+--scope HEAD                 # 工作区相对 HEAD（develop 默认）
+--scope HEAD~1               # 工作区相对 HEAD~1
+--scope main...HEAD          # 分支增量（三点，push/ci 用这个换基线）
+--scope "HEAD^ HEAD"         # 两个提交之间（带空格要加引号）
+--scope --cached             # 暂存区（commit 默认）
+```
+
+约束：`push` / `ci` 是门禁，scope 必须含 `...` 或 `..`（分支增量），否则拒绝；自由处理请用 `--stage develop`。`ALLOW_REFORMAT=1` 放行重排告警，仅限 owner 批准的独立 `style:` 提交。
 
 工具缺失打印 `[skip]` 并继续，退出码只由真实失败决定。**`[skip]` 落在你改过的类型上，要自己确认对应 CI job 不会红**。
 

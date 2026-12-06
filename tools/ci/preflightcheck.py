@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from check_runtime import STAGES, bootstrap, git, jobs, normalize_scope, normalize_stage, tmpdir
+from check_runtime import STAGES, bootstrap, git, jobs, normalize_stage, scope_base, stage_default_scope, tmpdir
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKERS_DIR = Path(__file__).resolve().parent
@@ -53,8 +53,8 @@ class CheckSpec:
 
 
 def common_args(stage: str, action: str, scope: str, base: str) -> tuple[str, ...]:
-    scope_arg = f"branch:{base}" if scope == "branch" and base else scope
-    args: list[str] = ["--root", "{root}", "--scope", scope_arg, "--work", "{work}"]
+    # scope 是 git diff 参数串（push/ci 默认为 "<base>...HEAD"），原样透传给检查器。
+    args: list[str] = ["--root", "{root}", "--scope", scope, "--work", "{work}"]
     if stage:
         args.extend(("--stage", stage))
     if action:
@@ -100,13 +100,13 @@ def discover(stage: str) -> list[CheckSpec]:
         if meta_stage not in stages:
             continue
         if stage == "commit":
-            scope, action, base = "staged", actions.get("commit", "check"), ""
+            scope, action, base = "--cached", actions.get("commit", "check"), ""
         elif stage in {"push", "ci"}:
-            scope, action, base = "branch", actions.get(meta_stage, "check"), BASE
+            scope, action, base = SCOPE, actions.get(meta_stage, "check"), BASE
         else:
             scope = SCOPE
             action = actions.get(meta_stage, "check")
-            base = BASE if scope == "branch" else ""
+            base = BASE
         args = common_args(stage if stage in STAGES else "", action, scope, base)
         specs.append(
             CheckSpec(
@@ -257,16 +257,16 @@ def run_staged() -> int:
 
 
 def list_checkers() -> int:
-    print("develop（scope=worktree, action=check）")
+    print("develop（scope=HEAD, action=check）")
     for check in discover("develop"):
         print(f"  {check.name}{fmt_action(check.action)}")
-    print("\ncommit（scope=staged, action=write）")
+    print("\ncommit（scope=--cached, action=write）")
     for check in discover("commit"):
         print(f"  {check.name}{fmt_action(check.action)}")
-    print("\npush（scope=branch, action=check）")
+    print("\npush（scope=<upstream>...HEAD, action=check）")
     for check in discover("push"):
         print(f"  {check.name}{fmt_action(check.action)}")
-    print("\nci（scope=branch, action=check）")
+    print("\nci（scope=<CI base>...HEAD, action=check）")
     for check in discover("ci"):
         print(f"  {check.name}{fmt_action(check.action)}")
     return 0
@@ -305,7 +305,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument(
         "--scope",
-        help="worktree/changed/head、staged、all、branch、branch:<rev>、<rev>（HEAD^、hash、origin/main）",
+        help="git diff 参数串（原样透传）：HEAD、HEAD~1、main...HEAD、HEAD^ HEAD、--cached。stage 未给时自动填充默认",
     )
     parser.add_argument(
         "--stage",
@@ -333,47 +333,36 @@ def main() -> int:
     if stage == "commit":
         return run_staged()
 
+    explicit = args.scope or ""
     if stage in {"push", "ci"}:
-        explicit = args.scope or ""
-        if explicit and explicit != "branch" and not explicit.startswith("branch:"):
-            print(f"{stage} 只允许 scope=branch 或 branch:<rev>，收到 {explicit}", file=sys.stderr)
+        # 门禁：scope 必须是 git diff 增量参数（含 ... 或 ..），防止绕开门禁。
+        if explicit and "..." not in explicit and ".." not in explicit:
+            print(
+                f"{stage}: scope 必须是 git diff 增量参数（含 ... 或 ..），收到 {explicit}；"
+                "自由处理请用 --stage develop",
+                file=sys.stderr,
+            )
             return 1
-        SCOPE = "branch"
-        if explicit.startswith("branch:"):
-            BASE = resolve_ref(explicit.split(":", 1)[1])
-        else:
-            BASE = branch_base(stage, "")
-        if not BASE:
-            print(f"{stage}: 当前分支没有可用的 upstream/CI base", file=sys.stderr)
-            return 1
-    else:
-        raw_scope = args.scope or "worktree"
-        if raw_scope.startswith("branch:"):
-            SCOPE = "branch"
-            BASE = resolve_ref(raw_scope.split(":", 1)[1])
-            if not BASE:
-                print(f"scope={raw_scope} 的基线不是有效 revision", file=sys.stderr)
+        if not explicit:
+            # 基线取 upstream（push）/ CI 环境变量（ci）。
+            base = branch_base(stage, "")
+            if not base:
+                print(f"{stage}: 当前分支没有可用的 upstream/CI base，请用 --scope <base>...HEAD 指定", file=sys.stderr)
                 return 1
-        else:
-            SCOPE = normalize_scope(raw_scope)
-            if SCOPE == "branch":
-                BASE = branch_base("push", "")
-                if not BASE:
-                    print("scope=branch 需要 branch:<rev> 或当前分支 upstream", file=sys.stderr)
-                    return 1
-            elif SCOPE in {"worktree", "staged", "all"}:
-                BASE = ""
-            else:
-                BASE = resolve_ref(SCOPE)
-                if not BASE:
-                    print(f"scope={SCOPE} 不是有效 revision", file=sys.stderr)
-                    return 1
+            explicit = stage_default_scope(stage, base)
+        SCOPE = explicit
+    else:
+        # develop 完全自由：原样透传，不写用 HEAD。
+        SCOPE = explicit or "HEAD"
+
+    BASE = scope_base(SCOPE, ROOT)
 
     print("\n\033[1m== 0) 文件集 ==\033[0m")
-    if SCOPE == "branch":
+    incremental = "..." in SCOPE or ".." in SCOPE
+    if incremental and BASE:
         print(
-            f"  scope = branch，base = {BASE}（{git(ROOT, 'rev-parse', '--short', BASE).stdout.strip()}），"
-            f"head = {git(ROOT, 'rev-parse', '--short', 'HEAD').stdout.strip()}"
+            f"  scope = {SCOPE}（base = {BASE} [{git(ROOT, 'rev-parse', '--short', BASE).stdout.strip()}], "
+            f"head = {git(ROOT, 'rev-parse', '--short', 'HEAD').stdout.strip()}）"
         )
         ancestor = git(ROOT, "merge-base", "--is-ancestor", BASE, "HEAD").returncode == 0
         if ancestor:

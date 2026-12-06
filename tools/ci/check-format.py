@@ -2,12 +2,15 @@
 """统一格式化 / 校验入口：C/C++、Markdown、Python 三类。
 
 用法：
-    tools/ci/check-format.py --scope staged --action write  修复暂存区改动（commit 阶段调用）
-    tools/ci/check-format.py --scope HEAD^                  校验改动相对 revision
-    tools/ci/check-format.py --all                          全量格式化 md + py
-    tools/ci/check-format.py --all --cpp                    全量格式化 md + py + C/C++
-    --only md|py|cpp                                  只处理某一类
-    --root <dir>                                      仓库根，默认当前目录
+    tools/ci/check-format.py --scope --cached --action write  修复暂存区改动（commit 阶段调用）
+    tools/ci/check-format.py --scope HEAD^                   校验改动相对 revision
+    tools/ci/check-format.py --scope main...HEAD             校验分支增量（push/ci 默认）
+    tools/ci/check-format.py --all                           全量格式化 md + py
+    tools/ci/check-format.py --all --cpp                     全量格式化 md + py + C/C++
+    --only md|py|cpp                                   只处理某一类
+    --root <dir>                                       仓库根，默认当前目录
+
+--scope 是 git diff 参数串，原样透传给 git diff（HEAD、HEAD~1、main...HEAD、HEAD^ HEAD、--cached）。
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from check_runtime import add_common_args, bootstrap, context, git, run, select
+from check_runtime import add_common_args, all_files, bootstrap, context, git, run, select
 
 STAGES = {
     "commit": "write",
@@ -126,7 +129,7 @@ def gcf(args: list[str]) -> int:
 
 
 def missing(tool: str, hint: str) -> int:
-    if MODE == "staged":
+    if MODE == "cached":
         print(
             f"format: 未找到 {tool}，跳过该类型（{hint}；CI 仍会检查）",
             file=sys.stderr,
@@ -184,7 +187,7 @@ def py_check(files: list[str]) -> int:
 THIRD_PARTY = ("src/3rdparty",)
 
 MODE: str = "check"
-SCOPE: str = "worktree"
+SCOPE: str = "HEAD"
 BASE: str = ""
 ONLY: str = "all"
 ALLOW_CPP_ALL: bool = False
@@ -205,7 +208,7 @@ def cpp_check(ctx, scope: str, base: str) -> int:
 
 
 def cpp_write_staged(ctx) -> int:
-    files = select(ctx, "*.cpp", "*.cc", "*.cxx", "*.h", "*.hpp", scope="staged", base="", exclude=THIRD_PARTY)
+    files = select(ctx, "*.cpp", "*.cc", "*.cxx", "*.h", "*.hpp", scope="--cached", base="", exclude=THIRD_PARTY)
     if not files:
         return 0
     gcf(["--binary", CF, "--staged", "--", *files])
@@ -239,17 +242,15 @@ def main() -> int:
     ALLOW_CPP_ALL = args.cpp
 
     if args.all:
-        SCOPE = "all"
-        MODE = "all"
+        MODE = "whole"  # 全量格式化 md + py（--all 是 check-format 自己的入口，非 scope）
     elif args.check is not None:
-        SCOPE = "branch"
+        # --check [BASE] 兼容入口：构造三点增量 git diff 参数串。
+        base = args.check or "HEAD~1"
+        SCOPE = f"{base}...HEAD"
+        BASE = base
         MODE = "check"
-        if args.check:
-            BASE = args.check
-    elif ctx.scope == "staged" and args.action == "write":
-        MODE = "staged"
-    elif ctx.scope == "all":
-        MODE = "all"
+    elif ctx.scope in ("--cached", "--staged") and args.action == "write":
+        MODE = "cached"
     else:
         MODE = "check"
     os.chdir(ROOT)
@@ -261,7 +262,7 @@ def main() -> int:
     GCF = clang_tool("git-clang-format", "PS_GIT_CLANG_FORMAT") or ""
     RC = 0
 
-    if MODE == "staged":
+    if MODE == "cached":
         if want("cpp"):
             if not CF or not GCF:
                 RC |= missing("clang-format / git-clang-format", "见 docs/develop/building.md")
@@ -274,7 +275,7 @@ def main() -> int:
                     f"npm i -g prettier@{PRETTIER_VERSION}",
                 )
             else:
-                files = select(ctx, "*.md", scope="staged", base="", exclude=THIRD_PARTY)
+                files = select(ctx, "*.md", scope="--cached", base="", exclude=THIRD_PARTY)
                 rc = md_write(files)
                 RC |= rc
                 if rc == 0 and files:
@@ -283,16 +284,16 @@ def main() -> int:
             if not RUFF:
                 RC |= missing("ruff", "pip install 'ruff==0.14.6'")
             else:
-                files = select(ctx, "*.py", scope="staged", base="", exclude=THIRD_PARTY)
+                files = select(ctx, "*.py", scope="--cached", base="", exclude=THIRD_PARTY)
                 rc = py_write(files)
                 RC |= rc
                 if rc == 0 and files:
                     run(["git", "add", "--", *files], check=False)
     elif MODE == "check":
-        if SCOPE == "branch":
+        if "..." in SCOPE or ".." in SCOPE:
             if not BASE or git(ROOT, "rev-parse", "--verify", "--quiet", f"{BASE}^{{commit}}").returncode:
                 BASE = "HEAD~1"
-            print(f"format: scope=branch，base = {BASE}")
+            print(f"format: scope={SCOPE}，base = {BASE}")
         else:
             print(f"format: scope={SCOPE}")
         if want("cpp"):
@@ -327,7 +328,7 @@ def main() -> int:
                     RC |= missing("ruff", "pip install 'ruff==0.14.6'")
                 else:
                     RC |= py_check(files)
-    elif MODE == "all":
+    elif MODE == "whole":
         if want("md"):
             if not PRETTIER:
                 RC |= missing(
@@ -335,19 +336,19 @@ def main() -> int:
                     f"npm i -g prettier@{PRETTIER_VERSION}",
                 )
             else:
-                RC |= md_write(select(ctx, "*.md", scope="all", base="", exclude=THIRD_PARTY))
+                RC |= md_write(all_files(ctx, "*.md", exclude=THIRD_PARTY))
         if want("py"):
             if not RUFF:
                 RC |= missing("ruff", "pip install 'ruff==0.14.6'")
             else:
-                RC |= py_write(select(ctx, "*.py", scope="all", base="", exclude=THIRD_PARTY))
+                RC |= py_write(all_files(ctx, "*.py", exclude=THIRD_PARTY))
         if want("cpp"):
             if not ALLOW_CPP_ALL:
                 print("format: 跳过 C/C++ 整树格式化（仓库不做 bulk reformat；确需执行请加 --cpp）")
             elif not CF:
                 RC |= missing("clang-format", "见 docs/develop/building.md")
             else:
-                files = select(ctx, "*.cpp", "*.cc", "*.cxx", "*.h", "*.hpp", scope="all", base="", exclude=THIRD_PARTY)
+                files = all_files(ctx, "*.cpp", "*.cc", "*.cxx", "*.h", "*.hpp", exclude=THIRD_PARTY)
                 RC |= run([CF, "-i", *files], check=False).returncode
                 print("format: C/C++ 整树已重排，提交后请登记到 .git-blame-ignore-revs")
     return RC

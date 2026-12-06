@@ -37,7 +37,7 @@ Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `setup.py` 准备，�
 
 ### tools/ci/check-format.py
 
-统一格式化入口。`--scope` 选文件集（`worktree`、`changed`（工作区未提交）、`head`（最近一次提交 `HEAD^..HEAD`）、`staged`、`all`、`branch`、`branch:<rev>`、`HEAD^`/hash 等 revision），`--action check|write` 选只校验或回写；`--check [BASE]` 与 `--all` 保留为兼容入口，`--only md|py|cpp` 只跑一类。commit 阶段用 `staged + write`，push / ci 阶段用 `branch + check`。
+统一格式化入口。`--scope` 是 **git diff 参数串，原样透传**（`HEAD`、`HEAD~1`、`main...HEAD`、`HEAD^ HEAD`、`--cached` 等），不另造语法；不写则按 stage 自动填默认。`--action check|write` 选只校验或回写；`--check [BASE]`（构造 `<base>...HEAD`）与 `--all`（全量 md+py）保留为兼容入口，`--only md|py|cpp` 只跑一类。commit 阶段默认 `--cached + write`，push / ci 阶段默认三点增量 + check。
 
 ### tools/ci/preflightcheck.py
 
@@ -50,11 +50,11 @@ STAGES = ("push", "ci")                                      # 只在这些阶�
 STAGES = {"commit": "write", "push": "check", "ci": "check"} # 阶段 + 动作
 ```
 
-`STAGES` 是 dict 时，value 是 `check` 或 `write`；调度器按当前阶段把 `--stage` / `--action` 传给检查器。`develop` 是本地手动阶段，默认 `scope=worktree`；`commit` 强制 `staged`，`push` / `ci` 强制 `branch`。
+`STAGES` 是 dict 时，value 是 `check` 或 `write`；调度器按当前阶段把 `--stage` / `--action` 传给检查器。不写 `--scope` 时按 stage 自动填默认：develop=`HEAD`、commit=`--cached`、push/ci=`<base>...HEAD`；`--scope` 是 git diff 参数串原样透传，push/ci 必须是增量。
 
 `python tools/ci/preflightcheck.py --list` 会打印各阶段实际执行的检查器；动作不是默认 `check` 的会标出来：
 
-- `develop`：本地手动快速集，`scope=worktree`
+- `develop`：本地手动快速集，`scope=HEAD`
 - `commit`：`check-bulk-reformat.py`、`check-format.py [write]`
 - `push`：推前快速集，`check-format.py` 为 `check`
 - `ci`：在快速集基础上再加 `check-build.py`、`check-arch-guard.py`、`check-clang-tidy.py`

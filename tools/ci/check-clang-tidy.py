@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """clang-tidy 增量：配置 compile_commands，逐 .cpp 跑，再按新增行做门禁。
 
-两种模式：
-    tools/ci/check-clang-tidy.py --scope branch:origin/main
+两种模式（--scope 是 git diff 参数串，原样透传）：
+    tools/ci/check-clang-tidy.py --scope origin/main...HEAD
         检查器模式：配置、执行 clang-tidy，并生成日志后判定。
-    tools/ci/check-clang-tidy.py --log tidy.log --scope branch:origin/main
+    tools/ci/check-clang-tidy.py --log tidy.log --scope origin/main...HEAD
         纯门禁模式：只解析已有日志，不配置、不执行 clang-tidy。
 
 退出码：0 = 通过；1 = 新增行有 finding；2 = 门禁未运行（无改动 / 基线缺失 / diff 失败）。

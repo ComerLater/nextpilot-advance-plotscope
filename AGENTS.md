@@ -70,7 +70,7 @@ python3 tools/ci/preflightcheck.py --stage ci    # 全量：加 构建 + ctest +
 Windows PowerShell 下把 `python3` 换成 `py`（或 `python`）。
 
 - **阶段即模式**：`--stage develop` 本地手动，`commit` 对应 pre-commit，`push` 对应 pre-push，`ci` 对应 CI；不再有独立档位。
-- **基准跟着阶段走**：pre-push 用当前分支 upstream，ci 用目标分支；本地手动跑默认 `scope=worktree`，可用 `--scope <rev>` 指定。推之前仍然先 `git fetch origin && git rebase origin/main`，不允许在旧 base 上推送。
+- **基准跟着阶段走**：pre-push 用当前分支 upstream，ci 用目标分支；不写 `--scope` 时按 stage 自动填默认（develop=`HEAD`，commit=`--cached`，push/ci=`<base>...HEAD`）。`--scope` 是 git diff 参数串原样透传（`HEAD~1`、`main...HEAD`、`HEAD^ HEAD`、`--cached`），不另造语法；push/ci 必须是增量（含 `...`/`..`），自由处理用 develop。推之前仍然先 `git fetch origin && git rebase origin/main`，不允许在旧 base 上推送。
 - **启用 hook**：`python3 tools/setup/setup.py install` 在仓库存在 `.githooks` 时自动注册；`python3 tools/setup/setup.py mount` 只注册 hook，状态用 `check` 看。没有 `.githooks`（独立环境安装）时自动跳过。`cmake` configure 会自动注册 hook，并跑一次 `python3 tools/setup/setup.py prepare`（缺件默认自动补装，`--no-install` 才只体检）；补装后复查仍不过才终止配置；CI 环境自动跳过。`pre-commit` 只修格式，`pre-push` 阻断未过门禁的推送。
 - 改动符合架构设计记录 §11 的目录、依赖与层级边界；新增 include 不跨越依赖矩阵；UI 遵守主题硬约束。
 - 新模块/扩展有对应测试；改 UI 做 GUI 冒烟。
@@ -105,7 +105,7 @@ Windows PowerShell 下把 `python3` 换成 `py`（或 `python`）。
   for f in $(git diff --name-only --diff-filter=d "$MB"...HEAD -- '*.cpp' '*.cxx' | grep -v /3rdparty/); do
     echo "=== $f ===" >> /tmp/ci-repro.log; "$CT" -p build "$f" >> /tmp/ci-repro.log 2>&1
   done
-  python3 tools/ci/check-clang-tidy.py --log /tmp/ci-repro.log --scope "branch:$MB"
+  python3 tools/ci/check-clang-tidy.py --log /tmp/ci-repro.log --scope "$MB...HEAD"
   ```
 
   LLVM 23 新增的两条相关 check 及修法（自注册 TU 对位）：`bugprone-throwing-static-initialization` → 静态对象改 `noexcept` 构造函数（见 `PlotEditorContribution.cpp`）；`bugprone-unhandled-exception-at-new` → factory 的 `new` 改 `std::make_unique<T>(...).release()`（需 `<memory>`）。

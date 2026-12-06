@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,20 +14,45 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 STAGES = ("develop", "commit", "push", "ci")
-SCOPE_ALIASES = {"changed": "worktree", "head": "HEAD"}
+
+# scope 是 git diff 的参数串（原样透传给 git diff），例如：
+#   HEAD             工作区相对 HEAD
+#   HEAD~1           工作区相对 HEAD~1
+#   main...HEAD      分支增量（三点）
+#   HEAD^ HEAD       两个提交之间
+#   --cached         暂存区
+# 各 stage 在未指定 scope 时填入默认参数串（见 stage_default_scope）。
 
 
-def normalize_scope(scope: str | None) -> str:
-    if not scope:
-        return ""
-    return SCOPE_ALIASES.get(scope.lower(), scope)
+def stage_default_scope(stage: str, base: str) -> str:
+    """stage 未指定 scope 时的默认 git diff 参数串。"""
+    if stage == "commit":
+        return "--cached"
+    if stage in {"push", "ci"}:
+        return f"{base}...HEAD" if base else "HEAD"
+    return "HEAD"
 
 
-def parse_scope(scope: str | None) -> tuple[str, str]:
-    value = scope or ""
-    if value.startswith("branch:"):
-        return "branch", value.split(":", 1)[1]
-    return normalize_scope(value), ""
+def scope_base(scope: str, root: Path) -> str:
+    """从 git diff 参数串里提取基线 rev，供 clang-tidy/clang-format 算新增行。
+
+    base = 参数串里的第一个 rev（与 git diff 的参照端一致）：
+      main...HEAD / main..HEAD  → main
+      HEAD^ HEAD                → HEAD^
+      HEAD / HEAD~1             → 它本身
+      --cached                  → HEAD
+    解析失败返回空串（调用方有 fail-closed 回退）。
+    """
+    parts = shlex.split(scope) if scope else []
+    revs = [p for p in parts if not p.startswith("-")]
+    if not revs:
+        return "HEAD" if "--cached" in parts or "--staged" in parts else ""
+    first = revs[0]
+    if "..." in first:
+        first = first.split("...", 1)[0]
+    elif ".." in first:
+        first = first.split("..", 1)[0]
+    return _resolve_ref(root, first) or first
 
 
 def normalize_stage(stage: str | None) -> str:
@@ -175,7 +201,7 @@ def add_common_args(parser) -> None:
     parser.add_argument(
         "--scope",
         default=None,
-        help="文件集：worktree/changed/head、staged、all、branch、branch:<rev>、<rev>（HEAD^、hash、origin/main）",
+        help="git diff 参数串（原样透传）：HEAD、HEAD~1、main...HEAD、HEAD^ HEAD、--cached；不含则以 stage 默认填充",
     )
     parser.add_argument("--work", type=Path, default=None, help="构建/临时目录")
     parser.add_argument(
@@ -261,31 +287,35 @@ def context(args) -> Context:
     action = getattr(args, "action", None)
 
     if stage == "commit":
-        if scope_arg not in ("", "staged"):
-            raise SystemExit(f"commit 只允许 scope=staged，收到 {scope_arg}")
-        scope = "staged"
-        base = ""
+        # commit 强制暂存区 + 写盘；scope 只能是 --cached 或不写。
+        if scope_arg and scope_arg not in ("--cached", "--staged"):
+            raise SystemExit(f"commit 只允许 scope=--cached，收到 {scope_arg}")
+        scope = "--cached"
         action = "write"
     elif stage in {"push", "ci"}:
-        if scope_arg and scope_arg != "branch" and not scope_arg.startswith("branch:"):
-            raise SystemExit(f"{stage} 只允许 scope=branch 或 branch:<rev>，收到 {scope_arg}")
-        scope, base = parse_scope(scope_arg or "branch")
+        # push/ci 是门禁：scope 必须是分支增量语义（含 ... 或 ..），
+        # 不允许 worktree/单 rev 这类绕过门禁。不写则用 stage 默认（upstream/CI base ... HEAD）。
+        if scope_arg and "..." not in scope_arg and ".." not in scope_arg:
+            raise SystemExit(
+                f"{stage}: scope 必须是 git diff 增量参数（含 ... 或 ..），收到 {scope_arg}；"
+                "自由处理请用 --stage develop"
+            )
+        scope = scope_arg or ""
         action = "check"
     else:
-        scope, base = parse_scope(scope_arg or "worktree")
+        # develop 完全自由：scope 原样透传，不写用默认 HEAD。
+        scope = scope_arg or "HEAD"
         action = action or "check"
 
-    if scope == "branch":
-        base = _resolve_ref(root, base or (_ci_base() if stage == "ci" else _upstream(root)))
+    # 未指定 scope 时按 stage 填默认。push/ci 的基线取 upstream / CI 环境变量。
+    if not scope:
+        base = _resolve_ref(root, _ci_base() if stage == "ci" else _upstream(root))
         if not base:
-            raise SystemExit("scope=branch 缺少可用基线：请用 branch:<rev> 或配置 upstream/CI base")
-    elif scope in {"worktree", "staged", "all"}:
-        base = ""
-    else:
-        base = _resolve_ref(root, scope)
-        if not base:
-            raise SystemExit(f"scope={scope} 不是 worktree/staged/all/branch，也不是有效 revision")
-        scope = base
+            raise SystemExit(f"{stage}: 缺少可用 upstream/CI base，请用 --scope <base>...HEAD 指定")
+        scope = stage_default_scope(stage, base)
+
+    # base 从参数串里提取，供 clang-tidy/clang-format 算新增行。
+    base = scope_base(scope, root)
 
     args.scope = scope
     args.action = action
@@ -405,17 +435,14 @@ def _excluded(path: str, patterns: tuple[str, ...]) -> bool:
     return any(fnmatch.fnmatch(value, pattern) or value.startswith(pattern.rstrip("/") + "/") for pattern in patterns)
 
 
+def _scope_tokens(scope: str) -> list[str]:
+    """scope 参数串切成 git diff 的 token。"""
+    return shlex.split(scope) if scope else []
+
+
 def diff_args(ctx: Context) -> list[str]:
-    scope = normalize_scope(ctx.scope)
-    if scope == "staged":
-        return ["diff", "--cached"]
-    if scope == "branch":
-        return ["diff", f"{ctx.base}...HEAD"]
-    if scope == "worktree":
-        return ["diff", "HEAD"]
-    if scope == "HEAD":
-        scope = "HEAD^"
-    return ["diff", f"{scope}...HEAD"]
+    """scope 原样透传给 git diff。"""
+    return ["diff", *_scope_tokens(ctx.scope)]
 
 
 def changed(
@@ -426,21 +453,20 @@ def changed(
     ctx: Context | None = None,
     exclude: tuple[str, ...] = (),
 ) -> list[str]:
-    scope = normalize_scope(scope)
-    if scope == "HEAD":
-        scope = "HEAD^"
-    if scope == "all":
-        items = _names(root, ["ls-files"], patterns)
-    elif scope == "staged":
-        items = _names(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], patterns)
-    elif scope == "worktree":
-        items = _names(root, ["diff", "HEAD", "--name-only", "--diff-filter=ACMR"], patterns)
+    tokens = _scope_tokens(scope)
+    items = _names(root, ["diff", *tokens, "--name-only", "--diff-filter=ACMR"], patterns)
+    # 工作区相对某个 rev 的单参数 diff（如 HEAD、HEAD~1）需要补未跟踪文件。
+    # 三点/两点（提交间）和无 diff 参数的 --cached 不补。
+    revs = [t for t in tokens if not t.startswith("-")]
+    if len(revs) == 1 and "..." not in scope and ".." not in scope:
         items += _names(root, ["ls-files", "--others", "--exclude-standard"], patterns)
-    elif scope == "branch":
-        items = _names(root, ["diff", f"{base}...HEAD", "--name-only", "--diff-filter=ACMR"], patterns)
-    else:
-        items = _names(root, ["diff", f"{scope}...HEAD", "--name-only", "--diff-filter=ACMR"], patterns)
     return [item for item in items if (ctx is None or matches(item, ctx)) and not _excluded(item, exclude)]
+
+
+def all_files(ctx: Context, *patterns: str, exclude: tuple[str, ...] = ()) -> list[str]:
+    """全仓受管文件（git ls-files）——git diff 无法表达"全仓"，用独立 helper。"""
+    items = _names(ctx.root, ["ls-files"], patterns)
+    return [item for item in items if matches(item, ctx) and not _excluded(item, exclude)]
 
 
 def select(
@@ -451,7 +477,7 @@ def select(
     base: str | None = None,
     exclude: tuple[str, ...] = (),
 ) -> list[str]:
-    scope = normalize_scope(scope or ctx.scope)
+    scope = scope or ctx.scope
     base = ctx.base if base is None else base
     items = list(explicit) if explicit else changed(ctx.root, scope, base, *patterns, ctx=ctx, exclude=exclude)
     return [item for item in items if matches(item, ctx) and not _excluded(item, exclude)]

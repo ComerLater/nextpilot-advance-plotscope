@@ -56,7 +56,7 @@ if [ -z "$base" ]; then
     exit 1
 fi
 
-if ! bash "$ROOT/tools/ci/preflightcheck.sh" --stage push --scope "branch:${base}"; then
+if ! bash "$ROOT/tools/ci/preflightcheck.sh" --stage push --scope "${base}...HEAD"; then
     echo "[pre-push] 门禁失败：修完再推。确需绕过用 SKIP_PREFLIGHT=1 git push（不建议）。"
     exit 1
 fi
