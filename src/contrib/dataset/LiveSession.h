@@ -79,6 +79,16 @@ public:
     int connectUdp(const QString &host, quint16 port, const QStringList &parserIds, const QString &formatHint,
                    QString *err);
 
+    // 连接 TCP 端点。host 为空或 0.0.0.0 = 监听模式（等对方连入）；否则主动连。
+    // 与 UDP 同一出口：字节进 pipeline 扇出。templatePath 读成 parser options JSON。
+    int connectTcp(const QString &host, quint16 port, const QStringList &parserIds, const QString &templatePath,
+                   QString *err, QString *modeOut = nullptr);
+
+    // 连接串口（Linux/Unix termios + QSocketNotifier）。baud 为整数波特率。
+    // 非 Unix 平台返回 -1 并填"不支持"。
+    int connectSerial(const QString &device, int baud, const QStringList &parserIds, const QString &templatePath,
+                      QString *err);
+
     // 暂停/恢复接收（底层 socket 不关闭，只停 feed）。
     bool pause(int sourceId, bool paused);
     // 断开并移除会话（数据源与数据集按 removeSource 语义清理）。

@@ -8,6 +8,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui Network)
 # 目标文件，导致注册静默失效。
 add_library(ps_contrib_dataset OBJECT
     DataService.cpp DataService.h
+    DataDialogs.cpp DataDialogs.h
     DataContribution.cpp DataContribution.h
     DataTableEditorProvider.cpp DataTableEditorProvider.h
     DataTableEditorContribution.cpp DataTableEditorContribution.h

@@ -1254,3 +1254,35 @@ TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对
     data::setDataService(nullptr);
     delete service;
 }
+
+TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    auto *service = new data::DataService();
+    data::setDataService(service);
+
+    // TCP 监听模式：建源成功，mode=listen，会话存在。
+    QString err, mode;
+    const int sid = service->live().connectTcp(QStringLiteral("0.0.0.0"), 0, QStringList{QStringLiteral("csv")},
+                                               QString(), &err, &mode);
+    // 端口 0 被显式拒绝（与老 connectTcp 口径一致：端口必须有效）。
+    CHECK(sid < 0);
+    CHECK_FALSE(err.isEmpty());
+
+    const int sid2 = service->live().connectTcp(QStringLiteral("0.0.0.0"), 45678, QStringList{QStringLiteral("csv")},
+                                                QString(), &err, &mode);
+    CHECK(sid2 >= 0);
+    CHECK(mode == QStringLiteral("listen"));
+    CHECK(service->live().session(sid2) != nullptr);
+    CHECK(service->sources().get(sid2) != nullptr);
+    CHECK(service->live().disconnect(sid2));
+
+    // 串口：非法波特率拒绝（不依赖真实设备）。
+    const int sid3 = service->live().connectSerial(QStringLiteral("/dev/null"), 12345,
+                                                   QStringList{QStringLiteral("csv")}, QString(), &err);
+    CHECK(sid3 < 0);
+    CHECK_FALSE(err.isEmpty());
+
+    data::setDataService(nullptr);
+    delete service;
+}

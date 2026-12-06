@@ -1,10 +1,13 @@
 #include "DataExplorerContribution.h"
 
 #include "ChannelMime.h"
+#include "DataDialogs.h"
 #include "DataService.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "DerivedSeriesStore.h"
+#include "ParserCatalog.h"
+#include "ParserService.h"
 #include "LiveSession.h"
 #include "recording/RecordSessionManager.h"
 #include "recording/RecordingBackend.h"
@@ -865,7 +868,27 @@ QVariant executeDerive(const QVariantMap &args)
 }
 
 // data.filter：有状态过滤器编辑器入口（复用同一派生内核，结果只读叠加）。
-QVariant executeFilter(const QVariantMap &args) { return executeDerive(args); }
+// 无 filter 参数时弹重建的 FilterEditorDialog（算子选择 + 参数编辑）。
+QVariant executeFilter(const QVariantMap &args)
+{
+    QVariantMap useArgs = args;
+    if (args.value(QStringLiteral("filter")).toString().isEmpty())
+    {
+        const QString table = args.value(QStringLiteral("table")).toString();
+        const QString column = args.value(QStringLiteral("column")).toString();
+        QStringList ids;
+        for (const DeriveRecipe &r : kDeriveRecipes)
+            ids.append(QString::fromUtf8(r.id));
+        const auto picked = runFilterEditorDialog(QStringLiteral("%1.%2").arg(table, column), ids, nullptr);
+        if (!picked.accepted)
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
+        useArgs.insert(QStringLiteral("filter"), picked.filterId);
+        useArgs.insert(QStringLiteral("params"), picked.params);
+        if (!picked.name.isEmpty())
+            useArgs.insert(QStringLiteral("name"), picked.name);
+    }
+    return executeDerive(useArgs);
+}
 
 // data.state：整条通道游程编码成状态段（老面板「状态视图」）。状态值以派生序列
 // 承载（v 存离散状态码），画布可作顶部色带消费；同样不写回原始数据集。
@@ -947,8 +970,8 @@ QVariant executeDeriveRemove(const QVariantMap &args)
 // 实时连接：重建老 LiveConnectDialog，走命令面 + LiveSessionManager。
 // ---------------------------------------------------------------------------
 
-// data.live.connect：连接 UDP 端点。参数 host/port/format/parser（可选）。
-// 无参数时弹对话框收集（老 LiveConnectDialog 的 GUI，minimal 同样可建）。
+// data.live.connect：连接实时源（UDP/TCP/串口）。参数 url/parser/templatePath，
+// 或 host/port/format/parser。无端点参数时弹重建的 LiveConnectDialog 收集。
 QVariant executeLiveConnect(const QVariantMap &args)
 {
     auto *service = ::nextpilot::plotscope::data::dataService();
@@ -956,49 +979,74 @@ QVariant executeLiveConnect(const QVariantMap &args)
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
 
-    QString host = args.value(QStringLiteral("host")).toString();
-    int port = args.value(QStringLiteral("port"), -1).toInt();
-    QString format = args.value(QStringLiteral("format"), QStringLiteral("csv")).toString();
-    if (host.isEmpty() || port < 0)
+    QString url = args.value(QStringLiteral("url")).toString();
+    QStringList parsers = args.value(QStringLiteral("parser")).toStringList();
+    if (!parsers.isEmpty() && args.contains(QStringLiteral("parser")) &&
+        args.value(QStringLiteral("parser")).typeId() == QMetaType::QString)
+        parsers = QStringList{args.value(QStringLiteral("parser")).toString()};
+    QString templatePath = args.value(QStringLiteral("templatePath")).toString();
+
+    // 无 url 但有 host/port → 组 UDP/TCP url（脚本/命令面板路径）。
+    if (url.isEmpty() && args.contains(QStringLiteral("host")))
     {
-        // 交互入口：UDP 连接对话框。
-        QDialog dlg;
-        dlg.setWindowTitle(QStringLiteral("连接实时数据源（UDP）"));
-        auto *lay = new QFormLayout(&dlg);
-        auto *hostEdit = new QLineEdit(host.isEmpty() ? QStringLiteral("127.0.0.1") : host, &dlg);
-        auto *portSpin = new QSpinBox(&dlg);
-        portSpin->setRange(1, 65535);
-        portSpin->setValue(port > 0 ? port : 5600);
-        auto *formatCombo = new QComboBox(&dlg);
-        formatCombo->addItem(QStringLiteral("CSV"), QStringLiteral("csv"));
-        formatCombo->addItem(QStringLiteral("ULog"), QStringLiteral("ulg"));
-        formatCombo->addItem(QStringLiteral("JSON"), QStringLiteral("json"));
-        const int fmtIdx = formatCombo->findData(format);
-        if (fmtIdx >= 0)
-            formatCombo->setCurrentIndex(fmtIdx);
-        lay->addRow(QStringLiteral("主机"), hostEdit);
-        lay->addRow(QStringLiteral("端口"), portSpin);
-        lay->addRow(QStringLiteral("格式"), formatCombo);
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-        lay->addRow(buttons);
-        QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        if (dlg.exec() != QDialog::Accepted)
-            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
-        host = hostEdit->text().trimmed();
-        port = portSpin->value();
-        format = formatCombo->currentData().toString();
+        const QString transport = args.value(QStringLiteral("transport"), QStringLiteral("udp")).toString();
+        url = QStringLiteral("%1://%2:%3")
+                  .arg(transport, args.value(QStringLiteral("host")).toString())
+                  .arg(args.value(QStringLiteral("port"), 14550).toInt());
     }
 
-    QStringList parsers = args.value(QStringLiteral("parser")).toStringList();
+    // 交互入口：重建的 LiveConnectDialog（UDP/TCP/串口 + 解析器 + 模板）。
+    if (url.isEmpty())
+    {
+        const QStringList parserIds =
+            context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : parser::ParserService::ids();
+        const auto picked = runLiveConnectDialog(parserIds, nullptr);
+        if (!picked.accepted)
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
+        url = picked.url;
+        parsers = QStringList{picked.parser};
+        templatePath = picked.templatePath;
+    }
+
+    // 按 scheme 分发到对应后端。
+    const int scheme = url.indexOf(QStringLiteral("://"));
+    const QString transport = scheme > 0 ? url.left(scheme).toLower() : QStringLiteral("udp");
+    const QString rest = scheme > 0 ? url.mid(scheme + 3) : url;
     QString err;
-    const int sourceId = service->live().connectUdp(host, static_cast<quint16>(port), parsers, format, &err);
+    int sourceId = -1;
+    if (transport == QStringLiteral("udp"))
+    {
+        const int colon = rest.lastIndexOf(QLatin1Char(':'));
+        const QString host = colon > 0 ? rest.left(colon) : rest;
+        const quint16 port = static_cast<quint16>(colon > 0 ? rest.mid(colon + 1).toInt() : 14550);
+        const QString format = args.value(QStringLiteral("format"), QStringLiteral("csv")).toString();
+        sourceId = service->live().connectUdp(host, port, parsers, format, &err);
+    }
+    else if (transport == QStringLiteral("tcp"))
+    {
+        const int colon = rest.lastIndexOf(QLatin1Char(':'));
+        const QString host = colon > 0 ? rest.left(colon) : rest;
+        const quint16 port = static_cast<quint16>(colon > 0 ? rest.mid(colon + 1).toInt() : 0);
+        QString mode;
+        sourceId = service->live().connectTcp(host, port, parsers, templatePath, &err, &mode);
+    }
+    else if (transport == QStringLiteral("serial"))
+    {
+        const int colon = rest.lastIndexOf(QLatin1Char(':'));
+        const QString dev = colon > 0 ? rest.left(colon) : rest;
+        const int baud = colon > 0 ? rest.mid(colon + 1).toInt() : 115200;
+        sourceId = service->live().connectSerial(dev, baud, parsers, templatePath, &err);
+    }
+    else
+        err = QStringLiteral("不支持的传输协议: %1").arg(transport);
+
     if (sourceId < 0)
     {
         QMessageBox::warning(nullptr, QStringLiteral("连接失败"), err);
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
     }
-    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sourceId"), sourceId}};
+    return QVariantMap{
+        {QStringLiteral("ok"), true}, {QStringLiteral("sourceId"), sourceId}, {QStringLiteral("url"), url}};
 }
 
 // data.live.stats：实时会话快照（老面板 updateLiveStatus）。

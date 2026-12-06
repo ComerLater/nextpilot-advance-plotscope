@@ -1,7 +1,9 @@
 #include "DataLoadContribution.h"
 
+#include "DataDialogs.h"
 #include "DataService.h"
 #include "Dataset.h"
+#include "ParserCatalog.h"
 #include "ParserService.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
@@ -138,14 +140,20 @@ void DataLoadContribution::registerCommands()
     if (loadToken)
         m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(loadToken)));
 
-    // data.load.pick：弹文件对话框选文件后走 data.load（GUI 入口；headless 不会被触发）。
+    // data.load.pick：1:1 重建老 ImportDialog（格式选择/后缀嗅探/解析选项/文件预览），
+    // 收集 path/format/options 后走 data.load（与 CLI/脚本同路径，headless 不会触发）。
     auto pickHandler = [this](const QVariantMap &) -> QVariant {
         QWidget *parent = QApplication::activeWindow();
-        const QString path = QFileDialog::getOpenFileName(parent, QStringLiteral("打开数据文件"));
-        if (path.isEmpty())
+        const QStringList parserIds = parser::ParserService::ids();
+        const auto picked = contrib::data::runImportDialog(parserIds, QString(), parent);
+        if (!picked.accepted)
             return QVariant(false);
         QVariantMap args;
-        args.insert(QStringLiteral("path"), path);
+        args.insert(QStringLiteral("path"), picked.path);
+        if (!picked.format.isEmpty())
+            args.insert(QStringLiteral("format"), picked.format);
+        if (!picked.optionsJson.isEmpty())
+            args.insert(QStringLiteral("options"), picked.optionsJson);
         return m_commands ? m_commands->executeCommand(QString::fromLatin1(kCmdLoad), args) : QVariant(false);
     };
     auto pickToken =
