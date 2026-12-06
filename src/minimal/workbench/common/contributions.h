@@ -16,6 +16,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -43,6 +44,14 @@ public:
 
 namespace nextpilot::plotscope::workbench {
 
+// 对位 VSCode `IWorkbenchContributionSignature<Services>`（contributions.ts:109）：
+// `new (...services) => IWorkbenchContribution`。C++ 无装饰器 DI，以工厂 callable
+// 承载"构造签名"：入参 ServicesAccessor 即注入点，返回构造好的贡献实例（转移所有权）。
+// 直接传 callable，不再用 SyncDescriptor 包装（SyncDescriptor 在基准只用于 view 的
+// ctorDescriptor，不用于 workbench contribution 注册面）。
+using WorkbenchContributionCtor =
+    std::function<IWorkbenchContribution *(const nextpilot::plotscope::instantiation::ServicesAccessor &)>;
+
 // 对位 VSCode `IWorkbenchContributionsRegistry`：按阶段登记/实例化同进程贡献。
 class IWorkbenchContributionsRegistry
 {
@@ -51,10 +60,8 @@ public:
 
     // 对位 VSCode `registerWorkbenchContribution2(id, ctor, phase)`：id 是贡献的稳定身份，
     // 重复 id 拒绝登记并返回 false；诊断按 id 定位，不靠 phase 猜。
-    virtual bool registerWorkbenchContribution(
-        const QString &id,
-        const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
-        LifecyclePhase phase) = 0;
+    virtual bool registerWorkbenchContribution(const QString &id, WorkbenchContributionCtor ctor,
+                                               WorkbenchPhase phase) = 0;
 
     virtual void instantiate(nextpilot::plotscope::instantiation::InstantiationService &services,
                              LifecyclePhase phase) = 0;
@@ -67,15 +74,13 @@ namespace nextpilot::plotscope::workbench {
 // 对位 VSCode `registerWorkbenchContribution2(id, ctor, phase)`：进程级登记面，
 // 各 Workbench 组合根 的注册表在构造时复制这份清单。贡献实现随宿主编译/链接，
 // 不需要产品入口逐个 include 或传回调。
-void registerWorkbenchContribution2(
-    const QString &id, const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
-    LifecyclePhase phase);
+void registerWorkbenchContribution2(const QString &id, WorkbenchContributionCtor ctor, WorkbenchPhase phase);
 
 // 进程级登记的贡献清单（只读）：id + phase，按登记顺序。诊断用，不实例化任何贡献。
 struct WorkbenchContributionInfo
 {
     QString id;
-    LifecyclePhase phase = LifecyclePhase::Starting;
+    WorkbenchPhase phase = WorkbenchPhase::BlockStartup;
 };
 QList<WorkbenchContributionInfo> registeredWorkbenchContributions();
 
@@ -96,10 +101,8 @@ public:
     WorkbenchContributionsRegistry();
     ~WorkbenchContributionsRegistry() override;
 
-    bool registerWorkbenchContribution(
-        const QString &id,
-        const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
-        LifecyclePhase phase) override;
+    bool registerWorkbenchContribution(const QString &id, WorkbenchContributionCtor ctor,
+                                       WorkbenchPhase phase) override;
     void instantiate(nextpilot::plotscope::instantiation::InstantiationService &services,
                      LifecyclePhase phase) override;
 
@@ -113,8 +116,8 @@ private:
     struct Entry
     {
         QString id;
-        std::shared_ptr<const nextpilot::plotscope::instantiation::IDescriptor> descriptor;
-        LifecyclePhase phase = LifecyclePhase::Starting;
+        WorkbenchContributionCtor ctor;
+        WorkbenchPhase phase = WorkbenchPhase::BlockStartup;
         bool instantiated = false;
     };
 

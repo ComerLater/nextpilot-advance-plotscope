@@ -72,9 +72,9 @@
 
 ## 壳内功能怎么登记
 
-- 行为型内置：`core.settings`、`core.workbench.files` 走 `IWorkbenchContributionsRegistry::registerWorkbenchContribution(id, descriptor, phase)`；`initialize()` 自己 `declare()` 并注册 provider，`dispose()` 自己撤销。
+- 行为型内置：`core.settings`、`core.workbench.files` 走 `IWorkbenchContributionsRegistry::registerWorkbenchContribution(id, ctor, phase)`；`initialize()` 自己 `declare()` 并注册 provider，`dispose()` 自己撤销。
 - 声明型内置：`core.workbench.shell`、`core.workbench` 走 `registerBuiltinExtension(description, factory)`；manifest 的 `contributes` 由 binder 挂载。
-- 进程级登记用 `registerWorkbenchContribution2(id, descriptor, phase)`；重复 id 拒绝，诊断带 id。
+- 进程级登记用 `registerWorkbenchContribution2(id, ctor, phase)`；`ctor` 是 `WorkbenchContributionCtor`（入参 ServicesAccessor 的工厂 callable，对位 VSCode 构造签名），`phase` 用 `WorkbenchPhase`。重复 id 拒绝，诊断带 id。
 
 ## 守卫
 

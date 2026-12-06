@@ -30,24 +30,17 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     if (!m_registry)
         return;
 
-    workbench::IExtensionContributions doc;
     workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("Plot");
+    editor.owner = QString::fromLatin1(kOwner);
     workbench::ContributedEditorSelector selector;
     selector.filenamePattern = QString::fromLatin1(kFilenamePattern);
     editor.selector.append(selector);
     editor.priority = 10;
-    doc.customEditors.append(editor);
-
-    if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
-        qWarning() << "[PlotEditorContribution] customEditor 声明失败";
-    else
-        m_registry->declare(doc, QString::fromLatin1(kOwner));
 
     m_provider = std::make_unique<PlotEditorProvider>(theme);
-    m_registration =
-        m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+    m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 绘图语义色：工作台 contrib 直接 registerColor（对位 VSCode debug/testing/chat
     // 内置贡献），不经 toolbox contributes，也不撞 registerExtension 守卫。
@@ -72,8 +65,6 @@ void PlotEditorContribution::dispose()
         m_registration->dispose();
     m_registration.reset();
     m_provider.reset();
-    if (m_registry)
-        m_registry->undeclare(QString::fromLatin1(kOwner));
 }
 
 // 绘图 Ribbon：VSCode 1:1 契约——
@@ -365,9 +356,8 @@ struct PlotPageContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.plot"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) { return new plot::PlotEditorContribution(a); }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) { return new plot::PlotEditorContribution(a); },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const PlotPageContributionRegistrar g_plotPageContributionRegistered;

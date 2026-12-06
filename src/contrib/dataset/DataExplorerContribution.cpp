@@ -244,11 +244,10 @@ struct DataExplorerContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.dataExplorer"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    return std::make_unique<contrib::data::DataExplorerContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                return std::make_unique<contrib::data::DataExplorerContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const DataExplorerContributionRegistrar g_dataExplorerContributionRegistered;

@@ -7,7 +7,7 @@
 > 工作台壳在 `src/minimal`；Workbench Contribution 在 `src/contrib`；官方内置 Extension 在 `src/toolbox`（legacy）；第三方 Extension 规划在 `src/plugin`。
 > ADS 承载 docking、SARibbon 承载顶部 ribbon，保持现有实现，不按 VSCode 的 grid/titlebar 替换。
 >
-> **文档状态**：§5 与 §8 描述现行机制；§3–§4、§6–§7 保留业务设计意图，当前构建尚未包含其中的模块，接回时按 `src/contrib` / `src/toolbox` 契约重写，不能把存档当现状。
+> **文档状态**：§5、§8、§9 描述现行机制；§2 是立项需求推导记录，§3–§4、§6–§7 保留业务设计意图，当前构建尚未包含其中的模块，接回时按 `src/contrib` / `src/toolbox` 契约重写，不能把存档当现状。
 >
 > 边界由 configure 期守卫 `cmake/ArchitectureContractGuard.cmake`、`cmake/LayerContractGuard.cmake`、`cmake/ArchitectureGuard.cmake` 与 `cmake/WorkbenchLinkGuard.cmake` 强制。四类功能单元的前缀、层号、include 与登记规则只有一份机器真源 `tools/ci/architecture_contract.py`；规则只加严，不为绕过而加豁免。
 
@@ -82,6 +82,9 @@ gui_main
 下面每一条架构决策，都由这条流程或你列出的六条需求推出。
 
 ## 2. 需求 → 架构约束
+
+下表是立项时的需求推导记录，其中意图管道、录制/回放、AppContext 等约束已随
+工作台贡献改造退役；现行机制以 §5（贡献）、§8（分层）、§9（命令与贡献分发）为准。
 
 | 你的需求                                     | 架构约束                                             | 推论                                                         |
 | -------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------ |
@@ -912,20 +915,21 @@ CMake 保证 CLI 只链 headless 那一半：`ldd` 验证 CLI 与 headless 测�
 
 1. **外壳不 include 任何 views/ 下的头文件**。MainWindow 从 201 行降到 117 行，
    且对视图类的引用数为 **0**。
-2. **视图之间靠 AppContext 的共享状态协作，不是互相引用**：
+2. **视图之间靠数据中枢的共享状态协作，不是互相引用**：
 
 ```text
-数据集树双击 ──▶ AppContext.setActiveChannel(数据��, 表, 列)
-                            │（共享状态，星形）
-                            ▼
-                  绘图视图订阅 activeChannelChanged
+数据集树双击 ──▶ data.table.open 命令 ──▶ openEditor(dataset:/<id>/<table>)
                             │
                             ▼
-                  走意图层 plot.channel 取像素数据 ──▶ 画布
+                  表格编辑器从 DataService 的注册表取数据集/表
+                            │
+                            ▼
+                  DataTableModel 按页懒加载 kernel typed 列 ──▶ 表格
 ```
 
-于是数据集树**不认识**绘图视图，绘图视图也**不认识**数据集树。
-加第三个视图（比如"频谱面板"）时，它只要订阅同一个信号即可，
+数据集树**不认识**表格编辑器，只按 id/表名打开资源；编辑器**不认识**树，
+只从数据中枢按资源取数。两者都订阅注册表的 `datasetAdded` / `datasetRemoved`
+随数据增删刷新。加第三个视图时只要订阅同一组信号、按资源打开，
 **谁都不用改**。若改成视图间直接调用，就成了网状结构，加一个视图要改多个文件。
 
 ### 6.2 视图层声明 + provider 装配
@@ -1254,47 +1258,33 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 | `ps_statusbar` / `ps_actions`                             | 状态栏与工作台动作                             | 壳内实现，不给业务直接持有                        |
 | `ps_workbench_browser` / `ps_workbench_theme`             | Parts、Layout、Workbench、主题渲染             | 不链任何 `ps_contrib_*`；ADS/SARibbon 保持现状    |
 
-## 9. 统一意图管道
+## 9. 命令与贡献分发
 
-所有前端的所有请求，最终都是一个 `Intent{op, params}`，交给同一个执行器。
-GUI 点击、CLI 命令、脚本调用**走同一条路**，因此可录制、可回放、行为一致。
+所有前端入口走同一条命令表：GUI 点击、CLI 命令、脚本调用经
+`CommandsRegistry.registerCommand(id, handler)` 注册，`ICommandService.executeCommand`
+统一分发。命令 handler 是 C++ 可调用对象，按 id 取最近注册的一条执行；
+菜单项 `MenuRegistry.appendMenuItem` 以 command id 挂到 Ribbon/命令面板，
+二者都返回 `IDisposable`，由持有方在 dispose 时精确撤销。
 
-关键 op（按领域划分，模块各自认领，宿主保管系统面）：
+命令元数据（title/category/icon/shortcut）在 C++ 侧随命令注册一并登记
+（SARibbon 承载豁免，见 `vscode-alignment.md` §3.1）；本仓无 package.json，
+不把声明拆成独立扩展点文档。工作区状态变化经 Qt 信号（`datasetAdded` /
+`datasetRemoved` 等）广播，视图订阅信号自行刷新，不经全局意图执行器。
 
-```text
-data.load / data.reload / data.export / data.recent / data.clearCache   （宿主系统面）
-data.connect / data.record.* / data.workspace.* / data.cache / data.derive / data.transform
-plot.*            （plot 模块：画布、曲线、导出、视图状态）
-script.*          （script 模块：Lua 执行、工作台、调试）
-settings.* / theme.*
-analysis.*
-report.*
-ai.status / ai.tools.list / ai.tool.call   （MCP 桥消费）
-```
+### data.\* 宿主级命令：只搬有底层支撑的能力
 
-`IntentResult` 必须可序列化 → GUI 操作能录成 Job、脚本能回放同一序列。
+数据加载与派生操作（`data.load` / `data.dataset.*` / `data.table.open`）是宿主级
+命令，由 `DataContribution` 在工作台 `BlockStartup` 阶段注册：
 
-### data.\* 系统级意图：归口宿主，只搬有底层支撑的能力
-
-数据加载与派生操作（`data.load` / `data.reload` / `data.export` / `data.recent` /
-`data.clearCache`）都是**宿主级 handler**，不归属可卸载模块——因为它们要访问
-宿主持有的 `AppContext`（repo / sources / settings / pipeline）。所有 data 意图
-集中在宿主一处，模块装卸不影响，也不建第二条路径。
+| 命令                                | 归属                | 底层支撑                                         |
+| ----------------------------------- | ------------------- | ------------------------------------------------ |
+| `data.load`                         | `core.dataLoad`     | `IngestOrchestrator` 按格式嗅探 + 扇出解析器落库 |
+| `data.load.pick`                    | `core.dataLoad`     | `QFileDialog` 选路径后转 `data.load`             |
+| `data.dataset.add/clear/list/count` | `core.data`         | `DataService` 进程级 `DatasetRegistry`           |
+| `data.table.open`                   | `core.dataExplorer` | 按 `dataset:/<id>/<table>` 打开 customEditor     |
 
 铁律：**只实现底层有 API 支撑的能力，不造点了没反应的空按钮。**
-
-| 命令                           | 归属                                                                                            | 底层支撑                                               |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `file.open` / `data.quickOpen` | `data.load`（已有）+ 开始页 `app.action.openData`（DataModule 贡献到工作台声明的 home.data 组） | 格式驱动 + 摄取管道                                    |
-| `data.reload`                  | `data.reload`（宿主）                                                                           | `sources` + `data.load`，**稳定 id 保持数据集不换 id** |
-| `data.exportSnapshot`          | `data.export`（宿主）                                                                           | `Dataset::channel` 有界取数写 CSV                      |
-| `data.recent`                  | `data.recent`（宿主）+ `data.load` 成功自动记入                                                 | `SettingsStore` 持久化                                 |
-| `data.clearCache`              | `data.clearCache`（宿主）                                                                       | `.psc` 缓存路径约定                                    |
-| `layout.save/restore`          | 已有 `plot.layout.save/load`                                                                    | —                                                      |
-| `protocol.inspect`             | 领域面板 `toolbox/<域>/gui/`（非 data 意图）                                                    | —                                                      |
-
-`DataModule.onAttach` 只把这些能力声明成 ribbon"数据"组的 action（纯数据，
-绑真实 commandId），不自己实现、不碰 Widgets——headless/CLI 同样能执行这些意图。
+录制/回放依赖已退役的门面，按铁律不支持，源码已物理删除。
 
 ### 9.x 绘图贡献（ps_contrib_plot）功能搬迁与契约豁免
 
@@ -1412,8 +1402,8 @@ L0  foundation                     事件 / 常量（INTERFACE，无状态；Res
      ↑
 L1  机制能力库                      base/browser 控件库 · instantiation · commands · theme
                                     configuration · log · product
-                                    + contrib/*/common 下的 dataset / recording / protocol
-                                      parser / intent / business_registry / uischema
+                                    + contrib/*/common 下的 dataset / protocol
+                                      parser / business_registry / uischema
                                       uischema_widgets / fastplot / arrow
      ↑
 L2  ——（空缺）                     原 core 过渡层已删除，编号保留以免历史引用断裂

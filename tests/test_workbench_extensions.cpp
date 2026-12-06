@@ -107,9 +107,8 @@ const bool g_globalProbeRegistered = []() {
     using namespace nextpilot::plotscope;
     workbench::registerWorkbenchContribution2(
         QStringLiteral("test.global.probe"),
-        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-            [](const instantiation::ServicesAccessor &) { return new GlobalProbe(&g_globalProbeInitialized); }),
-        workbench::LifecyclePhase::Starting);
+        [](const instantiation::ServicesAccessor &) { return new GlobalProbe(&g_globalProbeInitialized); },
+        workbench::WorkbenchPhase::BlockStartup);
     return true;
 }();
 
@@ -151,30 +150,24 @@ int main(int argc, char *argv[])
     bool readySawViews = false;
     CHECK(contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
-            return new PhaseProbe(a, &startingStarts, &startingSawViews);
-        }),
-        LifecyclePhase::Starting));
+        [&](const instantiation::ServicesAccessor &a) { return new PhaseProbe(a, &startingStarts, &startingSawViews); },
+        WorkbenchPhase::BlockStartup));
     CHECK(!contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.starting"),
-        SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
-            return new PhaseProbe(a, &startingStarts, &startingSawViews);
-        }),
-        LifecyclePhase::Starting));
+        [&](const instantiation::ServicesAccessor &a) { return new PhaseProbe(a, &startingStarts, &startingSawViews); },
+        WorkbenchPhase::BlockStartup));
     CHECK(!contributions->registerWorkbenchContribution(
-        QString(), SyncDescriptor<IWorkbenchContribution>([&](const instantiation::ServicesAccessor &a) {
-            return new PhaseProbe(a, &startingStarts, &startingSawViews);
-        }),
-        LifecyclePhase::Starting));
+        QString(),
+        [&](const instantiation::ServicesAccessor &a) { return new PhaseProbe(a, &startingStarts, &startingSawViews); },
+        WorkbenchPhase::BlockStartup));
     const auto diagnostics = static_cast<WorkbenchContributionsRegistry *>(contributions)->diagnostics();
     CHECK(diagnostics.join(QStringLiteral("\n"))
               .contains(QStringLiteral("duplicate contribution id test.phase.starting")));
     CHECK(diagnostics.join(QStringLiteral("\n")).contains(QStringLiteral("contribution id is empty")));
     CHECK(contributions->registerWorkbenchContribution(
         QStringLiteral("test.phase.ready"),
-        SyncDescriptor<IWorkbenchContribution>(
-            [&](const instantiation::ServicesAccessor &a) { return new ReadyProbe(a, &readyCount, &readySawViews); }),
-        LifecyclePhase::Ready));
+        [&](const instantiation::ServicesAccessor &a) { return new ReadyProbe(a, &readyCount, &readySawViews); },
+        WorkbenchPhase::BlockRestore));
 
     // 外部扩展不允许借用 core/app 命名空间；入口在 startup 前就拒绝。
     IExtensionDescription reserved;

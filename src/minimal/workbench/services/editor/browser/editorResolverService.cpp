@@ -74,6 +74,47 @@ void EditorResolverService::undeclare(const QString &owner)
             m_editors.removeAt(i);
 }
 
+std::unique_ptr<IDisposable> EditorResolverService::registerEditor(const IWebviewEditor &editor,
+                                                                   CustomTextEditorProvider *provider)
+{
+    // 对位 VSCode `registerEditor(globPattern, editorInfo, options, factoryObject): IDisposable`：
+    // 一次调用完成 selector 声明 + provider 注册，返回句柄精确撤销这一条。
+    const QString &viewType = editor.viewType;
+    if (viewType.isEmpty() || provider == nullptr || editor.selector.isEmpty())
+        return nullptr;
+    // viewType 跨 owner 全局唯一：已声明或已注册一律拒（承载基准的 throw）。
+    if (!editorOwner(viewType).isEmpty() || m_providers.contains(viewType))
+        return nullptr;
+
+    IWebviewEditor declared = editor;
+    declared.owner = editor.owner.isEmpty() ? viewType : editor.owner;
+    m_editors.append(declared);
+    m_providers.insert(viewType, ProviderEntry{provider, declared.owner, false});
+
+    class Handle final : public IDisposable
+    {
+    public:
+        Handle(EditorResolverService *reg, QString viewType) : m_reg(reg), m_viewType(std::move(viewType)) {}
+        void dispose() override
+        {
+            if (m_reg && !m_viewType.isEmpty())
+            {
+                m_reg->m_providers.remove(m_viewType);
+                for (int i = m_reg->m_editors.size() - 1; i >= 0; --i)
+                    if (m_reg->m_editors.at(i).viewType == m_viewType)
+                        m_reg->m_editors.removeAt(i);
+                m_viewType.clear();
+            }
+        }
+
+    private:
+        EditorResolverService *m_reg;
+        QString m_viewType;
+    };
+    return std::make_unique<Handle>(this, viewType);
+}
+
+// 扩展点解析路径：声明已由 declare 写入，这里仅为该 viewType 挂 provider。
 std::unique_ptr<IDisposable>
 EditorResolverService::registerEditor(const QString &viewType, CustomTextEditorProvider *provider, const QString &owner)
 {

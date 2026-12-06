@@ -38,10 +38,10 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     if (!m_registry)
         return;
 
-    workbench::IExtensionContributions doc;
     workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("Scintilla Text Editor");
+    editor.owner = QString::fromLatin1(kOwner);
     // .py/.lua 都由 Scintilla 接管；Lua lexer 由 Lexilla 提供（高亮/折叠/缩进）。
     workbench::ContributedEditorSelector pySelector;
     pySelector.filenamePattern = QStringLiteral("*.py");
@@ -50,13 +50,6 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     luaSelector.filenamePattern = QStringLiteral("*.lua");
     editor.selector.append(luaSelector);
     editor.priority = kPriority;
-    doc.customEditors.append(editor);
-
-    // customEditor 声明统一范式：先 validate 再 declare，失败不留半挂载。
-    if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
-        qWarning() << "[ScintillaEditorContribution] customEditor 声明失败";
-    else
-        m_registry->declare(doc, QString::fromLatin1(kOwner));
 
     // 光标位置项：对位 VSCode editorStatus 贡献的全局项——addEntry(entry, id, alignment) 注册一次。
     // 原实现走具体类 StatusbarService::registerSpec（外壳实现），现改公开接口 addEntry：
@@ -75,8 +68,7 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
     auto *debug = accessor.get(workbench::Extensions::DebugService);
     m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug);
-    m_registration =
-        m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+    m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 对位 VSCode `editor.action.toggleWordWrap`（workbench/contrib/codeEditor/browser/toggleWordWrap.ts:55）：
     // 作用于当前聚焦的 Scintilla 编辑器；handler 现取焦点，不捕获构造期对象。
@@ -108,8 +100,6 @@ void ScintillaEditorContribution::dispose()
     // 撤销 addEntry 登记的项（dispose 内部 deleteLater，不重复 delete）。
     if (m_cursorEntry)
         m_cursorEntry->dispose();
-    if (m_registry)
-        m_registry->undeclare(QString::fromLatin1(kOwner));
 }
 
 } // namespace nextpilot::plotscope::scintillaeditor
@@ -127,14 +117,13 @@ struct ScintillaEditorContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.scintillaEditor"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    // make_unique 内的 new 由 std 管理异常语义，
-                    // 避免 clang-tidy 23 的 unhandled-exception-at-new；
-                    // release 后裸指针交回 descriptor factory，语义不变。
-                    return std::make_unique<scintillaeditor::ScintillaEditorContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                // make_unique 内的 new 由 std 管理异常语义，
+                // 避免 clang-tidy 23 的 unhandled-exception-at-new；
+                // release 后裸指针交回 descriptor factory，语义不变。
+                return std::make_unique<scintillaeditor::ScintillaEditorContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const ScintillaEditorContributionRegistrar g_scintillaEditorContributionRegistered;

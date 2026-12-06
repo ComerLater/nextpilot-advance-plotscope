@@ -219,11 +219,10 @@ struct DataLoadContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.dataLoad"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    return std::make_unique<contrib::data::DataLoadContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                return std::make_unique<contrib::data::DataLoadContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const DataLoadContributionRegistrar g_dataLoadContributionRegistered;

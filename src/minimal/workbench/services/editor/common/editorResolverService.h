@@ -46,8 +46,16 @@ public:
     virtual QStringList declaredOwners() const = 0;
     virtual QString editorOwner(const QString &viewType) const = 0;
 
-    // 对位 `IEditorResolverService.registerEditor`：owner 必须等于该 viewType 的声明者
-    //（防冒名），未声明一律拒；返回句柄，dispose 即撤该条。
+    // 对位 VSCode `registerEditor(globPattern, editorInfo, options, factoryObject): IDisposable`
+    //（editorResolverService.ts:419-424）：一次调用完成 selector 声明 + provider 注册，
+    // 返回 IDisposable 精确撤销该条。C++ 承载：editorInfo 的 id/label/priority/selector
+    // 合入 IWebviewEditor；factoryObject 的 createEditorInput 由 CustomTextEditorProvider 承载
+    //（QWidget 工厂对位 VSCode 的 EditorInput 工厂，语言差异）。
+    // viewType 跨 owner 全局唯一；与既有声明冲突返回 nullptr（承载基准 throw）。
+    virtual std::unique_ptr<base::IDisposable> registerEditor(const IWebviewEditor &editor,
+                                                              CustomTextEditorProvider *provider) = 0;
+    // 重载：声明已由扩展点 declare 写入时，仅为该 viewType 挂 provider（扩展点解析路径用）。
+    // owner 必须等于声明者，防冒名；返回 IDisposable 只撤 provider 注册，不动声明。
     virtual std::unique_ptr<base::IDisposable>
     registerEditor(const QString &viewType, CustomTextEditorProvider *provider, const QString &owner) = 0;
     // 对位 `getEditors(resource)` 的注册面：按 viewType 取 provider（未注册返回 nullptr）。

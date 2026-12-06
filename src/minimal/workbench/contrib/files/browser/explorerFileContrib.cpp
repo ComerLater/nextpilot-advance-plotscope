@@ -95,12 +95,12 @@ struct FileExplorerContributionRegistration
 {
     FileExplorerContributionRegistration()
     {
-        registerWorkbenchContribution2(fileExplorerOwner(),
-                                       nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
-                                           [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new ExplorerViewletViewsContribution(a);
-                                           }),
-                                       LifecyclePhase::Starting);
+        registerWorkbenchContribution2(
+            fileExplorerOwner(),
+            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
+                return new ExplorerViewletViewsContribution(a);
+            },
+            WorkbenchPhase::BlockStartup);
     }
 };
 const FileExplorerContributionRegistration g_fileExplorerContributionRegistration;

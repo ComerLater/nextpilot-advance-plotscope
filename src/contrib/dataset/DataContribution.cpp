@@ -90,9 +90,18 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     ownerStack().append(m_serviceOwner.get());
     setDataService(m_serviceOwner.get());
 
-    registerCommands();
-    registerRibbon();
-    registerStatusbar();
+    // 注册失败时构造抛异常，析构不会执行；回滚栈与全局，避免残留悬垂指针。
+    try
+    {
+        registerCommands();
+        registerRibbon();
+        registerStatusbar();
+    }
+    catch (...)
+    {
+        unregister();
+        throw;
+    }
 }
 
 DataContribution::~DataContribution() { unregister(); }
@@ -231,11 +240,10 @@ struct DataContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.data"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    return std::make_unique<contrib::data::DataContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                return std::make_unique<contrib::data::DataContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const DataContributionRegistrar g_dataContributionRegistered;

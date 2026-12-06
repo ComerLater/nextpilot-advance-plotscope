@@ -276,11 +276,10 @@ struct ScriptDebugContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.scriptDebug"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    return std::make_unique<contrib::scripting::ScriptDebugContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                return std::make_unique<contrib::scripting::ScriptDebugContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const ScriptDebugContributionRegistrar g_scriptDebugContributionRegistered;

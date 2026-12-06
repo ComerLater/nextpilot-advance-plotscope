@@ -16,8 +16,8 @@ namespace {
 struct WorkbenchContribution2
 {
     QString id;
-    nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> descriptor;
-    LifecyclePhase phase = LifecyclePhase::Starting;
+    WorkbenchContributionCtor ctor;
+    WorkbenchPhase phase = WorkbenchPhase::BlockStartup;
 };
 
 std::vector<WorkbenchContribution2> &registeredWorkbenchContributions2()
@@ -29,11 +29,9 @@ std::vector<WorkbenchContribution2> &registeredWorkbenchContributions2()
 
 } // namespace
 
-void registerWorkbenchContribution2(
-    const QString &id, const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
-    LifecyclePhase phase)
+void registerWorkbenchContribution2(const QString &id, WorkbenchContributionCtor ctor, WorkbenchPhase phase)
 {
-    registeredWorkbenchContributions2().push_back(WorkbenchContribution2{id, descriptor, phase});
+    registeredWorkbenchContributions2().push_back(WorkbenchContribution2{id, std::move(ctor), phase});
 }
 
 QList<WorkbenchContributionInfo> registeredWorkbenchContributions()
@@ -56,7 +54,7 @@ ContributionDiagnostic buildContributionDiagnostic()
     for (const WorkbenchContribution2 &entry : registeredWorkbenchContributions2())
     {
         out.lines << QStringLiteral("workbenchContribution %1 phase=%2")
-                         .arg(entry.id, QString::number(static_cast<int>(entry.phase)));
+                         .arg(entry.id, QString::number(static_cast<int>(toLifecyclePhase(entry.phase))));
         if (!kShellOwners.contains(entry.id))
             ++out.businessOwners;
     }
@@ -67,7 +65,7 @@ WorkbenchContributionsRegistry::WorkbenchContributionsRegistry()
 {
     // 每个工作台实例拿同一份进程级清单；重复 id 仍由 registerWorkbenchContribution 拒绝。
     for (const WorkbenchContribution2 &entry : registeredWorkbenchContributions2())
-        registerWorkbenchContribution(entry.id, entry.descriptor, entry.phase);
+        registerWorkbenchContribution(entry.id, entry.ctor, entry.phase);
 }
 
 WorkbenchContributionsRegistry::~WorkbenchContributionsRegistry() { disposeAll(); }
@@ -97,31 +95,31 @@ void WorkbenchContributionsRegistry::disposeAll()
         entry.instantiated = false;
 }
 
-bool WorkbenchContributionsRegistry::registerWorkbenchContribution(
-    const QString &id, const nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution> &descriptor,
-    LifecyclePhase phase)
+bool WorkbenchContributionsRegistry::registerWorkbenchContribution(const QString &id, WorkbenchContributionCtor ctor,
+                                                                   WorkbenchPhase phase)
 {
     // VSCode 以 id 区分贡献；同 id 重复登记会让 initialize 跑两遍（provider/命令双份），
     // 这里先到先得，后到直接拒绝并留下诊断。
     if (id.isEmpty())
     {
-        m_diagnostics.append(QStringLiteral("contribution id is empty (phase=%1)").arg(static_cast<int>(phase)));
+        m_diagnostics.append(
+            QStringLiteral("contribution id is empty (phase=%1)").arg(static_cast<int>(toLifecyclePhase(phase))));
         return false;
     }
     for (const Entry &existing : m_entries)
     {
         if (existing.id == id)
         {
-            m_diagnostics.append(
-                QStringLiteral("duplicate contribution id %1 (phase=%2)").arg(id).arg(static_cast<int>(phase)));
+            m_diagnostics.append(QStringLiteral("duplicate contribution id %1 (phase=%2)")
+                                     .arg(id)
+                                     .arg(static_cast<int>(toLifecyclePhase(phase))));
             return false;
         }
     }
 
     Entry entry;
     entry.id = id;
-    entry.descriptor =
-        std::make_shared<nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>>(descriptor);
+    entry.ctor = std::move(ctor);
     entry.phase = phase;
     m_entries.push_back(std::move(entry));
     return true;
@@ -136,15 +134,14 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
     // 追加登记时 vector 可能扩容，引用会失效。
     for (std::size_t i = 0; i < m_entries.size(); ++i)
     {
-        if (m_entries[i].instantiated || m_entries[i].phase != phase)
+        if (m_entries[i].instantiated || toLifecyclePhase(m_entries[i].phase) != phase)
             continue;
 
-        auto descriptor = m_entries[i].descriptor;
         m_entries[i].instantiated = true;
-        void *raw = nullptr;
+        IWorkbenchContribution *contribution = nullptr;
         try
         {
-            raw = descriptor ? descriptor->createRaw(services.accessor()) : nullptr;
+            contribution = m_entries[i].ctor ? m_entries[i].ctor(services.accessor()) : nullptr;
         }
         catch (...)
         {
@@ -153,7 +150,6 @@ void WorkbenchContributionsRegistry::instantiate(nextpilot::plotscope::instantia
                                      .arg(static_cast<int>(phase)));
             continue;
         }
-        auto *contribution = static_cast<IWorkbenchContribution *>(raw);
         if (!contribution)
         {
             m_diagnostics.append(QStringLiteral("contribution %1 factory returned null (phase=%2)")

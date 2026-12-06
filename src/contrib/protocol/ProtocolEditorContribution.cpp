@@ -24,24 +24,17 @@ ProtocolEditorContribution::ProtocolEditorContribution(
     if (!m_registry)
         return;
 
-    workbench::IExtensionContributions doc;
     workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("Protocol");
+    editor.owner = QString::fromLatin1(kOwner);
     workbench::ContributedEditorSelector selector;
     selector.filenamePattern = QString::fromLatin1(kFilenamePattern);
     editor.selector.append(selector);
     editor.priority = 10;
-    doc.customEditors.append(editor);
-
-    if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
-        qWarning() << "[ProtocolEditorContribution] customEditor 声明失败";
-    else
-        m_registry->declare(doc, QString::fromLatin1(kOwner));
 
     m_provider = std::make_unique<ProtocolEditorProvider>(theme);
-    m_registration =
-        m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+    m_registration = m_registry->registerEditor(editor, m_provider.get());
 }
 
 void ProtocolEditorContribution::dispose()
@@ -50,8 +43,6 @@ void ProtocolEditorContribution::dispose()
         m_registration->dispose();
     m_registration.reset();
     m_provider.reset();
-    if (m_registry)
-        m_registry->undeclare(QString::fromLatin1(kOwner));
 }
 
 } // namespace nextpilot::plotscope::protocol
@@ -62,9 +53,8 @@ const bool g_protocolPageContributionRegistered = []() {
     using namespace nextpilot::plotscope;
     workbench::registerWorkbenchContribution2(
         QStringLiteral("core.protocol"),
-        instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-            [](const instantiation::ServicesAccessor &a) { return new protocol::ProtocolEditorContribution(a); }),
-        workbench::LifecyclePhase::Starting);
+        [](const instantiation::ServicesAccessor &a) { return new protocol::ProtocolEditorContribution(a); },
+        workbench::WorkbenchPhase::BlockStartup);
     return true;
 }();
 

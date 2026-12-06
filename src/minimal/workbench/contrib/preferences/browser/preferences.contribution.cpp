@@ -52,12 +52,12 @@ struct SettingsContributionRegistration
 {
     SettingsContributionRegistration()
     {
-        registerWorkbenchContribution2(QString::fromLatin1(kOwner),
-                                       nextpilot::plotscope::instantiation::SyncDescriptor<IWorkbenchContribution>(
-                                           [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
-                                               return new PreferencesActionsContribution(a);
-                                           }),
-                                       LifecyclePhase::Starting);
+        registerWorkbenchContribution2(
+            QString::fromLatin1(kOwner),
+            [](const nextpilot::plotscope::instantiation::ServicesAccessor &a) {
+                return new PreferencesActionsContribution(a);
+            },
+            WorkbenchPhase::BlockStartup);
     }
 };
 const SettingsContributionRegistration g_settingsContributionRegistration;

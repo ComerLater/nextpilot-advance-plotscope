@@ -24,34 +24,23 @@ DataTableEditorContribution::DataTableEditorContribution(
     if (!m_registry)
         return;
 
-    workbench::IExtensionContributions doc;
+    // 一次 registerEditor 完成 selector 声明 + provider 注册，返回 IDisposable 精确撤销。
     workbench::IWebviewEditor editor;
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("数据表格");
+    editor.owner = QString::fromLatin1(kOwner);
     workbench::ContributedEditorSelector selector;
     selector.mime = QString::fromLatin1(kMime);
     editor.selector.append(selector);
     editor.priority = 10;
-    doc.customEditors.append(editor);
-
-    // 整份登记或整份拒绝：validate 失败即早退，不留"未声明却注册"的半挂载状态。
-    if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
-    {
-        qWarning() << "[DataTableEditorContribution] customEditor 声明失败，跳过注册";
-        m_registry = nullptr;
-        return;
-    }
-    m_registry->declare(doc, QString::fromLatin1(kOwner));
 
     m_provider = std::make_unique<DataTableEditorProvider>();
-    m_registration =
-        m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+    m_registration = m_registry->registerEditor(editor, m_provider.get());
     if (!m_registration)
     {
-        m_registry->undeclare(QString::fromLatin1(kOwner));
         m_provider.reset();
         m_registry = nullptr;
-        qWarning() << "[DataTableEditorContribution] editor provider 注册失败，已回滚声明";
+        qWarning() << "[DataTableEditorContribution] customEditor 注册失败，跳过";
         return;
     }
     m_registered = true;
@@ -64,10 +53,8 @@ void DataTableEditorContribution::dispose()
     if (!m_registered)
         return;
     m_registered = false;
-    m_registration.reset();
+    m_registration.reset(); // IDisposable 精确撤销声明 + provider
     m_provider.reset();
-    if (m_registry)
-        m_registry->undeclare(QString::fromLatin1(kOwner));
     m_registry = nullptr;
 }
 
@@ -83,11 +70,10 @@ struct DataTableEditorContributionRegistrar
         using namespace nextpilot::plotscope;
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.dataTable"),
-            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
-                [](const instantiation::ServicesAccessor &a) {
-                    return std::make_unique<data::DataTableEditorContribution>(a).release();
-                }),
-            workbench::LifecyclePhase::Starting);
+            [](const instantiation::ServicesAccessor &a) {
+                return std::make_unique<data::DataTableEditorContribution>(a).release();
+            },
+            workbench::WorkbenchPhase::BlockStartup);
     }
 };
 [[maybe_unused]] const DataTableEditorContributionRegistrar g_dataTableEditorContributionRegistered;
