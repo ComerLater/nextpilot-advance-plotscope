@@ -53,4 +53,9 @@ struct FilterEditorDialogResult
 FilterEditorDialogResult runFilterEditorDialog(const QString &contextTitle, const QStringList &filterIds,
                                                QWidget *parent);
 
+// ── 属性详情对话框：对位老属性面板的 Source/Dataset/Table/Column/Param/Message provider ──
+// 数据树节点的只读属性（"键=值"表），VSCode 贡献内自包含展示，不依赖老 AppContext。
+// schema 形状：{"title":..., "objects":[{"label":..., "rows":[{"label","value"}...]}]}
+void runPropertiesDialog(const QJsonObject &schema, QWidget *parent);
+
 } // namespace nextpilot::plotscope::contrib::data

@@ -539,4 +539,39 @@ FilterEditorDialogResult runFilterEditorDialog(const QString &contextTitle, cons
     return result;
 }
 
+void runPropertiesDialog(const QJsonObject &schema, QWidget *parent)
+{
+    QDialog dlg(parent);
+    dlg.setWindowTitle(QStringLiteral("属性 · %1").arg(schema.value(QStringLiteral("title")).toString()));
+    dlg.setMinimumSize(420, 300);
+    auto *root = new QVBoxLayout(&dlg);
+
+    const QJsonArray objects = schema.value(QStringLiteral("objects")).toArray();
+    for (const QJsonValue &ov : objects)
+    {
+        const QJsonObject obj = ov.toObject();
+        const QString label = obj.value(QStringLiteral("label")).toString();
+        auto *box = new QGroupBox(label.isEmpty() ? QStringLiteral("属性") : label, &dlg);
+        auto *form = new QFormLayout(box);
+        const QJsonArray rows = obj.value(QStringLiteral("rows")).toArray();
+        for (const QJsonValue &rv : rows)
+        {
+            const QJsonObject row = rv.toObject();
+            auto *value = new QLabel(row.value(QStringLiteral("value")).toString(), box);
+            value->setWordWrap(true);
+            value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            form->addRow(row.value(QStringLiteral("label")).toString(), value);
+        }
+        root->addWidget(box);
+    }
+    if (objects.isEmpty())
+        root->addWidget(new QLabel(QStringLiteral("（无属性）"), &dlg));
+    root->addStretch(1);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    root->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    dlg.exec();
+}
+
 } // namespace nextpilot::plotscope::contrib::data

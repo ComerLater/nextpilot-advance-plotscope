@@ -1286,3 +1286,66 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
     data::setDataService(nullptr);
     delete service;
 }
+
+TEST_CASE("dataset: data.source.properties 属性详情（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"),
+                    QVector<double>{1.0, 2.0, 3.0});
+    const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+    dataset::DataSourceInfo info;
+    info.name = QStringLiteral("flight");
+    info.origin = QStringLiteral("/tmp/flight.csv");
+    info.kind = dataset::SourceKind::File;
+    info.state = dataset::SourceState::Closed;
+    info.formatHint = QStringLiteral("csv");
+    info.datasetIds.append(dsId);
+    const int srcId = service->sources().add(info);
+
+    // 源属性：名称/路径/格式/数据集数。
+    QVariantMap srcArgs;
+    srcArgs.insert(QStringLiteral("source"), srcId);
+    srcArgs.insert(QStringLiteral("nodeKind"), QStringLiteral("source"));
+    const auto srcSchema = QJsonObject::fromVariantMap(
+        cmd("data.source.properties", srcArgs).toMap().value(QStringLiteral("schema")).toMap());
+    CHECK(srcSchema.value(QStringLiteral("title")).toString() == QStringLiteral("flight"));
+    const auto srcObjects = srcSchema.value(QStringLiteral("objects")).toArray();
+    REQUIRE(srcObjects.size() == 1);
+    const auto srcRows = srcObjects.first().toObject().value(QStringLiteral("rows")).toArray();
+    CHECK_FALSE(srcRows.isEmpty());
+
+    // 列属性：单位/类型/行数。
+    QVariantMap colArgs = srcArgs;
+    colArgs.insert(QStringLiteral("nodeKind"), QStringLiteral("column"));
+    colArgs.insert(QStringLiteral("dataset"), static_cast<qlonglong>(dsId));
+    colArgs.insert(QStringLiteral("table"), QStringLiteral("imu"));
+    colArgs.insert(QStringLiteral("column"), QStringLiteral("roll"));
+    const auto colSchema = QJsonObject::fromVariantMap(
+        cmd("data.source.properties", colArgs).toMap().value(QStringLiteral("schema")).toMap());
+    const auto colObjects = colSchema.value(QStringLiteral("objects")).toArray();
+    const auto colRows = colObjects.first().toObject().value(QStringLiteral("rows")).toArray();
+    CHECK_FALSE(colRows.isEmpty());
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}

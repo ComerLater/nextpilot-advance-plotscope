@@ -148,6 +148,8 @@ constexpr const char *kCmdWorkspaceRestore = "data.workspace.restore";
 constexpr const char *kCmdConnect = "data.connect";
 constexpr const char *kCmdDisconnect = "data.disconnect";
 constexpr const char *kCmdReconnect = "data.reconnect";
+// 数据树节点属性详情（对位老属性面板 provider，VSCode 贡献内自包含）。
+constexpr const char *kCmdSourceProperties = "data.source.properties";
 
 // 最近打开的文件列表：QSettings 落盘（对位老面板 SettingsStore 的最近列表）。
 constexpr int kRecentMax = 8;
@@ -1693,6 +1695,99 @@ QVariant executeReconnect(const QVariantMap &args)
     return executeCommandValue(QStringLiteral("data.live.connect"), args2);
 }
 
+// data.source.properties：数据树节点属性详情。1:1 复刻老 DataManagerPanel 的
+// registerPropertyProviders（Source/Dataset/Table/Column/Param/Message），但走命令面 +
+// 自包含 QDialog，不依赖老 AppContext.interactions()（VSCode 贡献拿不到该服务）。
+// 参数：nodeKind(source/dataset/table/column/param/msg) + source/table/column/dataset。
+// 交互：interactive=true 时弹对话框；否则只返回 schema（测试/脚本可用）。
+QVariant executeSourceProperties(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
+
+    const QString kind = args.value(QStringLiteral("nodeKind"), QStringLiteral("source")).toString();
+    const int sourceId = args.value(QStringLiteral("source"), args.value(QStringLiteral("sourceId"), -1)).toInt();
+    int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    const QString tableName = args.value(QStringLiteral("table")).toString();
+    const QString columnName = args.value(QStringLiteral("column")).toString();
+
+    auto row = [](const QString &key, const QString &label, const QString &value) {
+        return QJsonObject{
+            {QStringLiteral("key"), key}, {QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
+    };
+
+    QJsonObject schema;
+    QJsonArray objects;
+    QJsonObject obj;
+    QJsonArray rows;
+
+    if (kind == QStringLiteral("source") || sourceId >= 0)
+    {
+        const DataSourceInfo *info = sourceId >= 0 ? service->sources().get(sourceId) : nullptr;
+        schema.insert(QStringLiteral("title"), info ? info->name : QStringLiteral("数据源"));
+        obj.insert(QStringLiteral("label"), QStringLiteral("数据源"));
+        rows.append(row(QStringLiteral("name"), QStringLiteral("名称"), info ? info->name : QString()));
+        rows.append(row(QStringLiteral("origin"), QStringLiteral("来源路径"), info ? info->origin : QString()));
+        rows.append(row(QStringLiteral("format"), QStringLiteral("格式"), info ? info->formatHint : QString()));
+        rows.append(row(QStringLiteral("state"), QStringLiteral("状态"), info ? stateText(info->state) : QString()));
+        rows.append(row(QStringLiteral("datasets"), QStringLiteral("数据集数"),
+                        QString::number(info ? info->datasetIds.size() : 0)));
+        rows.append(row(QStringLiteral("parsers"), QStringLiteral("解析器数"),
+                        QString::number(info ? info->parsers.size() : 0)));
+        rows.append(
+            row(QStringLiteral("bytes_read"), QStringLiteral("已读字节"), QString::number(info ? info->bytesRead : 0)));
+        if (info && !info->error.isEmpty())
+            rows.append(row(QStringLiteral("error"), QStringLiteral("错误"), info->error));
+    }
+    else if (dsId >= 0)
+    {
+        const Dataset *ds = service->datasets().get(dsId);
+        schema.insert(QStringLiteral("title"), ds ? ds->name() : QString::number(dsId));
+        obj.insert(QStringLiteral("label"), QStringLiteral("数据集"));
+        rows.append(row(QStringLiteral("id"), QStringLiteral("ID"), QString::number(dsId)));
+        rows.append(row(QStringLiteral("name"), QStringLiteral("名称"), ds ? ds->name() : QString()));
+        rows.append(row(QStringLiteral("tables"), QStringLiteral("表数"), QString::number(ds ? ds->tableCount() : 0)));
+    }
+
+    if (!tableName.isEmpty())
+    {
+        const Dataset *ds = dsId >= 0 ? service->datasets().get(dsId) : nullptr;
+        const Table *t = ds ? ds->table(tableName) : nullptr;
+        obj.insert(QStringLiteral("label"), QStringLiteral("表"));
+        rows.append(row(QStringLiteral("name"), QStringLiteral("表名"), tableName));
+        if (t)
+        {
+            rows.append(row(QStringLiteral("rows"), QStringLiteral("行数"), QString::number(t->rows)));
+            rows.append(row(QStringLiteral("columns"), QStringLiteral("列数"), QString::number(t->columns.size())));
+            const double span = t->lastTimeNs > t->firstTimeNs ? (t->lastTimeNs - t->firstTimeNs) / 1000000000.0 : 0.0;
+            rows.append(row(QStringLiteral("span"), QStringLiteral("时间跨度(s)"), QString::number(span, 'f', 3)));
+        }
+        if (!columnName.isEmpty())
+        {
+            const dataset::Column *col = t ? t->column(columnName) : nullptr;
+            obj.insert(QStringLiteral("label"), QStringLiteral("字段"));
+            rows.append(row(QStringLiteral("name"), QStringLiteral("列名"), columnName));
+            rows.append(row(QStringLiteral("table"), QStringLiteral("所属表"), tableName));
+            if (col)
+            {
+                rows.append(row(QStringLiteral("unit"), QStringLiteral("单位"), col->unit));
+                rows.append(row(QStringLiteral("type"), QStringLiteral("类型"), dataset::valueTypeName(col->type)));
+                rows.append(row(QStringLiteral("rows"), QStringLiteral("行数"), QString::number(col->rowCount)));
+            }
+        }
+    }
+
+    obj.insert(QStringLiteral("rows"), rows);
+    objects.append(obj);
+    schema.insert(QStringLiteral("objects"), objects);
+
+    if (args.value(QStringLiteral("interactive"), false).toBool())
+        runPropertiesDialog(schema, nullptr);
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("schema"), schema}};
+}
+
 // 数据源行卡片底色：比树底色略深，明暗主题自适应（取 base 向 text 混 6%）。
 QColor sourceCardColor(const QPalette &pal)
 {
@@ -2503,12 +2598,11 @@ private:
             }
             else if (chosen == infoAct)
             {
-                const QVariant detail = executeCommandValue(kCmdSourceInfo, args);
-                const QVariantMap m = detail.toMap();
-                QString text;
-                for (auto it = m.constBegin(); it != m.constEnd(); ++it)
-                    text += QStringLiteral("%1: %2\n").arg(it.key()).arg(it.value().toString());
-                QMessageBox::information(this, QStringLiteral("数据源信息"), text);
+                // 1:1 复刻老属性面板 Source provider：完整属性表对话框（对位原 QMessageBox 简版）。
+                QVariantMap propArgs = args;
+                propArgs.insert(QStringLiteral("nodeKind"), QStringLiteral("source"));
+                propArgs.insert(QStringLiteral("interactive"), true);
+                executeCommandValue(kCmdSourceProperties, propArgs);
             }
             else if (chosen == exportAct)
             {
@@ -2671,6 +2765,7 @@ private:
             QAction *filterAct = menu.addAction(QStringLiteral("过滤…"));
             QAction *stateAct = menu.addAction(QStringLiteral("状态视图"));
             QAction *derivesAct = menu.addAction(QStringLiteral("已派生通道…"));
+            QAction *columnPropsAct = menu.addAction(QStringLiteral("属性…"));
             menu.addSeparator();
             QAction *overlayAct = menu.addAction(QStringLiteral("叠加全部同名通道…"));
             overlayAct->setToolTip(QStringLiteral("把其它源的的同名通道叠到当前画布，曲线名带源前缀"));
@@ -2690,6 +2785,16 @@ private:
                     tableArgs.insert(QStringLiteral("table"), table);
                     executeCommandValue(kCmdOpenTable, tableArgs);
                 }
+                return;
+            }
+            if (chosen == columnPropsAct)
+            {
+                // 1:1 复刻老属性面板 Column provider：字段详情对话框。
+                QVariantMap args = baseArgs();
+                args.insert(QStringLiteral("nodeKind"), QStringLiteral("column"));
+                args.insert(QStringLiteral("column"), column);
+                args.insert(QStringLiteral("interactive"), true);
+                executeCommandValue(kCmdSourceProperties, args);
                 return;
             }
             if (chosen == overlayAct || chosen == compareAct)
@@ -3016,6 +3121,7 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     regCmd(kCmdConnect, &executeConnect);
     regCmd(kCmdDisconnect, &executeDisconnect);
     regCmd(kCmdReconnect, &executeReconnect);
+    regCmd(kCmdSourceProperties, &executeSourceProperties);
     m_registered = true;
 }
 
