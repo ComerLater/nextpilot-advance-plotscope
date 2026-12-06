@@ -1,17 +1,17 @@
 #include "Transform.h"
 
-#include "Registry.h"
+#include "orderedTable.h"
 
 #include <QJsonArray>
 #include <QStringList>
 
 namespace nextpilot::plotscope::uischema {
 
-using nextpilot::plotscope::workbench::Registry;
+using nextpilot::plotscope::workbench::OrderedTable;
 
 namespace {
 // 内置变换定义：构造时一次性注册。全部带能力位与自描述。
-void registerBuiltins(Registry<TransformDescriptor> &r)
+void registerBuiltins(OrderedTable<TransformDescriptor> &r)
 {
 
     auto add = [&r](const QString &id, const QString &label, TransformKind kind, uint32_t caps, const QString &desc,

@@ -2,7 +2,7 @@
 
 #include "contrib/common/result.h"
 #include "ParamSpec.h"
-#include "Registry.h"
+#include "orderedTable.h"
 #include "base/common/errors.h"
 
 #include <QByteArray>
@@ -15,7 +15,7 @@
 
 namespace nextpilot::plotscope::uischema {
 
-using nextpilot::plotscope::workbench::Registry;
+using nextpilot::plotscope::workbench::OrderedTable;
 
 using nextpilot::plotscope::foundation::fail;
 using nextpilot::plotscope::foundation::Result;
@@ -143,7 +143,7 @@ public:
 
 private:
     // 容器本体委托泛型注册表（机制唯一，保序：登记顺序即 all() 顺序）。
-    Registry<TransformDescriptor> m_entries;
+    OrderedTable<TransformDescriptor> m_entries;
 };
 
 } // namespace nextpilot::plotscope::uischema

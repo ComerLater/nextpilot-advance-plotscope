@@ -1,57 +1,11 @@
 #include "RecordingBackend.h"
 
-#include <QHash>
-
 namespace nextpilot::plotscope::rec {
 
-namespace {
-// 函数内 static：避免静态初始化顺序问题。
-struct Registry
-{
-    QHash<QString, RecordingBackend> backends;
-    QStringList order;
-};
+// 存储已收编 StaticTable<RecordingBackend>（机制唯一：Registry 原语 + 惰性表）。
+// 本文件只剩真正的领域方法：官方内置清单。
 
-Registry &registry()
-{
-    static Registry r;
-    return r;
-}
-} // namespace
-
-bool RecordingBackendHub::registerBackend(const RecordingBackend &backend)
-{
-    if (backend.id.isEmpty())
-        return false;
-    Registry &r = registry();
-    if (r.backends.contains(backend.id))
-        return false; // 重复 id：先到者为准
-    r.backends.insert(backend.id, backend);
-    r.order.append(backend.id);
-    return true;
-}
-
-bool RecordingBackendHub::unregisterBackend(const QString &id)
-{
-    Registry &r = registry();
-    if (!r.backends.contains(id))
-        return false;
-    r.backends.remove(id);
-    r.order.removeAll(id);
-    return true;
-}
-
-const RecordingBackend *RecordingBackendHub::backend(const QString &id)
-{
-    const auto it = registry().backends.constFind(id);
-    return it == registry().backends.constEnd() ? nullptr : &it.value();
-}
-
-QStringList RecordingBackendHub::ids() { return registry().order; }
-
-int RecordingBackendHub::count() { return registry().backends.size(); }
-
-void RecordingBackendHub::installBuiltinBackends()
+void RecordingBackendRegistry::installBuiltinBackends()
 {
     // file：落盘，顺序保证、可回放、可随机定位
     RecordingBackend file;
@@ -72,13 +26,6 @@ void RecordingBackendHub::installBuiltinBackends()
     udp.seekable = false;
     udp.multiplexed = true;
     registerBackend(udp);
-}
-
-void RecordingBackendHub::reset()
-{
-    Registry &r = registry();
-    r.backends.clear();
-    r.order.clear();
 }
 
 } // namespace nextpilot::plotscope::rec

@@ -5,7 +5,7 @@
 // 这里会直接链接失败——这就是抽库的硬承诺，不是口头声明。
 #include "Dataset.h"          // 来自 ps_dataset（不是 ps_core）
 #include "DatasetRegistry.h"
-#include "RegistryTree.h"
+#include "registryTree.h"
 #include "base/common/errors.h" // 来自 ps_foundation
 
 #include <QCoreApplication>
@@ -55,8 +55,7 @@ int main(int argc, char **argv)
     CHECK(view->value.last() == 40.0);
 
     // 2. DatasetRegistry 仓库：存/取/删，Result 来自 foundation，不依赖 core。
-    RegistryTree tree;
-    DatasetRegistry repo(tree); // M2.8：构造即上树
+    DatasetRegistry repo(); // M2.8：构造即上树
     Result<DatasetId> added = repo.addWithId(ds, QStringLiteral("standalone"));
     CHECK(added.ok());
     const DatasetId id = added.value();

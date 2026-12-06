@@ -25,7 +25,7 @@ class McapRecorder;
 //     ├── 成帧器（格式侧）：RawRecorder / McapRecorder —— 决定字节长什么样
 //     └── 输出端（后端侧）：FileSink / UdpSink        —— 决定字节送到哪
 //
-// 两侧独立注册（RecordingFormatHub / RecordingBackendHub），
+// 两侧独立注册（RecordingFormatRegistry / RecordingBackendRegistry），
 // 组合时按 id 查表创建——新增格式或后端都不需要改本类。
 class Recorder
 {

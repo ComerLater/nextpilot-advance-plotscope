@@ -6,14 +6,18 @@
 
 #include <utility>
 
-namespace nextpilot::plotscope::workbench {
-
-// 泛型注册表：id → 条目的增删查遍历。具体表定义条目类型后委托本模板，不再各写一份容器。
-// 本类只是类型，实例由使用方持有；启动期自注册用 StaticAutoRegistry.h。
+// 有序条目容器：id → 条目的增删查遍历。**只是容器**，没有身份、不上树。
+//
+// 分层（见 staticTable.h / registryNode.h）：
+//   orderedTable.h  OrderedTable<T,Key>   纯存储：保序 / 拒重名 / 可冻结
+//   registryNode.h  RegistryNode          树上的门牌：id + name + 取条目出口
+//   staticTable.h   StaticTable<T,Key>    静态表门面：全 static + valid() 校验
 //
 // 保序语义：keys() 按**插入顺序**返回（非 hash 序）——登记顺序即展示顺序
-// （如派生目录、数据集树）。覆盖值用 find() 取指针改写，位置不动。
-template <typename T, typename Key = QString> class Registry
+// （如派生目录、数据集树）。改值用 find() 取指针改写，位置不动。
+namespace nextpilot::plotscope::workbench {
+
+template <typename T, typename Key = QString> class OrderedTable
 {
 public:
     using value_type = T;

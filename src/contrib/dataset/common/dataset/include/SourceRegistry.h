@@ -2,9 +2,8 @@
 
 #include "contrib/common/result.h"
 #include "DataSource.h"
-#include "Registry.h"
-#include "RegistryNode.h"
-#include "RegistryTree.h"
+#include "orderedTable.h"
+#include "registryNode.h"
 #include "base/common/errors.h"
 
 #include <QObject>
@@ -12,6 +11,9 @@
 #include <QVector>
 
 namespace nextpilot::plotscope::dataset {
+
+// 本表在树上的身份（id 字符串，不设中心枚举；新增表只加自己的常量）。
+inline constexpr char kSourceRegistryId[] = "source";
 
 using nextpilot::plotscope::foundation::Result;
 
@@ -32,8 +34,10 @@ class SourceRegistry : public nextpilot::plotscope::workbench::RegistryNode
 {
     Q_OBJECT
 public:
+    // 统一取条目出口：基类模板 get<T> 与下面的强类型 get() 并存，必须显式引入。
+    using nextpilot::plotscope::workbench::RegistryNode::get;
     // 构造即上树（kind=Source，name=数据源；M2.8 遗留5：推迟池收口）。
-    explicit SourceRegistry(nextpilot::plotscope::workbench::RegistryTree &tree, QObject *parent = nullptr);
+    explicit SourceRegistry(QObject *parent = nullptr);
 
     // ---- RegistryNode 可观测（diag.registries 用）----
     int count() const override { return m_sources.count(); }
@@ -115,10 +119,14 @@ Q_SIGNALS:
     void sourceRemoved(int id);
     void sourceChanged(int id);
 
+protected:
+    // 树上的统一取条目出口（唯一转型点，见 RegistryNode::get<T>）。
+    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &key) const override;
+
 private:
     // 容器本体委托泛型注册表（保序：登记顺序即遍历顺序）；本工作台只保留领域语义：
     // id 分配、变更信号、解析器绑定关系、dataset 反查。
-    nextpilot::plotscope::workbench::Registry<DataSourceInfo, int> m_sources;
+    nextpilot::plotscope::workbench::OrderedTable<DataSourceInfo, int> m_sources;
     // origin → 需求引用计数（demand reference，保序便于诊断输出稳定）。
     // 用 QVector<pair> 而非 QHash：需求集合通常很小，保序比 O(1) 查找重要。
     QVector<QPair<QString, int>> m_demands;

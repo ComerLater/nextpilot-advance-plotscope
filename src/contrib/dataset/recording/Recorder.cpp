@@ -16,7 +16,7 @@ Recorder::create(const QString &formatId, const QString &backendId, const QStrin
 {
     // 两侧独立查表：格式管"字节长什么样"，后端管"字节送到哪"。
     const nextpilot::plotscope::rec::RecordingFormat *format =
-        nextpilot::plotscope::rec::RecordingFormatHub::format(formatId);
+        nextpilot::plotscope::rec::RecordingFormatRegistry::format(formatId);
     if (!format)
     {
         if (err)
@@ -24,7 +24,7 @@ Recorder::create(const QString &formatId, const QString &backendId, const QStrin
         return fail(QStringLiteral("eformat"), err ? *err : QString());
     }
     const nextpilot::plotscope::rec::RecordingBackend *backend =
-        nextpilot::plotscope::rec::RecordingBackendHub::backend(backendId);
+        nextpilot::plotscope::rec::RecordingBackendRegistry::backend(backendId);
     if (!backend)
     {
         if (err)

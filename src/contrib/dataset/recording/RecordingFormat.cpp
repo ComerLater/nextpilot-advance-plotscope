@@ -1,73 +1,27 @@
 #include "RecordingFormat.h"
 
-#include <QHash>
-
 namespace nextpilot::plotscope::rec {
 
-namespace {
-// 函数内 static：避免静态初始化顺序问题。
-struct Registry
-{
-    QHash<QString, RecordingFormat> formats;
-    QStringList order;
-};
+// 存储已收编 StaticTable<RecordingFormat>（机制唯一：Registry 原语 + 惰性表）。
+// 本文件只剩真正的领域方法：后缀匹配、官方内置清单。
 
-Registry &registry()
-{
-    static Registry r;
-    return r;
-}
-} // namespace
-
-bool RecordingFormatHub::registerFormat(const RecordingFormat &format)
-{
-    if (format.id.isEmpty())
-        return false;
-    Registry &r = registry();
-    if (r.formats.contains(format.id))
-        return false; // 重复 id：先到者为准
-    r.formats.insert(format.id, format);
-    r.order.append(format.id);
-    return true;
-}
-
-bool RecordingFormatHub::unregisterFormat(const QString &id)
-{
-    Registry &r = registry();
-    if (!r.formats.contains(id))
-        return false;
-    r.formats.remove(id);
-    r.order.removeAll(id);
-    return true;
-}
-
-const RecordingFormat *RecordingFormatHub::format(const QString &id)
-{
-    const auto it = registry().formats.constFind(id);
-    return it == registry().formats.constEnd() ? nullptr : &it.value();
-}
-
-const RecordingFormat *RecordingFormatHub::formatByExtension(const QString &suffix)
+const RecordingFormat *RecordingFormatRegistry::formatByExtension(const QString &suffix)
 {
     if (suffix.isEmpty())
         return nullptr;
     QString key = suffix.toLower();
     if (!key.startsWith(QLatin1Char('.')))
         key.prepend(QLatin1Char('.'));
-    for (const QString &id : registry().order)
+    for (const QString &id : keys()) // 登记顺序
     {
-        const RecordingFormat &f = registry().formats[id];
-        if (f.extension.toLower() == key)
-            return &f;
+        const RecordingFormat *f = find(id);
+        if (f && f->extension.toLower() == key)
+            return f;
     }
     return nullptr;
 }
 
-QStringList RecordingFormatHub::ids() { return registry().order; }
-
-int RecordingFormatHub::count() { return registry().formats.size(); }
-
-void RecordingFormatHub::installBuiltinFormats()
+void RecordingFormatRegistry::installBuiltinFormats()
 {
     // raw：原始字节，无损、通用、无通道结构
     RecordingFormat raw;
@@ -88,13 +42,6 @@ void RecordingFormatHub::installBuiltinFormats()
     mcap.structured = true;
     mcap.supportsSeek = true;
     registerFormat(mcap);
-}
-
-void RecordingFormatHub::reset()
-{
-    Registry &r = registry();
-    r.formats.clear();
-    r.order.clear();
 }
 
 } // namespace nextpilot::plotscope::rec

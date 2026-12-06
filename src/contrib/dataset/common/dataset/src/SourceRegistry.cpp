@@ -7,13 +7,13 @@
 namespace nextpilot::plotscope::dataset {
 using nextpilot::plotscope::foundation::fail;
 using nextpilot::plotscope::foundation::Result;
-using nextpilot::plotscope::workbench::RegistryKind;
+using nextpilot::plotscope::workbench::EntryBase;
+using nextpilot::plotscope::workbench::kDefaultRegistryArea;
 using nextpilot::plotscope::workbench::RegistryNode;
-using nextpilot::plotscope::workbench::RegistryTree;
 namespace err = nextpilot::plotscope::foundation::err;
 
-SourceRegistry::SourceRegistry(RegistryTree &tree, QObject *parent)
-    : RegistryNode(tree, RegistryKind::Source, QStringLiteral("数据源"), parent)
+SourceRegistry::SourceRegistry(QObject *parent)
+    : RegistryNode(kSourceRegistryId, QStringLiteral("数据源"), QString::fromLatin1(kDefaultRegistryArea), parent)
 {
 }
 
@@ -40,6 +40,13 @@ Result<int> SourceRegistry::addWithStableId(DataSourceInfo info, int id)
     Q_EMIT sourceAdded(id);
     Q_EMIT objectAdded(id); // M2.8：统一节点信号（带 key）
     return id;
+}
+
+const nextpilot::plotscope::workbench::EntryBase *SourceRegistry::getRaw(const QString &key) const
+{
+    bool ok = false;
+    const int id = key.toInt(&ok);
+    return ok ? m_sources.find(id) : nullptr;
 }
 
 QStringList SourceRegistry::keysAsStrings() const

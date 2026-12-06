@@ -54,7 +54,7 @@
 #include "test_registry_access.h"
 #include "IngestPipeline.h"
 #include "ChannelMime.h"
-#include "RegistryTree.h"
+#include "registryTree.h"
 #include "SettingsStore.h"
 
 #include <QDir>

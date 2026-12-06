@@ -6,10 +6,9 @@ namespace {
 DataService *g_dataService = nullptr;
 }
 
-DataService::DataService()
-    : m_datasets(m_tree), m_sources(m_tree), m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline)
+DataService::DataService() : m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline)
 {
-    // m_derived 用成员初始化器绑定 m_tree（声明顺序在 m_tree 之后）。
+    // m_datasets / m_sources / m_derived 构造即挂全局 registryTree()，不传树。
 }
 
 DataService::~DataService()

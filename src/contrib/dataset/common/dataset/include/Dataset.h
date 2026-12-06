@@ -1,5 +1,7 @@
 #pragma once
 
+#include "entryBase.h"
+
 // Dataset 是 Rust kernel PsDataset 的薄 C++ 门面。
 //
 // 设计铁律（面向百万级数据，内存/速度要求高）：
@@ -128,7 +130,7 @@ struct FrameColumn
 
 // Dataset = Rust PsDataset 的共享所有权句柄 + C++ schema 元数据投影。
 // 填充在构造期以流式 appendFrame 完成；填充后视为只读快照。
-class Dataset
+class Dataset : public nextpilot::plotscope::workbench::EntryBase
 {
 public:
     Dataset();

@@ -1110,15 +1110,15 @@ QVariant executeRecordStart(const QVariantMap &args)
         dlg.setWindowTitle(QStringLiteral("开始录制（sink）"));
         auto *lay = new QFormLayout(&dlg);
         auto *formatCombo = new QComboBox(&dlg);
-        for (const QString &id : RecordingFormatHub::ids())
+        for (const QString &id : RecordingFormatRegistry::ids())
         {
-            const RecordingFormat *f = RecordingFormatHub::format(id);
+            const RecordingFormat *f = RecordingFormatRegistry::format(id);
             formatCombo->addItem(f ? f->displayName : id, id);
         }
         auto *backendCombo = new QComboBox(&dlg);
-        for (const QString &id : RecordingBackendHub::ids())
+        for (const QString &id : RecordingBackendRegistry::ids())
         {
-            const RecordingBackend *b = RecordingBackendHub::backend(id);
+            const RecordingBackend *b = RecordingBackendRegistry::backend(id);
             backendCombo->addItem(b ? b->displayName : id, id);
         }
         auto *endpointEdit = new QLineEdit(endpoint, &dlg);

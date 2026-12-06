@@ -11,9 +11,8 @@
 // MIMO（如 quat_to_rpy）一次派生产出多条序列，每条独立登记。
 
 #include <QByteArray>
-#include "Registry.h"
-#include "RegistryNode.h"
-#include "RegistryTree.h"
+#include "orderedTable.h"
+#include "registryNode.h"
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
@@ -24,13 +23,18 @@
 
 namespace nextpilot::plotscope::context {
 
+// 本表在树上的身份（id 字符串，新增表只加自己的常量）。
+inline constexpr char kDerivedSeriesRegistryId[] = "derived-series";
+
 class DerivedSeriesStore final : public nextpilot::plotscope::workbench::RegistryNode
 {
     Q_OBJECT
 public:
+    // 统一取条目出口：与下面的强类型取用并存，显式引入基类模板。
+    using nextpilot::plotscope::workbench::RegistryNode::get;
     // 构造即上树（kind=DerivedSeries，name=派生序列；M2.8 遗留5：推迟池收口）。
-    explicit DerivedSeriesStore(nextpilot::plotscope::workbench::RegistryTree &tree, QObject *parent = nullptr);
-    struct Entry
+    explicit DerivedSeriesStore(QObject *parent = nullptr);
+    struct Entry : nextpilot::plotscope::workbench::EntryBase
     {
         QString name;       // 展示名/访问名（如 "demo_flight.att.roll[rpy]"）
         int datasetId = -1; // 来源数据集（重放用）
@@ -76,10 +80,13 @@ Q_SIGNALS:
     // 任何登记/删除后发出（数据树/图例刷新用）。
     void changed();
 
+protected:
+    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &key) const override;
+
 private:
     // 容器本体委托泛型注册表（保序：登记顺序即 derive.list 展示顺序）；
     // 本工作台只保留领域语义：同名覆盖刷新缓存、追加缓存推进水位、按 dataset 级联清理。
-    nextpilot::plotscope::workbench::Registry<Entry, QString> m_entries;
+    nextpilot::plotscope::workbench::OrderedTable<Entry, QString> m_entries;
     int indexOf(const QString &name) const;
 };
 

@@ -4,7 +4,7 @@
 
 #include "editor/browser/services/contribution.h"
 #include "ExtensionRegistry.h"
-#include "RegistryTree.h"
+#include "registryTree.h"
 
 #include <QCoreApplication>
 

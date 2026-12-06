@@ -1,10 +1,14 @@
 #pragma once
 
+#include "staticTable.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 namespace nextpilot::plotscope::rec {
+
+using nextpilot::plotscope::workbench::StaticTable;
 
 // 录制格式描述。
 //
@@ -32,9 +36,11 @@ struct RecordingFormat
     QString description;
     bool structured = false;   // 是否保留通道结构（mcap=true）
     bool supportsSeek = false; // 是否支持按时间随机定位
+
+    bool valid() const { return !id.isEmpty(); }
 };
 
-// 录制格式注册表：进程内唯一，与 ParserHub 同构。
+// 录制格式注册表：进程内唯一，与 ParserService 同构。
 //
 // 两条来源汇入这里：
 //   1) 官方内置：raw / mcap，app 启动期登记；
@@ -42,34 +48,35 @@ struct RecordingFormat
 //
 // 注意它**不是**贡献点注册表（extension 体系）：录制格式不含领域知识，
 // 官方内置的两种随 app 一起发布，插件扩展走独立钩子。
-class RecordingFormatHub
+//
+// 实现薄壳：存储/查重/先到者为准全部委托 StaticTable<RecordingFormat>（机制唯一），
+// 本工作台只保留领域方法（formatByExtension 后缀匹配、installBuiltinFormats 官方内置）。
+class RecordingFormatRegistry : public StaticTable<RecordingFormat>
 {
 public:
     // 登记一个格式（重复 id 先到者为准）。
-    static bool registerFormat(const RecordingFormat &format);
+    static bool registerFormat(const RecordingFormat &format) { return insert(format.id, format); }
 
     // 撤销。
-    static bool unregisterFormat(const QString &id);
+    static bool unregisterFormat(const QString &id) { return remove(id); }
 
     // 查询。
-    static const RecordingFormat *format(const QString &id);
+    static const RecordingFormat *format(const QString &id) { return find(id); }
     static const RecordingFormat *formatByExtension(const QString &suffix);
-    static QStringList ids();
-    static int count();
+    static QStringList ids() { return keys(); }
 
     // 官方内置格式（raw / mcap）。由 app 启动期调用一次。
     static void installBuiltinFormats();
 
-    // 清空（仅测试用）。
-    static void reset();
+    // 清空（仅测试用）——继承自 StaticTable::reset()。
 };
 
 // 注册宏：录制格式实现 TU 末尾一行。
-//   NG_REGISTER_RECORDING_FORMAT(RawRecordingFormat)
-#define NG_REGISTER_RECORDING_FORMAT(Cls)                                                                              \
+//   PS_REGISTER_RECORDING_FORMAT(RawRecordingFormat)
+#define PS_REGISTER_RECORDING_FORMAT(Cls)                                                                              \
     namespace {                                                                                                        \
-    const bool g_ng_recfmt_reg_ =                                                                                      \
-        ::nextpilot::plotscope::rec::RecordingFormatHub::registerFormat(Cls::recordingFormat());                       \
+    const bool g_ps_recfmt_reg_ =                                                                                      \
+        ::nextpilot::plotscope::rec::RecordingFormatRegistry::registerFormat(Cls::recordingFormat());                  \
     }
 
 namespace FormatId {

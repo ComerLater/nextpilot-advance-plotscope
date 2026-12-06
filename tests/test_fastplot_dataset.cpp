@@ -7,7 +7,7 @@
 //
 // 关键点：C++ 侧从头到尾没有拿到全量行，也没有复制数据。
 #include "DatasetRegistry.h"
-#include "RegistryTree.h"
+#include "registryTree.h"
 #include "IngestPipeline.h"
 #include "ParserHub.h"
 #include "ps_parser_spi.h"
@@ -62,8 +62,7 @@ int main(int argc, char **argv)
     }
 
     // ---- 1) 走真实管道装载 ULog ----
-    RegistryTree tree;
-    DatasetRegistry repo(tree); // M2.8：构造即上树
+    DatasetRegistry repo(); // M2.8：构造即上树
     IngestPipeline pipe(repo);
     const Result<int> bound = pipe.bindParser(1, ParserBinding{QStringLiteral("ulog"), {}, true});
     if (!bound)

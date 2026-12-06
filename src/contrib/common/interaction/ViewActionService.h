@@ -5,8 +5,8 @@
 #include "Transform.h"
 #include "FilterOps.h"
 #include "MarkerOps.h"
-#include "RegistryNode.h"
-#include "RegistryTree.h"
+#include "registryNode.h"
+#include "registryTree.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -27,6 +27,9 @@ using nextpilot::plotscope::uischema::SelectionKind;
 using nextpilot::plotscope::uischema::TransformRegistry;
 using nextpilot::plotscope::uischema::TransformScriptOps;
 
+// 本表在树上的身份（id 字符串，新增表只加自己的常量）。
+inline constexpr char kInteractionRegistryId[] = "interaction";
+
 // 交互注册表：容纳"注册 + 派发"型扩展点（viewAction / property / transform）。
 // 这些是运行时路由行为，不是静态运行态数据，故独立于 AppContext。
 // 只用 core 类型，headless、无 QWidget、不含模块依赖。
@@ -34,15 +37,24 @@ using nextpilot::plotscope::uischema::TransformScriptOps;
 class ViewActionService : public nextpilot::plotscope::workbench::RegistryNode
 {
 public:
+    // 统一取条目出口（本表条目非对象，get<T> 恒空，但仍显式引入避免名字隐藏）。
+    using nextpilot::plotscope::workbench::RegistryNode::get;
     // 构造即上树（kind=Interaction，name=交互；M2.8 遗留5：推迟池收口）。
-    explicit ViewActionService(nextpilot::plotscope::workbench::RegistryTree &tree)
-        : RegistryNode(tree, nextpilot::plotscope::workbench::RegistryKind::Interaction, QStringLiteral("交互"))
+    explicit ViewActionService()
+        : RegistryNode(kInteractionRegistryId, QStringLiteral("交互"),
+                       QString::fromLatin1(nextpilot::plotscope::workbench::kDefaultRegistryArea))
     {
     }
 
     // ---- RegistryNode 可观测：只暴露 viewAction（其余扩展点是无名能力，不枚举）----
     int count() const override { return m_viewActions.count(); }
     QStringList keysAsStrings() const override { return m_viewActions.keys(); }
+
+protected:
+    // 本表条目是 std::function（非对象），不经树取：用 dispatchViewAction 派发。
+    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &) const override { return nullptr; }
+
+public:
     // 视图动作：GUI 视图在工厂里登记部件能力，外壳按 id 触发。
     using ViewActionHandler = std::function<Result<QVariant>(const QVariantMap &params)>;
     void registerViewAction(const QString &id, ViewActionHandler handler);

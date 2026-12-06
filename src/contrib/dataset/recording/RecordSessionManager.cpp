@@ -23,8 +23,8 @@ RecordSessionManager::RecordSessionManager()
 {
     // 进程启动期登记内置机制选项（raw/mcap × file/udp）。
     // 幂等：Hub 内部对重复 id 先到者为准。
-    RecordingFormatHub::installBuiltinFormats();
-    RecordingBackendHub::installBuiltinBackends();
+    RecordingFormatRegistry::installBuiltinFormats();
+    RecordingBackendRegistry::installBuiltinBackends();
 }
 
 RecordSessionManager::~RecordSessionManager() { stopAll(); }

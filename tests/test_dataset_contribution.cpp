@@ -842,12 +842,12 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
 
     // 内置格式/后端齐备：raw/mcap × file/udp。
     using namespace nextpilot::plotscope::rec;
-    CHECK(RecordingFormatHub::count() >= 2);
-    CHECK(RecordingFormatHub::format(QStringLiteral("raw")) != nullptr);
-    CHECK(RecordingFormatHub::format(QStringLiteral("mcap")) != nullptr);
-    CHECK(RecordingBackendHub::count() >= 2);
-    CHECK(RecordingBackendHub::backend(QStringLiteral("file")) != nullptr);
-    CHECK(RecordingBackendHub::backend(QStringLiteral("udp")) != nullptr);
+    CHECK(RecordingFormatRegistry::count() >= 2);
+    CHECK(RecordingFormatRegistry::format(QStringLiteral("raw")) != nullptr);
+    CHECK(RecordingFormatRegistry::format(QStringLiteral("mcap")) != nullptr);
+    CHECK(RecordingBackendRegistry::count() >= 2);
+    CHECK(RecordingBackendRegistry::backend(QStringLiteral("file")) != nullptr);
+    CHECK(RecordingBackendRegistry::backend(QStringLiteral("udp")) != nullptr);
 
     const QString dir = QDir::tempPath();
     const QString rawPath = dir + QStringLiteral("/ps_sink_test.raw");

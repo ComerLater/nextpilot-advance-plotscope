@@ -1,13 +1,18 @@
 #include "DerivedSeriesStore.h"
 
 namespace nextpilot::plotscope::context {
-using nextpilot::plotscope::workbench::RegistryKind;
+using nextpilot::plotscope::workbench::kDefaultRegistryArea;
 using nextpilot::plotscope::workbench::RegistryNode;
-using nextpilot::plotscope::workbench::RegistryTree;
 
-DerivedSeriesStore::DerivedSeriesStore(RegistryTree &tree, QObject *parent)
-    : RegistryNode(tree, RegistryKind::DerivedSeries, QStringLiteral("派生序列"), parent)
+DerivedSeriesStore::DerivedSeriesStore(QObject *parent)
+    : RegistryNode(kDerivedSeriesRegistryId, QStringLiteral("派生序列"), QString::fromLatin1(kDefaultRegistryArea),
+                   parent)
 {
+}
+
+const nextpilot::plotscope::workbench::EntryBase *DerivedSeriesStore::getRaw(const QString &key) const
+{
+    return m_entries.find(key);
 }
 
 QString DerivedSeriesStore::registerSeries(const Entry &entry)

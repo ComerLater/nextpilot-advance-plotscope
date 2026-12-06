@@ -1,6 +1,6 @@
 #include "ParserService.h"
 
-#include "Registry.h"
+#include "orderedTable.h"
 
 #include <algorithm>
 
@@ -12,11 +12,11 @@ namespace {
 // 插件生命周期=进程，静态存储是自注册机制的必要实现。
 // 容器本体委托泛型注册表（机制唯一，保序：登记顺序即 ids() 顺序，order 列表不再自备）。
 // 插件句柄与条目同 id 存放，unregister/reset 随条目一起释放。
-using nextpilot::plotscope::workbench::Registry;
+using nextpilot::plotscope::workbench::OrderedTable;
 struct ParserStore
 {
-    Registry<ParserEntry> entries;
-    Registry<std::shared_ptr<void>> handles;
+    OrderedTable<ParserEntry> entries;
+    OrderedTable<std::shared_ptr<void>> handles;
 };
 
 ParserStore &store()

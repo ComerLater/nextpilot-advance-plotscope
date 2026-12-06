@@ -196,6 +196,33 @@ def check_contrib(root: Path, targets: dict[str, tuple[Path, list[Path]]], links
             fail(f"教学示例 target {name} 不存在")
 
 
+REGISTRY_DIR = "src/contrib/common/registry"
+# 机制目录不得认识的具体表名。加一类表时只加业务包里的一个文件，不进这里。
+REGISTRY_CONTENT_NAMES = (
+    "DatasetRegistry",
+    "SourceRegistry",
+    "DerivedSeriesStore",
+    "ViewActionService",
+)
+
+
+def check_registry_purity(root: Path) -> None:
+    """registry/ 只放机制、不放内容：不得出现任何具体表名（注释除外）。
+
+    机制（树 / 节点 / 容器 / 静态表）改名时不该被内容拖着走，内容（哪张表）也不该反向
+    长进机制。新增一类表 = 业务包里加一个文件，这条规则保证没人图省事把表塞回机制目录。
+    """
+    files = source_files(root / REGISTRY_DIR)
+    if not files:
+        fail("registry 源码扫描覆盖为 0")
+        return
+    for path in files:
+        text = strip_comments(read(path))
+        for name in REGISTRY_CONTENT_NAMES:
+            if re.search(rf"\b{name}\b", text):
+                fail(f"{path}: registry 目录出现具体表名 {name}（机制不得依赖内容）")
+
+
 def check_toolbox_plugin(root: Path, targets: dict[str, tuple[Path, list[Path]]]) -> None:
     for name, (source_dir, files) in targets.items():
         category = category_of(name, source_dir, root)
@@ -243,11 +270,12 @@ def main() -> int:
     check_contrib(ROOT, targets, links)
     check_toolbox_plugin(ROOT, targets)
     check_legacy(ROOT)
+    check_registry_purity(ROOT)
 
     if FAIL:
         print("=== 架构契约未通过 ===")
         return 1
-    print("=== 架构契约通过：minimal / contrib / toolbox / plugin 无违规 ===")
+    print("=== 架构契约通过：minimal / contrib / toolbox / plugin / registry 纯度 无违规 ===")
     return 0
 
 

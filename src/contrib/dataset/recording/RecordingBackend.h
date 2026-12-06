@@ -1,10 +1,13 @@
 #pragma once
 
-#include <QHash>
+#include "staticTable.h"
+
 #include <QString>
 #include <QStringList>
 
 namespace nextpilot::plotscope::rec {
+
+using nextpilot::plotscope::workbench::StaticTable;
 
 // 录制后端：字节**送到哪里**。
 //
@@ -30,32 +33,35 @@ struct RecordingBackend
     bool seekable = false;
     // 是否为多路复用（同一端点上可区分不同录制流）——UDP 组播为真。
     bool multiplexed = false;
+
+    bool valid() const { return !id.isEmpty(); }
 };
 
-// 录制后端注册表：与 RecordingFormatHub 同构的进程内唯一表。
+// 录制后端注册表：与 RecordingFormatRegistry 同构的进程内唯一表。
 //
 // 两条来源汇入这里：
 //   1) 官方内置：file / udp，随 app 发布；
 //   2) 插件扩展：插件定义自己的后端，注册进来即可选。
-class RecordingBackendHub
+//
+// 实现薄壳：存储委托 StaticTable<RecordingBackend>（机制唯一），
+// 本工作台只保留 installBuiltinBackends（官方内置清单）。
+class RecordingBackendRegistry : public StaticTable<RecordingBackend>
 {
 public:
     // 登记一个后端（重复 id 先到者为准）。
-    static bool registerBackend(const RecordingBackend &backend);
+    static bool registerBackend(const RecordingBackend &backend) { return insert(backend.id, backend); }
 
     // 撤销。
-    static bool unregisterBackend(const QString &id);
+    static bool unregisterBackend(const QString &id) { return remove(id); }
 
     // 查询。
-    static const RecordingBackend *backend(const QString &id);
-    static QStringList ids();
-    static int count();
+    static const RecordingBackend *backend(const QString &id) { return find(id); }
+    static QStringList ids() { return keys(); }
 
     // 官方内置后端（file / udp）。由 app 启动期调用一次。
     static void installBuiltinBackends();
 
-    // 清空（仅测试用）。
-    static void reset();
+    // 清空（仅测试用）——继承自 StaticTable::reset()。
 };
 
 namespace BackendId {

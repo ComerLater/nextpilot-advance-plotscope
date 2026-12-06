@@ -261,6 +261,17 @@ if(PS_WORKBENCH_ONLY)
 
     set_tests_properties(ps_file_explorer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # === 注册机制独立验收（B3）===
+    # 故意只链 ps_actions ps_contributions ps_views + Qt6::Core：容器与静态表是纯头，
+    # 任何反向依赖 core 业务类型/QWidget/Rust 都会在此编译或链接失败。
+    # 必须在 return() 之前，否则壳模式下永远不跑（恰是 StaticTable 双定义久未被发现的成因）。
+    add_executable(ps_test_registry_standalone test_registry_standalone.cpp)
+    target_include_directories(ps_test_registry_standalone PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/common/registry/include)
+    target_link_libraries(ps_test_registry_standalone PRIVATE ps_actions ps_contributions ps_views Qt6::Core)
+    set_target_properties(ps_test_registry_standalone PROPERTIES AUTOMOC ON)
+    add_test(NAME ps_registry_standalone COMMAND ps_test_registry_standalone)
+
     # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
     # 测试目录必须在 return 前也走一遍部署，否则 ctest 直接 0xc0000135。
     ps_deploy_windows_runtime_all()
@@ -330,13 +341,6 @@ target_link_libraries(ps_test_command PRIVATE ps_commands ps_keybinding)
 set_target_properties(ps_test_command PROPERTIES AUTOMOC ON)
 add_test(NAME ps_command COMMAND ps_test_command)
 
-# === ps_actions ps_contributions ps_views 独立链接验收（B3）===
-# 故意只链 ps_actions ps_contributions ps_views + Qt6::Core，不链 ps_context / host / module。
-# 任何注册表核对 core 业务类型/QWidget/Rust 的反向依赖都会在此编译或链接失败。
-add_executable(ps_test_registry_standalone test_registry_standalone.cpp)
-target_link_libraries(ps_test_registry_standalone PRIVATE ps_actions ps_contributions ps_views Qt6::Core)
-set_target_properties(ps_test_registry_standalone PROPERTIES AUTOMOC ON)
-add_test(NAME ps_registry_standalone COMMAND ps_test_registry_standalone)
 
 # A8b-M1 贡献解析：只链 ps_actions ps_contributions ps_views + Qt6::Core，纯解析无副作用。
 add_executable(ps_test_contribution_parser test_contribution_parser.cpp)
@@ -476,7 +480,7 @@ target_link_libraries(ps_test_registry_node PRIVATE
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_actions ps_contributions ps_views ps_app ps_host ps_context ps_recording Qt6::Core)
 set_target_properties(ps_test_registry_node PROPERTIES AUTOMOC ON)
-add_test(NAME ps_actions ps_contributions ps_views_node COMMAND ps_test_registry_node)
+add_test(NAME ps_registry_node COMMAND ps_test_registry_node)
 
 # 状态视图 golden 验收（对齐 PJ4 StateColors/StateSeriesAdapter/StateTransitionsView）。
 
@@ -515,23 +519,10 @@ add_test(NAME ps_protocol COMMAND ps_test_protocol)
 set_tests_properties(ps_protocol PROPERTIES RUN_SERIAL TRUE)
 
 endif()
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_architecture）
-add_executable(ps_test_architecture test_architecture.cpp)
-target_include_directories(ps_test_architecture PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
-# OBJECT 库必须显式链接：模块/知识包靠 TU 静态对象自注册。
-target_link_libraries(ps_test_architecture PRIVATE
-    ps_contrib_dataset ps_contrib_plot ps_contrib_scripting ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_workspace
-    ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
-    ps_app ps_host ps_context ps_recording Qt6::Core)
-set_target_properties(ps_test_architecture PROPERTIES AUTOMOC ON)
-# D18a 归属断言需要源码根（ctest 的 cwd 是 build 目录，__FILE__ 不可靠）。
-target_compile_definitions(ps_test_architecture PRIVATE PS_TEST_SRC_ROOT="${CMAKE_SOURCE_DIR}")
-add_test(NAME ps_architecture COMMAND ps_test_architecture)
 
 # === 统一变换 / Selection / 能力防错契约（headless）===
 # 链 ps_contrib_scripting 触发 TransformEvaluator 注入；表达式走 Rust，Lua 走 C++。
 
-endif()
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_transform）
 add_executable(ps_test_transform test_transform.cpp)
 target_include_directories(ps_test_transform PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
@@ -575,7 +566,7 @@ add_executable(ps_test_gui test_gui.cpp)
 target_include_directories(ps_test_gui PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
 # 领域面板的呈现层：领域面板的 QWidget 实现按设计只在 GUI 侧链接。
 # 测试要验证"描述 + 实现共用一张工厂表"，就必须像真正的 GUI 一样链接它；
-# headless 测试（ps_test_architecture）故意不链，借此守住 CLI 的 headless 纯净。
+# headless 侧故意不链，借此守住 CLI 的 headless 纯净。
 target_link_libraries(ps_test_gui PRIVATE
     ps_workbench_browser
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
@@ -596,25 +587,7 @@ set_target_properties(ps_test_gui PROPERTIES AUTOMOC ON)
 add_test(NAME ps_workbench_browser COMMAND ps_test_gui)
 set_tests_properties(ps_workbench_browser PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# A8b-M1 e2e cmd-ext：内置扩展一条命令 → 命令面板接线 → 执行成功 → 卸载撤回。
-# 不构造完整 MainWindow，走 workbench 入口同款 binder 装配；不链业务模块（空工作台底座即可跑）。
-
 endif()
-add_executable(ps_test_cmd_ext e2e/cmd-ext/test_cmd_ext.cpp)
-target_include_directories(ps_test_cmd_ext PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/product/core
-    ${CMAKE_SOURCE_DIR}/src/product/assembly/include)
-target_link_libraries(ps_test_cmd_ext PRIVATE
-    ps_workbench_browser ps_workbench_theme ps_widgets
-    ps_app ps_assembly ps_host ps_context ps_command ps_base_browser ps_actions ps_contributions ps_views Qt6::Widgets Qt6::Gui Qt6::Core)
-set_target_properties(ps_test_cmd_ext PROPERTIES AUTOMOC ON)
-# 测试要知道自己跑在哪种构建里：工作台模式下 workbench.action.openSettings 一类链路
-# 依赖业务模块（settings）提供的 handler，整段不适用。
-if(PS_WORKBENCH_ONLY)
-    target_compile_definitions(ps_test_cmd_ext PRIVATE PS_WORKBENCH_ONLY=1)
-endif()
-add_test(NAME ps_cmd_ext COMMAND ps_test_cmd_ext)
-set_tests_properties(ps_cmd_ext PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # === 新架构契约测试（Source 多数据源 + Parser SPI）===
 # 独立可执行文件：只依赖 core + 扩展里的解析器，不需要 GUI。

@@ -6,7 +6,7 @@
 #include "IActionProvider.h"
 #include "editorInput.h"
 #include "editorInput.h"
-#include "RegistryTree.h"
+#include "registryTree.h"
 
 #include <QCoreApplication>
 #include <QJsonDocument>
