@@ -56,19 +56,19 @@
 
 ```bash
 # Linux
-python3 tools/setup/setup.py bootstrap
+python3 tools/setup/setup.py install
 cmake --preset default && cmake --build --preset default -j
 ctest --test-dir build --output-on-failure
 ```
 
 ```powershell
 # Windows
-tools\setup\windows.bat bootstrap
+tools\setup\windows.bat install
 cmake --preset default; cmake --build --preset default -j
 ctest --test-dir build --output-on-failure
 ```
 
-`bootstrap` 会把工具链装进 `~/.ps-deps` 并注册终端环境，新开终端即生效。细节见[编译与构建](docs/develop/building.md)。
+`install` 会把工具链装进 `~/.ps-deps` 并注册终端环境，新开终端即生效。细节见[编译与构建](docs/develop/building.md)。
 
 ## 使用
 

@@ -1,7 +1,7 @@
 # 开发环境门禁（configure 期一次，幂等）
 #
 # 分工：判定、补装缺失组件、复查、环境变量、Qt 发现、Git hooks、ccache 实测全部在
-# tools/setup/setup.py 的 `prepare` 里写一份（与 doctor 同一口径），输出一份 JSON。
+# tools/setup/setup.py 的 `prepare` 里写一份（与 `check` 同一口径），输出一份 JSON。
 # CMake 只做"落地"，四件事：
 #   1. 把 JSON 的 env{} 写进本进程环境（PATH / PS_DEPS_ROOT / PS_QT_DIR /
 #      CMAKE_PREFIX_PATH / CCACHE_DIR / LD_LIBRARY_PATH）；
@@ -152,7 +152,7 @@ if(NOT _ps_ok)
     message(FATAL_ERROR
         "[dev-env] 开发环境门禁未通过${_ps_missing_text}${_ps_hook_text}\n"
         "[dev-env] ps-setup prepare 输出尾部：\n${_ps_log}\n"
-        "[dev-env] 手动修复：python3 tools/setup/setup.py doctor（逐项给实测/要求/落点/修法）")
+        "[dev-env] 手动修复：python3 tools/setup/setup.py check（逐项给实测/要求/落点/修法）")
 endif()
 
 # ---- 3) Qt 前缀：固化进缓存 + 注入前缀链 ----

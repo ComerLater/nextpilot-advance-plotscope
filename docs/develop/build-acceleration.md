@@ -98,7 +98,7 @@ ccache 的配置**不要堆在 shell 环境变量里**。环境变量优先级�
 不 source env.sh 的入口也继承同一份值，策略（尤其 `sloppiness=pch_defines`）才不会失效——与 PCH 共存时
 策略丢失会把所有编译判为 Uncacheable。preset 只注入 `CCACHE_BASEDIR`，不注入 `CCACHE_DIR`。
 
-**两层校验，别混为一谈：**`python3 tools/setup/setup.py check` / `doctor` 只检查工具实际安装路径是否存在、
+**两层校验，别混为一谈：**`python3 tools/setup/setup.py check` 只检查工具实际安装路径是否存在、
 版本是否达标；它不判断当前 shell 的 PATH，也不做编译验证。`cmake configure`（内部跑 `prepare`）面向
 “这次构建”，会检查解析出的 `CCACHE_DIR` 是否存在且可写、`CCACHE_DISABLE` 是否关闭，并用生成器最终
 选中的编译器实编两次验证命中；Linux 本地 `PS_REQUIRE_CCACHE` 默认 ON，不通过直接失败。
@@ -284,12 +284,12 @@ pip 用户在 `pip.conf` 显式配过 index 时脚本不覆盖；apt 仅对 Ubun
 
 ## 排查
 
-| 现象                                                         | 原因与处理                                                                       |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `--install-rust` 卡在下载 toolchain                          | 检查 `mirrors.rustup` 数组里各 installer/dist 地址可达性；轮询会自动跳过不可达项 |
-| `--install` 下载慢但没失败                                   | 轮询会逐个试，前面的源超时（6s）会拖慢；把最快的源调到数组首位即可               |
-| 配置阶段卡在下载                                             | 走了上游 URL。确认镜像仓库已推 tag，且 `PS_DEPS_NANOARROW_URL` 首项是 Gitee 地址 |
-| 解压后找不到 `CMakeLists.txt`                                | tag 没推上去，404 后被当成 zip 解压失败。`git ls-remote --tags <mirror>` 确认    |
-| `rcc: error while loading shared libraries: libQt6Core.so.6` | 跑构建时 `LD_LIBRARY_PATH` 没包含 Qt 的 lib 目录，与依赖镜像无关                 |
-| `Could not find the Qt platform plugin "offscreen"`          | 同上，需额外设 `QT_QPA_PLATFORM_PLUGIN_PATH` 指向 Qt 的 `plugins/platforms`      |
-| 哈希校验失败                                                 | 填的哈希与实际下载源不匹配。清空 `PS_DEPS_NANOARROW_SHA256` 或填入对应源的哈希   |
+| 现象                                                         | 原因与处理                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `run install rust` 卡在下载 toolchain                        | 检查 `rust` 源 `mirrors` 数组里各 `dist_server` / `update_root` 的可达性；轮询会自动跳过不可达项 |
+| `install` 下载慢但没失败                                     | 轮询会逐个试，前面的源超时（6s）会拖慢；把最快的源调到数组首位即可                               |
+| 配置阶段卡在下载                                             | 走了上游 URL。确认镜像仓库已推 tag，且 `PS_DEPS_NANOARROW_URL` 首项是 Gitee 地址                 |
+| 解压后找不到 `CMakeLists.txt`                                | tag 没推上去，404 后被当成 zip 解压失败。`git ls-remote --tags <mirror>` 确认                    |
+| `rcc: error while loading shared libraries: libQt6Core.so.6` | 跑构建时 `LD_LIBRARY_PATH` 没包含 Qt 的 lib 目录，与依赖镜像无关                                 |
+| `Could not find the Qt platform plugin "offscreen"`          | 同上，需额外设 `QT_QPA_PLATFORM_PLUGIN_PATH` 指向 Qt 的 `plugins/platforms`                      |
+| 哈希校验失败                                                 | 填的哈希与实际下载源不匹配。清空 `PS_DEPS_NANOARROW_SHA256` 或填入对应源的哈希                   |

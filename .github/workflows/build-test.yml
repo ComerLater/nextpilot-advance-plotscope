@@ -908,7 +908,7 @@ jobs:
     name: setup smoke (${{ matrix.os }})
     # tools/setup/setup.py 是开发入口，但主 CI 从不执行它（workflow 只读 toolchain.json），
     # 改了只能靠本地 quick 门禁兜底。这里在两个平台各跑一遍「不需要网络、不装工具」的部分：
-    # --help / versions / 薄壳漂移 / 纯函数单测，顺带覆盖 Windows 侧的 CRLF/BOM 与路径解析。
+    # --help / update / 薄壳漂移 / 纯函数单测，顺带覆盖 Windows 侧的 CRLF/BOM 与路径解析。
     # 真实安装（aqt / rustup / ninja zip）仍不在 CI 里跑，见 PR 的“未验证”一栏。
     runs-on: ${{ matrix.os }}
     strategy:
@@ -924,8 +924,9 @@ jobs:
       - name: 入口与薄壳（不装任何工具）
         run: |
           python tools/setup/setup.py --help
-          python tools/setup/setup.py versions --json
-          python tools/setup/setup.py gen-shell --check
+          python tools/setup/setup.py --help-all
+          python tools/setup/setup.py update --json
+          python tools/setup/setup.py repair --check
 
       - name: 纯函数单测
         run: python -m unittest discover -s tools/tests -p "test_*.py" -v

@@ -1,8 +1,8 @@
-﻿# windows.ps1 — Windows 薄壳，由 gen-shell 生成，勿手改。
+﻿# windows.ps1 — Windows 薄壳，由 repair 生成，勿手改。
 # 找到 Python 就把参数原样交给 setup.py。
 # ExecutionPolicy 拦 .ps1 时：powershell -ExecutionPolicy Bypass -File tools\setup\windows.ps1
 # 或直接用 tools\setup\windows.bat。
-# 改 Python 版本后重跑：python3 tools/setup/setup.py gen-shell
+# 改 Python 版本后重跑：python3 tools/setup/setup.py repair
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $DepsRoot = if ($env:PS_DEPS_ROOT) { $env:PS_DEPS_ROOT } else { "$env:USERPROFILE\.ps-deps" }

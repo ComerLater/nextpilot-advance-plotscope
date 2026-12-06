@@ -4,11 +4,11 @@
 
 日常只用三个入口：
 
-| 场景               | 命令                                                                           | 文件                         |
-| ------------------ | ------------------------------------------------------------------------------ | ---------------------------- |
-| Windows 构建与运行 | 只记 `cmake --preset default` / `cmake --build --preset default -j`            | 无包装命令                   |
-| 环境安装与体检     | `tools\setup\windows.bat bootstrap` / `check`；Linux 用 `tools/setup/ubunt.sh` | `setup/setup.py` 及其薄壳    |
-| 推前门禁           | `python3 tools/ci/preflightcheck.py --stage push`；C++ 或全量用 `--stage ci`   | `tools/ci/preflightcheck.py` |
+| 场景               | 命令                                                                         | 文件                         |
+| ------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
+| Windows 构建与运行 | 只记 `cmake --preset default` / `cmake --build --preset default -j`          | 无包装命令                   |
+| 环境安装与体检     | `tools\setup\windows.bat install` / `check`；Linux 用 `tools/setup/ubunt.sh` | `setup/setup.py` 及其薄壳    |
+| 推前门禁           | `python3 tools/ci/preflightcheck.py --stage push`；C++ 或全量用 `--stage ci` | `tools/ci/preflightcheck.py` |
 
 Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `setup.py` 准备，并生成 `%USERPROFILE%\.ps-deps\env.ps1`，注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；不提供 `dev.bat build/test/run` 这类第二套命令。手动兜底只有 `%USERPROFILE%\.ps-deps\env.bat` 一个入口。
 
@@ -18,20 +18,21 @@ Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `setup.py` 准备，�
 
 ### setup.py 及其薄壳
 
-编译环境统一入口。子命令：
+编译环境统一入口，git 式：`setup [全局开关] <子命令> [子命令开关] [参数…]`，不给子命令只打 help（退出码 2），不替用户默认跑体检。给用户看的只有五条：
 
-- `bootstrap`：一键装齐
-- `install [组件…]`：补齐指定组件
-- `check` / `doctor`：体检，含落点与修法
-- `versions [--json]`：导出版本（CI / 打包取确切值）
-- `versions --update-hashes [组件…]`：重算受管产物的 sha256 并与清单比对；默认只列差异，加 `--write` 才回写 `toolchain.json`
-- `resolve <组件>`：单组件解析
-- `prepare`：configure 门禁，输出一份 JSON 给 CMake
-- `mount`：生成 env 文件，并注册 Git hooks、PowerShell profile、Windows Terminal、VSCode 默认终端
-- `uninstall`：撤受管目录
-- `gen-shell`：按 `toolchain.json` 重新生成薄壳常量；`gen-shell --check` 只比对不落盘（门禁与 hook 用它拦手改漂移）
+- `install [组件…]`：装；不给组件就是全量（装完顺带写 env、挂 hooks/入口、自检），`--dry-run` 只列将做什么
+- `uninstall [组件|all]`：卸受管目录，`--dry-run` 只列将做什么，`--force` 跳过确认
+- `check [组件]`：体检：实测 / 要求 / 来源 / 落点 / 修法；`--json` 给门禁/CI
+- `repair`：只修接线：重写 env.sh / env.ps1 / env.bat、重生成薄壳、重挂 git hooks 与 profile / Windows Terminal / VSCode；`--check` 只比对薄壳（CI 用）
+- `update [组件…]`：列当前钉住的版本（`--json` 给 CI / 打包）；`--update-hashes` 重算 sha256，默认只列差异，`--write` 回写 `toolchain.json`
 
-通用开关：`--dry-run`（`install` / `uninstall` 只列出将做什么）、`--version`（读 `versions.env` 的 `PS_APP_VERSION`）。`check --json` 的字段是 `ok` / `ps_deps_root` / `tools[{tool,require,actual,source,ok}]`，`resolve` 额外带 `path`，`prepare` 的 `env` / `qt` / `ccache` / `git_hook` 见其实现。
+内部接口只有一条（CMake configure 门禁），跟上面同级、也是子命令，只是不出现在 `--help` 里，`setup.py --help-all` 可查：
+
+- `prepare`：configure 门禁，输出一份 JSON 给 CMake（`--cc` / `--out` / `--no-install`）
+
+开关只挂在用它的子命令上：`--dry-run` 在 `install` / `uninstall`，`--json` 在 `check` / `update`，`--check` 在 `repair`，`--cc` / `--out` / `--no-install` 在 `prepare`。位置写错 argparse 直接报错，不再有「哪都能写、写了没生效」的开关。
+
+全局开关：`--version`（读 `versions.env` 的 `PS_APP_VERSION`）、`--help-all`、`--root`（环境根）、`--qt-dir` / `--ccache-dir`（等价 `-DPS_QT_DIR` / `-DCCACHE_DIR`）。三个环境路径开关在子命令前后都认（`setup --root X install qt` 与 `setup install qt --root X` 等价），其余全局开关只认子命令之前的位置。`check --json` 的字段是 `ok` / `ps_deps_root` / `tools[{tool,require,actual,source,ok,path}]`，`prepare` 的 `env` / `qt` / `ccache` / `git_hook` 见其实现。
 
 版本与哈希来自仓库根 `toolchain.json`（唯一声明处）；下载源（镜像）仍写在各 `Tool` 类里。`windows.bat` / `.ps1` / `.sh` 是薄壳，负责准备受管 Python 后转给内核。macOS 不在自动化支持范围（清单只有 linux/windows 产物），`check` 仍可识别系统已装工具。
 
@@ -63,8 +64,7 @@ STAGES = {"commit": "write", "push": "check", "ci": "check"} # 阶段 + 动作
 
 ### 环境
 
-- `preflightcheck.py`：平台 / 受管依赖根 / Python 入口探测，导入时写 `PS_PLATFORM`、`PS_DEPS_ROOT`、`PS_PYTHON` 等通用变量；不探测 ruff、shellcheck、clang-format 这类检查器自己的工具
-- `ps_setup_platform.py`：Windows / Linux 差异的唯一一处，扫安装根、找 VS、决定受管入口用软链还是复制、Qt 用哪个 ABI
+- `setup/setup.py`：开发环境守卫内核单文件；`Platform` / `WindowsPlatform` / `LinuxPlatform` 是 Windows 与 Linux 差异的唯一一处（扫安装根、找 VS、受管入口用软链还是复制、Qt 用哪个 ABI）；`Director` 只排 Step 表，`ShellShims` 管仓库薄壳，`Entrypoints` 管 env / profile / WT / VSCode
 - `requirements.txt`：Python 依赖与格式化 / 检查工具版本唯一源，装进 `$PS_DEPS_ROOT/toolchain/python/venv`
 
 ### 门禁

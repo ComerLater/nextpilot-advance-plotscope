@@ -111,7 +111,7 @@ CI 全绿不等于可合。主线合并前同时满足：
 
 ```bash
 python3 tools/setup/setup.py install        # 环境 + 仓库存在 .githooks 时注册 hook
-python3 tools/setup/setup.py mount  # 只注册 hook（状态用 check 看，卸载工具链用 uninstall <组件|all>）
+python3 tools/setup/setup.py repair  # 只重挂 hooks 与入口（状态用 check 看，卸载工具链用 uninstall <组件|all>）
 ```
 
 - `pre-commit`：`--stage commit`，格式化暂存区（只修不拦），并对疑似整文件重排告警；合并、变基、拣选、回滚进行中或暂存区为空时跳过自动格式化。

@@ -40,28 +40,30 @@ class SplitExprTest(unittest.TestCase):
         # 裸值按下限门禁、安装装这一版：语义只有这一处定义
         self.assertEqual(ps.DepsManifest.split_expr("6.8.3"), (">=", "6.8.3"))
 
-    def test_test_version(self):
-        self.assertTrue(ps.DepsManifest.test_version("4.4.4", "3.31.6"))
-        self.assertTrue(ps.DepsManifest.test_version("6.8.3", "6.8.3"))
-        self.assertFalse(ps.DepsManifest.test_version("6.8.2", "6.8.3"))
-        self.assertTrue(ps.DepsManifest.test_version("1.2.0", ">=1.2"))
-        self.assertFalse(ps.DepsManifest.test_version(None, ">=3"))
+    def test_is_version_match(self):
+        self.assertTrue(ps.DepsManifest.is_version_match("4.4.4", "3.31.6"))
+        self.assertTrue(ps.DepsManifest.is_version_match("6.8.3", "6.8.3"))
+        self.assertFalse(ps.DepsManifest.is_version_match("6.8.2", "6.8.3"))
+        self.assertTrue(ps.DepsManifest.is_version_match("1.2.0", ">=1.2"))
+        self.assertFalse(ps.DepsManifest.is_version_match(None, ">=3"))
         # "=" 是精确匹配：6.8.3.1 不算满足 6.8.3
-        self.assertFalse(ps.DepsManifest.test_version("6.8.3.1", "=6.8.3"))
+        self.assertFalse(ps.DepsManifest.is_version_match("6.8.3.1", "=6.8.3"))
 
 
 class ArtifactTest(unittest.TestCase):
     def test_asset_rel_shapes(self):
         py = {"os": "linux", "arch": "x86_64", "version": "3.12.12+20251014", "file": "cpython.tar.zst"}
-        self.assertEqual(ps.asset_rel("python", py), "20251014/cpython.tar.zst")
+        self.assertEqual(ps.DepsManifest.build_asset_rel("python", py), "20251014/cpython.tar.zst")
         ninja = {"os": "windows", "arch": "x86_64", "version": "1.12.1"}
-        self.assertIn("v1.12.1/ninja-win.zip", ps.asset_rel("ninja", ninja))
+        self.assertIn("v1.12.1/ninja-win.zip", ps.DepsManifest.build_asset_rel("ninja", ninja))
         rust = {"os": "linux", "arch": "aarch64", "version": "1.29.0"}
-        self.assertEqual(ps.asset_rel("rust", rust), "archive/1.29.0/aarch64-unknown-linux-gnu/rustup-init")
+        self.assertEqual(
+            ps.DepsManifest.build_asset_rel("rust", rust), "archive/1.29.0/aarch64-unknown-linux-gnu/rustup-init"
+        )
 
     def test_unknown_tool_rejected(self):
         with self.assertRaises(RuntimeError):
-            ps.asset_rel("gcc", {"os": "linux", "arch": "x86_64", "version": "1"})
+            ps.DepsManifest.build_asset_rel("gcc", {"os": "linux", "arch": "x86_64", "version": "1"})
 
     def test_entry_artifact_by_platform(self):
         e = {
@@ -70,13 +72,13 @@ class ArtifactTest(unittest.TestCase):
                 {"os": "windows", "arch": "x86_64", "version": "1", "sha256": "b"},
             ]
         }
-        self.assertEqual(ps.entry_artifact("x", e, "windows", "x86_64")["sha256"], "b")
+        self.assertEqual(ps.DepsManifest.get_entry_artifact("x", e, "windows", "x86_64")["sha256"], "b")
         with self.assertRaises(RuntimeError):
-            ps.entry_artifact("x", e, "linux", "aarch64")
+            ps.DepsManifest.get_entry_artifact("x", e, "linux", "aarch64")
 
     def test_entry_artifacts_requires_hash(self):
         with self.assertRaises(RuntimeError):
-            ps.entry_artifacts("x", {"artifacts": [{"os": "linux", "arch": "x86_64", "version": "1"}]})
+            ps.DepsManifest.get_entry_artifacts("x", {"artifacts": [{"os": "linux", "arch": "x86_64", "version": "1"}]})
 
 
 class ExtractZipTest(unittest.TestCase):
@@ -88,14 +90,14 @@ class ExtractZipTest(unittest.TestCase):
                 f.writestr("ok.txt", "fine")
                 f.writestr("../escaped.txt", "nope")
             dst = tmp / "out"
-            ps.extract_zip(z, dst)
+            ps.Utils.extract_zip(z, dst)
             self.assertTrue((dst / "ok.txt").is_file())
             self.assertFalse((tmp / "escaped.txt").exists())
 
 
 class VersionsTest(unittest.TestCase):
     def test_only_pinned_exported(self):
-        vals = ps.exact_versions()
+        vals = ps.DepsManifest.get_exact_versions()
         self.assertEqual(vals["qt"], "6.8.3")
         self.assertEqual(vals["cmake"], "3.31.6")
         self.assertEqual(vals["rust"], "1.93.0")
@@ -104,7 +106,7 @@ class VersionsTest(unittest.TestCase):
         self.assertNotIn("python", vals)
 
     def test_app_version_from_versions_env(self):
-        self.assertRegex(ps.app_version(), r"^\d+\.\d+\.\d+")
+        self.assertRegex(ps.DepsManifest.get_app_version(), r"^\d+\.\d+\.\d+")
 
 
 class LazyLoadTest(unittest.TestCase):
