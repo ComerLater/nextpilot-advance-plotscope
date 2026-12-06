@@ -10,7 +10,9 @@
 #include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QFileDialog>
+#include <QUrl>
 #include <QVariant>
 #include <QVariantMap>
 
@@ -32,9 +34,10 @@ constexpr const char *kCmdPick = "data.load.pick";
 constexpr const char *kDataTableViewType = "workbench.editor.dataTable";
 
 // dataset:/<id>/<table>：数据表格 customEditor 的资源形态。
+// 表名按 URI 段编码，避免 #/? 被 QUrl 当 fragment/query 截断；解析端对应解码。
 QString dataTableRef(int datasetId, const QString &table)
 {
-    return QStringLiteral("dataset:/%1/%2").arg(datasetId).arg(table);
+    return QStringLiteral("dataset:/%1/%2").arg(datasetId).arg(QString::fromLatin1(QUrl::toPercentEncoding(table)));
 }
 
 // 载入主数据集并打开数据表格页。返回 dataset id（失败返回 kInvalidDataset）。
@@ -106,9 +109,15 @@ void DataLoadContribution::registerCommands()
     // data.load：按 path(+format) 摄取并打开表格；供命令面板/脚本/画廊直接调用。
     auto loadHandler = [this](const QVariantMap &args) -> QVariant {
         const QString path = args.value(QStringLiteral("path")).toString();
-        const QString format = args.value(QStringLiteral("format")).toString();
+        // 画廊入口经 dispatcher 把格式放进 data；命令面板/脚本走 format。两者都收。
+        const QString format = args.value(QStringLiteral("format")).toString().isEmpty()
+                                   ? args.value(QStringLiteral("data")).toString()
+                                   : args.value(QStringLiteral("format")).toString();
         if (m_statusbar)
+        {
             m_statusbar->updateEntry(QStringLiteral("data.load.progress"), QStringLiteral("加载中…"));
+            QCoreApplication::processEvents(); // 让阻塞摄取前的"加载中"有机会绘制
+        }
         const int id = loadAndOpen(dataService(), m_editors, path, format);
         if (m_statusbar)
             m_statusbar->updateEntry(QStringLiteral("data.load.progress"), id == dataset::kInvalidDataset
@@ -137,11 +146,20 @@ void DataLoadContribution::registerCommands()
         m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(pickToken)));
 
     auto &cmds = commands::commandsRegistry();
+    commands::CommandPresentation pickMeta;
+    pickMeta.id = QString::fromLatin1(kCmdPick);
+    pickMeta.title = QStringLiteral("打开数据文件…");
+    pickMeta.category = QStringLiteral("数据");
+    pickMeta.icon = QStringLiteral("folder_open");
+    pickMeta.provider = QString::fromLatin1(kOwner);
+    cmds.addCommandPresentation(pickMeta);
+
+    // 画廊各条目共享 data.load 这一条呈现（按 id 唯一）：格式差异由菜单项 label/value 承载。
     commands::CommandPresentation loadMeta;
-    loadMeta.id = QString::fromLatin1(kCmdPick);
-    loadMeta.title = QStringLiteral("打开数据文件…");
+    loadMeta.id = QString::fromLatin1(kCmdLoad);
+    loadMeta.title = QStringLiteral("按格式加载数据");
     loadMeta.category = QStringLiteral("数据");
-    loadMeta.icon = QStringLiteral("folder_open");
+    loadMeta.icon = QStringLiteral("file_open");
     loadMeta.provider = QString::fromLatin1(kOwner);
     cmds.addCommandPresentation(loadMeta);
 }
@@ -161,13 +179,6 @@ void DataLoadContribution::registerSourceGallery()
     for (int i = 0; i < formatIds.size(); ++i)
     {
         const QString &format = formatIds.at(i);
-        commands::CommandPresentation meta;
-        meta.id = QString::fromLatin1(kCmdLoad);
-        meta.title = format;
-        meta.category = QStringLiteral("数据");
-        meta.provider = owner;
-        commands::commandsRegistry().addCommandPresentation(meta);
-
         auto item = menus.appendMenuItem(
             workbench::MenuId::menubar(page),
             workbench::RibbonMenuItem(QString::fromLatin1(kCmdLoad), QString::fromLatin1(kGroupSources), QString(),

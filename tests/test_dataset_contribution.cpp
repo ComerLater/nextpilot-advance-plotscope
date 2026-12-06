@@ -19,6 +19,7 @@
 
 #include <QApplication>
 #include <QTableView>
+#include <QUrl>
 #include <QVariant>
 #include <QVariantMap>
 #include <QWidget>
@@ -139,6 +140,13 @@ TEST_CASE("dataset: 数据表格 provider 识别 dataset:/ 资源")
 
     workbench::IResourceEditorInput other{QStringLiteral("file:///tmp/x.csv"), QString(), QStringLiteral("x.csv")};
     CHECK(!provider.canOpen(other));
+
+    // 表名含 URI 保留字符时生成端编码，url.path() 解码回原名，provider 仍能识别。
+    const QString special = QStringLiteral("a#b?c");
+    const QString encoded = QStringLiteral("dataset:/1/") + QString::fromLatin1(QUrl::toPercentEncoding(special));
+    workbench::IResourceEditorInput escaped{encoded, QStringLiteral("application/x-dataset-table"), special};
+    CHECK(provider.canOpen(escaped));
+    CHECK(QUrl(encoded).path() == QStringLiteral("/1/") + special);
 }
 
 TEST_CASE("dataset: 两个贡献进入进程级登记表")
@@ -247,10 +255,36 @@ TEST_CASE("dataset: 多 DataContribution 实例并存 dispose 不互踩全局中
     auto second = std::make_unique<contrib::data::DataContribution>(accessor);
     CHECK(data::dataService() != firstService); // 后构造者持有全局指针
 
-    // 先销毁者不得把后构造者的中枢置空。
+    // 先销毁早期实例：全局仍指向后构造者，不受影响。
     first->dispose();
     CHECK(data::dataService() != nullptr);
 
     second->dispose();
+    CHECK(data::dataService() == nullptr);
+}
+
+TEST_CASE("dataset: 后构造贡献先 dispose 时全局回退到早期存活实例")
+{
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+
+    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto *firstService = data::dataService();
+    REQUIRE(firstService != nullptr);
+
+    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto *secondService = data::dataService();
+    REQUIRE(secondService != firstService);
+
+    // 持有全局指针的后构造者先销毁：应回退到仍存活的 first，而非置空。
+    second->dispose();
+    CHECK(data::dataService() == firstService);
+
+    first->dispose();
     CHECK(data::dataService() == nullptr);
 }

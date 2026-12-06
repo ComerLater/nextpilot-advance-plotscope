@@ -11,7 +11,9 @@
 #include <QDebug>
 #include <QVariant>
 #include <QVariantMap>
+#include <QVector>
 
+#include <algorithm>
 #include <memory>
 
 namespace nextpilot::plotscope::contrib::data {
@@ -32,6 +34,13 @@ constexpr const char *kDatasetClear = "data.dataset.clear";
 constexpr const char *kDatasetList = "data.dataset.list";
 
 using namespace nextpilot::plotscope;
+
+// 存活贡献持有中枢的栈：后构造者持有全局访问器，销毁时回退到上一个存活者。
+QVector<DataService *> &ownerStack()
+{
+    static QVector<DataService *> stack;
+    return stack;
+}
 
 QVariant executeDatasetAdd(const QVariantMap &args)
 {
@@ -78,6 +87,7 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     // 数据中枢：进程级实例，工作台销毁时由本贡献释放。
     m_registered = true;
     m_serviceOwner = std::make_unique<DataService>();
+    ownerStack().append(m_serviceOwner.get());
     setDataService(m_serviceOwner.get());
 
     registerCommands();
@@ -104,11 +114,13 @@ void DataContribution::unregister()
     }
     commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
     workbench::menuRegistry().removeMenuMetadata(QString::fromLatin1(kOwner));
-    // 只清理由本贡献设置的中枢：多实例并存时，后构造者持有全局访问器，
-    // 先销毁者不得把别人的中枢置空（否则其他贡献/命令取到 nullptr）。
+    // 只清理由本贡献设置的中枢：从存活栈移除自己，全局回退到上一个存活者；
+    // 先销毁者不得把别人的中枢置空，后销毁者也不得让仍存活的早期实例失去访问器。
+    auto &stack = ownerStack();
+    stack.removeAll(m_serviceOwner.get());
     if (dataService() == m_serviceOwner.get())
-        setDataService(nullptr);
-    m_serviceOwner.reset(); // 析构器仅当全局仍指向自己时才清，双重保险
+        setDataService(stack.isEmpty() ? nullptr : stack.last());
+    m_serviceOwner.reset();
     m_registered = false;
 }
 

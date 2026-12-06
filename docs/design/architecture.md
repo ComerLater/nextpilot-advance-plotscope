@@ -530,6 +530,8 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 一条硬规则：**模块里不允许出现任何领域词汇**（飞行、姿态、CAN、电池……）。
 模块提供**机制 + 插槽**，具体内容由扩展填。
 
+下表是工作台贡献模型之前的模块划分记录。当前数据能力已重建为 `core.data` 等四个贡献（见下方说明），其余模块的落地形态以各自贡献声明为准。
+
 | 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                       |
 | -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------ |
 | `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义   |
@@ -539,8 +541,8 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 | `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                 |
 | `mod.protocol` | 协议页：Workbench Contribution，声明 `workbench.editor.protocol` customEditor 并注册 provider   | 中央区协议页签（`*.psproto`）           | 不做解码（解码在 ps_protocol） |
 
-> Source 与 Dataset 合在一个 `mod.data` 里（`DataModule`），是当前实现形态：
-> 打开数据源与浏览数据集是同一条数据通路的两侧，拆分留待通路稳定后按需评审。
+> 数据能力已按 VSCode 工作台贡献模型重建为四个贡献（`core.data` / `core.dataTable` /
+> `core.dataLoad` / `core.dataExplorer`）。老 `DataModule` 及其宿主链路已物理删除。
 
 ### 4.2 模块之间相对独立
 
@@ -867,26 +869,25 @@ gui/
 > - 两者**正交**：不因逻辑归类去搬目录，也不因物理聚合去模糊逻辑边界。
 
 据此，一个功能（模块 + 它的 UI + action + 意图）**物理上放在一个目录**，
-靠 CMake 拆成两个 target 实现**编译期分离**：
+数据能力落在 `src/contrib/dataset/`，按工作台贡献拆成四个进程级贡献，各自用
+`registerWorkbenchContribution2` 登记、`IDisposable` 精确撤销：
 
 ```text
-modules/data/                     一个"数据"功能，物理聚合
-  DataModule.{h,cpp}          ┐ → ps_module_data     （headless，CLI 装载）
-  DataManagerPanel.{h,cpp}    ┘ → ps_module_data_gui （GUI 装载，链 Widgets）
-  CMakeLists.txt                  在此把 headless / GUI 两类文件分开
+src/contrib/dataset/
+  DataContribution.cpp          core.data        数据中枢、命令、Ribbon、状态栏
+  DataTableEditorContribution   core.dataTable   workbench.editor.dataTable customEditor
+  DataLoadContribution.cpp      core.dataLoad    data.load 摄取链、来源画廊、加载进度
+  DataExplorerContribution.cpp  core.dataExplorer 数据集树 view、data.table.open
+  common/                       L1 机制库（ps_dataset / ps_context / ps_parser_core 等）
 ```
 
-**一个反复出现的误区，在此钉死**：「DataModule 只是 UI 贡献者 / 是空工作台，所以该搬去
-`gui/` 或删掉」——这是拿**逻辑归类**去干涉**物理布局**，方向就错了。data 的非 UI 能力
-（load/reload/export/...）是宿主级 handler，UI 是专属视图，它们物理上仍同处
-`modules/data/`；逻辑归属由 CMake target 划分，headless 链不装载 GUI 那一半即可。
-目录不该因为"算不算 module"这种归类问题而变动——**归类影响的是 target，不是文件夹。**
+数据模型归 contrib 所有，不进 `ps_minimal` 的 serviceCollection——装卸数据贡献不牵连最小闭包。老 `DataModule` 及其 UI/宿主双 target 拆分方案已随工作台模型废弃。
 
 判据（一个 view 归哪）：
 
 | view 的性质                                        | 归属                                                    | 例子                                       |
 | -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------ |
-| 只服务一个功能的专属 UI                            | **聚合进该功能目录**，`<功能> + <功能>_gui` 两个 target | `dataset-tree` → `modules/data/`           |
+| 只服务一个功能的专属 UI                            | **聚合进该功能目录**，`<功能> + <功能>_gui` 两个 target | `plot-canvas` → `contrib/plotting/`        |
 | **通用能力库**（可独立复用，将来抽成 Qwt-like 库） | **留 `gui/views/`**（未来 `libs/plot/`），不进任何模块  | `plot-canvas` —— 绘图是能力库，不是模块 UI |
 | 形态随领域变（扩展提供）                           | **留 `toolbox/<域>/gui/`**，永不进 modules              | `car.can-browser`                          |
 
@@ -1456,21 +1457,23 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 
 各库定位：
 
-| 库                                    | 定位                                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `ps_base_browser`                     | 通用控件级底座（actionbar / compositebar / grid / iconRegistry），多包共用，零业务        |
-| `ps_instantiation`                    | 按 id 注册/取用服务实例；只依赖 Qt Core，headless 可用                                    |
-| `ps_commands`                         | 命令注册表、键位、`when` 表达式求值（`ContextKeyExpr` 三层作用域）                        |
-| `ps_theme`                            | 主题 token 纯色表（`ThemeTokens`，QColor 值类型，无 Widgets）                             |
-| `ps_configuration`                    | 配置读写（扁平 `scope/key`，Application / Workspace / Resource 三种 scope）               |
-| `ps_log`                              | 日志通道与级别                                                                            |
-| `ps_product`                          | 产品 spec（窗口标题、关于页、默认布局等身份的唯一定义处）                                 |
-| `ps_dataset` / `ps_recording`         | 数据集与仓库句柄、录制格式与后端（数据本体在 Rust kernel）                                |
-| `ps_protocol` / `ps_parser`           | psproto 文档模型/编译/编解码；消息解析契约（`IMessageParser` / `ParserService` / SPI 头） |
-| `ps_intent`                           | 意向类型与执行契约                                                                        |
-| `ps_business_registry`                | 业务侧最小注册核 + 自注册助手                                                             |
-| `ps_uischema` / `ps_uischema_widgets` | 字段契约树 + `SchemaEngine`；唯一 Qt 渲染器在 `uischema_widgets`                          |
-| `fastplot` / `ps_arrow`               | 通用绘图能力库；Arrow 导入导出通道（纯转换，不碰 Qt GUI）                                 |
+| 库                                      | 定位                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `ps_base_browser`                       | 通用控件级底座（actionbar / compositebar / grid / iconRegistry），多包共用，零业务        |
+| `ps_instantiation`                      | 按 id 注册/取用服务实例；只依赖 Qt Core，headless 可用                                    |
+| `ps_commands`                           | 命令注册表、键位、`when` 表达式求值（`ContextKeyExpr` 三层作用域）                        |
+| `ps_theme`                              | 主题 token 纯色表（`ThemeTokens`，QColor 值类型，无 Widgets）                             |
+| `ps_configuration`                      | 配置读写（扁平 `scope/key`，Application / Workspace / Resource 三种 scope）               |
+| `ps_log`                                | 日志通道与级别                                                                            |
+| `ps_product`                            | 产品 spec（窗口标题、关于页、默认布局等身份的唯一定义处）                                 |
+| `ps_dataset`                            | 数据集与仓库句柄（数据本体在 Rust kernel）；录制库已退役，源码物理删除                    |
+| `ps_context`                            | 摄取编排（读字节 → 扇出解析器 → 落库 Dataset）                                            |
+| `ps_parser_core` / `ps_parsers_builtin` | 解析器契约底座（ParserService/IByteSource/SPI）与内置解析器自注册实现                     |
+| `ps_protocol` / `ps_parser`             | psproto 文档模型/编译/编解码；消息解析契约（`IMessageParser` / `ParserService` / SPI 头） |
+| `ps_intent`                             | 意向类型与执行契约                                                                        |
+| `ps_business_registry`                  | 业务侧最小注册核 + 自注册助手                                                             |
+| `ps_uischema` / `ps_uischema_widgets`   | 字段契约树 + `SchemaEngine`；唯一 Qt 渲染器在 `uischema_widgets`                          |
+| `fastplot` / `ps_arrow`                 | 通用绘图能力库；Arrow 导入导出通道（纯转换，不碰 Qt GUI）                                 |
 
 #### L2（空缺）
 
@@ -1604,7 +1607,7 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 | L5        |  ✓  |    ✓     |    ✓     | ✗ 链接关 |        ✓        |  ✗  |
 | L6        |  ✓  |    ✓     |    ✓     |    ✓     |        ✓        |  ✓  |
 
-L1 同层依赖按库定位单向（`uischema_widgets` → `uischema`、`ps_recording` → `ps_dataset` 等），不允许反向；L3 同层只允许契约与实现之间的既定互链。
+L1 同层依赖按库定位单向（`uischema_widgets` → `uischema`、`ps_context` → `ps_dataset`、`ps_parsers_builtin` → `ps_parser_core` 等），不允许反向；L3 同层只允许契约与实现之间的既定互链。
 
 ### 新增代码判定顺序
 
@@ -1697,12 +1700,10 @@ readColumnRows` 按**行号**区间读取（区别于 readWindow 的按时间窗
 `data()` 只做查页+格式化，百万行翻页/跳转 <100ms 是硬验收线（实测 0ms）。
 时间列固定第 0 列，null 显示空串，竖向表头行号从 1 起。
 
-**面板与联动**：`DataTablePanel`（中央页签，按需创建）+ 两段式通道——
-模块层 `data.table.open`（DataModule 于 initialize 注册，经 `IEditorService` 按需
-openEditor 打开面板）→ 面板层 `data.table.show`（绑定数据集表）。
-数据树表节点/列右键"查看数据表格"进表格；表格右键"添加为曲线"走
-`setActiveChannel`（与树"画到当前画布"同路径，画布自动追加）；
-"列统计"全列读取 + kernel 单遍统计（总体标准差语义），底部摘要栏显示。
+**编辑器与联动**：数据表格作为 customEditor（`workbench.editor.dataTable`），由
+`DataTableEditorContribution` 声明并注册 provider，资源形如 `dataset:/<id>/<table>`。
+`data.table.open` 命令与数据集树双击共用一条打开路径，经 `IEditorService` 按需打开页签。
+数据集树是 `core.dataExplorer` 声明的 view，随数据中枢 `datasetAdded/datasetRemoved` 刷新。
 
 **外壳去重**：`ViewsService::openView` 按 viewId 缓存既有面板
 （QPointer 兜底：页签关闭后缓存失效可重建）——重复"打开"是聚焦语义，

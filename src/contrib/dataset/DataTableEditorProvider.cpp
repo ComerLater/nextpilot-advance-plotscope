@@ -81,8 +81,12 @@ QWidget *DataTableEditorProvider::createEditor(const nextpilot::plotscope::workb
                          if (removed == id)
                              model->setDataset(nullptr, QString());
                      });
+    // 中枢整体销毁（dispose/关停）时 registry 直接析构、不发 datasetRemoved；
+    // 追加 destroyed 解绑，避免 model 持有已进入析构的 Dataset 裸指针。
+    QObject::connect(&service->datasets(), &QObject::destroyed, model,
+                     [model](QObject *) { model->setDataset(nullptr, QString()); });
 
-    m_editors.insert(ref.resource, view);
+    m_editors.insert(ref.resource, view); // QPointer 值：视图销毁自动置空，不留悬垂
     return view;
 }
 

@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QStandardItemModel>
 #include <QTreeView>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -62,7 +63,7 @@ nextpilot::plotscope::workbench::IView datasetTree()
     return v;
 }
 
-nextpilot::plotscope::workbench::IExtensionContributions contributes()
+nextpilot::plotscope::workbench::IExtensionContributions declaredViews()
 {
     nextpilot::plotscope::workbench::IExtensionContributions doc;
     doc.owner = QString::fromLatin1(kOwner);
@@ -78,7 +79,7 @@ int openDatasetTable(int id, const QString &table, nextpilot::plotscope::workben
     if (!service || !editors || !service->datasets().get(id))
         return -1;
     nextpilot::plotscope::workbench::IResourceEditorInput ref;
-    ref.resource = QStringLiteral("dataset:/%1/%2").arg(id).arg(table);
+    ref.resource = QStringLiteral("dataset:/%1/%2").arg(id).arg(QString::fromLatin1(QUrl::toPercentEncoding(table)));
     ref.mime = QStringLiteral("application/x-dataset-table");
     ref.label = service->datasets().get(id)->name();
     editors->openEditor(QStringLiteral("workbench.editor.dataTable"), ref);
@@ -100,6 +101,15 @@ public:
         setLayout(layout);
         rebuild();
         connect(tree, &QTreeView::doubleClicked, this, &DataSetTreeWidget::onDoubleClicked);
+        // 数据在运行期增删，树随数据中枢变化重建；context 用本 widget，销毁自动断连。
+        auto *service = nextpilot::plotscope::data::dataService();
+        if (service)
+        {
+            auto *registry = &service->datasets();
+            connect(registry, &dataset::DatasetRegistry::datasetAdded, this, [this](dataset::DatasetId) { rebuild(); });
+            connect(registry, &dataset::DatasetRegistry::datasetRemoved, this,
+                    [this](dataset::DatasetId) { rebuild(); });
+        }
     }
 
     void rebuild()
@@ -161,7 +171,7 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
         return;
     }
 
-    const auto doc = contributes();
+    const auto doc = declaredViews();
     if (!m_declarations->validate(doc, QString::fromLatin1(kOwner)))
     {
         rollback();
