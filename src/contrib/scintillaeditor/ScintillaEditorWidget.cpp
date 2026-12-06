@@ -123,6 +123,9 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     {
         const QByteArray content = file.readAll();
         send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(content.constData()));
+        // 记录初始内容：后续 fileChanged 只有内容真正变化才提示外部变更。
+        m_knownContent = content;
+        m_hasKnownContent = true;
     }
     send(SCI_EMPTYUNDOBUFFER);
     send(SCI_SETSAVEPOINT);
@@ -408,17 +411,20 @@ void ScintillaEditorWidget::onFileChanged(const QString &path)
 {
     if (path != m_ref.resource)
         return;
-    // 自保存写盘触发的通知：落在写盘后短窗口内即视为自写并忽略。一次性消费
-    // （m_lastInternalWriteMs 复位），窗口外的后续真实外部变更不会被吞。
-    constexpr qint64 kSelfWriteWindowMs = 1000;
-    if (m_lastInternalWriteMs >= 0 && m_internalWriteTimer.isValid() &&
-        m_internalWriteTimer.elapsed() - m_lastInternalWriteMs < kSelfWriteWindowMs)
-    {
-        m_lastInternalWriteMs = -1; // 消费本次通知
-        rewatchFile(path);
+    // 自保存写盘触发的通知：以内容比对判定，避免 Windows 上被合并的通知
+    // 落在时间窗内而吞掉真正外部变更。读不到文件时保守放过，不误报。
+    QFile currentFile(path);
+    if (!currentFile.open(QIODevice::ReadOnly))
         return;
+    const QByteArray current = currentFile.readAll();
+    if (m_hasKnownContent && current == m_knownContent)
+    {
+        rewatchFile(path);
+        return; // 自写或重复通知
     }
-    m_lastInternalWriteMs = -1;
+    // 内容已变：更新已知内容，使同一外部变更的重复通知不再重复提示。
+    m_knownContent = current;
+    m_hasKnownContent = true;
     if (m_dirty)
         return; // 有未保存改动时不提示，避免用户在外改与本地脏态冲突时被误导。
     if (m_statusbar)
@@ -451,16 +457,15 @@ bool ScintillaEditorWidget::writeTo(const QString &path)
     length = send(SCI_GETLENGTH);
     QByteArray buffer(static_cast<int>(length) + 1, '\0');
     send(SCI_GETTEXT, static_cast<uptr_t>(length) + 1, reinterpret_cast<sptr_t>(buffer.data()));
-    if (!m_internalWriteTimer.isValid())
-        m_internalWriteTimer.start();
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
     // 按 SCI_GETLENGTH 的字节数显式写入，不依赖 NUL 截断（文档可能含 \0）。
     if (file.write(buffer.constData(), static_cast<qint64>(length)) != length)
         return false;
-    // 写盘成功后记时刻：本次 save 触发的异步 fileChanged 落在此窗口内即视为自写。
-    m_lastInternalWriteMs = m_internalWriteTimer.elapsed();
+    // 写盘成功后记录实际落地内容：异步 fileChanged 到达时据此区分自写与外部变更。
+    m_knownContent = buffer.left(static_cast<int>(length));
+    m_hasKnownContent = true;
     return true;
 }
 

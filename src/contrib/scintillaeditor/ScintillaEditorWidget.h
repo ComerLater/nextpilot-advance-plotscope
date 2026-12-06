@@ -115,10 +115,12 @@ private:
     QPointer<ScintillaFindWidget> m_findWidget;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     QPointer<QFileSystemWatcher> m_fileWatcher;
-    // 自保存写盘也会触发 fileChanged（异步）；记录写盘时刻，短时间窗口内的通知视为自写忽略。
-    // 用时间戳而非计数：计数遇 Qt 合并写入会残留、watcher 失效会永久吞真实变更；时间窗口自愈。
-    QElapsedTimer m_internalWriteTimer;
-    qint64 m_lastInternalWriteMs = -1;
+    // 自保存写盘也会触发 fileChanged（异步）。Windows 上多次写盘常被 QFileSystemWatcher
+    // 合并成一次通知，纯时间窗会把随后的真实外部变更一并吞掉（CI 实测 flaky）。
+    // 改为内容比对：记录上次已知内容，通知到达时内容未变视为自写/重复通知，
+    // 内容已变才提示外部变更；既不受通知延迟影响，也能自愈 watcher 重挂。
+    QByteArray m_knownContent;
+    bool m_hasKnownContent = false;
 
     // 调试视图：marker 0=断点、1=暂停行；margin 2=断点栏。
     // 断点集合归 DebugModel（对位 VSCode）；本 widget 只持服务指针画 decoration。
