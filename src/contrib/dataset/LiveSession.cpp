@@ -6,6 +6,8 @@
 
 #include <QUdpSocket>
 
+#include <chrono>
+
 namespace nextpilot::plotscope::dataset {
 
 using nextpilot::plotscope::data::DataService;
@@ -154,7 +156,9 @@ int LiveSessionManager::connectUdp(const QString &host, quint16 port, const QStr
     }
     session->socket = socket;
 
-    // readyRead：读一个数据报 → 喂给该源所有解析器（扇出）。
+    // readyRead：读一个数据报 → 先送 sink 录制旁路 → 再喂该源所有解析器（扇出）。
+    // 顺序铁律：录制拿的是**原始字节**（保真、可回放），必须在解析前抄送；
+    // 录制失败不阻断解析——sink 是旁路，不是主链路的闸门。
     QObject::connect(socket, &QUdpSocket::readyRead, this, [this, session, &sources, &pipeline]() {
         if (session->info.paused)
             return;
@@ -168,6 +172,14 @@ int LiveSessionManager::connectUdp(const QString &host, quint16 port, const QStr
             const qint64 n = session->socket->readDatagram(buf.data(), buf.size());
             if (n <= 0)
                 break;
+            // sink 旁路：把本源原始字节扇出到匹配的录制路（sourceId==-1 或 ==本源）。
+            if (m_service)
+            {
+                const auto nowNs = static_cast<quint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                            std::chrono::system_clock::now().time_since_epoch())
+                                                            .count());
+                m_service->record().writeForSource(session->info.sourceId, buf, nowNs);
+            }
             pipeline.feed(session->info.sourceId, reinterpret_cast<const uint8_t *>(buf.constData()), n);
             session->info.packets += 1;
             session->info.bytes += n;

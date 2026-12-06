@@ -50,7 +50,8 @@ public:
     bool close(QString *err = nullptr);
 
     bool isOpen() const;
-    qint64 bytesWritten() const { return m_bytes; }
+    // 实际落盘/投递字节数 = 成帧器累计值（含魔数与头），mcap/raw 各计各的。
+    qint64 bytesWritten() const;
     QString formatId() const { return m_formatId; }
     QString backendId() const { return m_backendId; }
 
@@ -60,7 +61,6 @@ private:
     std::shared_ptr<IByteSink> m_sink;
     std::shared_ptr<RawRecorder> m_raw;
     std::shared_ptr<McapRecorder> m_mcap;
-    qint64 m_bytes = 0;
 };
 
 } // namespace nextpilot::plotscope::rec

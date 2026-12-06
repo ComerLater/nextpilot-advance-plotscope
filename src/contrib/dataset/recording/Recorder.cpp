@@ -129,4 +129,11 @@ bool Recorder::close(QString *err)
 
 bool Recorder::isOpen() const { return m_raw != nullptr || m_mcap != nullptr; }
 
+qint64 Recorder::bytesWritten() const
+{
+    // 以输出端（sink）实际写入为准：raw/mcap 成帧器都会把字节交给同一个 sink，
+    // file/udp 后端各自累加。close 后 sink 释放，返回 0，但 list 用的是写入时快照。
+    return m_sink ? m_sink->bytesWritten() : 0;
+}
+
 } // namespace nextpilot::plotscope::rec

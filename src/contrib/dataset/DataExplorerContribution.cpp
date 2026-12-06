@@ -9,6 +9,7 @@
 #include "recording/RecordSessionManager.h"
 #include "recording/RecordingBackend.h"
 #include "recording/RecordingFormat.h"
+#include "XlsxWriter.h"
 #include "Source.h"
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
@@ -51,6 +52,7 @@
 #include <QPixmap>
 #include <QPolygonF>
 #include <QPushButton>
+#include <QSet>
 #include <QSettings>
 #include <QSpinBox>
 #include <QStyle>
@@ -67,6 +69,8 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 
 namespace nextpilot::plotscope::contrib::data {
 
@@ -90,6 +94,8 @@ constexpr const char *kCmdRenameSource = "data.source.rename";
 constexpr const char *kCmdSourceInfo = "data.source.info";
 constexpr const char *kCmdRemoveAll = "data.removeAll";
 constexpr const char *kCmdExportCsv = "data.export.csv";
+// 整源快照导出（老 data.exportSnapshot）：xlsx 每表一 sheet / csv 每表一文件。
+constexpr const char *kCmdExportSnapshot = "data.exportSnapshot";
 constexpr const char *kCmdClearCache = "data.clearCache";
 constexpr const char *kCmdCacheStats = "data.cache.stats";
 constexpr const char *kCmdReload = "data.reload";
@@ -107,6 +113,9 @@ constexpr const char *kCmdExpandColumns = "plot.expandColumns";
 constexpr const char *kCmdOverlaySame = "plot.overlaySame";
 constexpr const char *kCmdCompareSame = "plot.compareSame";
 constexpr const char *kCmdAlign = "plot.align";
+// 源级时间对齐（老 DataCommandsHandler::alignTime 1:1 迁移）：只改出口偏移，不动原始时间戳。
+constexpr const char *kCmdTimeAlign = "data.time.align";
+constexpr const char *kCmdOffsetSet = "plot.offset.set";
 // 实时连接：重建老 LiveConnectDialog + data.live.stats 语义，走命令面。
 constexpr const char *kCmdLiveConnect = "data.live.connect";
 constexpr const char *kCmdLiveStats = "data.live.stats";
@@ -297,6 +306,123 @@ QVariant executeSourceInfo(const QVariantMap &args)
     return out;
 }
 
+// data.time.align：源级时间对齐（老 DataCommandsHandler::alignTime 的 1:1 迁移）。
+// 五种模式只改"出口偏移"，原始时间戳从不改写：
+//   base   → 本源归零并设为活动源；reset → 归零；
+//   start/end/center → 用本源与基准源的原始时间范围求差。
+// 偏移是宿主态唯一真值，经 plot.offset.set 推给画布重推 x（不在 Dataset 里存双份）。
+QVariant executeTimeAlign(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    const auto failAlign = [](const QString &why) {
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), why}};
+    };
+    if (!service)
+        return failAlign(QStringLiteral("数据服务未初始化"));
+
+    const QString mode = args.value(QStringLiteral("mode")).toString();
+    static const QStringList kModes{QStringLiteral("base"), QStringLiteral("start"), QStringLiteral("end"),
+                                    QStringLiteral("center"), QStringLiteral("reset")};
+    if (!kModes.contains(mode))
+        return failAlign(QStringLiteral("mode 须为 base/start/end/center/reset 之一"));
+
+    // 未指定源时取第一个源（新架构没有单一"活动源"全局态，GUI 传入 source 更精确）。
+    int srcId = args.value(QStringLiteral("source"), -1).toInt();
+    if (srcId < 0)
+    {
+        const QVector<int> ids = service->sources().ids();
+        if (!ids.isEmpty())
+            srcId = ids.first();
+    }
+    const DataSourceInfo *srcInfo = service->sources().get(srcId);
+    if (!srcInfo || srcInfo->datasetIds.isEmpty())
+        return failAlign(QStringLiteral("该数据源没有可对齐的数据集"));
+
+    // 原始范围（不含出口偏移）：拿叠加后的范围去算会自我累积。
+    const auto rangeOf = [service](int sourceId) -> std::optional<std::pair<dataset::TimeNs, dataset::TimeNs>> {
+        const DataSourceInfo *info = service->sources().get(sourceId);
+        if (!info)
+            return std::nullopt;
+        std::optional<dataset::TimeNs> lo;
+        std::optional<dataset::TimeNs> hi;
+        for (int dsId : info->datasetIds)
+        {
+            const dataset::Dataset *ds = service->datasets().get(dsId);
+            if (!ds)
+                continue;
+            const auto r = ds->rawTimeRangeNs();
+            if (!r)
+                continue;
+            if (!lo || r->first < *lo)
+                lo = r->first;
+            if (!hi || r->second > *hi)
+                hi = r->second;
+        }
+        if (!lo || !hi)
+            return std::nullopt;
+        return std::make_pair(*lo, *hi);
+    };
+
+    const auto srcRange = rangeOf(srcId);
+    if (!srcRange)
+        return failAlign(QStringLiteral("该数据源没有时间数据（表为空）"));
+
+    dataset::TimeNs offset = 0;
+    int baseId = srcId;
+    if (mode == QLatin1String("base") || mode == QLatin1String("reset"))
+    {
+        // 归零：offset 保持 0，不需要基准。
+    }
+    else
+    {
+        baseId = args.value(QStringLiteral("base"), -1).toInt();
+        if (baseId < 0)
+        {
+            // 未指定基准时自动取另一个源，省得用户先切活动源。
+            for (int id : service->sources().ids())
+            {
+                if (id != srcId)
+                {
+                    baseId = id;
+                    break;
+                }
+            }
+        }
+        if (baseId < 0 || baseId == srcId)
+            return failAlign(QStringLiteral("需要另一个数据源作为基准：请再打开一个源，或用 base 参数指定"));
+        const auto baseRange = rangeOf(baseId);
+        if (!baseRange)
+            return failAlign(QStringLiteral("基准数据源没有时间数据"));
+        if (mode == QLatin1String("start"))
+            offset = baseRange->first - srcRange->first;
+        else if (mode == QLatin1String("end"))
+            offset = baseRange->second - srcRange->second;
+        else // center：中点对齐，整除不丢符号。
+        {
+            const dataset::TimeNs srcMid = srcRange->first + (srcRange->second - srcRange->first) / 2;
+            const dataset::TimeNs baseMid = baseRange->first + (baseRange->second - baseRange->first) / 2;
+            offset = baseMid - srcMid;
+        }
+    }
+
+    // 唯一真值推送：plot.offset.set 由 plot 贡献桥接到命令面，更新 AppContext 后画布重推 x。
+    QVariantMap offArgs;
+    offArgs.insert(QStringLiteral("sourceId"), srcId);
+    offArgs.insert(QStringLiteral("offsetSec"), static_cast<double>(offset) / 1e9);
+    const bool pushed = executeIfRegistered(kCmdOffsetSet, offArgs);
+
+    QVariantMap out;
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("pushed"), pushed);
+    out.insert(QStringLiteral("source"), srcId);
+    out.insert(QStringLiteral("base"), baseId);
+    out.insert(QStringLiteral("mode"), mode);
+    out.insert(QStringLiteral("offsetNs"), QVariant::fromValue<qlonglong>(static_cast<qlonglong>(offset)));
+    out.insert(QStringLiteral("rawMinNs"), QVariant::fromValue<qlonglong>(static_cast<qlonglong>(srcRange->first)));
+    out.insert(QStringLiteral("rawMaxNs"), QVariant::fromValue<qlonglong>(static_cast<qlonglong>(srcRange->second)));
+    return out;
+}
+
 // data.export.csv：把数据集的表导出为 CSV 文件（dir 参数指定目录，缺省当前目录）。
 // 逐表一个文件，数值列走 readColumnRows，文本列走 readTextRows，附 time 列。
 QVariant executeExportCsv(const QVariantMap &args)
@@ -357,6 +483,134 @@ QVariant executeExportCsv(const QVariantMap &args)
         ++exported;
     }
     return exported;
+}
+
+// data.exportSnapshot：整源快照导出（老面板「导出全部表」的 1:1 迁移）。
+// format=xlsx → 每表一个 sheet；format=csv → 每表一个文件落到目录。
+QVariant executeExportSnapshot(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    const auto failExport = [](const QString &why) {
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), why}};
+    };
+    if (!service)
+        return failExport(QStringLiteral("数据服务未初始化"));
+
+    const QVariantList dsIds = args.value(QStringLiteral("datasets")).toList();
+    const QString format = args.value(QStringLiteral("format"), QStringLiteral("csv")).toString();
+    const QString path = args.value(QStringLiteral("path")).toString();
+    if (dsIds.isEmpty())
+        return failExport(QStringLiteral("没有可导出的数据集"));
+    if (path.isEmpty())
+        return failExport(QStringLiteral("导出路径为空"));
+
+    QVector<::nextpilot::plotscope::data::XlsxSheet> sheets;
+    QSet<QString> usedNames;
+    qlonglong totalRows = 0;
+    for (const QVariant &idVar : dsIds)
+    {
+        const int dsId = idVar.toInt();
+        const dataset::Dataset *ds = service->datasets().get(dsId);
+        if (!ds)
+            continue;
+        for (const QString &tableName : ds->tableNames())
+        {
+            const dataset::Table *table = ds->table(tableName);
+            if (!table)
+                continue;
+            QString sheetName = tableName.isEmpty() ? QStringLiteral("table") : tableName;
+            QString unique = sheetName;
+            int dup = 2;
+            while (usedNames.contains(unique))
+                unique = QStringLiteral("%1_%2").arg(sheetName).arg(dup++);
+            usedNames.insert(unique);
+
+            ::nextpilot::plotscope::data::XlsxSheet sheet;
+            sheet.name = unique;
+            QStringList header;
+            header << QStringLiteral("time");
+            for (const auto &col : table->columns)
+                header << col.name + (col.unit.isEmpty() ? QString() : QStringLiteral("[%1]").arg(col.unit));
+            sheet.rows.append(header);
+
+            for (int r = 0; r < table->rows; ++r)
+            {
+                QStringList row;
+                QVector<double> times;
+                ds->readTimeRows(tableName, r, 1, times);
+                row << (times.isEmpty() ? QString() : QString::number(times.first(), 'g', 12));
+                for (const auto &col : table->columns)
+                {
+                    if (dataset::valueTypeIsNumeric(col.type))
+                    {
+                        QVector<double> vals;
+                        ds->readColumnRows(tableName, col.name, r, 1, vals);
+                        row << (vals.isEmpty() ? QString() : QString::number(vals.first(), 'g', 12));
+                    }
+                    else
+                    {
+                        QString text;
+                        ds->textAt(tableName, col.name, r, &text);
+                        row << text;
+                    }
+                }
+                sheet.rows.append(row);
+            }
+            totalRows += table->rows;
+            sheets.append(std::move(sheet));
+        }
+    }
+    if (sheets.isEmpty())
+        return failExport(QStringLiteral("数据源还没有解析出可导出的表"));
+
+    QString err;
+    bool ok = false;
+    if (format == QLatin1String("xlsx"))
+    {
+        ok = ::nextpilot::plotscope::data::writeXlsx(path, sheets, &err);
+    }
+    else
+    {
+        QDir dir(path);
+        if (!dir.exists() && !dir.mkpath(QStringLiteral(".")))
+            return failExport(QStringLiteral("无法创建导出目录: %1").arg(path));
+        for (const auto &sheet : sheets)
+        {
+            const QString safe = sheet.name.isEmpty() ? QStringLiteral("table") : sheet.name;
+            QFile file(dir.filePath(QStringLiteral("%1.csv").arg(safe)));
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+                continue;
+            QTextStream out(&file);
+            for (const QStringList &row : sheet.rows)
+            {
+                for (int i = 0; i < row.size(); ++i)
+                {
+                    if (i)
+                        out << ',';
+                    // CSV 引号转义：含逗号/引号/换行的单元格包双引号。
+                    const QString &cell = row.at(i);
+                    if (cell.contains(QLatin1Char(',')) || cell.contains(QLatin1Char('"')) ||
+                        cell.contains(QLatin1Char('\n')))
+                        out << '"' << QString(cell).replace(QLatin1Char('"'), QStringLiteral("\"\"")) << '"';
+                    else
+                        out << cell;
+                }
+                out << '\n';
+            }
+            file.close();
+            ok = true;
+        }
+    }
+    if (!ok && err.isEmpty())
+        err = QStringLiteral("写出失败");
+
+    QVariantMap out;
+    out.insert(QStringLiteral("ok"), ok);
+    out.insert(QStringLiteral("error"), err);
+    out.insert(QStringLiteral("table_count"), sheets.size());
+    out.insert(QStringLiteral("rows"), totalRows);
+    out.insert(QStringLiteral("path"), path);
+    return out;
 }
 
 // data.clearCache：重置解析缓存命中统计（老面板"清除全部解析缓存"）。
@@ -725,6 +979,8 @@ QVariant executeRecordStart(const QVariantMap &args)
     QString backend = args.value(QStringLiteral("backend")).toString();
     QString endpoint = args.value(QStringLiteral("endpoint")).toString();
     const QString topic = args.value(QStringLiteral("topic"), QStringLiteral("/data")).toString();
+    // 录制源关联：-1=所有源；>=0=只录该源（老面板「录制随连接配置」）。
+    int sourceId = args.value(QStringLiteral("sourceId"), -1).toInt();
 
     if (format.isEmpty() || backend.isEmpty() || endpoint.isEmpty())
     {
@@ -746,10 +1002,22 @@ QVariant executeRecordStart(const QVariantMap &args)
         auto *endpointEdit = new QLineEdit(endpoint, &dlg);
         endpointEdit->setPlaceholderText(QStringLiteral("file: 路径  /  udp: host:port"));
         auto *topicEdit = new QLineEdit(topic, &dlg);
+        // 绑定源：录制随连接配置——选具体源则只抄送该源字节，否则录所有源。
+        auto *sourceCombo = new QComboBox(&dlg);
+        sourceCombo->addItem(QStringLiteral("所有数据源"), -1);
+        for (int sid : service->sources().ids())
+        {
+            const auto *si = service->sources().get(sid);
+            sourceCombo->addItem(si ? QStringLiteral("#%1 %2").arg(sid).arg(si->name) : QString::number(sid), sid);
+        }
+        const int srcIdx = sourceCombo->findData(sourceId);
+        if (srcIdx >= 0)
+            sourceCombo->setCurrentIndex(srcIdx);
         lay->addRow(QStringLiteral("格式"), formatCombo);
         lay->addRow(QStringLiteral("后端"), backendCombo);
         lay->addRow(QStringLiteral("端点"), endpointEdit);
         lay->addRow(QStringLiteral("通道名"), topicEdit);
+        lay->addRow(QStringLiteral("绑定源"), sourceCombo);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
         lay->addRow(buttons);
         QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -759,10 +1027,11 @@ QVariant executeRecordStart(const QVariantMap &args)
         format = formatCombo->currentData().toString();
         backend = backendCombo->currentData().toString();
         endpoint = endpointEdit->text().trimmed();
+        sourceId = sourceCombo->currentData().toInt();
     }
 
     QString err;
-    const int id = service->record().start(format, backend, endpoint, topic, &err);
+    const int id = service->record().start(format, backend, endpoint, topic, &err, sourceId);
     if (id < 0)
     {
         QMessageBox::warning(nullptr, QStringLiteral("录制启动失败"), err);
@@ -1589,15 +1858,19 @@ private:
             QAction *reloadAct = menu.addAction(QStringLiteral("重载数据源"));
             QAction *infoAct = menu.addAction(QStringLiteral("数据源信息…"));
             QAction *exportAct = menu.addAction(QStringLiteral("导出数据集 CSV…"));
-            QAction *exportDirAct = menu.addAction(QStringLiteral("导出全部表到 CSV 目录…"));
+            // 整源快照：老面板「导出全部表」两形态（每表一 sheet 的 xlsx / 每表一文件的 csv 目录）。
+            QMenu *exportAll = menu.addMenu(QStringLiteral("导出全部表"));
+            QAction *exportXlsxAct = exportAll->addAction(QStringLiteral("Excel 工作簿（.xlsx）…"));
+            QAction *exportDirAct = exportAll->addAction(QStringLiteral("CSV 目录（每表一个文件）…"));
             QAction *clearCacheAct = menu.addAction(QStringLiteral("清除解析缓存"));
             QAction *activeAct = menu.addAction(QStringLiteral("设为活动数据源"));
             QAction *settingsAct = menu.addAction(QStringLiteral("数据设置…"));
             QMenu *alignMenu = menu.addMenu(QStringLiteral("时间对齐"));
-            QAction *alBase = alignMenu->addAction(QStringLiteral("设为时间基准（起点）"));
+            QAction *alBase = alignMenu->addAction(QStringLiteral("设为时间基准（清零偏移）"));
             QAction *alStart = alignMenu->addAction(QStringLiteral("起点对齐到基准"));
             QAction *alEnd = alignMenu->addAction(QStringLiteral("终点对齐到基准"));
             QAction *alCenter = alignMenu->addAction(QStringLiteral("中点对齐到基准"));
+            QAction *alReset = alignMenu->addAction(QStringLiteral("重置偏移"));
             QMenu *recordMenu = menu.addMenu(QStringLiteral("录制（sink）"));
             QAction *recordStart = recordMenu->addAction(QStringLiteral("开始录制…"));
             QAction *recordStop = recordMenu->addAction(QStringLiteral("停止全部录制"));
@@ -1658,18 +1931,42 @@ private:
             {
                 executeIfRegistered(kCmdClearCache);
             }
-            else if (chosen == exportDirAct)
+            else if (chosen == exportXlsxAct || chosen == exportDirAct)
             {
                 if (info && !info->datasetIds.isEmpty())
                 {
-                    const QString dir =
-                        QFileDialog::getExistingDirectory(this, QStringLiteral("导出全部表到 CSV 目录"));
-                    if (!dir.isEmpty())
+                    const bool xlsx = chosen == exportXlsxAct;
+                    QString target;
+                    if (xlsx)
+                    {
+                        target = QFileDialog::getSaveFileName(this, QStringLiteral("导出全部表到 Excel"),
+                                                              QFileInfo(info->name).completeBaseName() +
+                                                                  QStringLiteral(".xlsx"),
+                                                              QStringLiteral("Excel 工作簿 (*.xlsx)"));
+                        if (!target.isEmpty() && !target.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive))
+                            target += QStringLiteral(".xlsx");
+                    }
+                    else
+                    {
+                        target = QFileDialog::getExistingDirectory(this, QStringLiteral("导出全部表"),
+                                                                   QFileInfo(info->name).completeBaseName());
+                    }
+                    if (!target.isEmpty())
                     {
                         QVariantMap expArgs;
-                        expArgs.insert(QStringLiteral("id"), info->datasetIds.first());
-                        expArgs.insert(QStringLiteral("dir"), dir);
-                        executeCommandValue(kCmdExportCsv, expArgs);
+                        expArgs.insert(QStringLiteral("datasets"), QVariantList{info->datasetIds.first()});
+                        expArgs.insert(QStringLiteral("format"), xlsx ? QStringLiteral("xlsx") : QStringLiteral("csv"));
+                        expArgs.insert(QStringLiteral("path"), target);
+                        const QVariantMap result = executeCommandValue(kCmdExportSnapshot, expArgs).toMap();
+                        if (!result.value(QStringLiteral("ok"), false).toBool())
+                            QMessageBox::warning(this, QStringLiteral("导出失败"),
+                                                 result.value(QStringLiteral("error")).toString());
+                        else
+                            QMessageBox::information(this, QStringLiteral("导出完成"),
+                                                     QStringLiteral("%1 张表 · %2 行 → %3")
+                                                         .arg(result.value(QStringLiteral("table_count")).toInt())
+                                                         .arg(result.value(QStringLiteral("rows")).toLongLong())
+                                                         .arg(target));
                     }
                 }
             }
@@ -1682,20 +1979,26 @@ private:
             {
                 executeIfRegistered(kCmdOpenSettings);
             }
-            else if (chosen == alBase || chosen == alStart || chosen == alEnd || chosen == alCenter)
+            else if (chosen == alBase || chosen == alStart || chosen == alEnd || chosen == alCenter ||
+                     chosen == alReset)
             {
-                // 时间对齐走 plot 侧命令面（桥接到 plot.align）；mode 与老面板五项口径一致。
+                // 源级时间对齐：老 data.time.align 五模式 1:1 迁移，命令算偏移后经 plot.offset.set 推画布。
                 QVariantMap alignArgs;
-                if (chosen == alBase || chosen == alStart)
+                if (chosen == alBase)
+                    alignArgs.insert(QStringLiteral("mode"), QStringLiteral("base"));
+                else if (chosen == alStart)
                     alignArgs.insert(QStringLiteral("mode"), QStringLiteral("start"));
                 else if (chosen == alEnd)
                     alignArgs.insert(QStringLiteral("mode"), QStringLiteral("end"));
-                else
+                else if (chosen == alCenter)
                     alignArgs.insert(QStringLiteral("mode"), QStringLiteral("center"));
-                const QVariant r = executeCommandValue(kCmdAlign, alignArgs);
-                if (r.isNull())
+                else
+                    alignArgs.insert(QStringLiteral("mode"), QStringLiteral("reset"));
+                alignArgs.insert(QStringLiteral("source"), sid.toInt());
+                const QVariantMap r = executeCommandValue(kCmdTimeAlign, alignArgs).toMap();
+                if (!r.value(QStringLiteral("ok"), false).toBool())
                     QMessageBox::information(this, QStringLiteral("时间对齐"),
-                                             QStringLiteral("画布未就绪，无法执行时间对齐。"));
+                                             r.value(QStringLiteral("error")).toString());
             }
             else if (chosen == recordStart)
             {
@@ -2075,8 +2378,10 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     regCmd(kCmdResumeSource, &executeResumeSource);
     regCmd(kCmdRenameSource, &executeRenameSource);
     regCmd(kCmdSourceInfo, &executeSourceInfo);
+    regCmd(kCmdTimeAlign, &executeTimeAlign);
     regCmd(kCmdRemoveAll, &executeRemoveAllSources);
     regCmd(kCmdExportCsv, &executeExportCsv);
+    regCmd(kCmdExportSnapshot, &executeExportSnapshot);
     regCmd(kCmdClearCache, &executeClearCache);
     regCmd(kCmdCacheStats, &executeCacheStats);
     regCmd(kCmdReload, &executeReloadSource);

@@ -27,6 +27,9 @@ namespace nextpilot::plotscope::rec {
 struct RecordSessionInfo
 {
     int id = -1;
+    // 绑定源：-1 = 录制所有源的字节；>=0 = 只录该 sourceId 的流。
+    // 老面板「录制随连接配置」语义：录制与数据源关联，断源即断录。
+    int sourceId = -1;
     QString formatId;
     QString backendId;
     QString endpoint;
@@ -44,9 +47,14 @@ public:
     ~RecordSessionManager();
 
     // 开一路录制。formatId/backendId 必须是已注册的格式/后端（内置 raw/mcap × file/udp）。
+    // sourceId: -1 录所有源；>=0 只录指定源（老面板「随连接配置」语义）。
     // 成功返回 session id（>=0），失败返回 -1 并填 err。
     int start(const QString &formatId, const QString &backendId, const QString &endpoint,
-              const QString &topic = QStringLiteral("/data"), QString *err = nullptr);
+              const QString &topic = QStringLiteral("/data"), QString *err = nullptr, int sourceId = -1);
+
+    // 源字节旁路：把一个源收到的字节扇出到所有匹配的录制路（sourceId==-1 或 ==该源）。
+    // 返回成功写入的路数；单路失败不阻断其它路与 pipeline.feed。
+    int writeForSource(int sourceId, const QByteArray &payload, quint64 timeNs, QString *err = nullptr);
 
     // 写一条带通道与时间戳的消息（mcap 保留 channel/time；raw 忽略）。
     bool writeMessage(int id, const QByteArray &payload, quint64 timeNs, QString *err = nullptr);

@@ -30,7 +30,7 @@ RecordSessionManager::RecordSessionManager()
 RecordSessionManager::~RecordSessionManager() { stopAll(); }
 
 int RecordSessionManager::start(const QString &formatId, const QString &backendId, const QString &endpoint,
-                                const QString &topic, QString *err)
+                                const QString &topic, QString *err, int sourceId)
 {
     if (endpoint.isEmpty())
     {
@@ -58,6 +58,7 @@ int RecordSessionManager::start(const QString &formatId, const QString &backendI
     const int id = m_nextId++;
     auto *session = new Session();
     session->info.id = id;
+    session->info.sourceId = sourceId;
     session->info.formatId = formatId;
     session->info.backendId = backendId;
     session->info.endpoint = endpoint;
@@ -66,6 +67,30 @@ int RecordSessionManager::start(const QString &formatId, const QString &backendI
     session->recorder = rec.value();
     m_sessions.insert(id, session);
     return id;
+}
+
+int RecordSessionManager::writeForSource(int sourceId, const QByteArray &payload, quint64 timeNs, QString *err)
+{
+    int written = 0;
+    for (Session *session : m_sessions)
+    {
+        if (!session || !session->recorder || !session->info.open)
+            continue;
+        // -1 = 录制所有源；>=0 只录绑定源。
+        if (session->info.sourceId >= 0 && session->info.sourceId != sourceId)
+            continue;
+        QString oneErr;
+        if (session->recorder->writeMessage(session->info.topic, payload, timeNs, &oneErr))
+        {
+            session->info.bytes = session->recorder->bytesWritten();
+            ++written;
+        }
+        else if (err && oneErr.isEmpty() == false && written == 0)
+        {
+            *err = oneErr; // 只回报第一条失败，避免覆盖已成功路的进度
+        }
+    }
+    return written;
 }
 
 bool RecordSessionManager::writeMessage(int id, const QByteArray &payload, quint64 timeNs, QString *err)
@@ -136,6 +161,7 @@ QVariantList RecordSessionManager::list() const
             continue;
         QVariantMap row;
         row.insert(QStringLiteral("id"), session->info.id);
+        row.insert(QStringLiteral("sourceId"), session->info.sourceId);
         row.insert(QStringLiteral("format"), session->info.formatId);
         row.insert(QStringLiteral("backend"), session->info.backendId);
         row.insert(QStringLiteral("endpoint"), session->info.endpoint);

@@ -14,6 +14,7 @@ add_library(ps_contrib_dataset OBJECT
     DataLoadContribution.cpp DataLoadContribution.h
     DataExplorerContribution.cpp DataExplorerContribution.h
     LiveSession.cpp LiveSession.h
+    XlsxWriter.cpp XlsxWriter.h
     recording/Sink.cpp recording/Sink.h
     recording/Recorder.cpp recording/Recorder.h
     recording/RawCodec.cpp recording/RawCodec.h

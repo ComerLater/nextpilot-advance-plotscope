@@ -919,3 +919,151 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
     data::setDataService(nullptr);
     delete service;
 }
+
+TEST_CASE("dataset: data.time.align 五模式落地（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.time.align")).has_value());
+
+    // 两个源：源 A 时间 [0,10]，源 B 时间 [100,110]（单位 ns，加表时传入秒）。
+    auto makeSource = [service](const QString &name, double t0, double t1, int *dsOut) {
+        auto ds = dataset::Dataset::create(name, QStringLiteral("csv"));
+        ds.addTable(QStringLiteral("imu"), QVector<double>{t0, t1});
+        ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral(""), QVector<double>{1.0, 2.0});
+        const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+        dataset::DataSourceInfo info;
+        info.name = name;
+        info.origin = QStringLiteral("/tmp/%1").arg(name);
+        info.kind = dataset::SourceKind::File;
+        info.state = dataset::SourceState::Closed;
+        info.datasetIds.append(dsId);
+        *dsOut = service->sources().add(info);
+    };
+    int dsA = -1, dsB = -1;
+    makeSource(QStringLiteral("a"), 0.0, 10.0, &dsA);
+    makeSource(QStringLiteral("b"), 100.0, 110.0, &dsB);
+    REQUIRE(dsA >= 0);
+    REQUIRE(dsB >= 0);
+
+    // start：A 起点对齐到 B 起点 → offset = 100s。
+    QVariantMap args;
+    args.insert(QStringLiteral("mode"), QStringLiteral("start"));
+    args.insert(QStringLiteral("source"), dsA);
+    args.insert(QStringLiteral("base"), dsB);
+    const QVariantMap r = cmd("data.time.align", args).toMap();
+    CHECK(r.value(QStringLiteral("ok")).toBool());
+    CHECK(std::abs(r.value(QStringLiteral("offsetNs")).toLongLong() - 100000000000LL) < 1000);
+
+    // reset：归零。
+    args.insert(QStringLiteral("mode"), QStringLiteral("reset"));
+    CHECK(cmd("data.time.align", args).toMap().value(QStringLiteral("offsetNs")).toLongLong() == 0);
+
+    // base：归零且 ok。
+    args.insert(QStringLiteral("mode"), QStringLiteral("base"));
+    CHECK(cmd("data.time.align", args).toMap().value(QStringLiteral("ok")).toBool());
+
+    // 非法 mode 拒绝。
+    args.insert(QStringLiteral("mode"), QStringLiteral("bogus"));
+    CHECK_FALSE(cmd("data.time.align", args).toMap().value(QStringLiteral("ok")).toBool());
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: data.exportSnapshot xlsx 真落盘（迁移核对补测）")
+{
+    using namespace nextpilot::plotscope;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+    auto cmd = [&](const char *name, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
+        REQUIRE_MESSAGE(c.has_value(), name);
+        return c->handler(accessor, args);
+    };
+    CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.exportSnapshot")).has_value());
+
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"),
+                    QVector<double>{1.5, 2.5, 3.5});
+    const dataset::DatasetId dsId = service->datasets().add(std::move(ds));
+
+    const QString path = QDir::tempPath() + QStringLiteral("/ps_export_snapshot_test.xlsx");
+    QFile::remove(path);
+    QVariantMap args;
+    args.insert(QStringLiteral("datasets"), QVariantList{dsId});
+    args.insert(QStringLiteral("format"), QStringLiteral("xlsx"));
+    args.insert(QStringLiteral("path"), path);
+    const QVariantMap r = cmd("data.exportSnapshot", args).toMap();
+    REQUIRE_MESSAGE(r.value(QStringLiteral("ok")).toBool(),
+                    r.value(QStringLiteral("error")).toString().toUtf8().constData());
+    CHECK(r.value(QStringLiteral("table_count")).toInt() == 1);
+    CHECK(r.value(QStringLiteral("rows")).toLongLong() == 3);
+
+    // xlsx = ZIP：PK 魔数 + 内含 workbook.xml / sheet1.xml。
+    QFile f(path);
+    REQUIRE(f.open(QIODevice::ReadOnly));
+    const QByteArray content = f.readAll();
+    f.close();
+    CHECK(content.startsWith("PK\x03\x04"));
+    CHECK(content.contains("[Content_Types].xml"));
+    CHECK(content.contains("xl/worksheets/sheet1.xml"));
+    CHECK(content.contains("xl/workbook.xml"));
+    QFile::remove(path);
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+    delete service;
+}
+
+TEST_CASE("dataset: 录制会话按源关联（sourceId 落到 list）")
+{
+    using namespace nextpilot::plotscope;
+    auto *service = new data::DataService();
+    data::setDataService(service);
+    using namespace nextpilot::plotscope::rec;
+    QString err;
+    const QString path = QDir::tempPath() + QStringLiteral("/ps_rec_scope_test.raw");
+    QFile::remove(path);
+    int id =
+        service->record().start(QStringLiteral("raw"), QStringLiteral("file"), path, QStringLiteral("/data"), &err, 42);
+    REQUIRE(id >= 0);
+    const auto rows = service->record().list();
+    REQUIRE(rows.size() == 1);
+    CHECK(rows.first().toMap().value(QStringLiteral("sourceId")).toInt() == 42);
+    // 旁路只喂匹配源：源 7 不应写入（bytes 保持 0）；源 42 写入后 bytes > 0。
+    CHECK(service->record().writeForSource(7, QByteArray("no"), 0) == 0);
+    CHECK(service->record().writeForSource(42, QByteArray("yes"), 0) == 1);
+    CHECK(service->record().session(id)->bytes > 0);
+    service->record().stop(id);
+    QFile::remove(path);
+    data::setDataService(nullptr);
+    delete service;
+}
