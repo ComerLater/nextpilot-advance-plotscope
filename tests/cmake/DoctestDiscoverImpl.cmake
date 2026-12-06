@@ -54,6 +54,10 @@ foreach(_line IN LISTS _lines)
     string(APPEND _content
         "add_test(\"${TEST_PREFIX}${_line}${TEST_SUFFIX}\"\n"
         "         \"${TEST_EXECUTABLE}\" \"--test-case=${_line}\")\n")
+    if(TEST_ENVIRONMENT)
+        string(APPEND _content
+            "set_tests_properties(\"${TEST_PREFIX}${_line}${TEST_SUFFIX}\" PROPERTIES ENVIRONMENT \"${TEST_ENVIRONMENT}\")\n")
+    endif()
     math(EXPR _count "${_count} + 1")
 endforeach()
 

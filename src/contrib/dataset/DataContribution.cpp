@@ -104,8 +104,11 @@ void DataContribution::unregister()
     }
     commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
     workbench::menuRegistry().removeMenuMetadata(QString::fromLatin1(kOwner));
-    m_serviceOwner.reset();
-    setDataService(nullptr);
+    // 只清理由本贡献设置的中枢：多实例并存时，后构造者持有全局访问器，
+    // 先销毁者不得把别人的中枢置空（否则其他贡献/命令取到 nullptr）。
+    if (dataService() == m_serviceOwner.get())
+        setDataService(nullptr);
+    m_serviceOwner.reset(); // 析构器仅当全局仍指向自己时才清，双重保险
     m_registered = false;
 }
 

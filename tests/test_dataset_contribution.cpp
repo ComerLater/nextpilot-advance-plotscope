@@ -1,7 +1,7 @@
 // dataset 工作台贡献验收（doctest）：
 //   1. 进程级数据中枢可读写入数据集（Rust kernel 门面 + DatasetRegistry）；
 //   2. DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 精确撤销；
-//   3. 数据表格 customEditor provider 识别 dataset:// 资源；
+//   3. 数据表格 customEditor provider 识别 dataset:/ 资源；
 //   4. 两个贡献经 registerWorkbenchContribution2 进入进程级登记表。
 
 #include "doctest/doctest.h"
@@ -9,7 +9,7 @@
 #include "DataContribution.h"
 #include "DataService.h"
 #include "DataTableEditorProvider.h"
-#include "DataService.h"
+#include "DataTableModel.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "platform/actions/common/actions.h"
@@ -18,8 +18,10 @@
 #include "workbench/common/contributions.h"
 
 #include <QApplication>
+#include <QTableView>
 #include <QVariant>
 #include <QVariantMap>
+#include <QWidget>
 
 #include <memory>
 
@@ -126,11 +128,11 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
     CHECK(data::dataService() == nullptr);
 }
 
-TEST_CASE("dataset: 数据表格 provider 识别 dataset:// 资源")
+TEST_CASE("dataset: 数据表格 provider 识别 dataset:/ 资源")
 {
     data::DataTableEditorProvider provider;
-    workbench::IResourceEditorInput ref{QStringLiteral("dataset://1/imu"),
-                                        QStringLiteral("application/x-dataset-table"), QStringLiteral("#1/imu")};
+    workbench::IResourceEditorInput ref{QStringLiteral("dataset:/1/imu"), QStringLiteral("application/x-dataset-table"),
+                                        QStringLiteral("#1/imu")};
     CHECK(provider.canOpen(ref));
     CHECK(provider.readonly());
     CHECK(!provider.isDirty());
@@ -153,4 +155,102 @@ TEST_CASE("dataset: 两个贡献进入进程级登记表")
     }
     CHECK(hasData);
     CHECK(hasTable);
+}
+
+TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
+{
+    using namespace nextpilot::plotscope;
+    data::DataService service;
+    data::setDataService(&service);
+
+    const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
+    const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
+    REQUIRE(loaded.ok());
+
+    const auto *ds = service.datasets().get(loaded.value());
+    REQUIRE(ds != nullptr);
+    CHECK_FALSE(ds->tableNames().isEmpty());
+    // 至少一张表有行与列——证明真的把字节解析成了 typed 数据，不是空壳。
+    bool hasData = false;
+    for (const QString &table : ds->tableNames())
+    {
+        const auto *t = ds->table(table);
+        if (t && t->rows > 0 && !t->columns.isEmpty())
+        {
+            hasData = true;
+            break;
+        }
+    }
+    CHECK(hasData);
+
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
+{
+    // 本用例创建 QWidget，需 QApplication（共享 doctest main 不建）；局部构造一次。
+    // 进程内显式设 offscreen：不依赖 ctest/调用方的环境注入（headless CI 无 DISPLAY）。
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    data::DataService service;
+    data::setDataService(&service);
+
+    const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
+    const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
+    REQUIRE(loaded.ok());
+    const auto *ds = service.datasets().get(loaded.value());
+    REQUIRE(ds != nullptr);
+    REQUIRE_FALSE(ds->tableNames().isEmpty());
+    const QString table = ds->tableNames().first();
+
+    data::DataTableEditorProvider provider;
+    workbench::IResourceEditorInput ref{QStringLiteral("dataset:/%1/%2").arg(loaded.value()).arg(table),
+                                        QStringLiteral("application/x-dataset-table"), QStringLiteral("t")};
+    QWidget *editor = provider.createEditor(ref, nullptr);
+    REQUIRE(editor != nullptr);
+    auto *view = qobject_cast<QTableView *>(editor);
+    REQUIRE(view != nullptr);
+    auto *model = qobject_cast<data::DataTableModel *>(view->model());
+    REQUIRE(model != nullptr);
+    CHECK(model->rowCount() > 0); // 真实数据已渲染进模型
+
+    // 悬垂指针回归：清空 registry 后模型必须解绑（rowCount 归零），不得 UAF。
+    service.datasets().clear();
+    CHECK(model->rowCount() == 0);
+
+    delete editor;
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: 多 DataContribution 实例并存 dispose 不互踩全局中枢")
+{
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+    commands::ICommandService *cmd = accessor.get(workbench::Extensions::CommandService);
+    REQUIRE(cmd != nullptr);
+
+    // statusbar/editor 未注入：贡献对空服务有防护，不阻断中枢生命周期测试。
+    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto *firstService = data::dataService();
+    REQUIRE(firstService != nullptr);
+
+    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
+    CHECK(data::dataService() != firstService); // 后构造者持有全局指针
+
+    // 先销毁者不得把后构造者的中枢置空。
+    first->dispose();
+    CHECK(data::dataService() != nullptr);
+
+    second->dispose();
+    CHECK(data::dataService() == nullptr);
 }

@@ -183,9 +183,29 @@ add_subdirectory(minimal/platform/theme)
 add_subdirectory(minimal/base/browser)
 
 # 消息解析契约与 C ABI（IMessageParser / ParserService / ps_*_spi）。
-if(NOT PS_WORKBENCH_ONLY)
-  add_subdirectory(contrib/protocol/common/parser)
-endif()
+add_subdirectory(contrib/protocol/common/parser)
+# 完整版 ps_parser（含 IMessageParser→uischema）工作台模式不编：
+# 只有协议页贡献消费它；数据摄取走 ps_parser_core（无 uischema/L3 依赖）。
+
+# 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
+# 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
+add_subdirectory(contrib/dataset/common/context)
+
+# 内置解析器实现（OBJECT 库，静态自注册进 ParserService）：
+# 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser
+# 声明层（那是 AppContext 工具箱的 IMessageParser 门面，data.load 不需要）。
+add_library(ps_parsers_builtin OBJECT
+    toolbox/common/CsvParser.cpp
+    toolbox/common/CsvParser.h
+    toolbox/common/CustomProtocolParser.cpp
+    toolbox/common/CustomProtocolParser.h
+    toolbox/common/PspxParser.cpp
+    toolbox/common/PspxParser.h
+)
+target_include_directories(ps_parsers_builtin PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/toolbox/common)
+# CustomProtocolParser 用 ps_protocol 的 SequentialCodec；PspxParser 同理。
+target_link_libraries(ps_parsers_builtin PUBLIC ps_parser_core ps_protocol)
+set_target_properties(ps_parsers_builtin PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # 运行态容器：AppContext + 设置 + 摄取 + 交互注册（唯一实例在 app）。
 add_subdirectory(minimal/platform/configuration)
@@ -207,10 +227,7 @@ add_subdirectory(minimal/workbench/services/notification)
 add_subdirectory(minimal/workbench/services/dialogs)
 
 # B7 core 已消亡：类型全部迁入 libs/*，消费者直接链对应库。
-# recording 仍依赖已删除的 ps_context，暂不回编（铁律不支持的保持退役）。
-if(NOT PS_WORKBENCH_ONLY)
-  add_subdirectory(contrib/dataset/common/recording)
-endif()
+# recording 依赖已删的 AppContext 录制接缝，源码已物理删除（铁律不支持）。
 
 # 工作台契约（VSCode 对位）：access 接口 + vscode.* 服务接口 + IWorkbenchContribution。
 # 依赖 dataset/intent/recording/instantiation，故在这些地基库之后定义。
@@ -294,7 +311,8 @@ add_subdirectory(contrib/plotting)
 add_subdirectory(contrib/scintillaeditor)
 
 # dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
-# 地基库 ps_dataset / ps_recording 已在上方（工作台模式）编入；数据贡献随产品目标链接。
+# 地基库 ps_dataset / ps_context / ps_parser 已在上方（工作台模式）编入；数据贡献随产品目标链接。
+# recording 依赖已删的 AppContext 录制接缝，属铁律不支持，源码已物理删除。
 add_subdirectory(contrib/dataset)
 
 
@@ -305,7 +323,9 @@ add_subdirectory(minimal/code)
 # 不新增 main、不新增组合根；入口的产品身份仍是 minimal spec，产品差异只在链接面。
 if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
+    # ps_parsers_builtin 是 OBJECT 库：内置解析器的 PS_REGISTER_PARSER 自注册 TU
+    # 必须显式链进最终二进制（OBJECT 库经另一 OBJECT 库传递不会自动进 exe）。
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_parsers_builtin ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
@@ -322,7 +342,7 @@ if(TARGET ps_contrib_scripting)
     ps_add_cli_target(plotscope-cli plotscope-cli)
     # contrib OBJECT 库的编辑器实现依赖 Widgets 符号，故补链 Qt6::Widgets/Gui；
     # 入口仍是 QCoreApplication，不建窗口——链接面带 Widgets ≠ 运行时起 GUI。
-    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset Qt6::Widgets Qt6::Gui)
+    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset ps_parsers_builtin Qt6::Widgets Qt6::Gui)
     add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
     add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
     add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)

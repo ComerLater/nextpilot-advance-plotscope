@@ -15,19 +15,25 @@ namespace {
 constexpr const char *kScheme = "dataset";
 constexpr const char *kMime = "application/x-dataset-table";
 
-// dataset://<id>/<table> → {id, table}；无法解析返回 false。
+// dataset:/<id>/<table> → {id, table}；无法解析返回 false。
+// 用 path 承载 id（不用 host）：QUrl 会把纯数字 host("1") 规范化成 IP("0.0.0.1")，
+// 导致 host().toInt() 失败——这是 URI 格式的真实坑，故 id 一律走 path。
 bool parseRef(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, int *id, QString *table)
 {
     const QUrl url(ref.resource);
     if (url.scheme() != QLatin1String(kScheme))
         return false;
+    QString body = url.path();
+    while (body.startsWith(QLatin1Char('/')))
+        body.remove(0, 1);
+    const int slash = body.indexOf(QLatin1Char('/'));
+    if (slash <= 0)
+        return false;
     bool ok = false;
-    const int parsedId = url.host().toInt(&ok);
+    const int parsedId = body.left(slash).toInt(&ok);
     if (!ok)
         return false;
-    QString parsedTable = url.path();
-    while (parsedTable.startsWith(QLatin1Char('/')))
-        parsedTable.remove(0, 1);
+    const QString parsedTable = body.mid(slash + 1);
     if (parsedTable.isEmpty())
         return false;
     *id = parsedId;
@@ -66,6 +72,16 @@ QWidget *DataTableEditorProvider::createEditor(const nextpilot::plotscope::workb
     view->setEditTriggers(QAbstractItemView::NoEditTriggers);
     view->horizontalHeader()->setStretchLastSection(true);
     view->verticalHeader()->hide();
+
+    // 悬垂指针防护：model 只持有 registry 里 Dataset 的裸指针（只读快照）。
+    // registry 移除/清空该数据集时先解绑 model，避免 table 指针悬垂导致 UAF。
+    // context 用 model 本身：视图销毁后连接自动断开，不留悬垂 lambda。
+    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetRemoved, model,
+                     [model, id](dataset::DatasetId removed) {
+                         if (removed == id)
+                             model->setDataset(nullptr, QString());
+                     });
+
     m_editors.insert(ref.resource, view);
     return view;
 }

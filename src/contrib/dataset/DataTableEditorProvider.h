@@ -1,7 +1,7 @@
 #pragma once
 
 // 数据表格页作为 customEditor provider：对位 Plot/ProtocolEditorProvider 契约形状。
-// 只接管 dataset://<id>/<table> 资源，视图用 DataTableModel 懒加载分页；只读，无脏态/保存。
+// 只接管 dataset:/<id>/<table> 资源，视图用 DataTableModel 懒加载分页；只读，无脏态/保存。
 
 #include "workbench/common/editor/editorInput.h"
 

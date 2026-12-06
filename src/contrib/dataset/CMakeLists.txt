@@ -11,10 +11,14 @@ add_library(ps_contrib_dataset OBJECT
     DataContribution.cpp DataContribution.h
     DataTableEditorProvider.cpp DataTableEditorProvider.h
     DataTableEditorContribution.cpp DataTableEditorContribution.h
+    DataLoadContribution.cpp DataLoadContribution.h
+    DataExplorerContribution.cpp DataExplorerContribution.h
 )
 target_include_directories(ps_contrib_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-# 数据表格页用 QTableView（Widgets），但只在 GUI 产物链接；CLI 补链 Widgets 符号不建窗口。
-target_link_libraries(ps_contrib_dataset PUBLIC ps_minimal ps_dataset ps_data_tablemodel Qt6::Widgets)
+# 数据表格/数据集树用 QTableView/QTreeView（Widgets），但只在 GUI 产物链接；CLI 补链 Widgets 符号不建窗口。
+# ps_context/ps_parsers_builtin：data.load 摄取链（编排器 + 内置解析器自注册）。
+target_link_libraries(ps_contrib_dataset PUBLIC ps_minimal ps_dataset ps_context ps_parsers_builtin
+                      ps_data_tablemodel Qt6::Widgets)
 set_target_properties(ps_contrib_dataset PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 
 # 表格查看模型（纯 QtCore，懒加载分页）：headless 测试只链它，不拖 Widgets。

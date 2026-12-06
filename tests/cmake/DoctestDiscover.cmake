@@ -1,14 +1,15 @@
 # ps_doctest_discover_tests(<target>
 #     [TEST_PREFIX <prefix>] [TEST_SUFFIX <suffix>]
-#     [WORKING_DIRECTORY <dir>])
+#     [WORKING_DIRECTORY <dir>] [ENVIRONMENT <env>])
 #
 # 把 doctest 目标里的每个 TEST_CASE 注册成一条独立 CTest 记录。
+# ENVIRONMENT：透传给每条用例的环境（如 GUI 用例的 QT_QPA_PLATFORM=offscreen）。
 #
 # 为什么放在 POST_BUILD：配置期目标还没编译出来，拿不到用例清单；只有构建完才能跑
 # `--list-test-cases`。生成的 <target>_tests.cmake 通过 TEST_INCLUDE_FILES 挂到目录上，
 # ctest 每次启动都会读它，所以新增用例不必重新 configure。
 function(ps_doctest_discover_tests TARGET)
-    cmake_parse_arguments(ARG "" "TEST_PREFIX;TEST_SUFFIX;WORKING_DIRECTORY" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "TEST_PREFIX;TEST_SUFFIX;WORKING_DIRECTORY;ENVIRONMENT" "" ${ARGN})
 
     if(NOT ARG_TEST_PREFIX)
         set(ARG_TEST_PREFIX "")
@@ -45,6 +46,7 @@ function(ps_doctest_discover_tests TARGET)
             -D "TEST_PREFIX=${ARG_TEST_PREFIX}"
             -D "TEST_SUFFIX=${ARG_TEST_SUFFIX}"
             -D "TEST_WORKING_DIR=${ARG_WORKING_DIRECTORY}"
+            -D "TEST_ENVIRONMENT=${ARG_ENVIRONMENT}"
             -D "SCRIPT_FILE=${_script}"
             -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/DoctestDiscoverImpl.cmake"
         VERBATIM

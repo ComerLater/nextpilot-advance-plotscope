@@ -1,0 +1,220 @@
+#include "DataLoadContribution.h"
+
+#include "DataService.h"
+#include "Dataset.h"
+#include "ParserService.h"
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
+#include "workbench/common/contributions.h"
+#include "workbench/services/editor/common/editorService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
+
+#include <QApplication>
+#include <QFileDialog>
+#include <QVariant>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace nextpilot::plotscope::contrib::data {
+
+using nextpilot::plotscope::data::DataService;
+using nextpilot::plotscope::data::dataService;
+using nextpilot::plotscope::foundation::Result;
+
+namespace {
+
+constexpr const char *kOwner = "core.dataLoad";
+constexpr const char *kRibbonPage = "ribbon.page.data";
+constexpr const char *kGroupSources = "ribbon.group.data.sources";
+constexpr const char *kCmdLoad = "data.load";
+constexpr const char *kCmdPick = "data.load.pick";
+constexpr const char *kDataTableViewType = "workbench.editor.dataTable";
+
+// dataset:/<id>/<table>：数据表格 customEditor 的资源形态。
+QString dataTableRef(int datasetId, const QString &table)
+{
+    return QStringLiteral("dataset:/%1/%2").arg(datasetId).arg(table);
+}
+
+// 载入主数据集并打开数据表格页。返回 dataset id（失败返回 kInvalidDataset）。
+int loadAndOpen(DataService *service, nextpilot::plotscope::workbench::IEditorService *editors, const QString &path,
+                const QString &format)
+{
+    if (!service || path.isEmpty())
+        return nextpilot::plotscope::dataset::kInvalidDataset;
+
+    QStringList parsers;
+    if (!format.isEmpty())
+        parsers << format;
+    const Result<int> loaded = service->orchestrator().openFile(path, parsers);
+    if (!loaded.ok())
+        return nextpilot::plotscope::dataset::kInvalidDataset;
+
+    const int id = loaded.value();
+    if (!editors)
+        return id;
+
+    const auto *ds = service->datasets().get(id);
+    if (ds && !ds->tableNames().isEmpty())
+    {
+        nextpilot::plotscope::workbench::IResourceEditorInput ref;
+        ref.resource = dataTableRef(id, ds->tableNames().first());
+        ref.mime = QStringLiteral("application/x-dataset-table");
+        ref.label = ds->name();
+        editors->openEditor(QString::fromLatin1(kDataTableViewType), ref);
+    }
+    return id;
+}
+
+} // namespace
+
+DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor)
+{
+    using namespace nextpilot::plotscope;
+    m_commands = accessor.get(workbench::Extensions::CommandService);
+    m_editors = accessor.get(workbench::Extensions::EditorService);
+    m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
+
+    m_registered = true;
+    registerCommands();
+    registerSourceGallery();
+    registerProgressStatusbar();
+}
+
+DataLoadContribution::~DataLoadContribution() { unregister(); }
+
+void DataLoadContribution::dispose() { unregister(); }
+
+void DataLoadContribution::unregister()
+{
+    if (!m_registered)
+        return;
+    for (auto &d : m_disposables)
+        if (d)
+            d->dispose();
+    m_disposables.clear();
+    commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
+    workbench::menuRegistry().removeMenuMetadata(QString::fromLatin1(kOwner));
+    m_registered = false;
+}
+
+void DataLoadContribution::registerCommands()
+{
+    using namespace nextpilot::plotscope;
+
+    // data.load：按 path(+format) 摄取并打开表格；供命令面板/脚本/画廊直接调用。
+    auto loadHandler = [this](const QVariantMap &args) -> QVariant {
+        const QString path = args.value(QStringLiteral("path")).toString();
+        const QString format = args.value(QStringLiteral("format")).toString();
+        if (m_statusbar)
+            m_statusbar->updateEntry(QStringLiteral("data.load.progress"), QStringLiteral("加载中…"));
+        const int id = loadAndOpen(dataService(), m_editors, path, format);
+        if (m_statusbar)
+            m_statusbar->updateEntry(QStringLiteral("data.load.progress"), id == dataset::kInvalidDataset
+                                                                               ? QStringLiteral("加载失败")
+                                                                               : QStringLiteral("就绪"));
+        return QVariant(static_cast<qlonglong>(id));
+    };
+    auto loadToken =
+        commands::commandsRegistry().registerCommand(QString::fromLatin1(kCmdLoad), std::move(loadHandler));
+    if (loadToken)
+        m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(loadToken)));
+
+    // data.load.pick：弹文件对话框选文件后走 data.load（GUI 入口；headless 不会被触发）。
+    auto pickHandler = [this](const QVariantMap &) -> QVariant {
+        QWidget *parent = QApplication::activeWindow();
+        const QString path = QFileDialog::getOpenFileName(parent, QStringLiteral("打开数据文件"));
+        if (path.isEmpty())
+            return QVariant(false);
+        QVariantMap args;
+        args.insert(QStringLiteral("path"), path);
+        return m_commands ? m_commands->executeCommand(QString::fromLatin1(kCmdLoad), args) : QVariant(false);
+    };
+    auto pickToken =
+        commands::commandsRegistry().registerCommand(QString::fromLatin1(kCmdPick), std::move(pickHandler));
+    if (pickToken)
+        m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(pickToken)));
+
+    auto &cmds = commands::commandsRegistry();
+    commands::CommandPresentation loadMeta;
+    loadMeta.id = QString::fromLatin1(kCmdPick);
+    loadMeta.title = QStringLiteral("打开数据文件…");
+    loadMeta.category = QStringLiteral("数据");
+    loadMeta.icon = QStringLiteral("folder_open");
+    loadMeta.provider = QString::fromLatin1(kOwner);
+    cmds.addCommandPresentation(loadMeta);
+}
+
+void DataLoadContribution::registerSourceGallery()
+{
+    using namespace nextpilot::plotscope;
+    auto &menus = workbench::menuRegistry();
+    const QString owner = QString::fromLatin1(kOwner);
+    const QString page = QString::fromLatin1(kRibbonPage);
+
+    menus.registerMenuGroup(page, QString::fromLatin1(kGroupSources), QStringLiteral("数据源"), 1, owner);
+
+    // 来源画廊：每个已注册解析器一个条目，value=解析器 id（作为 data.load 的 format 参数）。
+    // 对位老 DataModule 的 data.source.<id>，但点击行为改走 data.load 命令（无 Intent）。
+    const QStringList formatIds = parser::ParserService::ids();
+    for (int i = 0; i < formatIds.size(); ++i)
+    {
+        const QString &format = formatIds.at(i);
+        commands::CommandPresentation meta;
+        meta.id = QString::fromLatin1(kCmdLoad);
+        meta.title = format;
+        meta.category = QStringLiteral("数据");
+        meta.provider = owner;
+        commands::commandsRegistry().addCommandPresentation(meta);
+
+        auto item = menus.appendMenuItem(
+            workbench::MenuId::menubar(page),
+            workbench::RibbonMenuItem(QString::fromLatin1(kCmdLoad), QString::fromLatin1(kGroupSources), QString(),
+                                      QVariant(format), i, owner, format, QStringLiteral("file_open"),
+                                      QString::fromLatin1(kCmdLoad), false, false, QStringLiteral("文件格式")));
+        if (item)
+            m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(item)));
+    }
+}
+
+void DataLoadContribution::registerProgressStatusbar()
+{
+    using namespace nextpilot::plotscope;
+    if (!m_statusbar)
+        return;
+    workbench::IStatusbarEntry entry;
+    entry.name = QStringLiteral("Data Load Progress");
+    entry.text = QStringLiteral("就绪");
+    entry.ariaLabel = QStringLiteral("数据加载进度");
+    entry.tooltip = QStringLiteral("数据文件载入状态");
+    entry.extensionId = QStringLiteral("data");
+    // 推模式条目：addEntry 登记后由 updateEntry(id,text) 更新文案。
+    auto token =
+        m_statusbar->addEntry(entry, QStringLiteral("data.load.progress"), workbench::StatusbarAlignment::LEFT, 20);
+    if (token)
+        m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(token)));
+}
+
+} // namespace nextpilot::plotscope::contrib::data
+
+namespace {
+
+// 静态自注册 TU：对位 VSCode 模块副作用导入（noexcept + make_unique().release()）。
+struct DataLoadContributionRegistrar
+{
+    DataLoadContributionRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        workbench::registerWorkbenchContribution2(
+            QStringLiteral("core.dataLoad"),
+            instantiation::SyncDescriptor<workbench::IWorkbenchContribution>(
+                [](const instantiation::ServicesAccessor &a) {
+                    return std::make_unique<contrib::data::DataLoadContribution>(a).release();
+                }),
+            workbench::LifecyclePhase::Starting);
+    }
+};
+[[maybe_unused]] const DataLoadContributionRegistrar g_dataLoadContributionRegistered;
+
+} // namespace

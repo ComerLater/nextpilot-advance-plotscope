@@ -25,7 +25,7 @@ PlotScope 是一个 Qt/C++ 桌面工作台。壳负责区域、页签、命令�
 
 ## 当前状态
 
-工作台模式构建最小工作台与六个贡献：`scripting` / `examples/hello` / `protocol` / `plot` / `scintillaeditor` / `dataset`。最小产物不带业务，完整产品 `plotscope` 与 `plotscope-cli` 链接全部贡献。`dataset` 提供进程级数据中枢、数据命令与 Ribbon、状态栏、数据表格编辑器。`toolbox` 与其他业务包暂保留源码，接回时按各自契约改造。
+工作台模式构建最小工作台与六个贡献：`scripting` / `examples/hello` / `protocol` / `plot` / `scintillaeditor` / `dataset`。最小产物不带业务。`plotscope`（GUI）链接 scripting/protocol/plot/scintillaeditor/dataset 五个贡献；`plotscope-cli`（headless）链接 scripting/protocol/plot/dataset 四个（scintillaeditor 属 GUI 文本编辑器，CLI 不链）。`examples/hello` 仅编入库、未链入产品。`dataset` 提供进程级数据中枢、四个工作台贡献（`core.data` 数据命令/Ribbon/状态栏、`core.dataTable` 数据表格编辑器、`core.dataLoad` 数据源打开/来源画廊/加载进度、`core.dataExplorer` 数据集树）；摄取链（读文件→按后缀/嗅探选解析器→扇出落库）复用 `ps_context`/`ps_parser_core` 与内置解析器。`recording` 依赖已删除的 AppContext 录制接缝，源码已物理删除（铁律不支持）。`toolbox` 与其他业务包暂保留源码，接回时按各自契约改造。
 
 ## 边界
 

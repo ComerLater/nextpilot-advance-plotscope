@@ -231,11 +231,13 @@ if(PS_WORKBENCH_ONLY)
     # dataset 工作台贡献：进程级数据中枢 + 命令/Ribbon 注册撤销 + 表格编辑器 provider + 登记表。
     add_executable(ps_test_dataset_contribution test_dataset_contribution.cpp)
     target_include_directories(ps_test_dataset_contribution PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/dataset)
+    target_compile_definitions(ps_test_dataset_contribution PRIVATE PS_TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixture")
     target_link_libraries(ps_test_dataset_contribution PRIVATE
-        ps_contrib_dataset ps_data_tablemodel ps_dataset ps_minimal
+        ps_contrib_dataset ps_data_tablemodel ps_dataset ps_parsers_builtin ps_minimal
         ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_dataset_contribution PROPERTIES AUTOMOC ON)
-    ps_doctest_discover_tests(ps_test_dataset_contribution TEST_PREFIX "dataset.")
+    ps_doctest_discover_tests(ps_test_dataset_contribution TEST_PREFIX "dataset."
+                              ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # 协议页作为 1:1 customEditor：声明 / 防冒名 / 资源匹配 / 四语义 / 撤销。
     add_executable(ps_test_protocol_editor test_protocol_editor.cpp)

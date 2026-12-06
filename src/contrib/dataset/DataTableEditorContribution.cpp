@@ -34,26 +34,41 @@ DataTableEditorContribution::DataTableEditorContribution(
     editor.priority = 10;
     doc.customEditors.append(editor);
 
+    // 整份登记或整份拒绝：validate 失败即早退，不留"未声明却注册"的半挂载状态。
     if (!m_registry->validate(doc, QString::fromLatin1(kOwner)))
-        qWarning() << "[DataTableEditorContribution] customEditor 声明失败";
-    else
-        m_registry->declare(doc, QString::fromLatin1(kOwner));
+    {
+        qWarning() << "[DataTableEditorContribution] customEditor 声明失败，跳过注册";
+        m_registry = nullptr;
+        return;
+    }
+    m_registry->declare(doc, QString::fromLatin1(kOwner));
 
     m_provider = std::make_unique<DataTableEditorProvider>();
     m_registration =
         m_registry->registerEditor(QString::fromLatin1(kViewType), m_provider.get(), QString::fromLatin1(kOwner));
+    if (!m_registration)
+    {
+        m_registry->undeclare(QString::fromLatin1(kOwner));
+        m_provider.reset();
+        m_registry = nullptr;
+        qWarning() << "[DataTableEditorContribution] editor provider 注册失败，已回滚声明";
+        return;
+    }
+    m_registered = true;
 }
 
 DataTableEditorContribution::~DataTableEditorContribution() { dispose(); }
 
 void DataTableEditorContribution::dispose()
 {
-    if (m_registration)
-        m_registration->dispose();
+    if (!m_registered)
+        return;
+    m_registered = false;
     m_registration.reset();
     m_provider.reset();
     if (m_registry)
         m_registry->undeclare(QString::fromLatin1(kOwner));
+    m_registry = nullptr;
 }
 
 } // namespace nextpilot::plotscope::data

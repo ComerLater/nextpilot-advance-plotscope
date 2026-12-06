@@ -53,6 +53,10 @@ LAYER_EXACT = {
     "ps_product": 1,
     "ps_base_browser": 1,
     "ps_parser": 1,
+    # 解析器契约底座：ParserService/IByteSource/SPI，无 uischema 依赖，data.load 摄取用。
+    "ps_parser_core": 1,
+    # 内置解析器实现（CSV/CustomProtocol/Pspx 的 PS_REGISTER_PARSER 自注册 TU），L1 逻辑库。
+    "ps_parsers_builtin": 1,
     "ps_business_registry": 1,
     "ps_arrow": 1,
     "ps_recording": 1,
@@ -104,7 +108,10 @@ BUSINESS_TARGET_PREFIXES = ("ps_contrib_", "ps_module_", "ps_toolbox_", "ps_pars
 # contrib/<包> 下的 L1/L0 机制库（见 LAYER_EXACT），被活跃 contrib 直接调用：
 # ps_protocol / ps_plot / fastplot 是协议页与绘图页的逻辑库；
 # ps_dataset / ps_business_registry / ps_kernel / ps_foundation 是数据地基库，
-# 数据工作台贡献经它们访问数据集与对象树。按层号由层契约守卫继续检查依赖方向。
+# 数据工作台贡献经它们访问数据集与对象树。
+# ps_parser（解析契约与格式注册）/ ps_context（摄取编排：读字节→扇出解析器→落库）
+# 是 data.load 的 L1 逻辑库，数据工作台贡献经它们完成"打开文件→数据集"。
+# 按层号由层契约守卫继续检查依赖方向。
 L4_ALLOWED_INTERNAL_LINKS = (
     "ps_minimal",
     "ps_protocol",
@@ -115,6 +122,9 @@ L4_ALLOWED_INTERNAL_LINKS = (
     "ps_kernel",
     "ps_foundation",
     "ps_data_tablemodel",
+    "ps_parser_core",  # 解析器契约底座（ParserService/IByteSource/SPI），data.load 摄取链
+    "ps_parsers_builtin",  # 内置解析器自注册实现（CSV/CustomProtocol/Pspx）
+    "ps_context",  # 摄取编排（读字节→扇出解析器→落库 Dataset），data.load 编排层
 )
 L4_TARGET_PREFIXES = {
     "contrib": "ps_contrib_",

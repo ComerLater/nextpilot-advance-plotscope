@@ -6,7 +6,10 @@ namespace {
 DataService *g_dataService = nullptr;
 }
 
-DataService::DataService() : m_datasets(m_tree) {}
+DataService::DataService()
+    : m_datasets(m_tree), m_sources(m_tree), m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline)
+{
+}
 
 DataService::~DataService()
 {

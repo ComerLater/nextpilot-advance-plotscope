@@ -32,6 +32,7 @@ private:
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
     std::unique_ptr<DataTableEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
+    bool m_registered = false; // dispose 幂等：显式 dispose 后析构不重复 undeclare
 };
 
 } // namespace nextpilot::plotscope::data
