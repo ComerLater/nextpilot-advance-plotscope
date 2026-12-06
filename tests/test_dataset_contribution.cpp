@@ -7,23 +7,32 @@
 #include "doctest/doctest.h"
 
 #include "DataContribution.h"
+#include "DataExplorerContribution.h"
 #include "DataService.h"
 #include "DataTableEditorProvider.h"
 #include "DataTableModel.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
+#include "SourceRegistry.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "workbench/common/contributions.h"
+#include "workbench/common/views.h"
+#include "workbench/services/editor/common/editorService.h"
+#include "workbench/services/lifecycle/common/lifecycle.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QFile>
 #include <QTableView>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QVariant>
 #include <QVariantMap>
 #include <QWidget>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -287,4 +296,245 @@ TEST_CASE("dataset: 后构造贡献先 dispose 时全局回退到早期存活实
 
     first->dispose();
     CHECK(data::dataService() == nullptr);
+}
+
+TEST_CASE("dataset: UI 视图/加载贡献在 BlockRestore 阶段注册（EditorService 就位后）")
+{
+    using namespace nextpilot::plotscope;
+    // 回归守卫：DataExplorer/DataLoad 构造需 EditorService（build() 内才入 serviceCollection）。
+    // 若退回 BlockStartup（Starting，build 之前），构造会拿到 null 而 rollback，
+    // 表现为左侧数据源树/活动栏图标不出现，且 --contributions 仍显示 id 已登记（静态登记≠构造成功）。
+    const QList<workbench::WorkbenchContributionInfo> infos = workbench::registeredWorkbenchContributions();
+    for (const QString &id : {QStringLiteral("core.dataExplorer"), QStringLiteral("core.dataLoad")})
+    {
+        const auto it = std::find_if(infos.cbegin(), infos.cend(),
+                                     [&id](const workbench::WorkbenchContributionInfo &info) { return info.id == id; });
+        REQUIRE_MESSAGE(it != infos.cend(), "contribution not registered: ", id.toStdString());
+        CHECK_MESSAGE(it->phase == workbench::WorkbenchPhase::BlockRestore, id.toStdString(),
+                      " must register at BlockRestore");
+    }
+}
+
+TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不丢失）")
+{
+    // 回归守卫：老 DataManagerPanel 的"数据源树"（源→表→列）曾在新贡献里退化成只列
+    // datasets 的两级树，左侧数据源条全丢。本用例真实构造视图 widget，断言数据源与列
+    // 都渲染出来——堵住"删掉数据源功能测试仍全绿"的漏洞。
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    data::DataService service;
+    data::setDataService(&service);
+
+    // 一张含列的表 → 一个数据集 → 挂到一个数据源。
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"),
+                    QVector<double>{1.0, 2.0, 3.0});
+    const dataset::DatasetId dsId = service.datasets().add(std::move(ds));
+
+    dataset::DataSourceInfo info;
+    info.name = QStringLiteral("demo_flight.csv");
+    info.origin = QStringLiteral("/tmp/demo_flight.csv");
+    info.kind = dataset::SourceKind::File;
+    info.state = dataset::SourceState::Closed;
+    info.datasetIds.append(dsId);
+    const int sourceId = service.sources().add(info);
+    REQUIRE(sourceId >= 0);
+
+    // 真实构造数据源树（editors 可空：本用例不双击开表）。
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, nullptr));
+    REQUIRE(tree != nullptr);
+    auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
+    REQUIRE(view != nullptr);
+
+    // 顶层：一个数据源行，文字含源名 + 状态摘要。
+    REQUIRE(view->topLevelItemCount() == 1);
+    QTreeWidgetItem *src = view->topLevelItem(0);
+    CHECK(src->text(0).contains(QStringLiteral("demo_flight.csv")));
+    CHECK(src->text(0).contains(QStringLiteral("已加载")));
+    CHECK(src->data(0, Qt::UserRole + 4).toInt() == sourceId); // kRoleSourceId
+
+    // 单表源：dataset/表节点在 UI 透明化，列直接挂源下；列节点可拖拽。
+    bool hasColumn = false;
+    for (int i = 0; i < src->childCount(); ++i)
+    {
+        QTreeWidgetItem *child = src->child(i);
+        if (child->text(0) == QStringLiteral("roll"))
+        {
+            hasColumn = true;
+            CHECK((child->flags() & Qt::ItemIsDragEnabled) != Qt::ItemFlags());
+        }
+    }
+    CHECK_MESSAGE(hasColumn, "source tree must render channel columns under the source row");
+
+    // 移除数据源后树实时清空（sourceRemoved 信号 → rebuildTree）。
+    service.sources().remove(sourceId);
+    CHECK(view->topLevelItemCount() == 0);
+
+    tree.reset();
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    data::DataService service;
+    data::setDataService(&service);
+
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, nullptr));
+    REQUIRE(tree != nullptr);
+    auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
+    auto *empty = tree->findChild<QWidget *>(QStringLiteral("dataEmptyState"));
+    REQUIRE(view != nullptr);
+    REQUIRE(empty != nullptr);
+    CHECK(view->topLevelItemCount() == 0);
+    CHECK(empty->isVisibleTo(tree.get()));
+
+    tree.reset();
+    data::setDataService(nullptr);
+}
+
+namespace {
+// 数据源命令测试用最小 EditorService fake：命令执行不依赖真实编辑器，只需非空指针让贡献构造不 rollback。
+class StubEditorService final : public workbench::IEditorService
+{
+public:
+    QList<workbench::IWebviewEditor> customEditors() const override { return {}; }
+    QString editorViewTypeFor(const workbench::IResourceEditorInput &) const override { return {}; }
+    workbench::CustomTextEditorProvider *providerFor(const QString &) const override { return nullptr; }
+    QWidget *openEditor(const QString &, const workbench::IResourceEditorInput &) override { return nullptr; }
+    bool save(const workbench::EditorInputPtr &) override { return false; }
+    workbench::EditorInputPtr saveAs(const workbench::EditorInputPtr &,
+                                     const workbench::IResourceEditorInput &) override
+    {
+        return nullptr;
+    }
+};
+} // namespace
+
+TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移除）而非 no-op")
+{
+    // 回归守卫：widget 右键菜单/行内按钮调用的 data.pause/resume/rename/remove 命令
+    // 必须真改数据源状态。曾一度只有 UI 无注册（0 注册点），按钮点了没反应。
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+
+    data::DataService service;
+    data::setDataService(&service);
+
+    dataset::DataSourceInfo info;
+    info.name = QStringLiteral("log.csv");
+    info.origin = QStringLiteral("/tmp/log.csv");
+    info.kind = dataset::SourceKind::Live;
+    info.state = dataset::SourceState::Streaming;
+    const int id = service.sources().add(info);
+    REQUIRE(id >= 0);
+
+    // 构造贡献 → 注册数据命令。
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    auto run = [&](const QString &cmd, const QVariantMap &args) {
+        const auto c = commands::commandsRegistry().getCommand(cmd);
+        REQUIRE_MESSAGE(c.has_value(), "command not registered: ", cmd.toStdString());
+        return c->handler(accessor, args);
+    };
+
+    // data.pause → 状态变 Paused。
+    CHECK(run(QStringLiteral("data.pause"), {{QStringLiteral("id"), id}}).toBool());
+    CHECK(service.sources().get(id)->state == dataset::SourceState::Paused);
+    // data.resume → 状态变 Streaming。
+    CHECK(run(QStringLiteral("data.resume"), {{QStringLiteral("id"), id}}).toBool());
+    CHECK(service.sources().get(id)->state == dataset::SourceState::Streaming);
+    // data.source.rename → 显示名改变。
+    CHECK(run(QStringLiteral("data.source.rename"),
+              {{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("renamed.csv")}})
+              .toBool());
+    CHECK(service.sources().get(id)->name == QStringLiteral("renamed.csv"));
+    // data.remove → 源消失。
+    CHECK(run(QStringLiteral("data.remove"), {{QStringLiteral("id"), id}}).toBool());
+    CHECK(service.sources().get(id) == nullptr);
+    CHECK(service.sources().count() == 0);
+
+    contribution->dispose();
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: data.export.csv 真导出文件内容而非 no-op")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "dataset_contribution_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+    FakeCommandService fake;
+    workbench::ViewProviderService providers;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::ViewProviderService, &providers);
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService instantiation(collection);
+    const auto accessor = instantiation.accessor();
+    fake.services = accessor;
+
+    data::DataService service;
+    data::setDataService(&service);
+    auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+    ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0});
+    ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"), QVector<double>{1.5, 2.5});
+    const dataset::DatasetId dsId = service.datasets().add(std::move(ds));
+    auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
+
+    const QString dir = QDir::tempPath() + QStringLiteral("/ps_export_test");
+    QDir().mkpath(dir);
+    QVariantMap args;
+    args.insert(QStringLiteral("id"), static_cast<int>(dsId));
+    args.insert(QStringLiteral("dir"), dir);
+    const auto cmd = commands::commandsRegistry().getCommand(QStringLiteral("data.export.csv"));
+    REQUIRE(cmd.has_value());
+    const QVariant result = cmd->handler(accessor, args);
+    CHECK(result.toInt() >= 1); // 至少导出 1 张表
+
+    const QString csvPath = dir + QStringLiteral("/%1_imu.csv").arg(dsId);
+    QFile f(csvPath);
+    REQUIRE(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QByteArray content = f.readAll();
+    f.close();
+    CHECK(content.contains("time"));
+    CHECK(content.contains("roll"));
+    CHECK(content.contains("1.5"));
+    CHECK(content.contains("2.5"));
+    QFile::remove(csvPath);
+    QDir().rmdir(dir);
+
+    contribution->dispose();
+    data::setDataService(nullptr);
 }

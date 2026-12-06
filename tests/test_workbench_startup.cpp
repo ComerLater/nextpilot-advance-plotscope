@@ -7,6 +7,7 @@
 #include "platform/telemetry/common/telemetry.h"
 #include "platform/workspace/common/workspace.h"
 #include "workbench.h"
+#include "workbench/browser/layout.h"
 #include "product.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
@@ -19,9 +20,18 @@
 #include "platform/actions/common/actions.h"
 
 #include <QApplication>
+#include <QPointer>
 
 #include <cstdio>
 #include <cstdlib>
+#include <type_traits>
+
+// 回归守卫：ADS 在 restoreState()/布局重建时 deleteLater() 整棵 area 树。
+// lastArea() 缓存若用裸指针会悬垂，打开新 sidebar 视图时 qobject_cast 崩溃。
+// 这里编译期锁定缓存值类型必须是 QPointer，防止有人改回裸指针。
+static_assert(
+    std::is_same<nextpilot::plotscope::workbench::Layout::AreaMap::value_type, QPointer<ads::CDockAreaWidget>>::value,
+    "Layout::AreaMap must cache QPointer<CDockAreaWidget> to survive ADS layout rebuild");
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \

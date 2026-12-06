@@ -7,7 +7,10 @@
 #include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
 
+#include <QVector>
 #include <memory>
+
+class QWidget;
 
 namespace nextpilot::plotscope {
 namespace commands {
@@ -21,6 +24,11 @@ class IEditorService;
 } // namespace nextpilot::plotscope
 
 namespace nextpilot::plotscope::contrib::data {
+
+// 数据源树视图工厂（视图层 provider 的底层实现，领域扩展的测试/诊断入口）。
+// 对位老机制 createDatasetTreePanel：从进程级 dataService() 读 sources/datasets 建树。
+// editors 可为 nullptr（仅双击降级开表时用到）；parent 为停靠宿主。
+QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors, QWidget *parent);
 
 class DataExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                        public nextpilot::plotscope::base::IDisposable
@@ -44,7 +52,8 @@ private:
     nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     nextpilot::plotscope::workbench::IEditorService *m_editors = nullptr;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_viewRegistration;
-    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_openCommand;
+    // 本贡献注册的数据命令 token（data.table.open / data.remove / data.pause / …）。
+    QVector<std::shared_ptr<nextpilot::plotscope::base::IDisposable>> m_commandTokens;
     bool m_registered = false;
 };
 

@@ -222,7 +222,9 @@ struct DataLoadContributionRegistrar
             [](const instantiation::ServicesAccessor &a) {
                 return std::make_unique<contrib::data::DataLoadContribution>(a).release();
             },
-            workbench::WorkbenchPhase::BlockStartup);
+            // 本贡献的 data.load 命令捕获 EditorService（build() 内才入 collection），
+            // 对位基准 UI/editor 贡献的 BlockRestore（Ready，build 之后）。
+            workbench::WorkbenchPhase::BlockRestore);
     }
 };
 [[maybe_unused]] const DataLoadContributionRegistrar g_dataLoadContributionRegistered;

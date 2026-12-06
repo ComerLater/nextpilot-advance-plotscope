@@ -284,7 +284,17 @@ void Workbench::startup()
     build(m_rootServices.get(), *m_commandService, m_extensionService, *m_menuRegistry);
 
     // 6) 其余生命周期阶段。
+    // Ready 阶段的贡献（如 dataset 的视图/加载贡献）依赖 build() 内才入 collection 的
+    // EditorService，且会向 viewsRegistry 追加容器/视图声明。实例化后统一重建一次 UI，
+    // 让这些声明被 activitybar/ribbon 消费（对位基准 lifecycle.phase=Ready 触发的刷新）。
+    // rebuild/refresh/declareViewToggleCommands 均幂等（见 build 尾部同组调用）。
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Ready);
+    if (m_viewsService)
+        declareViewToggleCommands();
+    if (m_parts.ribbon)
+        m_parts.ribbon->refresh();
+    if (m_parts.activitybar)
+        m_parts.activitybar->rebuild();
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Restored);
     m_contributionRegistry->instantiate(*m_rootServices, LifecyclePhase::Eventually);
 }

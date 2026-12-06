@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QPointer>
 #include <QString>
 
 #include <functional>
@@ -95,7 +96,9 @@ public:
     // 按视图 id 聚焦（启动默认面板走 defaultPanels[].viewId，不按业务标题猜）。
     bool focusByViewId(const QString &viewId);
 
-    using AreaMap = QHash<nextpilot::plotscope::workbench::ViewContainerLocation, ads::CDockAreaWidget *>;
+    // QPointer：ADS 在 restoreState()/布局重建时会 deleteLater() 整棵 area 树，
+    // 裸指针缓存会悬垂；QPointer 在对象销毁时自动置 null，addDock 据此重建 area。
+    using AreaMap = QHash<nextpilot::plotscope::workbench::ViewContainerLocation, QPointer<ads::CDockAreaWidget>>;
     using PanelMap = QHash<nextpilot::plotscope::workbench::ViewContainerLocation, ads::CDockWidget *>;
     using DockListMap = QHash<nextpilot::plotscope::workbench::ViewContainerLocation, QList<ads::CDockWidget *>>;
 

@@ -379,7 +379,7 @@ bool ActivitybarPart::pinView(ads::CDockWidget *dock, const QString &activityId)
 
     // 拖到 Activity Bar = 该视图归入对应容器，并回到 Primary Side Bar。
     using nextpilot::plotscope::workbench::ViewContainerLocation;
-    ads::CDockAreaWidget *leftArea = m_layout->lastArea().value(ViewContainerLocation::Sidebar, nullptr);
+    ads::CDockAreaWidget *leftArea = m_layout->lastArea().value(ViewContainerLocation::Sidebar).data();
     ads::CDockAreaWidget *newArea = nullptr;
     if (leftArea)
         newArea = m_layout->dock()->addDockWidgetTabToArea(dock, leftArea);

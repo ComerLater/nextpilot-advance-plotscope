@@ -554,11 +554,15 @@ void Layout::addDock(nextpilot::plotscope::workbench::ViewContainerLocation loca
     // firstOfArea = 该侧第一个面板：只有它负责"抢占初始焦点"。
     // 后续面板只加进 tab，不抢当前显示——否则启动后显示哪个面板取决于装配顺序
     // （谁最后装配谁露脸），注册顺序一变（例如新增扩展包改了链接顺序）默认面板就跟着变。
-    const bool firstOfArea = !m_lastArea.contains(location);
+    // ADS 在 restoreState()/布局重建时会 deleteLater() 整棵 area 树，缓存的 QPointer
+    // 随之置 null。此时必须当"该区域尚无 area"处理并重新创建，否则把已销毁的
+    // area 传给 addDockWidgetTabToArea 会在 qobject_cast 时崩溃。
+    const ads::CDockAreaWidget *cachedArea = m_lastArea.value(location).data();
+    const bool firstOfArea = !cachedArea;
     ads::CDockAreaWidget *dockArea = nullptr;
-    if (m_lastArea.contains(location))
+    if (cachedArea)
     {
-        dockArea = m_dock->addDockWidgetTabToArea(dock, m_lastArea.value(location));
+        dockArea = m_dock->addDockWidgetTabToArea(dock, const_cast<ads::CDockAreaWidget *>(cachedArea));
     }
     else
     {

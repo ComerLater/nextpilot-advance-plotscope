@@ -1,21 +1,54 @@
 #include "DataExplorerContribution.h"
 
+#include "ChannelMime.h"
 #include "DataService.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
+#include "Source.h"
+#include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/extensions/common/extensionContributions.h"
 
+#include <QAbstractItemView>
+#include <QAction>
+#include <QApplication>
+#include <QColor>
+#include <QCursor>
+#include <QDrag>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFont>
 #include <QHeaderView>
-#include <QStandardItemModel>
-#include <QTreeView>
+#include <QIcon>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPalette>
+#include <QPixmap>
+#include <QPolygonF>
+#include <QPushButton>
+#include <QStyle>
+#include <QStyledItemDelegate>
+#include <QTextStream>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
 
 namespace nextpilot::plotscope::contrib::data {
@@ -28,13 +61,1065 @@ constexpr const char *kContainerId = "workbench.data";
 constexpr const char *kViewId = "workbench.data.datasetTree";
 constexpr const char *kCmdOpenTable = "data.table.open";
 
+// 数据源树把"重操作"按 VSCode 契约走命令面：本贡献注册命令 id 的真实现
+// （进程级 dataService + SourceRegistry），widget 只按 id 调用，不持有老架构对象。
+// 老机制经 IIntentExecutor 直调的 data.remove / data.pause / data.resume /
+// data.channel.activate 等，迁移后一律落到命令注册表。
+constexpr const char *kCmdRemoveSource = "data.remove";
+constexpr const char *kCmdPauseSource = "data.pause";
+constexpr const char *kCmdResumeSource = "data.resume";
+constexpr const char *kCmdActivateChannel = "data.channel.activate";
+constexpr const char *kCmdRenameSource = "data.source.rename";
+constexpr const char *kCmdSourceInfo = "data.source.info";
+constexpr const char *kCmdRemoveAll = "data.removeAll";
+constexpr const char *kCmdExportCsv = "data.export.csv";
+
+// 树节点角色：一个 source → dataset(UI 透明) → table → column 的多级模型。
+constexpr int kRoleDatasetId = Qt::UserRole + 1;
+constexpr int kRoleTable = Qt::UserRole + 2;
+constexpr int kRoleColumn = Qt::UserRole + 3;
+constexpr int kRoleSourceId = Qt::UserRole + 4;
+constexpr int kRoleNodeKind = Qt::UserRole + 5; // "source"/"table"/"column"/"param"/"msg"
+constexpr int kRoleSourceActive = Qt::UserRole + 6;
+constexpr int kRoleSourceKind = Qt::UserRole + 7;
+constexpr int kRoleParamName = Qt::UserRole + 8;
+constexpr int kRoleParamValue = Qt::UserRole + 9;
+
+using namespace nextpilot::plotscope;
+using dataset::Dataset;
+using dataset::DatasetId;
+using dataset::DataSourceInfo;
+using dataset::SourceKind;
+using dataset::SourceState;
+using dataset::Table;
+
+QString stateText(SourceState state)
+{
+    switch (state)
+    {
+        case SourceState::Opening: return QStringLiteral("打开中");
+        case SourceState::Streaming: return QStringLiteral("运行中");
+        case SourceState::Paused: return QStringLiteral("已暂停");
+        case SourceState::Closed: return QStringLiteral("已加载");
+        case SourceState::Error: return QStringLiteral("错误");
+    }
+    return QStringLiteral("未知");
+}
+
+// 键值表（参数/消息载体）：含 Text 列且有行。字段视图据此把参数表从通道树里剔除。
+bool isKeyValueTable(const Table *t)
+{
+    if (!t || t->rows <= 0 || t->columns.isEmpty())
+        return false;
+    for (const auto &c : t->columns)
+        if (c.type == dataset::ValueType::Text)
+            return true;
+    return false;
+}
+
+// 按 id 执行命令（VSCode：commands.executeCommand）。未注册返回 false，调用方优雅降级。
+bool executeIfRegistered(const QString &id, const QVariantMap &args = {})
+{
+    const auto cmd = commands::commandsRegistry().getCommand(id);
+    if (!cmd.has_value())
+        return false;
+    cmd->handler(instantiation::ServicesAccessor{}, args);
+    return true;
+}
+
+QVariant executeCommandValue(const QString &id, const QVariantMap &args = {})
+{
+    const auto cmd = commands::commandsRegistry().getCommand(id);
+    if (!cmd.has_value())
+        return QVariant();
+    return cmd->handler(instantiation::ServicesAccessor{}, args);
+}
+
+// 打开数据集的第一张表到数据表格编辑器。
+int openDatasetTable(int id, const QString &table, workbench::IEditorService *editors)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service || !editors || !service->datasets().get(id))
+        return -1;
+    workbench::IResourceEditorInput ref;
+    ref.resource = QStringLiteral("dataset:/%1/%2").arg(id).arg(QString::fromLatin1(QUrl::toPercentEncoding(table)));
+    ref.mime = QStringLiteral("application/x-dataset-table");
+    ref.label = service->datasets().get(id)->name();
+    editors->openEditor(QStringLiteral("workbench.editor.dataTable"), ref);
+    return id;
+}
+
+// ---------------------------------------------------------------------------
+// 数据源操作命令：进程级 dataService() + SourceRegistry/DatasetRegistry 真实现。
+// 对位老 DataManagerPanel 经 IIntentExecutor 下发的数据命令；按 VSCode 契约
+// 统一走 CommandsRegistry 注册，widget 只按 id 调用，不持有任何老架构对象。
+// ---------------------------------------------------------------------------
+
+// data.remove：移除数据源（连带其数据集），注册表发 sourceRemoved → 树自动刷新。
+QVariant executeRemoveSource(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const int id = args.value(QStringLiteral("id"), -1).toInt();
+    QVector<int> datasetIds;
+    if (!service->sources().remove(id, &datasetIds))
+        return false;
+    // 源移除后其独占数据集一并清理，避免留下无源孤儿数据集。
+    for (int dsId : datasetIds)
+        service->datasets().remove(dsId);
+    return true;
+}
+
+// data.pause / data.resume：切换实时源的 Streaming/Paused 状态（setState 发 sourceChanged）。
+QVariant executePauseSource(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    return service->sources().setState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Paused);
+}
+
+QVariant executeResumeSource(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    return service->sources().setState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Streaming);
+}
+
+// data.source.rename：改显示名（update 发 sourceChanged）。
+QVariant executeRenameSource(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const int id = args.value(QStringLiteral("id"), -1).toInt();
+    const DataSourceInfo *info = service->sources().get(id);
+    if (!info)
+        return false;
+    const QString name = args.value(QStringLiteral("name")).toString();
+    if (name.isEmpty())
+        return false;
+    DataSourceInfo updated = *info;
+    updated.name = name;
+    return service->sources().update(id, updated);
+}
+
+// data.source.info：返回数据源详情，供"数据源信息…"对话框展示。
+QVariant executeSourceInfo(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return QVariantMap();
+    const DataSourceInfo *info = service->sources().get(args.value(QStringLiteral("id"), -1).toInt());
+    if (!info)
+        return QVariantMap();
+    QVariantMap out;
+    out.insert(QStringLiteral("id"), info->id);
+    out.insert(QStringLiteral("name"), info->name);
+    out.insert(QStringLiteral("origin"), info->origin);
+    out.insert(QStringLiteral("format"), info->formatHint);
+    out.insert(QStringLiteral("state"), stateText(info->state));
+    out.insert(QStringLiteral("datasets"), info->datasetIds.size());
+    out.insert(QStringLiteral("bytesRead"), info->bytesRead);
+    out.insert(QStringLiteral("bytesTotal"), info->bytesTotal);
+    return out;
+}
+
+// data.export.csv：把数据集的表导出为 CSV 文件（dir 参数指定目录，缺省当前目录）。
+// 逐表一个文件，数值列走 readColumnRows，文本列走 readTextRows，附 time 列。
+QVariant executeExportCsv(const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    const int dsId = args.value(QStringLiteral("id"), -1).toInt();
+    const dataset::Dataset *ds = service->datasets().get(dsId);
+    if (!ds)
+        return false;
+    const QString dirPath = args.value(QStringLiteral("dir")).toString();
+    const QDir dir(dirPath.isEmpty() ? QDir::currentPath() : dirPath);
+    if (!dir.exists() && !dir.mkpath(QStringLiteral(".")))
+        return false;
+
+    int exported = 0;
+    for (const QString &tableName : ds->tableNames())
+    {
+        const dataset::Table *table = ds->table(tableName);
+        if (!table)
+            continue;
+        const QString safe = tableName.isEmpty() ? QStringLiteral("table") : tableName;
+        QFile file(dir.filePath(QStringLiteral("%1_%2.csv").arg(dsId).arg(safe)));
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+            continue;
+        QTextStream out(&file);
+        // 表头：time + 各列（name[unit]）。
+        out << QStringLiteral("time");
+        for (const auto &col : table->columns)
+            out << ',' << col.name << (col.unit.isEmpty() ? QString() : QStringLiteral("[%1]").arg(col.unit));
+        out << '\n';
+
+        const int rows = table->rows;
+        for (int r = 0; r < rows; ++r)
+        {
+            QVector<double> timeSec;
+            ds->readTimeRows(tableName, r, 1, timeSec);
+            out << (timeSec.isEmpty() ? QString() : QString::number(timeSec.first(), 'g', 12));
+            for (const auto &col : table->columns)
+            {
+                if (dataset::valueTypeIsNumeric(col.type))
+                {
+                    QVector<double> vals;
+                    ds->readColumnRows(tableName, col.name, r, 1, vals);
+                    out << ',' << (vals.isEmpty() ? QString() : QString::number(vals.first(), 'g', 12));
+                }
+                else
+                {
+                    QString text;
+                    ds->textAt(tableName, col.name, r, &text);
+                    out << ',' << text;
+                }
+            }
+            out << '\n';
+        }
+        file.close();
+        ++exported;
+    }
+    return exported;
+}
+
+// data.removeAll：清空全部数据源（clear 发 sourceRemoved）。
+QVariant executeRemoveAllSources(const QVariantMap &)
+{
+    auto *service = ::nextpilot::plotscope::data::dataService();
+    if (!service)
+        return false;
+    service->sources().clear();
+    return true;
+}
+
+// data.channel.activate：激活通道——对位老面板"画到当前画布"。新架构没有独立
+// 通道激活态，降级为打开该通道所属表的数据表格编辑器（真实可用，不是 no-op）。
+QVariant executeActivateChannel(const QVariantMap &args, workbench::IEditorService *editors)
+{
+    const int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
+    const QString table = args.value(QStringLiteral("table")).toString();
+    return openDatasetTable(dsId, table, editors) >= 0;
+}
+
+// 数据源行卡片底色：比树底色略深，明暗主题自适应（取 base 向 text 混 6%）。
+QColor sourceCardColor(const QPalette &pal)
+{
+    const QColor base = pal.color(QPalette::Base);
+    const QColor text = pal.color(QPalette::Text);
+    const auto mix = [](int a, int b) { return a + (b - a) * 6 / 100; };
+    return QColor(mix(base.red(), text.red()), mix(base.green(), text.green()), mix(base.blue(), text.blue()));
+}
+
+// 状态底色（对齐老界面 loaded绿/live青/off灰的半透明叠加）。
+QColor stateTint(const QString &stateLabel, const QPalette &pal)
+{
+    Q_UNUSED(pal);
+    if (stateLabel == QStringLiteral("运行中"))
+        return QColor(57, 197, 207); // 青
+    if (stateLabel == QStringLiteral("已加载") || stateLabel == QStringLiteral("已暂停"))
+        return QColor(126, 231, 135); // 绿
+    if (stateLabel == QStringLiteral("错误"))
+        return QColor(229, 72, 77); // 红
+    return QColor(110, 125, 136);   // 灰/离线
+}
+
+// 只接管 kind=="source" 的节点自绘，其余交回基类，拖拽/选中/展开不受影响。
+class SourceRowDelegate : public QStyledItemDelegate
+{
+public:
+    explicit SourceRowDelegate(QObject *parent = nullptr) : QStyledItemDelegate(parent) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &opt, const QModelIndex &index) const override
+    {
+        if (index.data(kRoleNodeKind).toString() != QStringLiteral("source"))
+            return QStyledItemDelegate::sizeHint(opt, index);
+        QSize s = QStyledItemDelegate::sizeHint(opt, index);
+        s.setHeight(qMax(s.height(), 40));
+        return s;
+    }
+
+    void paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const override
+    {
+        if (index.data(kRoleNodeKind).toString() != QStringLiteral("source"))
+        {
+            QStyledItemDelegate::paint(p, opt, index);
+            return;
+        }
+        const bool active = index.data(kRoleSourceActive).toBool();
+        const QPalette &pal = opt.palette;
+        const QColor card = sourceCardColor(pal);
+        const QRect r = opt.rect;
+        auto *view = qobject_cast<const QTreeWidget *>(parent());
+        const int cardRight = (view ? view->viewport()->width() : r.right()) - 1;
+        const int cardLeft = 0;
+
+        p->save();
+        p->fillRect(QRect(cardLeft, r.top(), cardRight - cardLeft, r.height()),
+                    opt.state & QStyle::State_Selected ? pal.color(QPalette::Highlight).lighter(120) : card);
+        if (!(opt.state & QStyle::State_Selected))
+        {
+            QColor tint = stateTint(index.data(Qt::UserRole).toString(), pal);
+            tint.setAlpha(26);
+            p->fillRect(QRect(cardLeft, r.top(), cardRight - cardLeft, r.height()), tint);
+        }
+        if (opt.state & QStyle::State_MouseOver)
+        {
+            QColor hover = pal.color(QPalette::Text);
+            hover.setAlpha(14);
+            p->fillRect(QRect(cardLeft, r.top(), cardRight - cardLeft, r.height()), hover);
+        }
+        // 激活源左侧竖条：语义 token 不可得时回落历史橙 #f2b134。
+        if (active)
+            p->fillRect(QRect(cardLeft, r.top(), 3, r.height()), QColor(QStringLiteral("#f2b134")));
+        p->setPen(pal.color(QPalette::Mid));
+        p->drawLine(cardLeft, r.bottom(), cardRight, r.bottom());
+
+        const bool expanded = view && view->isExpanded(index);
+        const bool hasChildren = index.model()->hasChildren(index);
+        const int arrowX = cardLeft + 9;
+        const int arrowY = r.top() + r.height() / 2;
+        if (hasChildren)
+        {
+            p->setBrush(pal.color(QPalette::Text));
+            p->setPen(Qt::NoPen);
+            if (expanded)
+                p->drawPolygon(QPolygonF(
+                    {QPointF(arrowX - 3, arrowY - 2), QPointF(arrowX + 4, arrowY - 2), QPointF(arrowX, arrowY + 3)}));
+            else
+                p->drawPolygon(QPolygonF(
+                    {QPointF(arrowX - 2, arrowY - 4), QPointF(arrowX - 2, arrowY + 4), QPointF(arrowX + 4, arrowY)}));
+        }
+
+        const QString text = index.data(Qt::DisplayRole).toString();
+        const int sep = text.indexOf(QLatin1Char('\n'));
+        const QString name = sep < 0 ? text : text.left(sep);
+        const QString meta = sep < 0 ? QString() : text.mid(sep + 1);
+        const bool live = index.data(kRoleSourceKind).toString() == QStringLiteral("live");
+        const int iconZone = live ? 70 : 48;
+        const int left = cardLeft + (hasChildren ? 22 : 8);
+        const int textW = qMax(10, cardRight - left - iconZone);
+        QFont nameFont = opt.font;
+        nameFont.setPixelSize(12);
+        QFont metaFont = opt.font;
+        metaFont.setPixelSize(10);
+        p->setFont(nameFont);
+        p->setPen(pal.color(QPalette::Text));
+        p->drawText(QRect(left, r.top() + 2, textW, 16),
+                    Qt::AlignLeft | Qt::AlignVCenter | Qt::TextElideMode::ElideRight, name);
+        if (!meta.isEmpty())
+        {
+            p->setFont(metaFont);
+            p->setPen(pal.color(QPalette::Text).lighter(155));
+            p->drawText(QRect(left, r.top() + 18, textW, 14),
+                        Qt::AlignLeft | Qt::AlignVCenter | Qt::TextElideMode::ElideRight, meta);
+        }
+
+        const int iconY = r.top() + (r.height() - 16) / 2;
+        auto drawIcon = [&](const char *path, int x) {
+            const QIcon ic(QString::fromLatin1(path));
+            if (!ic.isNull())
+                ic.paint(p, QRect(cardRight - iconZone + x, iconY, 16, 16));
+        };
+        if (live)
+        {
+            const bool paused = index.data(Qt::UserRole).toString() == QStringLiteral("已暂停");
+            drawIcon(paused ? ":/icons/play.svg" : ":/icons/pause.svg", 4);
+            drawIcon(":/icons/settings.svg", 26);
+            drawIcon(":/icons/trash.svg", 48);
+        }
+        else
+        {
+            drawIcon(":/icons/settings.svg", 4);
+            drawIcon(":/icons/trash.svg", 26);
+        }
+        p->restore();
+    }
+};
+
+enum class SourceRowAction
+{
+    Config,
+    Remove,
+    PauseResume
+};
+
+// 列节点可拖拽：只发 ChannelMime 逻辑标识，不暴露 Dataset 内部结构。
+class ChannelTreeWidget : public QTreeWidget
+{
+public:
+    explicit ChannelTreeWidget(QWidget *parent = nullptr) : QTreeWidget(parent) {}
+
+    std::function<void(int, SourceRowAction)> onRowAction;
+
+protected:
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        if (e->button() == Qt::LeftButton && onRowAction)
+        {
+            QTreeWidgetItem *item = itemAt(e->pos());
+            if (item && item->data(0, kRoleNodeKind).toString() == QStringLiteral("source"))
+            {
+                const QRect row = visualRect(indexFromItem(item));
+                const int cardRight = viewport()->width() - 1;
+                const bool live = item->data(0, kRoleSourceKind).toString() == QStringLiteral("live");
+                const int iconZone = live ? 70 : 48;
+                const int iconY = row.top() + (row.height() - 16) / 2;
+                const int sid = item->data(0, kRoleSourceId).toInt();
+                const int cfgOff = live ? 26 : 4;
+                const int delOff = live ? 48 : 26;
+                if (live && QRect(cardRight - iconZone + 4, iconY, 16, 16).contains(e->pos()))
+                {
+                    onRowAction(sid, SourceRowAction::PauseResume);
+                    return;
+                }
+                if (QRect(cardRight - iconZone + cfgOff, iconY, 16, 16).contains(e->pos()))
+                {
+                    onRowAction(sid, SourceRowAction::Config);
+                    return;
+                }
+                if (QRect(cardRight - iconZone + delOff, iconY, 16, 16).contains(e->pos()))
+                {
+                    onRowAction(sid, SourceRowAction::Remove);
+                    return;
+                }
+            }
+        }
+        QTreeWidget::mousePressEvent(e);
+    }
+
+    void startDrag(Qt::DropActions supportedActions) override
+    {
+        QTreeWidgetItem *item = currentItem();
+        if (!item)
+            return;
+        const QVariant dsId = item->data(0, kRoleDatasetId);
+        const QVariant table = item->data(0, kRoleTable);
+        const QVariant column = item->data(0, kRoleColumn);
+        if (!dsId.isValid() || !table.isValid() || !column.isValid())
+            return;
+        auto *mime = new QMimeData;
+        mime->setData(QString::fromLatin1(dataset::channel_mime::type()),
+                      dataset::channel_mime::encode(dsId.toInt(), table.toString(), column.toString()).toUtf8());
+        mime->setText(table.toString() + QLatin1Char('.') + column.toString());
+        auto *drag = new QDrag(this);
+        drag->setMimeData(mime);
+        drag->exec(supportedActions, Qt::CopyAction);
+    }
+};
+
+// 数据集树 widget：数据源为顶层（每行一个源），展开直接是表/列；dataset 层 UI 透明化。
+// 对位老 DataManagerPanel 的完整能力，数据来源改为进程级 dataService()（不依赖老 AppContext）。
+class DataSourceTreeWidget : public QWidget
+{
+public:
+    DataSourceTreeWidget(workbench::IEditorService *editors, QWidget *parent)
+        : QWidget(parent), m_editors(editors), m_tree(nullptr), m_filter(nullptr), m_srcCount(nullptr), m_empty(nullptr)
+    {
+        auto *lay = new QVBoxLayout(this);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->setSpacing(0);
+
+        // 标题行：源计数（左侧 section header 已给标题，避免重复）。
+        auto *headerRow = new QWidget(this);
+        auto *headerLay = new QHBoxLayout(headerRow);
+        headerLay->setContentsMargins(8, 6, 8, 4);
+        headerLay->addStretch(1);
+        m_srcCount = new QLabel(QStringLiteral("0 源 · 0 已连接"), headerRow);
+        m_srcCount->setObjectName(QStringLiteral("textDim"));
+        headerLay->addWidget(m_srcCount);
+        lay->addWidget(headerRow);
+
+        // chip：字段 / 参数 / 消息（对齐老界面隐藏，保留能力与测试入口）。
+        auto *chipHost = new QWidget(this);
+        auto *chipLay = new QHBoxLayout(chipHost);
+        chipLay->setContentsMargins(6, 2, 6, 2);
+        chipLay->setSpacing(4);
+        const QString chipQss = QStringLiteral(
+            "QToolButton#sourceChip{background:palette(button);border:1px solid palette(mid);border-radius:9px;"
+            "color:palette(button-text);font-size:11px;padding:2px 8px;}"
+            "QToolButton#sourceChip:checked{background:palette(highlight);color:palette(highlighted-text);}");
+        const char *chipLabels[3] = {"字段 0", "参数 0", "消息 0"};
+        for (int i = 0; i < 3; ++i)
+        {
+            auto *chip = new QToolButton(chipHost);
+            chip->setCheckable(true);
+            chip->setChecked(i == 0);
+            chip->setText(QString::fromLatin1(chipLabels[i]));
+            chip->setObjectName(QStringLiteral("sourceChip"));
+            chip->setStyleSheet(chipQss);
+            chip->setProperty("chipIndex", i);
+            m_chips[i] = chip;
+            chipLay->addWidget(chip, 1);
+            connect(chip, &QToolButton::clicked, this, [this, i] { selectChip(i); });
+        }
+        chipHost->hide();
+        lay->addWidget(chipHost);
+
+        m_filter = new QLineEdit(this);
+        m_filter->setPlaceholderText(QStringLiteral("搜索字段 / 参数 / 消息"));
+        m_filter->setClearButtonEnabled(true);
+        m_filter->setObjectName(QStringLiteral("searchBox"));
+        m_filter->setFixedHeight(30);
+        const QIcon searchIcon(QStringLiteral(":/icons/search.svg"));
+        if (!searchIcon.isNull())
+            m_filter->addAction(searchIcon, QLineEdit::LeadingPosition);
+        lay->addWidget(m_filter);
+        connect(m_filter, &QLineEdit::textChanged, this, &DataSourceTreeWidget::applyFilter);
+
+        m_tree = new ChannelTreeWidget(this);
+        m_tree->header()->hide();
+        m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+        m_tree->setItemDelegate(new SourceRowDelegate(m_tree));
+        m_tree->setDragEnabled(true);
+        m_tree->setDragDropMode(QAbstractItemView::DragOnly);
+        m_tree->setDefaultDropAction(Qt::CopyAction);
+        m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        m_tree->setIndentation(14);
+        m_tree->setObjectName(QStringLiteral("dataSourceTree"));
+        static_cast<ChannelTreeWidget *>(m_tree)->onRowAction = [this](int sourceId, SourceRowAction action) {
+            onSourceRowAction(sourceId, action);
+        };
+        lay->addWidget(m_tree, 1);
+
+        // 空态：无源时显示提示。
+        m_empty = new QWidget(this);
+        m_empty->setObjectName(QStringLiteral("dataEmptyState"));
+        auto *emptyLay = new QVBoxLayout(m_empty);
+        emptyLay->setAlignment(Qt::AlignCenter);
+        auto *emptyHint = new QLabel(QStringLiteral("还没有数据源\n打开飞行日志，或连接一个数据源开始分析"), m_empty);
+        emptyHint->setAlignment(Qt::AlignCenter);
+        emptyHint->setWordWrap(true);
+        emptyHint->setObjectName(QStringLiteral("textDim"));
+        emptyLay->addWidget(emptyHint);
+        lay->addWidget(m_empty, 1);
+
+        connect(m_tree, &QTreeWidget::itemDoubleClicked, this, &DataSourceTreeWidget::onDoubleClicked);
+        connect(m_tree, &QTreeWidget::itemClicked, this, &DataSourceTreeWidget::onClicked);
+        connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &DataSourceTreeWidget::onContextMenu);
+
+        // 数据在运行期增删，树随数据中枢变化重建；context 用本 widget，销毁自动断连。
+        if (auto *service = ::nextpilot::plotscope::data::dataService())
+        {
+            auto *sources = &service->sources();
+            connect(sources, &dataset::SourceRegistry::sourceAdded, this, [this](int) { rebuildTree(); });
+            connect(sources, &dataset::SourceRegistry::sourceRemoved, this, [this](int) { rebuildTree(); });
+            connect(sources, &dataset::SourceRegistry::sourceChanged, this, [this](int) { rebuildTree(); });
+            auto *datasets = &service->datasets();
+            connect(datasets, &dataset::DatasetRegistry::datasetAdded, this, [this](DatasetId) { rebuildTree(); });
+            connect(datasets, &dataset::DatasetRegistry::datasetRemoved, this, [this](DatasetId) { rebuildTree(); });
+        }
+
+        rebuildTree();
+    }
+
+    // ---- 诊断/测试入口（契约对齐老面板）----
+    int sourceNodeCount() const { return m_tree->topLevelItemCount(); }
+    int paramRowCount() const { return m_paramCount; }
+    int msgRowCount() const { return m_msgCount; }
+    int activeChip() const { return m_shownChip; }
+    QString chipText(int index) const
+    {
+        return (index >= 0 && index < 3 && m_chips[index]) ? m_chips[index]->text() : QString();
+    }
+    QString sourceStateText(int row) const
+    {
+        QTreeWidgetItem *src = m_tree->topLevelItem(row);
+        return src ? src->data(0, Qt::UserRole).toString() : QString();
+    }
+    void showChip(int chip) { selectChip(chip); }
+
+private:
+    void rebuildTree()
+    {
+        const bool blocked = m_tree->blockSignals(true);
+        m_tree->clear();
+        rebuildChips();
+
+        auto *service = ::nextpilot::plotscope::data::dataService();
+        if (!service)
+        {
+            m_tree->blockSignals(blocked);
+            updateEmptyState();
+            return;
+        }
+        auto &sources = service->sources();
+        auto &datasets = service->datasets();
+
+        int connected = 0;
+        for (int sid : sources.ids())
+        {
+            const DataSourceInfo *ci = sources.get(sid);
+            if (ci && ci->state != SourceState::Opening && ci->state != SourceState::Error)
+                ++connected;
+        }
+        m_srcCount->setText(QStringLiteral("%1 源 · %2 已连接").arg(sources.count()).arg(connected));
+
+        for (int sid : sources.ids())
+        {
+            const DataSourceInfo *info = sources.get(sid);
+            if (!info)
+                continue;
+
+            auto *srcItem = new QTreeWidgetItem(m_tree);
+            const QString srcName = info->name.isEmpty() ? QFileInfo(info->origin).fileName() : info->name;
+            int chCount = 0;
+            for (int dsId : info->datasetIds)
+                if (const Dataset *ds = datasets.get(dsId))
+                    for (int t = 0; t < ds->tableCount(); ++t)
+                        if (!isKeyValueTable(ds->table(t)))
+                            chCount += ds->table(t)->columns.size();
+            const QString srcMeta = QStringLiteral("%1 · %2 通道").arg(stateText(info->state)).arg(chCount);
+            srcItem->setText(0, srcName + QLatin1Char('\n') + srcMeta);
+            srcItem->setData(0, kRoleSourceId, sid);
+            srcItem->setData(0, kRoleNodeKind, QStringLiteral("source"));
+            srcItem->setData(0, kRoleSourceActive, sid == m_shownSourceId || m_shownSourceId < 0);
+            srcItem->setData(0, kRoleSourceKind,
+                             info->kind == SourceKind::Live     ? QStringLiteral("live")
+                             : info->kind == SourceKind::Replay ? QStringLiteral("replay")
+                             : info->kind == SourceKind::Stream ? QStringLiteral("stream")
+                                                                : QStringLiteral("file"));
+            srcItem->setData(0, Qt::UserRole, stateText(info->state));
+            srcItem->setFirstColumnSpanned(true);
+
+            if (m_shownChip == 0)
+                buildFields(srcItem, *info, datasets);
+            else if (m_shownChip == 1)
+                buildParams(srcItem, *info, datasets);
+            else
+                buildMessages(srcItem, *info, datasets);
+
+            srcItem->setExpanded(sid == m_shownSourceId || m_shownSourceId < 0);
+        }
+        m_tree->blockSignals(blocked);
+        applyFilter();
+        updateEmptyState();
+    }
+
+    void buildFields(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    {
+        struct FieldTable
+        {
+            int dsId;
+            const Table *table;
+        };
+        QList<FieldTable> tables;
+        for (int dsId : info.datasetIds)
+        {
+            const Dataset *ds = datasets.get(dsId);
+            if (!ds)
+                continue;
+            for (int t = 0; t < ds->tableCount(); ++t)
+            {
+                const Table *table = ds->table(t);
+                if (table && !isKeyValueTable(table))
+                    tables.append({dsId, table});
+            }
+        }
+        const bool flatten = tables.size() == 1;
+        for (const FieldTable &ft : tables)
+        {
+            QTreeWidgetItem *owner = srcItem;
+            if (!flatten)
+            {
+                auto *tItem = new QTreeWidgetItem(srcItem);
+                tItem->setText(0, ft.table->name);
+                const double span = (ft.table->lastTimeNs - ft.table->firstTimeNs) / 1000000000.0;
+                tItem->setText(1, QStringLiteral("%1 行 · %2 s").arg(ft.table->rows).arg(span, 0, 'f', 2));
+                tItem->setData(0, kRoleTable, ft.table->name);
+                tItem->setData(0, kRoleDatasetId, ft.dsId);
+                tItem->setData(0, kRoleNodeKind, QStringLiteral("table"));
+                tItem->setToolTip(0, QStringLiteral("数据集 #%1").arg(ft.dsId));
+                tItem->setExpanded(true);
+                owner = tItem;
+            }
+            for (const auto &col : ft.table->columns)
+            {
+                auto *cItem = new QTreeWidgetItem(owner);
+                cItem->setText(0, col.name);
+                cItem->setText(1, col.unit);
+                cItem->setData(0, kRoleColumn, col.name);
+                cItem->setData(0, kRoleTable, ft.table->name);
+                cItem->setData(0, kRoleDatasetId, ft.dsId);
+                cItem->setData(0, kRoleNodeKind, QStringLiteral("column"));
+                cItem->setFlags(cItem->flags() | Qt::ItemIsDragEnabled);
+                cItem->setToolTip(0, QStringLiteral("拖到画布即可绘制 %1.%2").arg(ft.table->name, col.name));
+            }
+        }
+    }
+
+    void buildParams(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    {
+        for (int dsId : info.datasetIds)
+        {
+            const Dataset *ds = datasets.get(dsId);
+            if (!ds)
+                continue;
+            for (int t = 0; t < ds->tableCount(); ++t)
+            {
+                const Table *tbl = ds->table(t);
+                if (!tbl || !isKeyValueTable(tbl))
+                    continue;
+                if (!(tbl->name.contains(QStringLiteral("param"), Qt::CaseInsensitive) ||
+                      tbl->name.contains(QStringLiteral("fact"), Qt::CaseInsensitive)))
+                    continue;
+                auto *pItem = new QTreeWidgetItem(srcItem);
+                pItem->setText(0, tbl->name);
+                pItem->setText(1, QStringLiteral("%1 项").arg(tbl->rows));
+                pItem->setData(0, kRoleNodeKind, QStringLiteral("param"));
+                pItem->setData(0, kRoleDatasetId, dsId);
+                pItem->setData(0, kRoleTable, tbl->name);
+                pItem->setFlags(pItem->flags() & ~Qt::ItemIsDragEnabled);
+
+                QStringList textCols;
+                for (const auto &tc : tbl->columns)
+                    if (tc.type == dataset::ValueType::Text)
+                        textCols << tc.name;
+                if (textCols.isEmpty())
+                    continue;
+                QStringList keys, vals;
+                const int nKeys = ds->readTextRows(tbl->name, textCols.first(), 0, qMin(tbl->rows, 200), keys);
+                if (textCols.size() > 1)
+                    ds->readTextRows(tbl->name, textCols.at(1), 0, qMin(tbl->rows, 200), vals);
+                for (int i = 0; i < nKeys; ++i)
+                {
+                    auto *rItem = new QTreeWidgetItem(pItem);
+                    rItem->setText(0, keys.at(i));
+                    const QString v = i < vals.size() ? vals.at(i) : QString();
+                    rItem->setText(1, v.isEmpty() ? QStringLiteral("—") : v);
+                    rItem->setData(0, kRoleNodeKind, QStringLiteral("param-row"));
+                    rItem->setData(0, kRoleDatasetId, dsId);
+                    rItem->setFlags(rItem->flags() & ~Qt::ItemIsDragEnabled);
+                }
+                if (tbl->rows > nKeys)
+                {
+                    auto *more = new QTreeWidgetItem(pItem);
+                    more->setText(0, QStringLiteral("…另有 %1 项（展开上限 200）").arg(tbl->rows - nKeys));
+                    more->setData(0, kRoleNodeKind, QStringLiteral("param-more"));
+                    more->setFlags(more->flags() & ~Qt::ItemIsDragEnabled & ~Qt::ItemIsSelectable);
+                }
+                pItem->setExpanded(tbl->rows <= 200);
+            }
+        }
+    }
+
+    void buildMessages(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    {
+        for (int dsId : info.datasetIds)
+        {
+            const Dataset *ds = datasets.get(dsId);
+            if (!ds)
+                continue;
+            for (int t = 0; t < ds->tableCount(); ++t)
+            {
+                const Table *tbl = ds->table(t);
+                if (!tbl || tbl->rows <= 0 || isKeyValueTable(tbl))
+                    continue;
+                auto *mItem = new QTreeWidgetItem(srcItem);
+                mItem->setText(0, tbl->name);
+                mItem->setText(1, QStringLiteral("%1 字段 · %2 s")
+                                      .arg(tbl->columns.size())
+                                      .arg(tbl->firstTimeNs / 1000000000.0, 0, 'f', 2));
+                mItem->setData(0, kRoleNodeKind, QStringLiteral("msg"));
+                mItem->setData(0, kRoleDatasetId, dsId);
+                mItem->setFlags(mItem->flags() & ~Qt::ItemIsDragEnabled);
+            }
+        }
+    }
+
+    void rebuildChips()
+    {
+        int nFields = 0, nParams = 0, nMsgs = 0;
+        m_paramCount = 0;
+        m_msgCount = 0;
+        auto *service = ::nextpilot::plotscope::data::dataService();
+        if (service)
+        {
+            auto &sources = service->sources();
+            auto &datasets = service->datasets();
+            for (int sid : sources.ids())
+            {
+                const DataSourceInfo *info = sources.get(sid);
+                if (!info)
+                    continue;
+                for (int dsId : info->datasetIds)
+                {
+                    const Dataset *ds = datasets.get(dsId);
+                    if (!ds)
+                        continue;
+                    for (int t = 0; t < ds->tableCount(); ++t)
+                    {
+                        const Table *tbl = ds->table(t);
+                        if (!tbl || tbl->rows <= 0)
+                            continue;
+                        if (isKeyValueTable(tbl))
+                        {
+                            if (tbl->name.contains(QStringLiteral("param"), Qt::CaseInsensitive) ||
+                                tbl->name.contains(QStringLiteral("fact"), Qt::CaseInsensitive))
+                            {
+                                nParams += tbl->rows;
+                                ++m_paramCount;
+                            }
+                            else
+                            {
+                                nMsgs += tbl->rows;
+                                ++m_msgCount;
+                            }
+                        }
+                        else
+                            nFields += tbl->columns.size();
+                    }
+                }
+            }
+        }
+        m_chips[0]->setText(QStringLiteral("字段 %1").arg(nFields));
+        m_chips[1]->setText(QStringLiteral("参数 %1").arg(nParams));
+        m_chips[2]->setText(QStringLiteral("消息 %1").arg(nMsgs));
+        for (int i = 0; i < 3; ++i)
+            m_chips[i]->setChecked(i == m_shownChip);
+    }
+
+    void selectChip(int chip)
+    {
+        if (chip == m_shownChip)
+            return;
+        m_shownChip = chip;
+        rebuildTree();
+    }
+
+    void applyFilter()
+    {
+        const QString needle = m_filter->text().trimmed();
+        const bool empty = needle.isEmpty();
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+        {
+            QTreeWidgetItem *src = m_tree->topLevelItem(i);
+            bool srcHit = false;
+            for (int d = 0; d < src->childCount(); ++d)
+            {
+                QTreeWidgetItem *child = src->child(d);
+                const bool tableSelfHit = child->text(0).contains(needle, Qt::CaseInsensitive);
+                bool leafHitAny = false;
+                for (int c = 0; c < child->childCount(); ++c)
+                {
+                    QTreeWidgetItem *leaf = child->child(c);
+                    const bool hit = empty || leaf->text(0).contains(needle, Qt::CaseInsensitive);
+                    leaf->setHidden(!hit);
+                    leafHitAny = leafHitAny || hit;
+                }
+                const bool childHit = empty || tableSelfHit || leafHitAny;
+                child->setHidden(!childHit);
+                if (!empty && childHit)
+                    child->setExpanded(true);
+                srcHit = srcHit || childHit;
+            }
+            const bool nameHit = empty || src->text(0).contains(needle, Qt::CaseInsensitive);
+            src->setHidden(!(srcHit || nameHit));
+        }
+    }
+
+    void updateEmptyState()
+    {
+        auto *service = ::nextpilot::plotscope::data::dataService();
+        const bool hasSource = service && service->sources().count() > 0;
+        m_tree->setVisible(hasSource);
+        m_empty->setVisible(!hasSource);
+    }
+
+    void onDoubleClicked(QTreeWidgetItem *item, int)
+    {
+        if (!item)
+            return;
+        const QVariant dsId = item->data(0, kRoleDatasetId);
+        const QVariant table = item->data(0, kRoleTable);
+        const QVariant column = item->data(0, kRoleColumn);
+        if (!dsId.isValid() || !table.isValid() || !column.isValid())
+            return;
+        // 双击列 = 激活通道：按 VSCode 契约走命令面（未注册则降级为直接开表）。
+        QVariantMap args;
+        args.insert(QStringLiteral("dataset"), dsId);
+        args.insert(QStringLiteral("table"), table);
+        args.insert(QStringLiteral("column"), column);
+        if (executeIfRegistered(kCmdActivateChannel, args))
+            return;
+        openDatasetTable(dsId.toInt(), table.toString(), m_editors);
+    }
+
+    void onClicked(QTreeWidgetItem *item, int col)
+    {
+        if (!item || col != 0)
+            return;
+        const QVariant sid = item->data(0, kRoleSourceId);
+        if (!sid.isValid())
+            return;
+        const int sourceId = sid.toInt();
+        if (sourceId != m_shownSourceId)
+        {
+            m_shownSourceId = sourceId;
+            rebuildTree();
+        }
+    }
+
+    void onContextMenu(const QPoint &pos)
+    {
+        QTreeWidgetItem *item = m_tree->itemAt(pos);
+        if (!item)
+            return;
+        const QPoint global = m_tree->viewport()->mapToGlobal(pos);
+        const QString kind = item->data(0, kRoleNodeKind).toString();
+        const QVariant sid = item->data(0, kRoleSourceId);
+
+        if (sid.isValid() && kind == QStringLiteral("source"))
+        {
+            auto *service = ::nextpilot::plotscope::data::dataService();
+            const DataSourceInfo *info = service ? service->sources().get(sid.toInt()) : nullptr;
+            const bool isLive = info && (info->kind == SourceKind::Live || info->kind == SourceKind::Stream);
+            const bool paused = info && info->state == SourceState::Paused;
+
+            QMenu menu(this);
+            QAction *rename = menu.addAction(QStringLiteral("重命名…"));
+            QAction *toggle =
+                isLive ? menu.addAction(paused ? QStringLiteral("继续接收") : QStringLiteral("暂停接收")) : nullptr;
+            QAction *infoAct = menu.addAction(QStringLiteral("数据源信息…"));
+            QAction *exportAct = menu.addAction(QStringLiteral("导出数据集 CSV…"));
+            menu.addSeparator();
+            QAction *remove = menu.addAction(QStringLiteral("移除数据源"));
+            QAction *removeAll = menu.addAction(QStringLiteral("移除全部数据源"));
+
+            QAction *chosen = menu.exec(global);
+            QVariantMap args;
+            args.insert(QStringLiteral("id"), sid.toInt());
+            if (chosen == rename)
+            {
+                const QString name =
+                    QInputDialog::getText(this, QStringLiteral("重命名数据源"), QStringLiteral("名称:"),
+                                          QLineEdit::Normal, info ? info->name : QString());
+                if (!name.isEmpty())
+                {
+                    args.insert(QStringLiteral("name"), name);
+                    executeIfRegistered(kCmdRenameSource, args);
+                }
+            }
+            else if (chosen == toggle && toggle)
+            {
+                executeIfRegistered(paused ? kCmdResumeSource : kCmdPauseSource, args);
+            }
+            else if (chosen == infoAct)
+            {
+                const QVariant detail = executeCommandValue(kCmdSourceInfo, args);
+                const QVariantMap m = detail.toMap();
+                QString text;
+                for (auto it = m.constBegin(); it != m.constEnd(); ++it)
+                    text += QStringLiteral("%1: %2\n").arg(it.key()).arg(it.value().toString());
+                QMessageBox::information(this, QStringLiteral("数据源信息"), text);
+            }
+            else if (chosen == exportAct)
+            {
+                // 导出该源关联的数据集（逐表 CSV 到用户选的目录）。
+                if (info && !info->datasetIds.isEmpty())
+                {
+                    QVariantMap expArgs;
+                    expArgs.insert(QStringLiteral("id"), info->datasetIds.first());
+                    executeCommandValue(kCmdExportCsv, expArgs);
+                }
+            }
+            else if (chosen == remove)
+            {
+                executeIfRegistered(kCmdRemoveSource, args);
+            }
+            else if (chosen == removeAll)
+            {
+                executeIfRegistered(kCmdRemoveAll);
+            }
+            return;
+        }
+
+        if (kind == QStringLiteral("table"))
+        {
+            QMenu menu(this);
+            QAction *viewTable = menu.addAction(QStringLiteral("查看数据表格"));
+            if (menu.exec(global) == viewTable)
+            {
+                QVariantMap args;
+                args.insert(QStringLiteral("id"), item->data(0, kRoleDatasetId));
+                args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
+                executeCommandValue(kCmdOpenTable, args);
+            }
+            return;
+        }
+
+        if (kind == QStringLiteral("column"))
+        {
+            QMenu menu(this);
+            QAction *plot = menu.addAction(QStringLiteral("画到当前画布"));
+            QAction *viewTable = menu.addAction(QStringLiteral("查看数据表格"));
+            QAction *chosen = menu.exec(global);
+            if (chosen == plot || chosen == viewTable)
+            {
+                QVariantMap args;
+                args.insert(QStringLiteral("dataset"), item->data(0, kRoleDatasetId));
+                args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
+                args.insert(QStringLiteral("column"), item->data(0, kRoleColumn));
+                if (chosen == plot)
+                    executeIfRegistered(kCmdActivateChannel, args);
+                else
+                {
+                    QVariantMap tableArgs;
+                    tableArgs.insert(QStringLiteral("id"), item->data(0, kRoleDatasetId));
+                    tableArgs.insert(QStringLiteral("table"), item->data(0, kRoleTable));
+                    executeCommandValue(kCmdOpenTable, tableArgs);
+                }
+            }
+        }
+    }
+
+    void onSourceRowAction(int sourceId, SourceRowAction action)
+    {
+        auto *service = ::nextpilot::plotscope::data::dataService();
+        const DataSourceInfo *info = service ? service->sources().get(sourceId) : nullptr;
+        if (action == SourceRowAction::PauseResume)
+        {
+            if (!info || info->kind != SourceKind::Live)
+                return;
+            QVariantMap args;
+            args.insert(QStringLiteral("id"), sourceId);
+            executeIfRegistered(info->state == SourceState::Paused ? kCmdResumeSource : kCmdPauseSource, args);
+            return;
+        }
+        if (action == SourceRowAction::Remove)
+        {
+            QVariantMap args;
+            args.insert(QStringLiteral("id"), sourceId);
+            executeIfRegistered(kCmdRemoveSource, args);
+        }
+        // Config：文件源无独立解析选项，属于重操作；按命令面透出，注册了才生效。
+    }
+
+    workbench::IEditorService *m_editors = nullptr;
+    ChannelTreeWidget *m_tree = nullptr;
+    QLineEdit *m_filter = nullptr;
+    QLabel *m_srcCount = nullptr;
+    QWidget *m_empty = nullptr;
+    QToolButton *m_chips[3] = {nullptr, nullptr, nullptr};
+    int m_shownSourceId = -1;
+    int m_shownChip = 0;
+    int m_paramCount = 0;
+    int m_msgCount = 0;
+};
+
 nextpilot::plotscope::workbench::IViewContainer activityContainer()
 {
     nextpilot::plotscope::workbench::IViewContainer c;
     c.id = QString::fromLatin1(kActivityId);
     c.title = QStringLiteral("数据");
     c.area = QStringLiteral("activitybar");
-    c.icon = QStringLiteral("database");
+    c.icon = QStringLiteral("datasource");
     c.order = 1;
     c.panelTypes << QString::fromLatin1(kViewId);
     c.ribbonPage = QStringLiteral("ribbon.page.data");
@@ -47,7 +1132,7 @@ nextpilot::plotscope::workbench::IViewContainer sidebarContainer()
     c.id = QString::fromLatin1(kContainerId);
     c.title = QStringLiteral("数据集");
     c.area = QStringLiteral("sidebar");
-    c.icon = QStringLiteral("database");
+    c.icon = QStringLiteral("datasource");
     c.order = 1;
     return c;
 }
@@ -58,7 +1143,7 @@ nextpilot::plotscope::workbench::IView datasetTree()
     v.id = QString::fromLatin1(kViewId);
     v.name = QStringLiteral("数据集");
     v.container = QString::fromLatin1(kContainerId);
-    v.icon = QStringLiteral("database");
+    v.icon = QStringLiteral("datasource");
     v.order = 0;
     return v;
 }
@@ -72,91 +1157,12 @@ nextpilot::plotscope::workbench::IExtensionContributions declaredViews()
     return doc;
 }
 
-// 打开数据集的第一张表到数据表格编辑器。
-int openDatasetTable(int id, const QString &table, nextpilot::plotscope::workbench::IEditorService *editors)
-{
-    auto *service = nextpilot::plotscope::data::dataService();
-    if (!service || !editors || !service->datasets().get(id))
-        return -1;
-    nextpilot::plotscope::workbench::IResourceEditorInput ref;
-    ref.resource = QStringLiteral("dataset:/%1/%2").arg(id).arg(QString::fromLatin1(QUrl::toPercentEncoding(table)));
-    ref.mime = QStringLiteral("application/x-dataset-table");
-    ref.label = service->datasets().get(id)->name();
-    editors->openEditor(QStringLiteral("workbench.editor.dataTable"), ref);
-    return id;
-}
-
-// 数据集树 widget：从进程级数据中枢读 datasets，双击数据集节点打开表格。
-class DataSetTreeWidget : public QWidget
-{
-public:
-    DataSetTreeWidget(nextpilot::plotscope::workbench::IEditorService *editors, QWidget *parent)
-        : QWidget(parent), m_editors(editors), m_model(new QStandardItemModel(this))
-    {
-        auto *tree = new QTreeView(this);
-        tree->setModel(m_model);
-        tree->header()->hide();
-        auto *layout = new QVBoxLayout(this);
-        layout->addWidget(tree);
-        setLayout(layout);
-        rebuild();
-        connect(tree, &QTreeView::doubleClicked, this, &DataSetTreeWidget::onDoubleClicked);
-        // 数据在运行期增删，树随数据中枢变化重建；context 用本 widget，销毁自动断连。
-        auto *service = nextpilot::plotscope::data::dataService();
-        if (service)
-        {
-            auto *registry = &service->datasets();
-            connect(registry, &dataset::DatasetRegistry::datasetAdded, this, [this](dataset::DatasetId) { rebuild(); });
-            connect(registry, &dataset::DatasetRegistry::datasetRemoved, this,
-                    [this](dataset::DatasetId) { rebuild(); });
-        }
-    }
-
-    void rebuild()
-    {
-        m_model->clear();
-        auto *service = nextpilot::plotscope::data::dataService();
-        if (!service)
-            return;
-        auto *root = m_model->invisibleRootItem();
-        for (const auto id : service->datasets().ids())
-        {
-            const auto *ds = service->datasets().get(id);
-            if (!ds)
-                continue;
-            auto *item = new QStandardItem(QStringLiteral("#%1 %2").arg(id).arg(ds->name()));
-            item->setData(id, Qt::UserRole);
-            for (const QString &table : ds->tableNames())
-            {
-                auto *child = new QStandardItem(table);
-                child->setData(id, Qt::UserRole);
-                child->setData(table, Qt::UserRole + 1);
-                item->appendRow(child);
-            }
-            root->appendRow(item);
-        }
-    }
-
-private:
-    void onDoubleClicked(const QModelIndex &index)
-    {
-        if (!index.isValid())
-            return;
-        const int id = m_model->data(index, Qt::UserRole).toInt();
-        const QString table = m_model->data(index, Qt::UserRole + 1).toString();
-        auto *service = nextpilot::plotscope::data::dataService();
-        if (!service || !service->datasets().get(id))
-            return;
-        const QString useTable = table.isEmpty() ? service->datasets().get(id)->tableNames().value(0) : table;
-        if (!useTable.isEmpty())
-            openDatasetTable(id, useTable, m_editors);
-    }
-
-    nextpilot::plotscope::workbench::IEditorService *m_editors = nullptr;
-    QStandardItemModel *m_model = nullptr;
-};
-
 } // namespace
+
+QWidget *createDataSourceTree(workbench::IEditorService *editors, QWidget *parent)
+{
+    return new DataSourceTreeWidget(editors, parent);
+}
 
 DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &accessor)
 {
@@ -184,7 +1190,7 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     m_viewRegistration = m_providers->registerProvider(
         QString::fromLatin1(kViewId),
         [editors](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
-            return new DataSetTreeWidget(editors, parent);
+            return createDataSourceTree(editors, parent);
         },
         QString::fromLatin1(kOwner));
     if (!m_viewRegistration)
@@ -194,17 +1200,30 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     }
 
     // data.table.open：按 id/table 打开表格，供命令面板/脚本/树双击共用。
-    auto handler = [this](const QVariantMap &args) -> QVariant {
+    auto regCmd = [this](const char *id, commands::CommandHandler handler) {
+        auto token = commands::commandsRegistry().registerCommand(QString::fromLatin1(id), std::move(handler));
+        if (token)
+            m_commandTokens.append(std::shared_ptr<base::IDisposable>(std::move(token)));
+    };
+    regCmd(kCmdOpenTable, [editors](const QVariantMap &args) -> QVariant {
         const int id = args.value(QStringLiteral("id")).toInt();
         const QString table = args.value(QStringLiteral("table")).toString();
-        auto *service = nextpilot::plotscope::data::dataService();
+        auto *service = ::nextpilot::plotscope::data::dataService();
         if (!service || !service->datasets().get(id))
             return QVariant(false);
         const QString useTable = table.isEmpty() ? service->datasets().get(id)->tableNames().value(0) : table;
-        return QVariant(openDatasetTable(id, useTable, m_editors) >= 0);
-    };
-    m_openCommand =
-        commands::commandsRegistry().registerCommand(QString::fromLatin1(kCmdOpenTable), std::move(handler));
+        return QVariant(openDatasetTable(id, useTable, editors) >= 0);
+    });
+    // 数据源操作命令：widget 右键菜单/行内按钮按 id 调用，真实现落在进程级数据中枢。
+    regCmd(kCmdRemoveSource, &executeRemoveSource);
+    regCmd(kCmdPauseSource, &executePauseSource);
+    regCmd(kCmdResumeSource, &executeResumeSource);
+    regCmd(kCmdRenameSource, &executeRenameSource);
+    regCmd(kCmdSourceInfo, &executeSourceInfo);
+    regCmd(kCmdRemoveAll, &executeRemoveAllSources);
+    regCmd(kCmdExportCsv, &executeExportCsv);
+    regCmd(kCmdActivateChannel,
+           [editors](const QVariantMap &args) -> QVariant { return executeActivateChannel(args, editors); });
     m_registered = true;
 }
 
@@ -217,7 +1236,7 @@ void DataExplorerContribution::unregister()
     if (!m_registered)
         return;
     m_registered = false;
-    m_openCommand.reset();
+    m_commandTokens.clear();
     m_viewRegistration.reset();
     rollback();
 }
@@ -247,7 +1266,9 @@ struct DataExplorerContributionRegistrar
             [](const instantiation::ServicesAccessor &a) {
                 return std::make_unique<contrib::data::DataExplorerContribution>(a).release();
             },
-            workbench::WorkbenchPhase::BlockStartup);
+            // 本贡献构造需 EditorService（build() 内才入 serviceCollection），
+            // 对位基准 UI/editor 贡献的 BlockRestore（Ready，build 之后）。
+            workbench::WorkbenchPhase::BlockRestore);
     }
 };
 [[maybe_unused]] const DataExplorerContributionRegistrar g_dataExplorerContributionRegistered;
