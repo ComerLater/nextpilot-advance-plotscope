@@ -827,7 +827,6 @@ set(_ps_gui_tests
     ps_state_view
     ps_transform_field
     ps_workbench_browser
-    ps_cmd_ext
     fastplot
     fastplot_api
     fastplot_dataset

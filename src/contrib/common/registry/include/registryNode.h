@@ -33,7 +33,8 @@ class RegistryTree;
 inline constexpr char kDefaultRegistryArea[] = "builtin";
 
 // 注册节点基类【范式拍板】：继承即自动注册/卸载，全体节点挂一棵树。
-// tree 由组合根传入（禁止全局单例，M2.8 §2.6 拍板 4）。
+// 树是 contrib 层公共设施（registryTree()，进程一份、只读出口），不由业务包
+// 或组合根逐节点传入；无 VSCode 对位，例外登记见 vscode-alignment.md §3。
 class RegistryNode : public QObject
 {
     Q_OBJECT
