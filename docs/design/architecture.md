@@ -347,13 +347,18 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
    CLI 与 GUI 共用同一份 AppContext；一旦引入 QWidget，CLI 的依赖树被污染，
    "纯 Core"承诺失效（ldd 验证无 `libQt6Widgets`）。
 
+> **现状更正（Workbench Contribution 迁移后）**：`AppContext` 已物理删除，本节是历史决策记录，
+> 不再描述当前持有者。进程级状态现由 `Workbench` 组合根装配、`DataContribution` 持有
+> `DataService`；`SettingsStore` 走工作台 settings 服务；注册表目录走 `registryTree()`。
+> 旧的 `ctx.data()` / `ctx.host().settings()` 调用面已退役，不得按本节恢复 AppContext。
+
 于是状态分三层，各归其位：
 
 | 层               | 内容                                                                                       | 归属             | 判据                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------ | ---------------- | ------------------------------------------------------------- |
-| **进程级运行态** | DataRepository / SettingsStore / ToolboxHub / SourceRepository / IngestPipeline / 活动视图 | **AppContext**   | 生命周期 = 进程，与 GUI 无关，可序列化                        |
+| **进程级运行态** | `DataService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveSessionManager / RecordSessionManager） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化 |
 | 会话级           | （暂不建）多窗口/多工作区                                                                  | 未来需要时再引入 | 需要「多实例并存」才有价值                                    |
-| 编译期资产目录   | ParserService / RecordingFormat / RecordingBackend / BuiltinPack                           | **保持全局静态** | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
+| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry` / `registryTree()` | **保持全局静态** | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
 | GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                              | **留在 GUI 层**  | 不可序列化、CLI 不需要；放上下文会污染 headless               |
 
 装配顺序严格单向：
@@ -721,39 +726,48 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 
 ### 5.4 注册表全景：一张表说清谁是什么
 
-**架构裁决：`Registry<T,Key>` 是唯一的容器机制，其余全是数据，挂进去就完事**
-（uORB 的组织方式：类型提前定义好，接口极少，任何新能力都不新增概念——只是
-又一条 `<T>` 数据）。所有注册表的容器本体都委托它（保序：keys() 按插入序），
-工作台只保留各自的领域语义。看名字就知道层次：
+**架构裁决：容器 / 门牌 / 静态表三分，业务只写领域语义**
+（`src/contrib/common/registry/`：`OrderedTable<T,Key>` 只管保序存储，
+`RegistryNode` 只管身份与可观测，`StaticTable<T,Key>` 只管进程级只读自注册；
+`RegistryTree` 把活对象门牌挂成一棵可枚举目录）。三者互不替代：
+值条目进表不进树（地址不稳），活对象进树且自带门牌，启动期填满的表用静态门面。
+看名字就知道层次：
 
-| 层                            | 注册表                                   | 容器本体                                                                                | 工作台保留的领域语义                                                                    |
-| ----------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **机制**（libs/registry）     | `Registry<T,Key>` / `StaticRegistry<T>`  | —— 自身                                                                                 | 纯值容器：insert/find/remove/keys/values/clear，保序                                    |
-| **数据挂载**（libs/registry） | `ToolboxHub`                             | 七张 `Registry<T>`：packs / uiActions / panels / scripts / dataAssets / docs / examples | mount/unmount 按包原子装卸（写 provider/domain 归属字段）、解析器视图（唯一行为式条目） |
-|                               | `ParserService`                          | `Registry<ParserEntry>`（静态）                                                         | C ABI 解析器资产（进程一份）；插件句柄同 id 存放                                        |
-|                               | `ViewRegistry`                           | `QHash<viewId, 工厂 + owner>`                                                           | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）                         |
-|                               | `TransformRegistry`                      | `Registry<TransformDescriptor>`（静态）                                                 | 内置算子不可覆盖（领域语义）；保序=all() 顺序                                           |
-|                               | `ModuleFactory`                          | `Registry<ModuleEntry>`（静态）                                                         | 模块工厂（编译期自注册），与包自注册同构不再复写                                        |
-|                               | `ExtensionRegistry`                      | contributes 声明（Ribbon 页/组、动作）                                                  | 扩展 contributes 集中登记；工作台按声明摆放 Ribbon 页/组/动作                           |
-|                               | `ViewRegistry`                           | 视图/容器声明 + 内容提供者工厂                                                          | 视图/容器声明与 provider 分离；工作台按容器 region + order 摆放                         |
-|                               | `MenuRegistry`                           | 菜单项登记（`appendMenuItem`）                                                          | 菜单声明集中登记；本类不创建 QAction、不渲染                                            |
-| **运行态**（会话实例）        | `DatasetHub`                             | `TypedRegistry<Dataset,int>`（薄壳继承，kind=Dataset）                                  | id 分配、datasetAdded/Removed 信号                                                      |
-|                               | `SourceHub`                              | `Registry<DataSourceInfo,int>`                                                          | id 分配、信号、解析器绑定关系、dataset 反查                                             |
-|                               | `DerivedSeriesStore`                     | `Registry<Entry,QString>`                                                               | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                                         |
-|                               | `SinkRegistry`（**未实现**，仅设计裁决） | `Registry<SinkSession,int>`                                                             | 流录制会话：id 分配、start/stop、样本计数                                               |
+| 层                            | 注册表                                   | 容器本体                                                        | 工作台保留的领域语义                                                    |
+| ----------------------------- | ---------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **机制**（contrib/common/registry） | `OrderedTable<T,Key>`              | —— 自身                                                         | 纯存储：保序 / 拒重名 / 可冻结；无身份、不上树                           |
+|                               | `StaticTable<T,Key>`                     | 函数内 static 的 `OrderedTable`                                 | 进程一份、启动期填满后只读；`valid()` 校验、重名先到者为准               |
+|                               | `RegistryNode` / `RegistryTree`          | 门牌 + 弱引用目录                                               | 构造即上树、析构自动摘；`(id,area)` 唯一，只读查询（`registryTree()`）   |
+| **进程级静态表**              | `ParserService`                          | 函数内 static `QHash<QString,ParserEntry>`                      | C ABI 解析器资产（进程一份）；插件句柄同 id 存放                        |
+|                               | `RecordingBackendRegistry` / `RecordingFormatRegistry` | `StaticTable`                                  | 录制后端/格式自注册，空 id 与无效条目拒收                              |
+| **工作台声明**                | `ViewRegistry`                           | `QHash<viewId, 工厂 + owner>`                                   | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）         |
+|                               | `ExtensionRegistry` / `MenuRegistry`     | contributes 声明 / 菜单项登记                                   | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单              |
+|                               | `TransformRegistry`                      | `OrderedTable<TransformDescriptor>`                             | 实例归 Workbench 持有（libs 不藏静态全局）；保序=all() 顺序             |
+|                               | `ViewActionService`                      | `RegistryNode` + 行为回调表                                     | viewAction / property / transform 路由；本节点不存值条目               |
+| **运行态**（会话实例）        | `DatasetRegistry`                        | `OrderedTable<Dataset,DatasetId>` + `RegistryNode`              | id 分配、datasetAdded/Removed 信号                                      |
+|                               | `SourceRegistry`                         | `OrderedTable<DataSourceInfo,int>` + `RegistryNode`             | id 分配、信号、解析器绑定关系、dataset 反查                             |
+|                               | `DerivedSeriesStore`                     | `OrderedTable<Entry,QString>` + `RegistryNode`                  | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                         |
+|                               | `SinkRegistry`（**未实现**，仅设计裁决） | `OrderedTable<SinkSession,int>`                                 | 流录制会话：id 分配、start/stop、样本计数                               |
+
+> 已退役：`ToolboxHub`（七张包表）、`ModuleFactory`、`StaticRegistry<T>`、`TypedRegistry<T,Key>`、
+> `IndexedByKind` / `ContributionKind`。旧文档中的 `DatasetHub` / `SourceHub` 即现在的
+> `DatasetRegistry` / `SourceRegistry`，不是两个东西。
 
 **三层选型纪律**：
 
 | 层       | 类                              | 用途                               | 谁允许直接用                                                          |
 | -------- | ------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
-| 活对象   | `RegistryNode` / `RegistryTree` | 继承即注册，挂树，(kind,name) 发现 | 模块/扩展/面板宿主等有生命周期的对象                                  |
-| 登记表   | `TypedRegistry<T,Key>`          | 需要信号/owner/id 分配的值登记表   | Dataset/Source/DerivedSeries 等运行态表（工作台迁入）                 |
-| 存储原语 | `Registry<T,Key>`               | 保序容器底座                       | 仅限 registry 库内部、纯数据声明式表（工具箱 7 张表）、静态自注册通道 |
+| 活对象   | `RegistryNode` / `RegistryTree` | 继承即注册，挂树，`(id,area)` 发现 | 模块/扩展/面板宿主等有生命周期的对象                                  |
+| 登记表   | `OrderedTable<T,Key>`           | 需要保序 / 拒重 / 冻结的值登记表   | Dataset/Source/DerivedSeries 等运行态表（由组合根持有）               |
+| 静态表   | `StaticTable<T,Key>`            | 进程一份、启动期填满后只读         | 录制后端/格式、内置算子等无生命周期的自注册通道                       |
 
-纪律线：**业务登记表禁止裸用 `Registry<T>`**——有生命周期走 TypedRegistry，是活对象
-就继承 RegistryNode；`Registry<T>` 只服务上述三类。全系统注册树归组合根
-（AppContext::registryTree()），`diag.registries` view action 输出全景
-（kind/name/count/keys）；值条目不上树（地址不稳定），经节点间接可枚举。
+纪律线：**业务登记表禁止裸用 `OrderedTable` 充当门牌**——有生命周期的业务表继承
+`RegistryNode` 并内含 `OrderedTable`（三行转发 count/keysAsStrings/getRaw）；无生命周期的
+进程级自注册表用 `StaticTable`。全系统注册树是 contrib 层公共设施，实例由
+`registryTree()` 持有（函数局部 static、进程一份、只读出口，例外登记见
+`vscode-alignment.md` §3），不再挂在已删除的 `AppContext` 上；`diag.registries`
+view action 输出全景（id/name/area/count/keys）。值条目不上树（地址不稳定），
+经节点间接可枚举。
 
 **贡献体系纪律（无虚基类、无包装类、无 kind 字符串索引）**：
 
@@ -766,14 +780,18 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - 查询 = 按类型读表：`toolbox.uiActions.find(id)` / `panels.values()`，类型即
   身份，无转型、无 `(kind,domain)` 二维索引（领域过滤就是对条目 domain 字段过滤）。
 - 解析器是唯一有行为的贡献（真有 parse），走注册表内的解析器通道，与数据表并列。
-- **静态自注册纪律**：进程级静态表一律 `StaticRegistry<T>` / `Registry<T>`（函数内
-  static 持有），禁止手写 `static QHash` + 自造 register/get/all。
+- **静态自注册纪律**：进程级静态表一律 `StaticTable<T,Key>`（函数内 static 持有
+  `OrderedTable`），禁止手写 `static QHash` + 自造 register/get/all。历史遗留的
+  `ParserService` C ABI 表仍用函数内 static `QHash`，是已登记的迁移欠账，
+  新增静态表不得照此写。
 - **libs 静态对象纪律**：libs 是库——只提供机制与类型，真实对象的实例化必须严谨：
-  实例归组合根（AppContext）持有，构造期注入（如 `TransformRegistry` 由 AppContext
-  实例化、ScriptModule 构造 LuaScriptLibrary 时注入）。libs 里允许的静态真实对象
-  仅限一种形态：**进程一份、无生命周期、自注册表**（ParserService 的 C ABI 表 /
-  BuiltinPackStore），必须挂 `[静态纪律·合法]` 注释；
-  有运行时生命周期的状态禁止放静态存储。
+  实例归组合根持有，构造期注入（`TransformRegistry` 由 `Workbench` 实例化、
+  `DataService` 由 `DataContribution` 持有，旧文档里的 `AppContext` 已删除）。
+  libs 里允许的静态真实对象仅限一种形态：**进程一份、无生命周期、自注册表**
+  （`ParserService` 的 C ABI 表、`registryTree()` 的弱引用目录），必须挂
+  `[静态纪律·合法]` 注释；有运行时生命周期的状态禁止放静态存储。
+  `registryTree()` 因无 VSCode 对位另在 `vscode-alignment.md` §3 登记例外，
+  对外只读、attach/detach 仅节点可达。
 - 历史遗留已清除：`IToolContribution` / 6 个 `I*Contribution` / `IToolPack` /
   `ToolPack` 六个 add 方法 / `IndexedByKind` / `ContributionKind`（kind 字符串）全部删除。
 
@@ -785,9 +803,9 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - Sink 是**流数据的出口会话**：实时源样本流入 → 落盘/转发，与 Source（入口）
   对称。`JobRecorder`（意图录制回放，automation 用）不是 Sink，两者无关系。
 - 录制**格式**（csv 增量追加 / NDF 落盘）是能力，作为 `exporter` 贡献登记进
-  ToolboxHub（与 parser"怎么读"对称的"怎么写"）；
+  `RecordingFormatRegistry`（与 parser"怎么读"对称的"怎么写"）；
 - 录制**会话**（"正在录制到 xxx.ndf，已写 N 样本"）是运行态实例，进
-  `SinkRegistry`（委托泛型表），工作台保留 start/stop/计数语义。
+  `SinkRegistry`（委托 `OrderedTable`），工作台保留 start/stop/计数语义。
 - 意图面：`data.sink.start / data.sink.stop / data.sink.list`。
 
 ## 6. GUI：外壳 + 功能视图（两层）

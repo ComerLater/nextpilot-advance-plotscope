@@ -55,7 +55,7 @@ int main(int argc, char **argv)
     CHECK(view->value.last() == 40.0);
 
     // 2. DatasetRegistry 仓库：存/取/删，Result 来自 foundation，不依赖 core。
-    DatasetRegistry repo(); // M2.8：构造即上树
+    DatasetRegistry repo; // M2.8：构造即上树
     Result<DatasetId> added = repo.addWithId(ds, QStringLiteral("standalone"));
     CHECK(added.ok());
     const DatasetId id = added.value();

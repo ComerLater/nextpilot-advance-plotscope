@@ -239,6 +239,19 @@ if(PS_WORKBENCH_ONLY)
     ps_doctest_discover_tests(ps_test_dataset_contribution TEST_PREFIX "dataset."
                               ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # 迁移守卫：补回随老 AppContext / Toolbox 删除的架构级覆盖
+    # （DataService 上树 / 静态表与有序表校验 / 命令重复 id 与 dispose）。
+    add_executable(ps_test_migration_guards test_migration_guards.cpp)
+    target_include_directories(ps_test_migration_guards PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/dataset
+        ${CMAKE_SOURCE_DIR}/src/contrib/common/registry/include)
+    target_link_libraries(ps_test_migration_guards PRIVATE
+        ps_contrib_dataset ps_data_tablemodel ps_dataset ps_parsers_builtin ps_minimal
+        ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_migration_guards PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_migration_guards TEST_PREFIX "migration."
+                              ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # 协议页作为 1:1 customEditor：声明 / 防冒名 / 资源匹配 / 四语义 / 撤销。
     add_executable(ps_test_protocol_editor test_protocol_editor.cpp)
     target_include_directories(ps_test_protocol_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/protocol)

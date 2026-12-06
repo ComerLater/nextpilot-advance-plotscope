@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     }
 
     // ---- 1) 走真实管道装载 ULog ----
-    DatasetRegistry repo(); // M2.8：构造即上树
+    DatasetRegistry repo; // M2.8：构造即上树
     IngestPipeline pipe(repo);
     const Result<int> bound = pipe.bindParser(1, ParserBinding{QStringLiteral("ulog"), {}, true});
     if (!bound)

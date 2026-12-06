@@ -12,10 +12,16 @@
 //   findAll(id)     同 id 的全部节点（一类多表：内置 + 各扩展包各一张）
 //   nodes()         全量枚举
 //
-// 本仓拍板：本类**无 VSCode 对位**。VSCode 没有"业务对象目录"这个设施，
-// 硬对位只能对到 `platform/registry`（全局服务容器），语义是"服务"不是"目录"，
-// 不要拿它套这里。对位的是形态：minimal 的 `viewsRegistry()` / `workbenchContributionsRegistry()`
-// 同样是函数局部 static + 返回引用（views.cpp:212、contributions.cpp:170）。
+// 本仓拍板：本类**无 VSCode 对位**，已按铁律登记到
+// `docs/design/vscode-alignment.md` §3「无 VSCode 对位」例外表。
+// 取证更正：基准 1.148.0 的 `views.ts:588` / `contributions.ts:143,434` 用的是
+// `Registry.add(...)` + `static INSTANCE`，不是"函数局部 static + 返回引用"；
+// 那是本仓旧注释的不实引用，已废止。`platform/registry` 是字符串键的**服务定位器**，
+// 语义是"按 id 取服务"，不是"活对象自动上树 + 按 (id,area) 列目录"，硬套会丢掉
+// attach/detach 生命周期语义。minimal 尚未移植该泛型 Registry，故无法照搬。
+//
+// [静态纪律·合法] 进程一份、无自身生命周期、只持节点弱引用（QPointer），
+// 节点生死仍归各自 owner；对外只开放只读查询，attach/detach 仅 RegistryNode 可达。
 
 #include "registryNode.h"
 
@@ -65,8 +71,9 @@ private:
     QList<QPointer<RegistryNode>> m_nodes;
 };
 
-// contrib 层唯一的注册树实例。形态对位 minimal 的 viewsRegistry()：
+// contrib 层唯一的注册树实例（例外登记见 vscode-alignment.md §3）：
 // static 对象 + 返回引用 + 无 setter —— 没有可替换的指针，也没有装配点。
+// 不是业务服务，不进 ServicesAccessor；业务侧只读，节点构造/析构自动挂摘。
 inline RegistryTree &registryTree()
 {
     static RegistryTree instance;

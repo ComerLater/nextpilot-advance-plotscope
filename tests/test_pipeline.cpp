@@ -345,7 +345,7 @@ int main()
 
     // ========== 5) 多数据源并存（需求 5）============
     {
-        SourceRegistry repo();
+        SourceRegistry repo;
         DataSourceInfo s1;
         s1.name = QStringLiteral("flight-1.ulg");
         s1.kind = SourceKind::File;
@@ -447,7 +447,7 @@ int main()
 
     // ========== 9) 数据源是运行时实例：绑定引用资产，不复制 ==========
     {
-        SourceRegistry repo();
+        SourceRegistry repo;
         DataSourceInfo info;
         info.name = QStringLiteral("flight.ulg");
         info.origin = QStringLiteral("/data/flight.ulg");
@@ -646,7 +646,7 @@ int main()
 
     // ========== 14) 摄取：单前端 → 多解析器扇出 → 多数据集 ==========
     {
-        DatasetRegistry repo();
+        DatasetRegistry repo;
         IngestPipeline pipe(repo);
 
         // 一个数据源 = 一个前端（单字节来源）
@@ -786,7 +786,7 @@ int main()
         CHECK(ParserHub::findByExtension(QStringLiteral(".mf4")) != nullptr);
         CHECK(ParserHub::findBySniff(QByteArray("MDF     4.00")) != nullptr);
 
-        DatasetRegistry repoM();
+        DatasetRegistry repoM;
         IngestPipeline pipeM(repoM);
         const Result<int> boundM =
             pipeM.bindParser(7, ParserBinding{QStringLiteral("mdf4"), {}, true});
@@ -841,7 +841,7 @@ int main()
         CHECK(ParserHub::findByExtension(QStringLiteral(".db3")) != nullptr);
         CHECK(ParserHub::findBySniff(QByteArray("SQLite format 3\0\0\0", 18)) != nullptr);
 
-        DatasetRegistry repoR();
+        DatasetRegistry repoR;
         IngestPipeline pipeR(repoR);
         const Result<int> boundR =
             pipeR.bindParser(8, ParserBinding{QStringLiteral("rosbag2"), {}, true});
@@ -947,7 +947,7 @@ int main()
         }
 
         // --- 路径 B：SPI 管道（Source → IngestPipeline → ULog parser）---
-        DatasetRegistry repoB();
+        DatasetRegistry repoB;
         IngestPipeline pipeB(repoB);
         CHECK(ParserHub::entry(QStringLiteral("ulog")) != nullptr);
         const Result<int> bound = pipeB.bindParser(1, ParserBinding{QStringLiteral("ulog"), {}, true});
@@ -1116,8 +1116,8 @@ int main()
         // 这里用真实的编排入口（宿主唯一编排点），
         // 断言三件事：表名按宿主声明改写、数据集内容正确、stable id 生效。
         {
-            DatasetRegistry repoC();
-            SourceRegistry sourcesC();
+            DatasetRegistry repoC;
+            SourceRegistry sourcesC;
             IngestPipeline pipeC(repoC);
 
             // 宿主策略：表名叫 "demo"（= 驱动 preferredTableName 的结果）、
@@ -1168,8 +1168,8 @@ int main()
                 QStringLiteral("%1.csv.psc").arg(fi.absoluteFilePath());
             CHECK(QFileInfo::exists(cachePath));
 
-            DatasetRegistry repoC2();
-            SourceRegistry sourcesC2();
+            DatasetRegistry repoC2;
+            SourceRegistry sourcesC2;
             IngestPipeline pipeC2(repoC2);
             IngestOptions optC2;
             optC2.tableName = QStringLiteral("demo");
