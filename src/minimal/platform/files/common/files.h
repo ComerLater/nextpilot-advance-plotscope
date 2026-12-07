@@ -3,7 +3,7 @@
 // 对位 VSCode platform/files/common/files.ts：IFileService / IFileSystemProvider 契约。
 // C++ 承载：基准 Promise<T> → 同步返回值/指针；Uint8Array → QByteArray；
 // IDisposable/Event/CancellationToken 复用 base/common 契约。方法名逐字对齐基准。
-// 用途：dataset 的 FFI 资源访问抽象（dataset:/ scheme 的 provider 由 contrib/dataset 实现），
+// 用途：dataset 的 FFI 资源访问抽象（dataset:/ scheme 的 provider 由 contrib/dataload 实现），
 // 让 ITextModelService 的 content provider 能从统一资源面取数。minimal 侧只认字节资源语义。
 
 #include "base/common/cancellation.h"

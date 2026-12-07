@@ -48,10 +48,10 @@ find_program(PS_CARGO NAMES cargo HINTS "$ENV{HOME}/.cargo/bin")
 if(NOT PS_CARGO)
   message(FATAL_ERROR "找不到 cargo：Dataset 由 Rust kernel 管理，请先安装 rustup")
 endif()
-set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/dataset/common/dataset/kernel")
+set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/dataload/common/dataset/kernel")
 
 # --- Rust 工具链预检（纯本地判定，不联网）---
-# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/dataset/common/dataset/kernel/）读到 rust-toolchain.toml
+# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/dataload/common/dataset/kernel/）读到 rust-toolchain.toml
 # 的 channel，发现该工具链没装时会静默去 static.rust-lang.org 下载，国内网络下表现为
 # "构建卡住十几分钟且没有任何输出"。这里在 configure 阶段就把这件事挑明，报错里直接给出
 # 可执行的安装命令与镜像脚本，避免下一个人再靠猜。
@@ -71,7 +71,7 @@ if(NOT DEFINED ENV{RUSTUP_TOOLCHAIN})
     file(GLOB _ps_tc_installed "${_ps_rustup_home}/toolchains/${_ps_tc_channel}-*")
     if(NOT _ps_tc_installed)
       message(FATAL_ERROR
-        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/dataset/common/dataset/kernel/rust-toolchain.toml 指定），"
+        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/dataload/common/dataset/kernel/rust-toolchain.toml 指定），"
         "构建时 rustup 会尝试联网下载 https://static.rust-lang.org，国内网络下常见长时间无响应。\n"
         "  先安装：rustup toolchain install ${_ps_tc_channel}\n"
         "  或用工程脚本（自动轮询代码里的国内镜像）：python tools/setup/setup.py install rust\n"
@@ -163,7 +163,7 @@ endif()
 add_subdirectory(contrib/common/registry)
 # Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
 # 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
-add_subdirectory(contrib/dataset/common/dataset)
+add_subdirectory(contrib/dataload/common/dataset)
 
 # 意图契约库：Intent/Job/执行器抽象，只依赖 foundation + Qt Core。
 
@@ -189,7 +189,7 @@ add_subdirectory(contrib/protocol/common/parser)
 
 # 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
 # 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
-add_subdirectory(contrib/dataset/common/context)
+add_subdirectory(contrib/dataload/common/context)
 
 # 内置解析器实现（OBJECT 库，静态自注册进 ParserService）：
 # 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser
@@ -313,7 +313,7 @@ add_subdirectory(contrib/scintillaeditor)
 # dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
 # 地基库 ps_dataset / ps_context / ps_parser 已在上方（工作台模式）编入；数据贡献随产品目标链接。
 # recording 依赖已删的 AppContext 录制接缝，属铁律不支持，源码已物理删除。
-add_subdirectory(contrib/dataset)
+add_subdirectory(contrib/dataload)
 
 # MCP stdio 桥 + AI 工具门面 Contribution：随产品目标链接，只在 plotscope 入口的 --mcp 路径启用。
 add_subdirectory(contrib/mcp)
@@ -328,7 +328,7 @@ if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
     # ps_parsers_builtin 是 OBJECT 库：内置解析器的 PS_REGISTER_PARSER 自注册 TU
     # 必须显式链进最终二进制（OBJECT 库经另一 OBJECT 库传递不会自动进 exe）。
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_contrib_mcp ps_parsers_builtin ps_headless_services ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataload ps_contrib_mcp ps_parsers_builtin ps_headless_services ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
@@ -345,7 +345,7 @@ if(TARGET ps_contrib_scripting)
     ps_add_cli_target(plotscope-cli plotscope-cli)
     # contrib OBJECT 库的编辑器实现依赖 Widgets 符号，故补链 Qt6::Widgets/Gui；
     # 入口仍是 QCoreApplication，不建窗口——链接面带 Widgets ≠ 运行时起 GUI。
-    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset ps_parsers_builtin ps_headless_services Qt6::Widgets Qt6::Gui)
+    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataload ps_parsers_builtin ps_headless_services Qt6::Widgets Qt6::Gui)
     add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
     add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
     add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)

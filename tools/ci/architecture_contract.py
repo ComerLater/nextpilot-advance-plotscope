@@ -150,7 +150,7 @@ CONTRIB_ACTIVE_TARGETS = (
     "ps_contrib_protocol",
     "ps_contrib_plot",
     "ps_contrib_scintillaeditor",
-    "ps_contrib_dataset",
+    "ps_contrib_dataload",
 )
 CONTRIB_EXAMPLE_TARGETS = ("ps_contrib_examples_hello",)
 CONTRIB_REQUIRED_TOKENS = ("registerWorkbenchContribution2",)
