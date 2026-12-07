@@ -8,6 +8,9 @@
 #include "product.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "platform/extensionManagement/common/extensionManagementCLI.h"
+// --mcp：入口只经 headless command 能力面触发 stdio 循环，不 include 任何 contrib 头；
+// 零业务壳（未链 mcp contribution）查不到该命令时优雅降级，仍能独立构建。
+#include "platform/commands/common/commands.h"
 // 对位 VSCode cli.ts：GUI 与 CLI 消费同一份参数解析与进程诊断，不再各写一套命令行。
 #include "code/node/cliArgs.h"
 #include "code/node/cliProcessMain.h"
@@ -139,6 +142,23 @@ int main(int argc, char *argv[])
     // 4/4：直接建 Workbench（组合根宿主）并 startup()；入口不再认识旧组合根。
     nextpilot::plotscope::workbench::Workbench workbench(spec, settingsPath, extRoot);
     workbench.startup(); // 扩展服务的 initialize 由 startup 接手，入口不再自己扫扩展
+
+    // --mcp：startup 后所有业务命令已注册进全局 commandsRegistry，经 mcp.startStdio
+    // 进入 stdio 循环，不起窗口、不跑 GUI 事件循环。入口只认 command id，不认识 MCP 实现；
+    // 零业务壳未链 mcp contribution 时命令不存在，按未知命令优雅报错而非链接失败。
+    if (args.mcp)
+    {
+        QString mcpError;
+        const QVariant rc = nextpilot::plotscope::commands::commandsRegistry().executeById(
+            QStringLiteral("mcp.startStdio"), {}, &mcpError);
+        if (!rc.isValid())
+        {
+            std::fprintf(stderr, "--mcp 不可用：当前产物未链接 MCP contribution（%s）\n",
+                         mcpError.toUtf8().constData());
+            return 2;
+        }
+        return rc.toInt();
+    }
 
     auto *window = &workbench;
 

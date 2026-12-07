@@ -17,6 +17,7 @@ struct CliArgs
     bool status = false;
     bool contributions = false;
     bool smoke = false; // GUI 专属：建窗、跑一轮事件循环后退出
+    bool mcp = false;   // GUI 入口专属：startup 后进入 MCP stdio 循环（不起窗口）
     bool verbose = false;
     QString extensionsDir;
     QStringList folders;         // 位置参数：工作区文件夹（缺省当前目录）

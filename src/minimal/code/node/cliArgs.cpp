@@ -23,6 +23,8 @@ CliArgs parseCliArgs(const QStringList &arguments)
             args.contributions = true;
         else if (arg == QStringLiteral("--smoke"))
             args.smoke = true;
+        else if (arg == QStringLiteral("--mcp"))
+            args.mcp = true;
         else if (arg == QStringLiteral("--verbose"))
             args.verbose = true;
         else if (arg == QStringLiteral("--extensions-dir"))
@@ -70,7 +72,8 @@ void printCliHelp(QTextStream &out)
         << "  --verbose                  输出详细日志\n\n"
         << "GUI 选项:\n"
         << "  --extensions-dir <dir>     指定/扫描扩展目录\n"
-        << "  --smoke                    建窗跑一轮事件循环后退出（warning/critical 即非零）\n\n";
+        << "  --smoke                    建窗跑一轮事件循环后退出（warning/critical 即非零）\n"
+        << "  --mcp                      MCP server（stdio JSON-RPC，startup 后进入循环、不起窗）\n\n";
 
     // 贡献命令（随链接面增长：链了哪个 contrib 就多哪几条，本地扩展）。
     const QStringList contributed = cliCommandsRegistry().flags();

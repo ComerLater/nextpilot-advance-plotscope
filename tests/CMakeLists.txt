@@ -711,27 +711,25 @@ set_tests_properties(ps_plot_io PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscree
 # Windows：把 ads.dll 拷到本目录各可执行目标旁边，构建完即可直接运行/跑测试。
 ps_deploy_windows_runtime_all()
 
-
-# === MCP stdio 桥契约测试 ===
-# 直接调 mcp_bridge.cpp 的纯函数 handleRequest（不经 stdin/stdout）。
-# 覆盖 initialize/ping/tools/list schema 转换/tools/call 正常与 isError/未知 method/
-# notification 静默/错误响应构造；同时验证 #215 的 read_series 工具在目录里。
-
 endif()
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_mcp_bridge）
-add_executable(ps_test_mcp_bridge test_mcp_bridge.cpp)
-target_include_directories(ps_test_mcp_bridge PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core ${CMAKE_SOURCE_DIR}/src/product/mcp)
-# App.cpp 与 mcp_bridge.cpp 都已在 ps_app 里（各自只编一次），链接即可
-target_link_libraries(ps_test_mcp_bridge PRIVATE
-    ps_contrib_dataset ps_contrib_plot ps_contrib_scripting ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_workspace
-    ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
-    ps_app ps_host ps_context ps_recording Qt6::Core)
-target_compile_definitions(ps_test_mcp_bridge PRIVATE
-    PS_TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixture")
+
+# === MCP stdio 桥契约测试（工作台模式也建）===
+# 直接调 mcp::handleRequest 纯函数（不经 stdin/stdout），注入本地 CommandsRegistry +
+# 真 AI 工具门面 + data.* stub，不依赖已退役的 App/Intent 与 Workbench 装配。
+# 只依赖 ps_minimal + 两个协议 TU，故不受业务测试的工作台模式开关限制。
+# 覆盖 initialize/ping/tools/list schema 转换/tools/call 正常与 isError/未知 method/
+# notification 静默/错误响应构造/白名单拒绝/dispose 对称；验证 read_series 工具在目录里。
+add_executable(ps_test_mcp_bridge
+    test_mcp_bridge.cpp
+    ${CMAKE_SOURCE_DIR}/src/contrib/mcp/mcp_bridge.cpp
+    ${CMAKE_SOURCE_DIR}/src/contrib/mcp/AiToolsCommands.cpp)
+target_include_directories(ps_test_mcp_bridge PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/contrib/mcp
+    ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal Qt6::Core)
 set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
 add_test(NAME ps_mcp_bridge COMMAND ps_test_mcp_bridge)
 
-endif()
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_live_udp）
 add_executable(ps_test_live_udp test_live_udp.cpp)
 target_include_directories(ps_test_live_udp PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
