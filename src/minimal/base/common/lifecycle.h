@@ -4,9 +4,12 @@
 // C++ 承载：TS 的 IDisposable/toDisposable/DisposableStore 用 std::function + 容器实现，
 // 无 Qt 依赖，headless 可用；方法名与语义对位基准。
 
+#include <cstddef>
 #include <functional>
 #include <memory>
+#include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace nextpilot::plotscope::base {
@@ -164,6 +167,110 @@ public:
 
 private:
     DisposableStore m_store;
+};
+
+// 对位基准 lifecycle.ts:682 IReference<T> extends IDisposable：引用句柄。
+// .object 指向被引用对象，dispose() 归还一次引用（幂等，由 ReferenceCollection 保证）。
+// 与基准一致：调用方拿到 reference 后借 object，用完 dispose，不得直接持有对象所有权。
+template <typename T> class IReference
+{
+public:
+    virtual ~IReference() = default;
+    virtual T &object() = 0;
+    virtual const T &object() const = 0;
+    virtual void dispose() = 0;
+};
+
+// 具体引用句柄：持 shared_ptr<State> 做一次归还，允许多份 reference 并存。
+template <typename T> class Reference final : public IReference<T>
+{
+public:
+    using ReleaseFn = std::function<void()>;
+    Reference(T *object, ReleaseFn release) : m_object(object), m_release(std::move(release)) {}
+    ~Reference() override
+    {
+        if (m_release)
+            m_release();
+    }
+    Reference(const Reference &) = delete;
+    Reference &operator=(const Reference &) = delete;
+
+    T &object() override { return *m_object; }
+    const T &object() const override { return *m_object; }
+    void dispose() override
+    {
+        if (m_release)
+        {
+            auto fn = std::move(m_release);
+            m_release = nullptr;
+            fn();
+        }
+    }
+
+private:
+    T *m_object = nullptr;
+    ReleaseFn m_release;
+};
+
+// 对位基准 lifecycle.ts:684 ReferenceCollection<T>：按 key 共享对象 + 引用计数。
+// 逐字对齐 acquire 语义：references.get(key) → 无则 {counter:0, object:create()} →
+// const {object} → dispose=createSingleCallFunction(--counter===0 ? destroy+delete) → counter++ →
+// 返回 {object, dispose}。
+//
+// C++ 承载：整个集合状态装进 shared_ptr<State>（map + 两个虚钩子由派生类实现，钩子经 this
+// 调用）。dispose 回调只持 weak_ptr<State> + key：State 已析构（collection 先死）则 no-op，
+// 否则在 State 内完成 --counter / destroy / erase，避免 this 悬空。dispose 幂等由 Reference
+// 的 ReleaseFn move 语义保证（见上）。
+template <typename T> class ReferenceCollection
+{
+public:
+    ReferenceCollection() : m_state(std::make_shared<State>()) {}
+    virtual ~ReferenceCollection() = default;
+    ReferenceCollection(const ReferenceCollection &) = delete;
+    ReferenceCollection &operator=(const ReferenceCollection &) = delete;
+
+    std::unique_ptr<IReference<T>> acquire(const std::string &key)
+    {
+        auto it = m_state->references.find(key);
+        if (it == m_state->references.end())
+            it = m_state->references.emplace(key, std::make_shared<Entry>(createReferencedObject(key))).first;
+
+        const std::shared_ptr<Entry> reference = it->second; // const {object, counter}
+        T *object = reference->object.get();
+        ++reference->counter; // 对位基准 reference.counter++（在构造 dispose 之后、返回之前）
+
+        std::weak_ptr<State> weakState = m_state;
+        auto release = [this, weakState, key, reference] {
+            auto state = weakState.lock();
+            if (!state)
+                return; // collection 已析构：对象随 State 一起释放，无需再 destroy
+            if (--reference->counter == 0)
+            {
+                destroyReferencedObject(key, *reference->object);
+                auto cur = state->references.find(key);
+                if (cur != state->references.end() && cur->second == reference)
+                    state->references.erase(cur);
+            }
+        };
+        return std::make_unique<Reference<T>>(object, std::move(release));
+    }
+
+protected:
+    virtual std::shared_ptr<T> createReferencedObject(const std::string &key) = 0;
+    virtual void destroyReferencedObject(const std::string &key, T &object) = 0;
+
+private:
+    struct Entry
+    {
+        explicit Entry(std::shared_ptr<T> obj) : object(std::move(obj)) {}
+        std::shared_ptr<T> object;
+        std::size_t counter = 0;
+    };
+    struct State
+    {
+        std::unordered_map<std::string, std::shared_ptr<Entry>> references;
+    };
+    std::shared_ptr<State> m_state;
 };
 
 } // namespace nextpilot::plotscope::base

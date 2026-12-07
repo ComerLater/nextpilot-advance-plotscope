@@ -267,7 +267,7 @@ if(PS_WORKBENCH_ONLY)
     add_executable(ps_test_plot_editor test_plot_editor.cpp)
     target_include_directories(ps_test_plot_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/plotting)
     target_link_libraries(ps_test_plot_editor PRIVATE
-        ps_contrib_plot ps_plot fastplot ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
+        ps_contrib_plot ps_contrib_dataset ps_plot fastplot ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
         ps_minimal Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_plot_editor PROPERTIES AUTOMOC ON)
     add_test(NAME ps_plot_editor COMMAND ps_test_plot_editor)
@@ -303,6 +303,25 @@ if(PS_WORKBENCH_ONLY)
     target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal ps_test_main Qt6::Core)
     set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_mcp_bridge TEST_PREFIX "mcp.")
+
+    # VSCode 1:1 平台契约验收（Event/Emitter、IReference/ReferenceCollection、
+    # CancellationToken、URI/IExtUri/IUriIdentity、ITextModel、IProgress/IFileService）。
+    # 纯头契约，只链 ps_minimal + doctest 主干，工作台模式也建。
+    add_executable(ps_test_vscode_contracts test_vscode_contracts.cpp)
+    target_link_libraries(ps_test_vscode_contracts PRIVATE ps_minimal ps_test_main Qt6::Core)
+    set_target_properties(ps_test_vscode_contracts PROPERTIES AUTOMOC OFF)
+    ps_doctest_discover_tests(ps_test_vscode_contracts TEST_PREFIX "contracts.")
+
+    # dataset 通道经 ITextModelService 供绘图消费的端到端契约：dataset:/ 虚拟文档、
+    # 共享引用、file:/ 挂起借条（等用户打开 ulg）、IFileService 能力探测。
+    add_executable(ps_test_dataset_text_model test_dataset_text_model.cpp)
+    target_include_directories(ps_test_dataset_text_model PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/dataset
+        ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(ps_test_dataset_text_model PRIVATE
+        ps_contrib_dataset ps_minimal ps_test_main Qt6::Core)
+    set_target_properties(ps_test_dataset_text_model PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_dataset_text_model TEST_PREFIX "dataset_text_model.")
 
     # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
     # 测试目录必须在 return 前也走一遍部署，否则 ctest 直接 0xc0000135。

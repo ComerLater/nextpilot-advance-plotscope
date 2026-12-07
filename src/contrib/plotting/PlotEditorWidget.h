@@ -117,6 +117,8 @@ public:
     QWidget *currentPrimaryView() const;
     // 当前页第一条曲线的点数（demo 固定 64；注入真实通道后为通道长度）。
     int currentSampleCount() const;
+    // 数据晚到（如 ulg 打开/摄取完成）后重渲染当前文档；不改文档内容、不入撤销栈。
+    void reloadDocument();
     // 播放组：会话级时间游标 + 播放/暂停/循环/速率/步进（迁入的老 GUI 能力）。
     void setPlaybackRange(double lo, double hi);
     void play();

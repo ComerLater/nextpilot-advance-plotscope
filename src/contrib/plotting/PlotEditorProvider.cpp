@@ -1,8 +1,86 @@
 #include "PlotEditorProvider.h"
 
 #include "PlotEditorWidget.h"
+#include "base/common/asyncReference.h"
+#include "base/common/uri.h"
+#include "editor/common/services/resolverService.h"
+
+#include <QPointer>
+#include <QStringList>
+#include <vector>
+#include <QTimer>
 
 namespace nextpilot::plotscope::plot {
+
+namespace {
+
+// dataset 通道经 ITextModelService 解析成虚拟文本文档；snapshot 的 read() 是
+// "x,min,max" CSV 投影。绘图侧只认 VSCode 契约，不 include 任何 dataset 头文件。
+void appendSnapshot(const editor::ITextSnapshot *snapshot, PlotEditorWidget::ChannelData &out)
+{
+    if (!snapshot)
+        return;
+    const QStringList lines = snapshot->read().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (int i = 1; i < lines.size(); ++i)
+    {
+        const QStringList cells = lines.at(i).split(QLatin1Char(','));
+        if (cells.size() < 3)
+            continue;
+        bool okX = false;
+        bool okMin = false;
+        bool okMax = false;
+        const double x = cells.at(0).toDouble(&okX);
+        const double lo = cells.at(1).toDouble(&okMin);
+        const double hi = cells.at(2).toDouble(&okMax);
+        if (!okX || !okMin || !okMax)
+            continue;
+        out.time.append(x);
+        out.value.append((lo + hi) * 0.5);
+    }
+}
+
+PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelService *service,
+                                                         std::vector<PlotEditorProvider::HeldReference> *references,
+                                                         QPointer<PlotEditorWidget> widget)
+{
+    if (!service || !references)
+        return {};
+    return [service, references, widget](const QString &origin, const QString &table, const QString &column) {
+        PlotEditorWidget::ChannelData out;
+        foundation::URI uri;
+        if (origin.startsWith(QStringLiteral("file:")) || origin.startsWith(QStringLiteral("stream:")) ||
+            origin.startsWith(QStringLiteral("serial:")))
+            uri = foundation::URI::parse(origin + QStringLiteral("?table=") + table + QStringLiteral("&column=") +
+                                         column);
+        else
+            uri =
+                foundation::URI(QStringLiteral("dataset"), {}, QStringLiteral("/%1/%2/%3").arg(origin, table, column));
+
+        auto ticket = service->createModelReference(uri);
+        if (editor::IResolvedTextEditorModel *model = ticket->object())
+        {
+            // 数据已在内存：Promise 已 settle，直接读快照。
+            appendSnapshot(model->createSnapshot().get(), out);
+            return out;
+        }
+
+        // 资源还没打开：provider 持有借条（否则析构=取消等待），下一轮事件循环重渲染。
+        PlotEditorProvider::HeldReference held;
+        held.reference = std::shared_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>(ticket.release());
+        held.subscription = held.reference->onDidResolve()(
+            [widget](const base::AsyncResolvedEvent<editor::IResolvedTextEditorModel> &) {
+                if (!widget.isNull())
+                    QTimer::singleShot(0, widget.data(), [widget] {
+                        if (widget)
+                            widget->reloadDocument();
+                    });
+            });
+        references->push_back(std::move(held));
+        return out;
+    };
+}
+
+} // namespace
 
 PlotEditorProvider::PlotEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme) {}
 
@@ -26,6 +104,8 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
     });
     if (m_dataProvider)
         editor->setDataProvider(m_dataProvider);
+    else if (auto provider = makeTextModelDataProvider(m_textModelService, &m_modelReferences, editor))
+        editor->setDataProvider(std::move(provider));
     m_editors.insert(ref.resource, editor);
     if (!m_activeEditor)
         m_activeEditor = editor; // 首个 editor 默认激活，Ribbon 命令不至于无对象

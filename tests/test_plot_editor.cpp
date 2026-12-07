@@ -1,6 +1,10 @@
 // 绘图页 customEditor 契约：声明/注册/资源匹配/四语义/撤销/工作台运行。
 #include "PlotEditorProvider.h"
 #include "PlotEditorWidget.h"
+#include "DataService.h"
+#include "Dataset.h"
+#include "DatasetRegistry.h"
+#include "DatasetTextModelService.h"
 #include "product.h"
 #include "workbench.h"
 #include "platform/actions/common/actions.h"
@@ -14,6 +18,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QThread>
 
 #include <cstdio>
 #include <cstdlib>
@@ -427,6 +432,91 @@ int main(int argc, char *argv[])
             CHECK(c.id != QStringLiteral("charts.cursor"));
             CHECK(c.id != QStringLiteral("charts.abMeasure"));
         }
+    }
+
+    // dataset → ITextModelService → 绘图页的真实通道绑定（不再只靠注入假 provider）。
+    {
+        using namespace nextpilot::plotscope;
+        auto *dataService = new data::DataService();
+        data::setDataService(dataService);
+        auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+        ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+        ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"),
+                        QVector<double>{1.0, 2.0, 3.0});
+        const auto id = dataService->datasets().add(std::move(ds));
+
+        dataset::DatasetTextModelService modelService;
+        PlotEditorProvider boundProvider(nullptr);
+        boundProvider.setTextModelService(&modelService);
+
+        const QString path = dir.filePath(QStringLiteral("bound-by-model.psplot"));
+        const QByteArray json = R"({
+            "version":1,"name":"ITextModel 通道",
+            "pages":[{"id":"p1","title":"真实通道",
+              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+                "datasetOrigin":"flight","channels":["imu.x"]}}}]
+        })";
+        {
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        QWidget *widget = boundProvider.createEditor(refFor(path), nullptr);
+        auto *editor = qobject_cast<PlotEditorWidget *>(widget);
+        CHECK(editor != nullptr);
+        // 构造函数先 renderDocument（此时 provider 还没挂上），显式触发一次重渲染。
+        editor->setChartType(QStringLiteral("timeseries"));
+        CHECK(editor->currentSampleCount() == 3);
+        delete widget;
+
+        (void)id;
+        data::setDataService(nullptr);
+        delete dataService;
+    }
+
+    // file:/ 外部资源晚到：借条先挂起（回落 demo），ulg 摄取完成后自动重渲染成真实通道。
+    {
+        using namespace nextpilot::plotscope;
+        auto *lateService = new data::DataService();
+        data::setDataService(lateService);
+
+        dataset::DatasetTextModelService modelService;
+        PlotEditorProvider provider(nullptr);
+        provider.setTextModelService(&modelService);
+
+        const QString path = dir.filePath(QStringLiteral("late-ulg.psplot"));
+        const QByteArray json = R"({
+            "version":1,"name":"晚到 ulg",
+            "pages":[{"id":"p1","title":"真实通道",
+              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+                "datasetOrigin":"file:/tmp/flight.ulg","channels":["imu.x"]}}}]
+        })";
+        {
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        QWidget *widget = provider.createEditor(refFor(path), nullptr);
+        auto *editor = qobject_cast<PlotEditorWidget *>(widget);
+        CHECK(editor != nullptr);
+        editor->setChartType(QStringLiteral("timeseries")); // 触发首次取数：借条挂起、回落 demo
+        CHECK(editor->currentSampleCount() == 64);
+
+        auto late = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+        late.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+        late.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"),
+                          QVector<double>{1.0, 2.0, 3.0});
+        lateService->datasets().add(std::move(late)); // datasetAdded → 借条 resolve → 重渲染
+        for (int i = 0; i < 20 && editor->currentSampleCount() != 3; ++i)
+        {
+            QApplication::processEvents();
+            QThread::msleep(10);
+        }
+        CHECK(editor->currentSampleCount() == 3);
+
+        delete widget;
+        data::setDataService(nullptr);
+        delete lateService;
     }
 
     std::printf("test_plot_editor: ALL PASS\n");

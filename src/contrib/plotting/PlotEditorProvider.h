@@ -2,12 +2,21 @@
 
 #include "workbench/common/editor/editorInput.h"
 #include "PlotEditorWidget.h" // DataProvider 嵌套类型
+#include "base/common/asyncReference.h"
+#include "editor/common/services/resolverService.h"
 
 #include <QHash>
 #include <QPointer>
+#include <QVector>
+
+#include <memory>
+#include <vector>
 
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
+}
+namespace nextpilot::plotscope::editor {
+class ITextModelService;
 }
 
 namespace nextpilot::plotscope::plot {
@@ -35,6 +44,18 @@ public:
     void setCursorTimeCallback(std::function<void(double)> callback) { m_cursorTimeCallback = std::move(callback); }
     // 数据注入点：宿主按 datasetOrigin + table.column 提供通道；每个新建 editor 都挂上。
     void setDataProvider(PlotEditorWidget::DataProvider provider) { m_dataProvider = std::move(provider); }
+    // VSCode 契约注入：ITextModelService 把 dataset 通道虚拟文档解析成 ITextModel，
+    // provider 由此构造 DataProvider；绘图页不认识 dataset 门面。
+    void setTextModelService(nextpilot::plotscope::editor::ITextModelService *service) { m_textModelService = service; }
+
+    // provider 持有的借条 + 事件退订句柄（未解析时不能让借条析构）。
+    struct HeldReference
+    {
+        std::shared_ptr<
+            nextpilot::plotscope::base::IAsyncReference<nextpilot::plotscope::editor::IResolvedTextEditorModel>>
+            reference;
+        std::unique_ptr<nextpilot::plotscope::base::IDisposable> subscription;
+    };
 
 private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
@@ -43,6 +64,9 @@ private:
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(double)> m_cursorTimeCallback;
     PlotEditorWidget::DataProvider m_dataProvider;
+    nextpilot::plotscope::editor::ITextModelService *m_textModelService = nullptr;
+    // 未解析的借条由 provider 持有，避免 resolveSamples 返回后借条析构=取消等待。
+    std::vector<HeldReference> m_modelReferences;
 };
 
 } // namespace nextpilot::plotscope::plot

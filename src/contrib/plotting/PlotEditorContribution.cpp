@@ -8,6 +8,7 @@
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "editor/browser/services/contribution.h"
+#include "editor/common/services/resolverService.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
@@ -40,6 +41,8 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     editor.priority = 10;
 
     m_provider = std::make_unique<PlotEditorProvider>(theme);
+    // ITextModelService 由 dataset 侧按 VSCode registerSingleton 注入；绘图只经 L3 契约取用。
+    m_provider->setTextModelService(accessor.get(editor::kTextModelService));
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 绘图语义色：工作台 contrib 直接 registerColor（对位 VSCode debug/testing/chat

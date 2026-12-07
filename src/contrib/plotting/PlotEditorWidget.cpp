@@ -296,6 +296,8 @@ int PlotEditorWidget::currentSampleCount() const
                                                                      : 0;
 }
 
+void PlotEditorWidget::reloadDocument() { renderDocument(m_document); }
+
 // ---- 播放组：会话级时间游标（迁入的老 GUI 能力，纯逻辑无老门面）----
 void PlotEditorWidget::setPlaybackRange(double lo, double hi)
 {
