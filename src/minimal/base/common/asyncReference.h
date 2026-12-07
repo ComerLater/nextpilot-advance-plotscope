@@ -182,18 +182,23 @@ private:
     bool m_disposed = false;
 };
 
-// 对位基准 AsyncReferenceCollection<T>：按 key 共享 Deferred，acquire 返回借条。
-template <typename T> class AsyncReferenceCollection : public ReferenceCollection<Deferred<T>>
+// 对位基准 AsyncReferenceCollection<T>（lifecycle.ts:719）：构造包装一个
+// ReferenceCollection<Promise<T>>，acquire 取引用、await 成功后返回 IReference<T>，
+// reject 时归还引用。C++ 承载：Promise<T> → Deferred<T>；组合而非继承（基准是
+// `constructor(private referenceCollection)`），不引入 destroyReferencedObject 空实现。
+template <typename T> class AsyncReferenceCollection
 {
 public:
+    explicit AsyncReferenceCollection(ReferenceCollection<Deferred<T>> &collection) : m_collection(collection) {}
+
     std::unique_ptr<IAsyncReference<T>> acquire(const std::string &key)
     {
-        auto ref = ReferenceCollection<Deferred<T>>::acquire(key);
+        auto ref = m_collection.acquire(key);
         return std::make_unique<AsyncReference<T>>(std::move(ref));
     }
 
-protected:
-    void destroyReferencedObject(const std::string &, Deferred<T> &) override {}
+private:
+    ReferenceCollection<Deferred<T>> &m_collection;
 };
 
 } // namespace nextpilot::plotscope::base

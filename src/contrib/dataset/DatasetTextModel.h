@@ -93,7 +93,7 @@ public:
     bool isReadonly() const override { return m_model && m_model->isReadonly(); }
     QString getLanguageId() const override { return QStringLiteral("csv"); }
     bool isDisposed() const override { return m_disposed; }
-    editor::ITextModel &resolvedTextEditorModel() const override { return *m_model; }
+    // 对位基准 IResolvedTextEditorModel.textEditorModel（非 null）：textEditorModel() 保证非空。
 
 private:
     std::unique_ptr<editor::ITextModel> m_model;

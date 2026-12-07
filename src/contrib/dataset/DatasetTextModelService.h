@@ -30,8 +30,28 @@ public:
     editor::ITextModel *provideTextContent(const foundation::URI &resource) override;
 };
 
-class DatasetTextModelService final : public editor::ITextModelService,
-                                      public base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>
+class DatasetTextModelService;
+
+// 对位基准 TextModelResolverService.resourceModelCollection（textModelResolverService.ts:228）：
+// ReferenceCollection<Promise<IResolvedTextEditorModel>>，按 canonical URI 共享 Deferred。
+class DatasetDeferredCollection final
+    : public base::ReferenceCollection<base::Deferred<editor::IResolvedTextEditorModel>>
+{
+public:
+    explicit DatasetDeferredCollection(DatasetTextModelService &owner) : m_owner(owner) {}
+
+protected:
+    std::shared_ptr<base::Deferred<editor::IResolvedTextEditorModel>>
+    createReferencedObject(const std::string &key) override;
+    // 对位基准 ReferenceCollection.destroyReferencedObject：Deferred 由 shared_ptr 持有，
+    // 末份 dispose 后随引用计数归零销毁，无需显式析构动作。
+    void destroyReferencedObject(const std::string &, base::Deferred<editor::IResolvedTextEditorModel> &) override {}
+
+private:
+    DatasetTextModelService &m_owner;
+};
+
+class DatasetTextModelService final : public editor::ITextModelService
 {
 public:
     // fileService 只对 file:/ 方案做能力探测（对位 TextModelResolverService 注入 @IFileService）；
@@ -47,9 +67,11 @@ public:
     registerTextModelContentProvider(const QString &scheme, editor::ITextModelContentProvider *provider) override;
     bool canHandleResource(const foundation::URI &resource) const override;
 
+    // 对位基准 TextModelResolverService 的 createReferencedObject 钩子：由
+    // DatasetDeferredCollection 回调。按 key（canonical URI）产出共享 Deferred。
+    std::shared_ptr<base::Deferred<editor::IResolvedTextEditorModel>> createReferencedObject(const std::string &key);
+
 private:
-    std::shared_ptr<base::Deferred<editor::IResolvedTextEditorModel>>
-    createReferencedObject(const std::string &key) override;
     // 数据集被打开/摄取完成后，唤醒挂起在该 origin 上的借条。
     void ensureWatchingDatasets();
     void resolvePending(dataset::DatasetId id);
@@ -71,6 +93,9 @@ private:
     bool m_watchingDatasets = false;
     uriIdentity::UriIdentityService m_uriIdentity;
     std::unique_ptr<DatasetTextModelContentProvider> m_datasetProvider;
+    // 对位基准 resourceModelCollection + asyncModelCollection 两成员的组合关系。
+    std::unique_ptr<DatasetDeferredCollection> m_modelCollection;
+    std::unique_ptr<base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>> m_asyncCollection;
 };
 
 } // namespace nextpilot::plotscope::dataset

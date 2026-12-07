@@ -30,6 +30,14 @@ enum class FileType
     SymbolicLink = 64
 };
 
+// 对位基准 FileSystemProviderCapabilities（files.ts:599）。只列本仓用到的位，
+// 位值与基准逐字一致（PathCaseSensitive = 1<<10）。
+enum class FileSystemProviderCapabilities
+{
+    None = 0,
+    PathCaseSensitive = 1 << 10
+};
+
 // 对位基准 IStat（files.ts）：资源 stat 结果。
 struct IStat
 {
@@ -54,6 +62,9 @@ public:
     virtual ~IFileSystemProvider() = default;
 
     virtual foundation::Event<void> onDidChangeFile() const { return foundation::eventNoneVoid(); }
+
+    // 对位基准 capabilities（files.ts:637）：provider 能力位。默认 None。
+    virtual FileSystemProviderCapabilities capabilities() const { return FileSystemProviderCapabilities::None; }
 
     // 对位基准 stat(resource): Promise<IStat>。失败返回 false。
     virtual bool stat(const foundation::URI &resource, IStat &out) const = 0;
@@ -89,6 +100,12 @@ public:
     // 对位基准 getProvider(scheme): IFileSystemProvider | undefined。
     virtual IFileSystemProvider *getProvider(const QString &scheme) const = 0;
 
+    // 对位基准 hasProvider(resource): boolean（files.ts:79）。
+    virtual bool hasProvider(const foundation::URI &resource) const = 0;
+
+    // 对位基准 hasCapability(resource, capability): boolean（files.ts:84）。
+    virtual bool hasCapability(const foundation::URI &resource, FileSystemProviderCapabilities capability) const = 0;
+
     // 对位基准 canHandleResource(resource): Promise<boolean> → bool。
     virtual bool canHandleResource(const foundation::URI &resource) const = 0;
 
@@ -122,10 +139,16 @@ public:
         return m_providers.value(scheme, nullptr);
     }
 
-    bool canHandleResource(const foundation::URI &resource) const override
+    bool hasProvider(const foundation::URI &resource) const override { return m_providers.contains(resource.scheme()); }
+
+    bool hasCapability(const foundation::URI &resource, FileSystemProviderCapabilities capability) const override
     {
-        return m_providers.contains(resource.scheme());
+        if (auto *provider = getProvider(resource.scheme()))
+            return (static_cast<int>(provider->capabilities()) & static_cast<int>(capability)) != 0;
+        return false;
     }
+
+    bool canHandleResource(const foundation::URI &resource) const override { return hasProvider(resource); }
 
     bool resolve(const foundation::URI &resource, IStat &out) const override
     {

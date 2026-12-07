@@ -44,15 +44,15 @@ public:
     virtual bool isDisposed() const = 0;
 };
 
-// 对位基准 IResolvedTextEditorModel（resolverService.ts:86）：textEditorModel 永不为 null。
+// 对位基准 IResolvedTextEditorModel（resolverService.ts:86）：readonly textEditorModel: ITextModel。
+// 基准是 TS 属性协变收窄（父接口 textEditorModel: ITextModel | null → 子接口 ITextModel），
+// 不新增方法名。C++ 无属性协变，用标记接口承载"已解析"这一更窄类型；实现类保证
+// textEditorModel() 非空，类型守卫用 dynamic_cast 对位基准的 `!!candidate.textEditorModel`。
 class IResolvedTextEditorModel : public ITextEditorModel
 {
-public:
-    // 协变返回：非空 ITextModel&（对位基准 readonly textEditorModel: ITextModel）。
-    virtual ITextModel &resolvedTextEditorModel() const = 0;
 };
 
-// 对位基准 isResolvedTextEditorModel(model)：类型守卫。
+// 对位基准 isResolvedTextEditorModel(model)（resolverService.ts:98）：类型守卫。
 inline bool isResolvedTextEditorModel(const ITextEditorModel *model)
 {
     if (!model)

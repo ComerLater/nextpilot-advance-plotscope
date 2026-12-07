@@ -101,7 +101,11 @@ const Dataset *resolveDataset(const QString &origin)
 } // namespace
 
 DatasetTextModelService::DatasetTextModelService(files::IFileService *fileService)
-    : m_fileService(fileService), m_datasetProvider(std::make_unique<DatasetTextModelContentProvider>())
+    : m_fileService(fileService), m_uriIdentity(fileService),
+      m_datasetProvider(std::make_unique<DatasetTextModelContentProvider>()),
+      m_modelCollection(std::make_unique<DatasetDeferredCollection>(*this)),
+      m_asyncCollection(
+          std::make_unique<base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>>(*m_modelCollection))
 {
     // dataset 通道 + 三种外部资源 scheme 共用同一个内容提供者；外部资源未提供时
     // provideTextContent 返回 null，createReferencedObject 转成挂起借条。
@@ -137,7 +141,7 @@ DatasetTextModelService::createModelReference(const foundation::URI &resource)
 {
     // 对位 textModelResolverService.ts:249：先规范 URI 再进引用集合。
     const foundation::URI canonical = m_uriIdentity.asCanonicalUri(resource);
-    return AsyncReferenceCollection<editor::IResolvedTextEditorModel>::acquire(canonical.toString().toStdString());
+    return m_asyncCollection->acquire(canonical.toString().toStdString());
 }
 
 std::unique_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>
@@ -149,7 +153,13 @@ DatasetTextModelService::createSyntheticDocument(const QString &value, const QSt
         foundation::URI(QStringLiteral("inMemory"), {}, QStringLiteral("/synthetic/%1").arg(id)));
     const std::string key = canonical.toString().toStdString();
     m_synthetic.insert(key, value);
-    return AsyncReferenceCollection<editor::IResolvedTextEditorModel>::acquire(key);
+    return m_asyncCollection->acquire(key);
+}
+
+std::shared_ptr<base::Deferred<editor::IResolvedTextEditorModel>>
+DatasetDeferredCollection::createReferencedObject(const std::string &key)
+{
+    return m_owner.createReferencedObject(key);
 }
 
 std::shared_ptr<base::Deferred<editor::IResolvedTextEditorModel>>

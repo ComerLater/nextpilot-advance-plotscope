@@ -150,17 +150,44 @@ TEST_CASE("contracts: URI parse/toString/with")
     CHECK(f.toString() == QStringLiteral("file:/tmp/a.csv"));
 }
 
-TEST_CASE("contracts: IUriIdentityService 规范化大小写与 .. 段")
+TEST_CASE("contracts: IUriIdentityService canonical 缓存与 hasProvider 门禁")
 {
-    uriIdentity::UriIdentityService svc;
+    // 基准语义：无 provider 的 scheme（虚拟文档）大小写敏感、不 normalizePath。
+    files::FileService fileService;
+    uriIdentity::UriIdentityService svc(&fileService);
     auto u = foundation::URI::parse(QStringLiteral("dataset:/0/T/C/../c"));
     auto canon = svc.asCanonicalUri(u);
-    CHECK(canon.path() == QStringLiteral("/0/t/c"));
-    CHECK(svc.extUri().ignorePathCasing(u));
+    CHECK(canon.path() == QStringLiteral("/0/T/C/../c")); // 未注册 provider：原样
+    CHECK_FALSE(svc.extUri().ignorePathCasing(u));
     auto a = foundation::URI::parse(QStringLiteral("dataset:/0/t/c"));
     auto b = foundation::URI::parse(QStringLiteral("dataset:/0/T/C"));
-    CHECK(svc.extUri().isEqual(&a, &b));
-    CHECK(svc.extUri().getComparisonKey(a).isEmpty() == false);
+    CHECK_FALSE(svc.extUri().isEqual(&a, &b)); // 大小写敏感
+
+    // 注册大小写不敏感的 dataset provider 后：normalizePath + 大小写折叠 + canonical 缓存。
+    struct Provider final : files::IFileSystemProvider
+    {
+        bool stat(const foundation::URI &, files::IStat &) const override { return false; }
+    } provider;
+    auto reg = fileService.registerProvider(QStringLiteral("dataset"), &provider);
+    CHECK(svc.extUri().ignorePathCasing(u));
+
+    // 新 URI 走 normalizePath + 大小写折叠 + canonical 缓存。
+    auto fresh = foundation::URI::parse(QStringLiteral("dataset:/1/D/E/../e"));
+    auto canonFresh = svc.asCanonicalUri(fresh);
+    CHECK(canonFresh.path() == QStringLiteral("/1/D/e")); // ".." 弹掉 E
+    CHECK(svc.extUri().isEqual(&a, &b, true));            // 折叠后比较键相等（ignoreFragment）
+    CHECK_FALSE(svc.extUri().getComparisonKey(a).isEmpty());
+
+    // canonical 缓存：同一 comparisonKey 的历次形式映射到首次登记的形式。
+    auto form1 = foundation::URI::parse(QStringLiteral("dataset:/2/Path#first"));
+    auto form2 = foundation::URI::parse(QStringLiteral("dataset:/2/path#second"));
+    auto c1 = svc.asCanonicalUri(form1);
+    auto c2 = svc.asCanonicalUri(form2);
+    CHECK(c1.path() == QStringLiteral("/2/Path"));    // 首次登记形式
+    CHECK(c2.path() == c1.path());                    // 大小写不同但同一 key → 复用首次形式
+    CHECK(c2.fragment() == QStringLiteral("second")); // 保留本次 fragment
+
+    reg->dispose();
 }
 
 TEST_CASE("contracts: ITextModel 接口形状与逻辑行")
@@ -209,7 +236,14 @@ TEST_CASE("contracts: IFileService 按 scheme 解析 provider")
             return base::toDisposable([this, s] { providers.remove(s); });
         }
         files::IFileSystemProvider *getProvider(const QString &s) const override { return providers.value(s, nullptr); }
-        bool canHandleResource(const foundation::URI &u) const override { return providers.contains(u.scheme()); }
+        bool hasProvider(const foundation::URI &u) const override { return providers.contains(u.scheme()); }
+        bool hasCapability(const foundation::URI &u, files::FileSystemProviderCapabilities cap) const override
+        {
+            if (auto *p = getProvider(u.scheme()))
+                return (static_cast<int>(p->capabilities()) & static_cast<int>(cap)) != 0;
+            return false;
+        }
+        bool canHandleResource(const foundation::URI &u) const override { return hasProvider(u); }
         bool resolve(const foundation::URI &u, files::IStat &out) const override
         {
             auto *p = getProvider(u.scheme());
@@ -235,31 +269,41 @@ TEST_CASE("contracts: IFileService 按 scheme 解析 provider")
 
 namespace {
 
-struct AsyncCollection final : base::AsyncReferenceCollection<Foo>
+// 对位基准组合形态：ReferenceCollection<Promise<T>> + AsyncReferenceCollection<T> 包装。
+struct AsyncCollection final
 {
-    int destroyed = 0;
-    std::unordered_map<std::string, std::weak_ptr<base::Deferred<Foo>>> m_slots;
-
-    std::shared_ptr<base::Deferred<Foo>> createReferencedObject(const std::string &key) override
+    struct DeferredCollection final : base::ReferenceCollection<base::Deferred<Foo>>
     {
-        auto deferred = std::make_shared<base::Deferred<Foo>>();
-        m_slots[key] = deferred;
-        return deferred;
-    }
-    void destroyReferencedObject(const std::string &, base::Deferred<Foo> &) override { ++destroyed; }
+        int destroyed = 0;
+        std::unordered_map<std::string, std::weak_ptr<base::Deferred<Foo>>> m_slots;
+
+        std::shared_ptr<base::Deferred<Foo>> createReferencedObject(const std::string &key) override
+        {
+            auto deferred = std::make_shared<base::Deferred<Foo>>();
+            m_slots[key] = deferred;
+            return deferred;
+        }
+        void destroyReferencedObject(const std::string &, base::Deferred<Foo> &) override { ++destroyed; }
+    } collection;
+
+    base::AsyncReferenceCollection<Foo> async{collection};
+
+    std::unique_ptr<base::IAsyncReference<Foo>> acquire(const std::string &key) { return async.acquire(key); }
+
+    int &destroyedRef() { return collection.destroyed; }
 
     void resolveKey(const std::string &key, int value)
     {
-        auto found = m_slots.find(key);
-        if (found == m_slots.end())
+        auto found = collection.m_slots.find(key);
+        if (found == collection.m_slots.end())
             return;
         if (auto slot = found->second.lock())
             slot->resolve(std::make_shared<Foo>(Foo{value}));
     }
     void rejectKey(const std::string &key)
     {
-        auto found = m_slots.find(key);
-        if (found == m_slots.end())
+        auto found = collection.m_slots.find(key);
+        if (found == collection.m_slots.end())
             return;
         if (auto slot = found->second.lock())
             slot->reject(QStringLiteral("boom"));
@@ -298,7 +342,7 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
     auto other = collection.acquire("channel");
     CHECK(other->object() == ticket->object());
     ticket->dispose();
-    CHECK(collection.destroyed == 0);
+    CHECK(collection.destroyedRef() == 0);
     CHECK(other->object() != nullptr);
 
     // 未解析时 dispose = 取消等待（发 reject），并归还引用。
@@ -308,7 +352,7 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
     pending->dispose();
     CHECK(reason == QStringLiteral("cancelled"));
     CHECK(pending->object() == nullptr);
-    CHECK(collection.destroyed == 1);
+    CHECK(collection.destroyedRef() == 1);
 
     // 失败路径：reject 只发一次，借条自动归还引用。
     auto failing = collection.acquire("failing");
@@ -320,10 +364,10 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
     collection.rejectKey("failing");
     CHECK(failCount == 1);
     CHECK(failing->object() == nullptr);
-    CHECK(collection.destroyed == 2);
+    CHECK(collection.destroyedRef() == 2);
 
     other->dispose();
-    CHECK(collection.destroyed == 3);
+    CHECK(collection.destroyedRef() == 3);
     resolveSub->dispose();
     rejectSub->dispose();
     lateSub->dispose();
