@@ -85,6 +85,10 @@ LAYER_EXACT = {
     # CLI/工作台共用的命令行解析与进程诊断层（对位 VSCode argvHelper + cliProcessMain）：
     # 消费 L3 的 ps_contributions，被 L6 入口产物链接，层号与入口支撑库一致。
     "ps_cli_core": 5,
+    # headless command 入口的纯 Core service 装配（initHeadlessServices）：
+    # 与 ps_cli_core 同为入口支撑库——消费 L3 的 ps_contributions，被 L6 的
+    # plotscope / plotscope-cli 链接；不依赖同层 target，层号对齐 ps_cli_core=5。
+    "ps_headless_services": 5,
     # 数据表格只读模型：纯 QtCore + ps_dataset，属数据地基 L1，被贡献与 headless 测试共用。
     "ps_data_tablemodel": 1,
 }

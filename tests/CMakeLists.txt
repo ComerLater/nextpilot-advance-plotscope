@@ -285,6 +285,23 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_registry_standalone PROPERTIES AUTOMOC ON)
     add_test(NAME ps_registry_standalone COMMAND ps_test_registry_standalone)
 
+    # === MCP stdio 桥契约测试（工作台模式也建）===
+    # 直接调 mcp::handleRequest 纯函数（不经 stdin/stdout），注入本地 CommandsRegistry +
+    # 真 AI 工具门面 + data.* stub，不依赖已退役的 App/Intent 与 Workbench 装配。
+    # 只依赖 ps_minimal + 两个协议 TU + doctest 主干，故不受业务测试的工作台模式开关限制。
+    # 覆盖 initialize/ping/tools/list schema 转换/tools/call 正常与 isError/未知 method/
+    # notification 静默/错误响应构造/白名单拒绝/dispose 对称；验证 read_series 工具在目录里。
+    add_executable(ps_test_mcp_bridge
+        test_mcp_bridge.cpp
+        ${CMAKE_SOURCE_DIR}/src/contrib/mcp/mcp_bridge.cpp
+        ${CMAKE_SOURCE_DIR}/src/contrib/mcp/AiToolsCommands.cpp)
+    target_include_directories(ps_test_mcp_bridge PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/mcp
+        ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal ps_test_main Qt6::Core)
+    set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_mcp_bridge TEST_PREFIX "mcp.")
+
     # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
     # 测试目录必须在 return 前也走一遍部署，否则 ctest 直接 0xc0000135。
     ps_deploy_windows_runtime_all()
@@ -712,23 +729,6 @@ set_tests_properties(ps_plot_io PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscree
 ps_deploy_windows_runtime_all()
 
 endif()
-
-# === MCP stdio 桥契约测试（工作台模式也建）===
-# 直接调 mcp::handleRequest 纯函数（不经 stdin/stdout），注入本地 CommandsRegistry +
-# 真 AI 工具门面 + data.* stub，不依赖已退役的 App/Intent 与 Workbench 装配。
-# 只依赖 ps_minimal + 两个协议 TU，故不受业务测试的工作台模式开关限制。
-# 覆盖 initialize/ping/tools/list schema 转换/tools/call 正常与 isError/未知 method/
-# notification 静默/错误响应构造/白名单拒绝/dispose 对称；验证 read_series 工具在目录里。
-add_executable(ps_test_mcp_bridge
-    test_mcp_bridge.cpp
-    ${CMAKE_SOURCE_DIR}/src/contrib/mcp/mcp_bridge.cpp
-    ${CMAKE_SOURCE_DIR}/src/contrib/mcp/AiToolsCommands.cpp)
-target_include_directories(ps_test_mcp_bridge PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/contrib/mcp
-    ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal ps_test_main Qt6::Core)
-set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(ps_test_mcp_bridge TEST_PREFIX "mcp.")
 
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_live_udp）
 add_executable(ps_test_live_udp test_live_udp.cpp)
