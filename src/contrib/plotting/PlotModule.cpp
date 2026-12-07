@@ -140,7 +140,7 @@ private:
     Result<IntentResult> renderChannel(const Intent &intent)
     {
         const DatasetId id = intent.params.value(QStringLiteral("dataset")).toInt();
-        const Dataset *ds = m_repo.get(id);
+        const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_repo.get(id);
         if (!ds)
             return fail(err::NoEnt, QStringLiteral("数据集不存在: %1").arg(id));
 
@@ -325,7 +325,7 @@ private:
     Result<IntentResult> renderInstrument(const Intent &intent)
     {
         const DatasetId id = intent.params.value(QStringLiteral("dataset")).toInt();
-        const Dataset *ds = m_repo.get(id);
+        const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_repo.get(id);
         if (!ds)
             return fail(err::NoEnt, QStringLiteral("数据集不存在: %1").arg(id));
 
@@ -513,7 +513,7 @@ private:
     Result<IntentResult> renderSpec(const Intent &intent)
     {
         const DatasetId id = intent.params.value(QStringLiteral("dataset")).toInt();
-        const Dataset *ds = m_repo.get(id);
+        const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_repo.get(id);
         if (!ds)
             return fail(err::NoEnt, QStringLiteral("数据集不存在: %1").arg(id));
 

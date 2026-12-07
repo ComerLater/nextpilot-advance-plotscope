@@ -1,6 +1,6 @@
 #pragma once
 
-#include "staticTable.h"
+#include "RegistryNode.h"
 
 #include <QString>
 #include <QStringList>

@@ -3,7 +3,7 @@
 
 #include "extensions.h"
 #include "ExtensionRegistry.h"
-#include "registryTree.h"
+#include "RegistryTree.h"
 
 #include <QCoreApplication>
 #include <QDir>

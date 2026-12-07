@@ -4,7 +4,7 @@
 
 #include "ExtensionRegistry.h"
 #include "workbench/common/contributions.h"
-#include "registryTree.h"
+#include "RegistryTree.h"
 
 #include <QCoreApplication>
 #include <QJsonDocument>

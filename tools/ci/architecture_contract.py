@@ -42,6 +42,8 @@ LAYER_EXACT = {
     "fastplot": 1,
     "ps_lua": 1,
     "ps_context": 1,
+    # 状态条目注册表：各贡献登记 collect/restore，聚合出一份 JSON；只依赖 Qt Core。
+    "ps_persistent_state": 1,
     "ps_instantiation": 1,
     "ps_commands": 1,
     "ps_contextkey": 1,
@@ -53,8 +55,11 @@ LAYER_EXACT = {
     "ps_product": 1,
     "ps_base_browser": 1,
     "ps_parser": 1,
-    # 解析器契约底座：ParserService/IByteSource/SPI，无 uischema 依赖，data.load 摄取用。
+    # 格式解析器注册机制（ParserService/SPI/Domain/ParserCatalog），无 uischema 依赖，data.load 摄取用。
     "ps_parser_core": 1,
+    # 字节入口/出口契约（IInlet / IOutlet）：文件/流/串口共用，只依赖 Qt Core。
+    "ps_inlet": 1,
+    "ps_outlet": 1,
     # 内置解析器实现（CSV/CustomProtocol/Pspx 的 PS_REGISTER_PARSER 自注册 TU），L1 逻辑库。
     "ps_parsers_builtin": 1,
     "ps_business_registry": 1,
@@ -126,7 +131,9 @@ L4_ALLOWED_INTERNAL_LINKS = (
     "ps_kernel",
     "ps_foundation",
     "ps_data_tablemodel",
-    "ps_parser_core",  # 解析器契约底座（ParserService/IByteSource/SPI），data.load 摄取链
+    "ps_parser_core",  # 格式解析器注册机制（ParserService/SPI/Domain/ParserCatalog），data.load 摄取链
+    "ps_inlet",  # 字节入口契约（IInlet），摄取链读字节的唯一入口
+    "ps_outlet",  # 字节出口契约（IOutlet），录制/写出链写字节的唯一出口
     "ps_parsers_builtin",  # 内置解析器自注册实现（CSV/CustomProtocol/Pspx）
     "ps_context",  # 摄取编排（读字节→扇出解析器→落库 Dataset），data.load 编排层
 )

@@ -151,7 +151,7 @@ bool InstrumentView::renderFromActive(const QString &kind)
     if (!m_appCtx)
         return false;
     const dataset::DatasetId dsId = m_appCtx->activeDatasetId();
-    const dataset::Dataset *ds = m_appCtx->workspace().dataset().get(dsId);
+    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_appCtx->workspace().dataset().get(dsId);
     if (!ds)
         return false;
 

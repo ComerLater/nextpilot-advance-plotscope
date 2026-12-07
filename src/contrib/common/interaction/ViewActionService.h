@@ -5,8 +5,8 @@
 #include "Transform.h"
 #include "FilterOps.h"
 #include "MarkerOps.h"
-#include "registryNode.h"
-#include "registryTree.h"
+#include "RegistryNode.h"
+#include "RegistryTree.h"
 
 #include <QHash>
 #include <QJsonObject>

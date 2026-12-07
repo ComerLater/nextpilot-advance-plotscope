@@ -121,7 +121,8 @@ int main(int argc, char *argv[])
     // data.reload 按**源** id 找源；视图若把数据集 id 写进活动源，handler 永远找不到源。
     const int sourceId = plotscope_test::sourceHub(application.context()).sourceOfDataset(loadedDsId);
     CHECK(sourceId >= 0);
-    const auto *info = plotscope_test::sourceHub(application.context()).get(sourceId);
+    const nextpilot::plotscope::dataset::Dataset *info =
+        nextpilot::plotscope::dataset::asConstDataset(plotscope_test::sourceHub(application.context()).get(sourceId));
     CHECK(info != nullptr);
     CHECK(info->datasetIds.contains(loadedDsId));
     OK("data 段：源 id 与数据集 id 分离，sourceOfDataset 反查正确");

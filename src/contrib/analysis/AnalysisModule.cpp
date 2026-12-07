@@ -257,7 +257,7 @@ private:
         int channels = 0;
         for (int dsId : src->datasetIds)
         {
-            const Dataset *ds = m_ws.dataset().get(dsId);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_ws.dataset().get(dsId);
             if (!ds)
                 continue;
             for (int t = 0; t < ds->tableCount(); ++t)

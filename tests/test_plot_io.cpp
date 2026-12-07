@@ -373,7 +373,8 @@ int main(int argc, char *argv[])
         CHECK(srcInfo != nullptr && !srcInfo->datasetIds.isEmpty());
 
         // 动态取真实的 table.column（CSV 解析后 table 名不一定是 att）。
-        const Dataset *ds = application.context().workspace().dataset().get(dsId);
+        const nextpilot::plotscope::dataset::Dataset *ds =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(dsId));
         CHECK(ds != nullptr && !ds->tableNames().isEmpty());
         const QString realTable = ds->tableNames().first();
         const Table *tbl = ds->table(realTable);
@@ -478,7 +479,8 @@ int main(int argc, char *argv[])
             }
         }
         CHECK(anySrc != nullptr);
-        const Dataset *ds0 = application.context().workspace().dataset().get(anySrc->datasetIds.first());
+        const nextpilot::plotscope::dataset::Dataset *ds0 = nextpilot::plotscope::dataset::asConstDataset(
+            application.context().workspace().dataset().get(anySrc->datasetIds.first()));
         CHECK(ds0 != nullptr && !ds0->tableNames().isEmpty());
         const QString realTable = ds0->tableNames().first();
         const Table *tbl0 = ds0->table(realTable);
@@ -600,7 +602,8 @@ int main(int argc, char *argv[])
         CHECK(dsA >= 0);
 
         // 真实 table.column（schema 动态取，不写死表头）。
-        const Dataset *ds = application.context().workspace().dataset().get(dsA);
+        const nextpilot::plotscope::dataset::Dataset *ds =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(dsA));
         CHECK(ds != nullptr && !ds->tableNames().isEmpty());
         const QString tbl = ds->tableNames().first();
         const QString col = ds->table(tbl)->columns.first().name;
@@ -718,8 +721,10 @@ int main(int argc, char *argv[])
         const int dsB = application.context().workspace().sources().get(srcB12)->datasetIds.first();
         CHECK(dsA >= 0 && dsB >= 0 && dsA != dsB);
 
-        const Dataset *dA = application.context().workspace().dataset().get(dsA);
-        const Dataset *dB = application.context().workspace().dataset().get(dsB);
+        const nextpilot::plotscope::dataset::Dataset *dA =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(dsA));
+        const nextpilot::plotscope::dataset::Dataset *dB =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(dsB));
         CHECK(dA && dB && !dA->tableNames().isEmpty() && !dB->tableNames().isEmpty());
         const QString tblA = dA->tableNames().first();
         const QString tblB = dB->tableNames().first();
@@ -881,7 +886,8 @@ int main(int argc, char *argv[])
         }
         CHECK(src14 >= 0);
         const int ds14 = application.context().workspace().sources().get(src14)->datasetIds.first();
-        const Dataset *d14 = application.context().workspace().dataset().get(ds14);
+        const nextpilot::plotscope::dataset::Dataset *d14 =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(ds14));
         CHECK(d14 != nullptr && !d14->tableNames().isEmpty());
         const QString tbl14 = d14->tableNames().first();
         const auto *t14 = d14->table(tbl14);
@@ -943,7 +949,8 @@ int main(int argc, char *argv[])
         int src15 = application.context().workspace().sources().sourceByOrigin(fixture15);
         CHECK(src15 >= 0);
         const int ds15 = application.context().workspace().sources().get(src15)->datasetIds.first();
-        const Dataset *d15 = application.context().workspace().dataset().get(ds15);
+        const nextpilot::plotscope::dataset::Dataset *d15 =
+            nextpilot::plotscope::dataset::asConstDataset(application.context().workspace().dataset().get(ds15));
         CHECK(d15 != nullptr && !d15->tableNames().isEmpty());
         const QString tbl15 = d15->tableNames().first();
         const auto *t15 = d15->table(tbl15);

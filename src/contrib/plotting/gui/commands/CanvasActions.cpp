@@ -206,7 +206,8 @@ void PlotWorkspace::registerCanvasActions()
             QHash<int, QPair<double, double>> ranges; // src -> [tMin,tMax]
             for (const auto dsId : m_appCtx.workspace().dataset().ids())
             {
-                const Dataset *ds = m_appCtx.workspace().dataset().get(dsId);
+                const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds =
+                    m_appCtx.workspace().dataset().get(dsId);
                 if (!ds || ds->tableCount() == 0)
                     continue;
                 const int src = m_appCtx.workspace().sources().sourceOfDataset(dsId);
@@ -390,7 +391,8 @@ void PlotWorkspace::registerCanvasActions()
             const int limit = params.value(QStringLiteral("limit"), 8).toInt();
             if (dsId < 0 || tableName.isEmpty())
                 return fail(err::Key, QStringLiteral("缺少 dataset / table"));
-            const nextpilot::plotscope::dataset::Dataset *ds = m_appCtx.workspace().dataset().get(dsId);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds =
+                m_appCtx.workspace().dataset().get(dsId);
             if (!ds)
                 return fail(err::NoEnt, QStringLiteral("数据集不存在"));
             const nextpilot::plotscope::dataset::Table *t = ds->table(tableName);
@@ -457,7 +459,8 @@ void PlotWorkspace::registerCanvasActions()
                     uniqSrc(srcId, info->name.isEmpty() ? QStringLiteral("src%1").arg(srcId) : info->name);
                 for (int d : info->datasetIds)
                 {
-                    const nextpilot::plotscope::dataset::Dataset *ds = m_appCtx.workspace().dataset().get(d);
+                    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds =
+                        m_appCtx.workspace().dataset().get(d);
                     if (!ds)
                         continue;
                     // 一个数据集里取第一张含该列的表（多表格式里同名通道通常只出现一次）。
@@ -544,7 +547,8 @@ void PlotWorkspace::registerCanvasActions()
                     uniqSrc(srcId, info->name.isEmpty() ? QStringLiteral("src%1").arg(srcId) : info->name);
                 for (int d : info->datasetIds)
                 {
-                    const nextpilot::plotscope::dataset::Dataset *ds = m_appCtx.workspace().dataset().get(d);
+                    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds =
+                        m_appCtx.workspace().dataset().get(d);
                     if (!ds)
                         continue;
                     QString hitTable;
@@ -581,8 +585,10 @@ void PlotWorkspace::registerCanvasActions()
             if (self.datasetId < 0 || !hasOther)
                 return fail(err::NoEnt, QStringLiteral("没有别的源包含同名通道: %1").arg(column));
 
-            const nextpilot::plotscope::dataset::Dataset *base = m_appCtx.workspace().dataset().get(self.datasetId);
-            const nextpilot::plotscope::dataset::Dataset *peer = m_appCtx.workspace().dataset().get(other.datasetId);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> base =
+                m_appCtx.workspace().dataset().get(self.datasetId);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> peer =
+                m_appCtx.workspace().dataset().get(other.datasetId);
             if (!base || !peer)
                 return fail(err::NoEnt, QStringLiteral("数据集已失效"));
 

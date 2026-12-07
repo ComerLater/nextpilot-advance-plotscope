@@ -14,9 +14,8 @@
 #include "DerivedSeriesStore.h"
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
-#include "registryNode.h"
-#include "registryTree.h"
-#include "staticTable.h"
+#include "RegistryNode.h"
+#include "RegistryTree.h"
 
 #include <QString>
 

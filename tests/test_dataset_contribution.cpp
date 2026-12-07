@@ -1,20 +1,23 @@
 // dataset 工作台贡献验收（doctest）：
 //   1. 进程级数据中枢可读写入数据集（Rust kernel 门面 + DatasetRegistry）；
-//   2. DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 精确撤销；
+//   2. 数据命令/Ribbon 由独立贡献注册，dispose 精确撤销；
 //   3. 数据表格 customEditor provider 识别 dataset:/ 资源；
-//   4. 两个贡献经 registerWorkbenchContribution2 进入进程级登记表。
+//   4. 各贡献经 registerWorkbenchContribution2 进入进程级登记表。
 
 #include "doctest/doctest.h"
 
-#include "DataContribution.h"
+#include "CommandsContribution.h"
 #include "DataExplorerContribution.h"
 #include "DataService.h"
+#include "DataServiceContribution.h"
 #include "DataTableEditorProvider.h"
 #include "DataTableModel.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "DerivedSeriesStore.h"
+#include "RibbonContribution.h"
 #include "SourceRegistry.h"
+#include "StatusBarContribution.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
@@ -71,7 +74,8 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
     ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"), QVector<double>{1.0, 2.0, 3.0});
     const dataset::DatasetId id = service->datasets().add(std::move(ds));
 
-    const dataset::Dataset *stored = service->datasets().get(id);
+    const nextpilot::plotscope::dataset::Dataset *stored =
+        nextpilot::plotscope::dataset::asConstDataset(service->datasets().get(id));
     REQUIRE(stored != nullptr);
     CHECK(stored->name() == QStringLiteral("flight"));
     CHECK(service->datasets().ids().size() == 1);
@@ -93,7 +97,7 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
     delete service;
 }
 
-TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 撤销")
+TEST_CASE("dataset: 数据命令/Ribbon/状态栏由各自贡献注册，dispose 撤销")
 {
     FakeCommandService fake;
     auto collection = std::make_shared<ServiceCollection>();
@@ -106,7 +110,12 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
         before[QString::fromLatin1(id)] = commands::commandsRegistry().hasHandler(QString::fromLatin1(id));
 
     {
-        contrib::data::DataContribution contribution(services.accessor());
+        // 中枢宿主先建：handlers 在调用时取 dataService()，状态栏贡献在构造时订阅中枢信号。
+        contrib::data::DataServiceContribution serviceHost(services.accessor());
+        contrib::data::CommandsContribution commands(services.accessor());
+        contrib::data::RibbonContribution ribbon(services.accessor());
+        // statusbar/editor 未注入：状态栏贡献对空服务有防护，不阻断本用例。
+        contrib::data::StatusBarContribution statusBar(services.accessor());
 
         for (const char *id : kDataCommandIds)
         {
@@ -161,20 +170,18 @@ TEST_CASE("dataset: 数据表格 provider 识别 dataset:/ 资源")
     CHECK(QUrl(encoded).path() == QStringLiteral("/1/") + special);
 }
 
-TEST_CASE("dataset: 两个贡献进入进程级登记表")
+TEST_CASE("dataset: 各单职责贡献进入进程级登记表")
 {
     const auto infos = workbench::registeredWorkbenchContributions();
-    bool hasData = false;
-    bool hasTable = false;
-    for (const auto &info : infos)
+    // 注册 id 与贡献类一一对应：中枢宿主 / 命令 / Ribbon / 状态栏 / 表格编辑器 / 数据集浏览器。
+    for (const QString &id :
+         {QStringLiteral("core.data.service"), QStringLiteral("core.data.commands"), QStringLiteral("core.data.ribbon"),
+          QStringLiteral("core.data.statusBar"), QStringLiteral("core.dataTable"), QStringLiteral("core.dataExplorer")})
     {
-        if (info.id == QStringLiteral("core.data"))
-            hasData = true;
-        if (info.id == QStringLiteral("core.dataTable"))
-            hasTable = true;
+        const auto it = std::find_if(infos.cbegin(), infos.cend(),
+                                     [&id](const workbench::WorkbenchContributionInfo &info) { return info.id == id; });
+        CHECK_MESSAGE(it != infos.cend(), "contribution not registered: ", id.toStdString());
     }
-    CHECK(hasData);
-    CHECK(hasTable);
 }
 
 TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
@@ -187,7 +194,8 @@ TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
     const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
     REQUIRE(loaded.ok());
 
-    const auto *ds = service.datasets().get(loaded.value());
+    const nextpilot::plotscope::dataset::Dataset *ds =
+        nextpilot::plotscope::dataset::asConstDataset(service.datasets().get(loaded.value()));
     REQUIRE(ds != nullptr);
     CHECK_FALSE(ds->tableNames().isEmpty());
     // 至少一张表有行与列——证明真的把字节解析成了 typed 数据，不是空壳。
@@ -223,7 +231,8 @@ TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
     const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
     const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
     REQUIRE(loaded.ok());
-    const auto *ds = service.datasets().get(loaded.value());
+    const nextpilot::plotscope::dataset::Dataset *ds =
+        nextpilot::plotscope::dataset::asConstDataset(service.datasets().get(loaded.value()));
     REQUIRE(ds != nullptr);
     REQUIRE_FALSE(ds->tableNames().isEmpty());
     const QString table = ds->tableNames().first();
@@ -247,7 +256,7 @@ TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
     data::setDataService(nullptr);
 }
 
-TEST_CASE("dataset: 多 DataContribution 实例并存 dispose 不互踩全局中枢")
+TEST_CASE("dataset: 多 DataServiceContribution 实例并存 dispose 不互踩全局中枢")
 {
     using namespace nextpilot::plotscope;
     FakeCommandService fake;
@@ -260,11 +269,11 @@ TEST_CASE("dataset: 多 DataContribution 实例并存 dispose 不互踩全局中
     REQUIRE(cmd != nullptr);
 
     // statusbar/editor 未注入：贡献对空服务有防护，不阻断中枢生命周期测试。
-    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto first = std::make_unique<contrib::data::DataServiceContribution>(accessor);
     auto *firstService = data::dataService();
     REQUIRE(firstService != nullptr);
 
-    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto second = std::make_unique<contrib::data::DataServiceContribution>(accessor);
     CHECK(data::dataService() != firstService); // 后构造者持有全局指针
 
     // 先销毁早期实例：全局仍指向后构造者，不受影响。
@@ -285,11 +294,11 @@ TEST_CASE("dataset: 后构造贡献先 dispose 时全局回退到早期存活实
     const auto accessor = instantiation.accessor();
     fake.services = accessor;
 
-    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto first = std::make_unique<contrib::data::DataServiceContribution>(accessor);
     auto *firstService = data::dataService();
     REQUIRE(firstService != nullptr);
 
-    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
+    auto second = std::make_unique<contrib::data::DataServiceContribution>(accessor);
     auto *secondService = data::dataService();
     REQUIRE(secondService != firstService);
 
@@ -301,21 +310,26 @@ TEST_CASE("dataset: 后构造贡献先 dispose 时全局回退到早期存活实
     CHECK(data::dataService() == nullptr);
 }
 
-TEST_CASE("dataset: UI 视图/加载贡献在 BlockRestore 阶段注册（EditorService 就位后）")
+TEST_CASE("dataset: 依赖服务的贡献在 BlockRestore 登记，中枢宿主在 BlockStartup")
 {
     using namespace nextpilot::plotscope;
     // 回归守卫：DataExplorer/DataLoad 构造需 EditorService（build() 内才入 serviceCollection）。
     // 若退回 BlockStartup（Starting，build 之前），构造会拿到 null 而 rollback，
     // 表现为左侧数据源树/活动栏图标不出现，且 --contributions 仍显示 id 已登记（静态登记≠构造成功）。
+    // 数据计数状态栏同理：它订阅中枢信号，必须在中枢宿主（BlockStartup）之后构造。
     const QList<workbench::WorkbenchContributionInfo> infos = workbench::registeredWorkbenchContributions();
-    for (const QString &id : {QStringLiteral("core.dataExplorer"), QStringLiteral("core.dataLoad")})
-    {
+    const auto phaseOf = [&infos](const QString &id) {
         const auto it = std::find_if(infos.cbegin(), infos.cend(),
                                      [&id](const workbench::WorkbenchContributionInfo &info) { return info.id == id; });
         REQUIRE_MESSAGE(it != infos.cend(), "contribution not registered: ", id.toStdString());
-        CHECK_MESSAGE(it->phase == workbench::WorkbenchPhase::BlockRestore, id.toStdString(),
+        return it->phase;
+    };
+    for (const QString &id : {QStringLiteral("core.dataExplorer"), QStringLiteral("core.data.statusBar")})
+    {
+        CHECK_MESSAGE(phaseOf(id) == workbench::WorkbenchPhase::BlockRestore, id.toStdString(),
                       " must register at BlockRestore");
     }
+    CHECK(phaseOf(QStringLiteral("core.data.service")) == workbench::WorkbenchPhase::BlockStartup);
 }
 
 TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不丢失）")

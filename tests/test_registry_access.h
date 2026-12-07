@@ -3,7 +3,7 @@
 // 白盒用例按 id 从注册树取本体（与装配层同一路径）。
 #include "AppContext.h"
 #include "DatasetRegistry.h"
-#include "registryNode.h"
+#include "RegistryNode.h"
 #include "SourceRegistry.h"
 
 namespace plotscope_test {

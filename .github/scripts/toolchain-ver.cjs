@@ -5,7 +5,7 @@
 //
 // 取值来源：
 //   - qt / cmake / ninja / ccache / python / actionlint → 仓库根 toolchain.json 的 toolchains.<name>.require
-//   - rust → src/contrib/dataset/common/dataset/kernel/rust-toolchain.toml 的 channel（cargo 直读的同一份文件）
+//   - rust → src/contrib/common/dataset/kernel/rust-toolchain.toml 的 channel（cargo 直读的同一份文件）
 //
 // 输出裸版本（不带比较运算符），便于直接喂给 install-qt-action / dtolnay-rust-toolchain。
 // 遇到 ">=x" 这类门禁表达式时脚本拒绝输出，避免把区间当成可安装的具体版本。

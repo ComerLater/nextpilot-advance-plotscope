@@ -241,6 +241,13 @@ if(PS_WORKBENCH_ONLY)
     ps_doctest_discover_tests(ps_test_dataset_contribution TEST_PREFIX "dataset."
                               ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # 字节出入口家族：file / stream / udp 回环 / outlet 落盘（无 GUI，headless 同一条链）。
+    find_package(Qt6 REQUIRED COMPONENTS Network)
+    add_executable(ps_test_byteio test_byteio.cpp)
+    target_link_libraries(ps_test_byteio PRIVATE ps_inlet ps_outlet ps_test_main Qt6::Core Qt6::Network)
+    set_target_properties(ps_test_byteio PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_byteio TEST_PREFIX "byteio.")
+
     # 迁移守卫：补回随老 AppContext / Toolbox 删除的架构级覆盖
     # （DataService 上树 / 静态表与有序表校验 / 命令重复 id 与 dispose）。
     add_executable(ps_test_migration_guards test_migration_guards.cpp)
@@ -304,6 +311,15 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_mcp_bridge TEST_PREFIX "mcp.")
 
+    # === registry 注册面（凭据撤销 / provider 整批撤 / 通知 / 冻结）===
+    # 只链 ps_business_registry + ps_test_main：表是纯头 + 两个 cpp，不碰业务类型。
+    add_executable(ps_test_business_registry test_business_registry.cpp)
+    target_include_directories(ps_test_business_registry PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/common/registry/include)
+    target_link_libraries(ps_test_business_registry PRIVATE ps_business_registry ps_inlet ps_outlet ps_test_main Qt6::Core Qt6::Network)
+    set_target_properties(ps_test_business_registry PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_business_registry TEST_PREFIX "registry.")
+
     # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
     # 测试目录必须在 return 前也走一遍部署，否则 ctest 直接 0xc0000135。
     ps_deploy_windows_runtime_all()
@@ -346,16 +362,17 @@ set_tests_properties(ps_actions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscree
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_parser_catalog）
 add_executable(ps_test_parser_catalog test_parser_catalog.cpp)
 # 需要真实解析器自注册进注册表：link OBJECT 库带进 CsvParser 等内置解析器 TU。
-target_link_libraries(ps_test_parser_catalog PRIVATE ps_context ps_toolbox_common Qt6::Core)
+target_link_libraries(ps_test_parser_catalog PRIVATE ps_parser_core ps_toolbox_common Qt6::Core)
 set_target_properties(ps_test_parser_catalog PROPERTIES AUTOMOC ON)
 add_test(NAME ps_parser_catalog COMMAND ps_test_parser_catalog)
 
 endif()
 
 add_executable(ps_test_persistent_state test_persistent_state.cpp)
-target_link_libraries(ps_test_persistent_state PRIVATE ps_context Qt6::Core)
+target_link_libraries(ps_test_persistent_state PRIVATE ps_persistent_state Qt6::Core)
 set_target_properties(ps_test_persistent_state PROPERTIES AUTOMOC ON)
 add_test(NAME ps_persistent_state COMMAND ps_test_persistent_state)
+
 
 # === DataTableModel 验收（2.2.2）：懒加载分页 + 百万行 <100ms ===
 # 只链 ps_data_tablemodel + ps_dataset + Qt Core；模型碰 Widgets 即编译失败。

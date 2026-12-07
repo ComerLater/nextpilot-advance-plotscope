@@ -3,8 +3,8 @@
 //   - Registry：contrib 层公共注册中心，节点构造即挂载、析构自动摘除、(id, area) 唯一
 //   - 业务表：表是业务类的成员（OrderedTable），节点只当门牌；增删仍发统一信号
 
-#include "registryTree.h"
-#include "registryNode.h"
+#include "RegistryTree.h"
+#include "RegistryNode.h"
 
 #include "Dataset.h"
 #include "DatasetRegistry.h"

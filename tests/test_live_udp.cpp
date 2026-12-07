@@ -142,7 +142,8 @@ int main(int argc, char **argv)
     pump(1500);
 
     // 追加入参：disconnect 后再看行数（live 通道要到 finish 才把 schema/行数落定）。
-    const Dataset *ds = plotscope_test::datasetHub(ctx).get(dsId);
+    const nextpilot::plotscope::dataset::Dataset *ds =
+        nextpilot::plotscope::dataset::asConstDataset(plotscope_test::datasetHub(ctx).get(dsId));
     CHECK(ds != nullptr);
     if (ds)
     {

@@ -244,7 +244,8 @@ int main(int argc, char **argv)
         const int v2Id = wb.value().payload.toMap().value(QStringLiteral("dataset")).toInt();
         CHECK(v2Id >= 0 && v2Id != id);
         CHECK(plotscope_test::datasetHub(application.context()).count() == before + 1);
-        const Dataset *v2 = plotscope_test::datasetHub(application.context()).get(v2Id);
+        const nextpilot::plotscope::dataset::Dataset *v2 =
+            nextpilot::plotscope::dataset::asConstDataset(plotscope_test::datasetHub(application.context()).get(v2Id));
         CHECK(v2 && v2->name().contains(QStringLiteral("py v2")));
         QVector<double> smooth;
         CHECK(v2->readColumnRows(QStringLiteral("log"), QStringLiteral("rpm_smooth"), 0, 60,
@@ -253,7 +254,8 @@ int main(int argc, char **argv)
         CHECK(qFuzzyCompare(smooth[10], (rpm[8] + rpm[9] + rpm[10] + rpm[11] + rpm[12]) / 5.0));
         CHECK(qFuzzyCompare(smooth[30], (rpm[28] + rpm[29] + rpm[30] + rpm[31] + rpm[32]) / 5.0));
         // 原数据集没有被塞进新列（不可变快照）
-        const Dataset *orig = plotscope_test::datasetHub(application.context()).get(id);
+        const nextpilot::plotscope::dataset::Dataset *orig =
+            nextpilot::plotscope::dataset::asConstDataset(plotscope_test::datasetHub(application.context()).get(id));
         CHECK(orig->table(0)->column(QStringLiteral("rpm_smooth")) == nullptr);
         (void)runOp(application, QStringLiteral("data.remove"),
                     QVariantMap{{QStringLiteral("id"), id}});

@@ -10,7 +10,7 @@
 //   4) 需求(6)：录制在字节层 —— 录的是原始字节，回放走同一 Parser。
 
 #include "AppContext.h"
-#include "registryTree.h"
+#include "RegistryTree.h"
 #include "SourceRegistry.h"
 #include "IngestOrchestrator.h"
 #include "IngestPipeline.h"
@@ -692,8 +692,10 @@ int main()
         pipe.finish(srcId);
 
         // 两路都产出了数据，各落各的数据集
-        const Dataset *ds1 = repo.get(c1.value());
-        const Dataset *ds2 = repo.get(c2.value());
+        const nextpilot::plotscope::dataset::Dataset *ds1 =
+            nextpilot::plotscope::dataset::asConstDataset(repo.get(c1.value()));
+        const nextpilot::plotscope::dataset::Dataset *ds2 =
+            nextpilot::plotscope::dataset::asConstDataset(repo.get(c2.value()));
         CHECK(ds1 != nullptr);
         CHECK(ds2 != nullptr);
         CHECK(ds1->tableCount() >= 1);   // pspx 产出自己的表
@@ -805,7 +807,8 @@ int main()
         pipeM.finish(7);
         const int dsM = boundM.value();
         CHECK(dsM >= 0);
-        const Dataset *dM = repoM.get(dsM);
+        const nextpilot::plotscope::dataset::Dataset *dM =
+            nextpilot::plotscope::dataset::asConstDataset(repoM.get(dsM));
         CHECK(dM != nullptr);
         if (dM)
         {
@@ -860,7 +863,8 @@ int main()
         pipeR.finish(8);
         const int dsR = boundR.value();
         CHECK(dsR >= 0);
-        const Dataset *dR = repoR.get(dsR);
+        const nextpilot::plotscope::dataset::Dataset *dR =
+            nextpilot::plotscope::dataset::asConstDataset(repoR.get(dsR));
         CHECK(dR != nullptr);
         if (dR)
         {
@@ -968,7 +972,8 @@ int main()
         pipeB.finish(1);
         const int dsB = bound.value();
         CHECK(dsB >= 0);
-        const Dataset *dB = repoB.get(dsB);
+        const nextpilot::plotscope::dataset::Dataset *dB =
+            nextpilot::plotscope::dataset::asConstDataset(repoB.get(dsB));
         CHECK(dB != nullptr);
         const Table *tB = dB ? dB->table(QStringLiteral("sensor")) : nullptr;
         CHECK(tB != nullptr);
@@ -1132,7 +1137,8 @@ int main()
                                                      QString(), optC);
             CHECK(loaded);
             CHECK(loaded.value() == 4242); // stable id 生效
-            const Dataset *dsC = repoC.get(4242);
+            const nextpilot::plotscope::dataset::Dataset *dsC =
+                nextpilot::plotscope::dataset::asConstDataset(repoC.get(4242));
             CHECK(dsC != nullptr);
             if (dsC)
             {
@@ -1179,7 +1185,8 @@ int main()
             const Result<int> loaded2 = orch2.openFile(csvPath, QStringList{QStringLiteral("csv")},
                                                       QString(), optC2);
             CHECK(loaded2);
-            const Dataset *dsC2 = repoC2.get(loaded2.value());
+            const nextpilot::plotscope::dataset::Dataset *dsC2 =
+                nextpilot::plotscope::dataset::asConstDataset(repoC2.get(loaded2.value()));
             CHECK(dsC2 != nullptr);
             if (dsC2)
             {

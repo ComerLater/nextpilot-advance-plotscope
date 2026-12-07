@@ -1,8 +1,7 @@
 // registry 独立验收：只链 ps_registry + Qt6::Core，不链 ps_core。
 // 验证泛型容器 CRUD、静态表自注册宏、工厂型条目。
 
-#include "orderedTable.h"
-#include "staticTable.h"
+#include "RegistryNode.h"
 
 #include <QCoreApplication>
 #include <QString>

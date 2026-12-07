@@ -2,7 +2,7 @@
 
 #include "contrib/common/result.h"
 #include "ParamSpec.h"
-#include "orderedTable.h"
+#include "RegistryNode.h"
 #include "base/common/errors.h"
 
 #include <QByteArray>

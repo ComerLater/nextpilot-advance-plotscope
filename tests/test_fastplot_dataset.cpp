@@ -7,7 +7,7 @@
 //
 // 关键点：C++ 侧从头到尾没有拿到全量行，也没有复制数据。
 #include "DatasetRegistry.h"
-#include "registryTree.h"
+#include "RegistryTree.h"
 #include "IngestPipeline.h"
 #include "ParserHub.h"
 #include "ps_parser_spi.h"
@@ -88,7 +88,8 @@ int main(int argc, char **argv)
     file.close();
     pipe.finish(1);
 
-    const Dataset *ds = repo.get(bound.value());
+    const nextpilot::plotscope::dataset::Dataset *ds =
+        nextpilot::plotscope::dataset::asConstDataset(repo.get(bound.value()));
     if (!ds || ds->isNull())
     {
         fprintf(stderr, "FAIL: 管道没有产出数据集\n");

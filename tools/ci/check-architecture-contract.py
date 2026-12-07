@@ -197,30 +197,50 @@ def check_contrib(root: Path, targets: dict[str, tuple[Path, list[Path]]], links
 
 
 REGISTRY_DIR = "src/contrib/common/registry"
-# 机制目录不得认识的具体表名。加一类表时只加业务包里的一个文件，不进这里。
-REGISTRY_CONTENT_NAMES = (
-    "DatasetRegistry",
-    "SourceRegistry",
+# 机制目录不得认识的**实现**类型/头。行的判据是"实现 vs 契约"，不是"有没有注册表"：
+#   - 允许：契约（IDataset / DatasetId / Table / ColumnView）、以契约条目为元素的登记表
+#     （DatasetRegistry 存 shared_ptr<IDataset>），以及它们所在的头（DatasetContract.h）；
+#   - 禁止：实现类型（Dataset 门面、PsDataset 句柄、DataSourceInfo / ParserBinding 等业务结构）
+#     和承载实现的头（Dataset.h / Source.h）。机制层若认识实现，消费方就得链实现库。
+REGISTRY_IMPLEMENTATION_NAMES = (
+    "Dataset",  # 只匹配独立标识符：DatasetId / IDataset / DatasetRegistry 不算
+    "PsDataset",
+    "ps_kernel",
+    "DataSourceInfo",
+    "ParserBinding",
+    "IMessageParser",
     "DerivedSeriesStore",
     "ViewActionService",
+)
+REGISTRY_FORBIDDEN_INCLUDES = (
+    '#include "Dataset.h"',
+    '#include "Source.h"',
+    '#include "DataSource.h"',
+    '#include "SourceRegistry.h"',
 )
 
 
 def check_registry_purity(root: Path) -> None:
-    """registry/ 只放机制、不放内容：不得出现任何具体表名（注释除外）。
+    """registry/ 只放机制：契约与以契约为条目的登记表，不得认识实现（注释除外）。
 
-    机制（树 / 节点 / 容器 / 静态表）改名时不该被内容拖着走，内容（哪张表）也不该反向
-    长进机制。新增一类表 = 业务包里加一个文件，这条规则保证没人图省事把表塞回机制目录。
+    机制层（树 / 节点 / 容器 / 静态表 / 契约 / 契约登记表）不该被实现拖着走，实现也不该
+    反向长进机制：一旦 registry 里出现 Dataset 门面或 PsDataset，所有只想读数据集的包都得
+    链接 ps_dataset + Rust kernel。这条规则把"共用形状（IDataset）"和"实现（Dataset）"分开：
+    新增一类登记表可以进 registry，但只能登记契约句柄。
     """
     files = source_files(root / REGISTRY_DIR)
     if not files:
         fail("registry 源码扫描覆盖为 0")
         return
     for path in files:
-        text = strip_comments(read(path))
-        for name in REGISTRY_CONTENT_NAMES:
+        raw = read(path)
+        text = strip_comments(raw)
+        for name in REGISTRY_IMPLEMENTATION_NAMES:
             if re.search(rf"\b{name}\b", text):
-                fail(f"{path}: registry 目录出现具体表名 {name}（机制不得依赖内容）")
+                fail(f"{path}: registry 目录出现实现类型 {name}（机制只认契约，不认实现）")
+        for inc in REGISTRY_FORBIDDEN_INCLUDES:
+            if inc in raw:
+                fail(f"{path}: registry 目录 include 了实现头 {inc}（应改用契约头）")
 
 
 def check_toolbox_plugin(root: Path, targets: dict[str, tuple[Path, list[Path]]]) -> None:

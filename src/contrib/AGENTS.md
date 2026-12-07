@@ -25,6 +25,12 @@ Contribution **没有** `ExtensionDescription`、`activationEvents`、`contribut
 - `plotscope-minimal` 不链任何 `ps_contrib_*`；产品目标 `plotscope` 复用同一份 `gui_main.cpp`，只在链接面加需要的 contribution。
 - 不在 `src/minimal` 写 `scripting` / Lua 或其他业务分支；注册靠链接后的静态登记生效，入口不 include contrib 头、不写工厂。
 
+## 命名
+
+- **文件名用大驼峰 `PascalCase`**：`Dataset.h`、`DatasetRegistry.cpp`、`ParserService.h`、`OrderedTable.h`。本层不跟 VSCode 的文件名风格，小驼峰 `camelCase` 只在 `src/minimal` 用（那里与 VSCode `1.148.0` 对位）。
+- 类名 `PascalCase`，与文件名同词干；不造 `I` 前缀文件名（`IDataset` 这类接口名可以有，落盘仍是 `DatasetContract.h`）。
+- 目录名保持小写单词：`common/`、`dataset/`、`registry/`。
+
 ## 目录现状
 
 - `src/contrib/scripting`：已接入的普通 Contribution，target `ps_contrib_scripting`。

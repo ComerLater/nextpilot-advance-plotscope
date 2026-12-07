@@ -942,8 +942,8 @@ bool PlotWorkspace::createXyCanvasFor(dataset::DatasetId dsY, const QString &tY,
     if (!src || src->series().isEmpty())
         return false;
     const PlotSeries &x = src->series().first();
-    const dataset::Dataset *dx = m_appCtx.workspace().dataset().get(x.datasetId);
-    const dataset::Dataset *dy = m_appCtx.workspace().dataset().get(dsY);
+    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> dx = m_appCtx.workspace().dataset().get(x.datasetId);
+    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> dy = m_appCtx.workspace().dataset().get(dsY);
     if (!dx || !dy || !dx->table(x.table) || !dy->table(tY))
         return false;
 
@@ -1175,7 +1175,7 @@ void PlotWorkspace::syncPlaybackRange(int datasetId)
 {
     if (!m_playback || datasetId < 0)
         return;
-    const Dataset *ds = m_appCtx.workspace().dataset().get(datasetId);
+    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_appCtx.workspace().dataset().get(datasetId);
     if (!ds)
         return;
     const double lo = ds->timeMin();
@@ -1663,7 +1663,7 @@ QStringList PlotWorkspace::preflightDocumentSpec(const plot::PlotDocumentSpec &s
                     bestDs = info->datasetIds.at(k);
                 }
             }
-            const dataset::Dataset *ds = datasets.get(bestDs);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = datasets.get(bestDs);
             if (ds == nullptr)
                 continue;
             for (const QString &channel : c.channels)
@@ -1844,7 +1844,7 @@ int PlotWorkspace::resolveRebindTarget(int oldId, const QString &table, const QS
             continue;
         for (const int did : info->datasetIds)
         {
-            const dataset::Dataset *ds = m_appCtx.workspace().dataset().get(did);
+            const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = m_appCtx.workspace().dataset().get(did);
             const dataset::Table *t = ds ? ds->table(table) : nullptr;
             if (t && t->column(column))
                 carriers.append(did);

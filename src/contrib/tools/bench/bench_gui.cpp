@@ -108,7 +108,7 @@ int main(int argc, char *argv[])
     fprintf(stdout, "载入 %s：%lld ms，RSS %ld KB\n", u8(QFileInfo(path).fileName()), loadMs, rssKb());
 
     // 找到第一张表的第一个数值列
-    const Dataset *ds = application.data().get(dsId);
+    const std::shared_ptr<nextpilot::plotscope::dataset::IDataset> ds = application.data().get(dsId);
     if (!ds || ds->tableCount() == 0)
     {
         fprintf(stderr, "dataset is empty\n");

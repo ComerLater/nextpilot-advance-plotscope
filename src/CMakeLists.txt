@@ -48,10 +48,10 @@ find_program(PS_CARGO NAMES cargo HINTS "$ENV{HOME}/.cargo/bin")
 if(NOT PS_CARGO)
   message(FATAL_ERROR "找不到 cargo：Dataset 由 Rust kernel 管理，请先安装 rustup")
 endif()
-set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/dataset/common/dataset/kernel")
+set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/common/dataset/kernel")
 
 # --- Rust 工具链预检（纯本地判定，不联网）---
-# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/dataset/common/dataset/kernel/）读到 rust-toolchain.toml
+# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/common/dataset/kernel/）读到 rust-toolchain.toml
 # 的 channel，发现该工具链没装时会静默去 static.rust-lang.org 下载，国内网络下表现为
 # "构建卡住十几分钟且没有任何输出"。这里在 configure 阶段就把这件事挑明，报错里直接给出
 # 可执行的安装命令与镜像脚本，避免下一个人再靠猜。
@@ -71,7 +71,7 @@ if(NOT DEFINED ENV{RUSTUP_TOOLCHAIN})
     file(GLOB _ps_tc_installed "${_ps_rustup_home}/toolchains/${_ps_tc_channel}-*")
     if(NOT _ps_tc_installed)
       message(FATAL_ERROR
-        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/dataset/common/dataset/kernel/rust-toolchain.toml 指定），"
+        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/common/dataset/kernel/rust-toolchain.toml 指定），"
         "构建时 rustup 会尝试联网下载 https://static.rust-lang.org，国内网络下常见长时间无响应。\n"
         "  先安装：rustup toolchain install ${_ps_tc_channel}\n"
         "  或用工程脚本（自动轮询代码里的国内镜像）：python tools/setup/setup.py install rust\n"
@@ -159,11 +159,15 @@ endif()
 # === 注册表最小核（header-only，先于 core 定义）===
 
 # === 数据地基（可独立链接，先于 core 定义）===
-# 业务对象树 registry（L1 机制库）：DatasetRegistry/SourceRegistry 依赖它，工作台模式也要编。
+# 字节入口/出口契约（IInlet / IOutlet）：文件/流/串口共用，解析器是 inlet 的下游。
+# 只给契约，不知道具体类型；具体类型由模块向期望注册表登记 opener。
+add_subdirectory(contrib/common/inlet)
+add_subdirectory(contrib/common/outlet)
+# 业务对象树 registry（L1 机制库）：DatasetRegistry/InletRegistry/OutletRegistry 依赖它，工作台模式也要编。
 add_subdirectory(contrib/common/registry)
 # Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
 # 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
-add_subdirectory(contrib/dataset/common/dataset)
+add_subdirectory(contrib/common/dataset)
 
 # 意图契约库：Intent/Job/执行器抽象，只依赖 foundation + Qt Core。
 
@@ -182,14 +186,18 @@ add_subdirectory(minimal/platform/theme)
 # 只依赖 libs + Qt，不含任何业务模块/dataset/toolbox 依赖。
 add_subdirectory(minimal/base/browser)
 
-# 消息解析契约与 C ABI（IMessageParser / ParserService / ps_*_spi）。
-add_subdirectory(contrib/protocol/common/parser)
-# 完整版 ps_parser（含 IMessageParser→uischema）工作台模式不编：
-# 只有协议页贡献消费它；数据摄取走 ps_parser_core（无 uischema/L3 依赖）。
 
-# 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
+# 格式解析器注册机制与契约（ParserService / SPI / Domain / ParserCatalog）：
+# common 的 parse 半边——只认注册表，不认格式；实现在 toolbox 侧 PS_REGISTER_PARSER 注册。
+add_subdirectory(contrib/common/parse)
+
+# 协议包自用的消息解析门面（IMessageParser→uischema），工作台模式不编：
+# 只有协议页贡献消费它；数据摄取走 ps_parser_core（无 uischema/L3 依赖）。
+add_subdirectory(contrib/protocol/common/parser)
+# 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog）：
 # 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
-add_subdirectory(contrib/dataset/common/context)
+add_subdirectory(contrib/common/persistentState)
+add_subdirectory(contrib/dataset/ingest)
 
 # 内置解析器实现（OBJECT 库，静态自注册进 ParserService）：
 # 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser

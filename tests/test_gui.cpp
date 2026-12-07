@@ -54,7 +54,7 @@
 #include "test_registry_access.h"
 #include "IngestPipeline.h"
 #include "ChannelMime.h"
-#include "registryTree.h"
+#include "RegistryTree.h"
 #include "SettingsStore.h"
 
 #include <QDir>
@@ -1342,7 +1342,8 @@ int main(int argc, char *argv[])
     // 回归点：面板必须**按需创建**（初始中央区只有画布 + 已有的脚本编辑器页签），
     // 绑定走 data.table.open → show 两段式，与画布平级不挤占。
     {
-        const Dataset *loadedDs = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+        const nextpilot::plotscope::dataset::Dataset *loadedDs = nextpilot::plotscope::dataset::asConstDataset(
+            plotscope_test::datasetHub(application.context()).get(loadedDsId));
         CHECK(loadedDs != nullptr && loadedDs->tableCount() >= 1);
         const QString firstTable = loadedDs->tableNames().first();
 
@@ -1517,7 +1518,8 @@ int main(int argc, char *argv[])
             CHECK(rout.ok());
 
             // ds 注入 + 写回 v2（数据面与 headless 同路径）
-            const Dataset *before = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+            const nextpilot::plotscope::dataset::Dataset *before = nextpilot::plotscope::dataset::asConstDataset(
+                plotscope_test::datasetHub(application.context()).get(loadedDsId));
             CHECK(before && before->tableCount() >= 1);
             const QString colName = before->table(0)->columns.first().name;
             const int countBefore = plotscope_test::datasetHub(application.context()).count();
@@ -1539,7 +1541,8 @@ int main(int argc, char *argv[])
             const int v2Id = wr.value().payload.toMap().value(QStringLiteral("dataset")).toInt();
             CHECK(v2Id >= 0 && v2Id != loadedDsId);
             CHECK(plotscope_test::datasetHub(application.context()).count() == countBefore + 1);
-            const Dataset *v2 = plotscope_test::datasetHub(application.context()).get(v2Id);
+            const nextpilot::plotscope::dataset::Dataset *v2 = nextpilot::plotscope::dataset::asConstDataset(
+                plotscope_test::datasetHub(application.context()).get(v2Id));
             CHECK(v2 && v2->table(0)->column(QStringLiteral("py_derived")) != nullptr);
             OK("Python 桥：.py 运行路由 + ds 注入 + 写回 v2 数据集（GUI 同路径）");
         }
@@ -1551,7 +1554,8 @@ int main(int argc, char *argv[])
     // 视图 schema 漂移）。现改为 ps_preview_filter 只读预览：payload 带 time/value，
     // 并发 derivedSeriesReady 给画布；数据集的表/列/行数前后必须一致。
     {
-        const Dataset *before = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+        const nextpilot::plotscope::dataset::Dataset *before = nextpilot::plotscope::dataset::asConstDataset(
+            plotscope_test::datasetHub(application.context()).get(loadedDsId));
         CHECK(before != nullptr && before->tableCount() >= 1);
         const Table *tbl = before->table(0);
         CHECK(tbl != nullptr && !tbl->columns.isEmpty());
@@ -1591,7 +1595,8 @@ int main(int argc, char *argv[])
         CHECK(!g_derivedName.isEmpty());
 
         // 关键断言：派生后数据集结构完全没变（没有新列、行数一致）。
-        const Dataset *after = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+        const nextpilot::plotscope::dataset::Dataset *after = nextpilot::plotscope::dataset::asConstDataset(
+            plotscope_test::datasetHub(application.context()).get(loadedDsId));
         CHECK(after != nullptr);
         CHECK(after->tableCount() == before->tableCount());
         const Table *tblAfter = after->table(tableName);
@@ -1647,7 +1652,8 @@ int main(int argc, char *argv[])
     // --- 5e) data.marker：Marker 规则扫通道 -> PlotMarker -> 画布叠加 ---
     {
         CHECK(application.context().interactions().hasMarkerOps());
-        const Dataset *mds = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+        const nextpilot::plotscope::dataset::Dataset *mds = nextpilot::plotscope::dataset::asConstDataset(
+            plotscope_test::datasetHub(application.context()).get(loadedDsId));
         CHECK(mds != nullptr && mds->tableCount() > 0);
         const Table *mTbl = mds->table(0);
         CHECK(mTbl != nullptr && !mTbl->columns.isEmpty());
@@ -1985,7 +1991,8 @@ int main(int argc, char *argv[])
         fds.refreshSchema();
         const int dsId = plotscope_test::datasetHub(application.context()).add(fds);
         CHECK(dsId >= 0);
-        const Dataset *ds = plotscope_test::datasetHub(application.context()).get(dsId);
+        const nextpilot::plotscope::dataset::Dataset *ds =
+            nextpilot::plotscope::dataset::asConstDataset(plotscope_test::datasetHub(application.context()).get(dsId));
         CHECK(ds != nullptr);
 
         // (2) SISO 派生登记 + data.series 穿透。
@@ -2370,7 +2377,8 @@ int main(int argc, char *argv[])
         OK("plot.offset.clear：无参全清两源归零");
 
         // ⑥ 数据集零改动（offset 是显示配方，不动数据）。
-        const Dataset *dsChk = repo.get(dsB);
+        const nextpilot::plotscope::dataset::Dataset *dsChk =
+            nextpilot::plotscope::dataset::asConstDataset(repo.get(dsB));
         CHECK(dsChk && dsChk->table(0) && dsChk->table(0)->rows == 5000 && qAbs(dsChk->timeMin() - 10.0) < 1e-9);
         OK("多源时间对齐：数据集时间范围零改动");
     }
@@ -2919,7 +2927,8 @@ int main(int argc, char *argv[])
 
         // (3) 脚本触发过滤器：app.call("data.filter", {...}) 直接把过滤结果叠加到画布。
         // 证明脚本能像 CLI 一样调用 #209 新增的过滤器意图（VBA 式操作应用）。
-        const Dataset *scriptDs = plotscope_test::datasetHub(application.context()).get(loadedDsId);
+        const nextpilot::plotscope::dataset::Dataset *scriptDs = nextpilot::plotscope::dataset::asConstDataset(
+            plotscope_test::datasetHub(application.context()).get(loadedDsId));
         CHECK(scriptDs != nullptr && scriptDs->tableCount() > 0);
         const Table *sTbl = scriptDs->table(0);
         CHECK(sTbl != nullptr && !sTbl->columns.isEmpty());
@@ -3394,7 +3403,8 @@ int main(int argc, char *argv[])
                             ? wpv.toMap().value(QStringLiteral("dataset")).toInt()
                             : wpv.toInt();
         CHECK(wds >= 0);
-        const nextpilot::plotscope::dataset::Dataset *ds = plotscope_test::datasetHub(application.context()).get(wds);
+        const nextpilot::plotscope::dataset::Dataset *ds =
+            nextpilot::plotscope::dataset::asConstDataset(plotscope_test::datasetHub(application.context()).get(wds));
         CHECK(ds != nullptr && ds->tableCount() == 1);
         const QString tn = ds->tableNames().first();
         auto clearCanvas = [&] {
