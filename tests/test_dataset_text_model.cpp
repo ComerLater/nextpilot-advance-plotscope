@@ -71,12 +71,14 @@ TEST_CASE("dataset text model: channel URI resolves to virtual text document")
     CHECK(ticket->object() != nullptr);
 
     int resolved = 0;
+    bool resolveObjectOk = false; // 回调内只记录值：MSVC 下 CHECK 宏在 lambda 内会生成无法解析的 doctest Result 符号
     auto subscription =
         ticket->onDidResolve()([&](const base::AsyncResolvedEvent<editor::IResolvedTextEditorModel> &event) {
             ++resolved;
-            CHECK(event.object != nullptr);
+            resolveObjectOk = (event.object != nullptr);
         });
     CHECK(resolved == 1);
+    CHECK(resolveObjectOk);
     REQUIRE(ticket->object() != nullptr);
 
     auto *textModel = ticket->object()->textEditorModel();

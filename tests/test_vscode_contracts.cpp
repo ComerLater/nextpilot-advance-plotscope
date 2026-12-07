@@ -320,15 +320,17 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
 
     int resolved = 0;
     int rejected = 0;
+    int resolvedValue = -1; // 回调内只记录值：MSVC 下 CHECK 宏在 lambda 内会生成无法解析的 doctest Result 符号
     auto resolveSub = ticket->onDidResolve()([&](const base::AsyncResolvedEvent<Foo> &event) {
         ++resolved;
         if (event.object)
-            CHECK(event.object->v == 42);
+            resolvedValue = event.object->v;
     });
     auto rejectSub = ticket->onDidReject()([&](const QString &) { ++rejected; });
 
     collection.resolveKey("channel", 42);
     CHECK(resolved == 1);
+    CHECK(resolvedValue == 42);
     CHECK(rejected == 0);
     REQUIRE(ticket->object() != nullptr);
     CHECK(ticket->object()->v == 42);
@@ -357,12 +359,14 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
     // 失败路径：reject 只发一次，借条自动归还引用。
     auto failing = collection.acquire("failing");
     int failCount = 0;
+    QString failReason; // 回调内只记录值：MSVC 下 CHECK 宏在 lambda 内会生成无法解析的 doctest Result 符号
     auto failSub = failing->onDidReject()([&](const QString &r) {
         ++failCount;
-        CHECK(r == QStringLiteral("boom"));
+        failReason = r;
     });
     collection.rejectKey("failing");
     CHECK(failCount == 1);
+    CHECK(failReason == QStringLiteral("boom"));
     CHECK(failing->object() == nullptr);
     CHECK(collection.destroyedRef() == 2);
 
