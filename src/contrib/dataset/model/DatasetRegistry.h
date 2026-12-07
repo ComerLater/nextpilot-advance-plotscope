@@ -1,11 +1,12 @@
 #pragma once
 
-// 数据集注册表（机制层）：登记「已就绪、可被消费的数据集」，只认 IDataset 契约。
+// 数据集注册表（ps_dataset 包里）：登记「已就绪、可被消费的数据集」，只认 IDataset 契约。
 //
-// 为什么在 registry 而不是某个包里：
-//   同一份数据要被绘图、表格、脚本、标记、导出同时消费。登记方是加载/摄取方，
-//   消费方互不认识，中枢只负责**登记一次、发强引用、谁都能取**。这是机制，
-//   不该由造数据的那一个包独占，否则别的包要消费就得链它的实现。
+// 为什么随包走而不留在 common：
+//   common 只留契约（DatasetContract.h 的 IDataset）与机制（RegistryNode/OrderedTable），
+//   这是消费方共读的那张脸；登记表本身属于"造数据"的那一半能力，跟 Dataset 实现放在
+//   contrib/dataset/model，包才是一个完整的数据读写单元。消费方要查表就链 ps_dataset——
+//   它只带 Qt Core/Gui + Rust kernel，不带 Widgets，绘图页与 CLI 都不会被界面拖下水。
 //
 // 形态：OrderedTable<shared_ptr<IDataset>, DatasetId>——表持所有权，对外发强引用副本：
 //   - 消费方拿到的 shared_ptr 保证取到的那一刻对象还活着（并发注销不悬垂）；

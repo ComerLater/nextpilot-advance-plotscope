@@ -9,9 +9,10 @@
 #                    注册面与命令注册表同构：凭据撤销 / provider 整批撤 / onDidRegister / freeze
 #   RegistryTree.h   RegistryTree              树：attach/detach/find(id,name)/findAll(id)
 #
-# 数据集机制（机制层，不属于任何业务包）：
+# 数据集读契约（机制层，不属于任何业务包）：
 #   DatasetContract.h  IDataset + Table/Column/ChannelView/ValueType：消费方共用的读契约
-#   DatasetRegistry.h  数据集登记表：登记一次（shared_ptr<IDataset>），N 处消费
+#   登记表与实现随包走：DatasetRegistry 在 contrib/dataset/model（ps_dataset），
+#   common 只留这张消费方共用的契约头，不认识任何张登记表。
 #
 # 字节出入口机制（同样是机制层，不认具体类型）：
 #   InletRegistry.h   入口类型表：id/schemes/extensions + opener（造 shared_ptr<IInlet>）
@@ -19,15 +20,13 @@
 add_library(ps_business_registry STATIC
     src/RegistryTree.cpp
     src/RegistryNode.cpp
-    src/DatasetRegistry.cpp
     src/InletRegistry.cpp
     src/OutletRegistry.cpp
     include/RegistryNode.h
     include/RegistryTree.h
-    # 数据集读契约：消费方只链本库即可读数据集，不必链接 ps_dataset / ps_kernel；
-    # Dataset 在 ps_dataset 里实现 IDataset。
+    # 数据集读契约：消费方只链本库即可读 IDataset，不必链接 ps_dataset / ps_kernel；
+    # Dataset 在 ps_dataset 里实现 IDataset，登记表也在那里。
     include/DatasetContract.h
-    include/DatasetRegistry.h
     # 字节出入口登记表：只按 scheme 找 opener，不认识 file/udp 这些具体类型。
     include/InletRegistry.h
     include/OutletRegistry.h

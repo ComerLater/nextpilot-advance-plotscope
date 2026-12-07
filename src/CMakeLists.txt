@@ -48,10 +48,10 @@ find_program(PS_CARGO NAMES cargo HINTS "$ENV{HOME}/.cargo/bin")
 if(NOT PS_CARGO)
   message(FATAL_ERROR "找不到 cargo：Dataset 由 Rust kernel 管理，请先安装 rustup")
 endif()
-set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/common/dataset/kernel")
+set(_ps_kernel_dir "${CMAKE_SOURCE_DIR}/src/contrib/dataset/kernel")
 
 # --- Rust 工具链预检（纯本地判定，不联网）---
-# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/common/dataset/kernel/）读到 rust-toolchain.toml
+# `cargo` 是 rustup 的 shim：它在 WORKING_DIRECTORY（这里是 src/contrib/dataset/kernel/）读到 rust-toolchain.toml
 # 的 channel，发现该工具链没装时会静默去 static.rust-lang.org 下载，国内网络下表现为
 # "构建卡住十几分钟且没有任何输出"。这里在 configure 阶段就把这件事挑明，报错里直接给出
 # 可执行的安装命令与镜像脚本，避免下一个人再靠猜。
@@ -71,7 +71,7 @@ if(NOT DEFINED ENV{RUSTUP_TOOLCHAIN})
     file(GLOB _ps_tc_installed "${_ps_rustup_home}/toolchains/${_ps_tc_channel}-*")
     if(NOT _ps_tc_installed)
       message(FATAL_ERROR
-        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/common/dataset/kernel/rust-toolchain.toml 指定），"
+        "缺少 Rust 工具链 ${_ps_tc_channel}（由 src/contrib/dataset/kernel/rust-toolchain.toml 指定），"
         "构建时 rustup 会尝试联网下载 https://static.rust-lang.org，国内网络下常见长时间无响应。\n"
         "  先安装：rustup toolchain install ${_ps_tc_channel}\n"
         "  或用工程脚本（自动轮询代码里的国内镜像）：python tools/setup/setup.py install rust\n"
@@ -163,11 +163,12 @@ endif()
 # 只给契约，不知道具体类型；具体类型由模块向期望注册表登记 opener。
 add_subdirectory(contrib/common/inlet)
 add_subdirectory(contrib/common/outlet)
-# 业务对象树 registry（L1 机制库）：DatasetRegistry/InletRegistry/OutletRegistry 依赖它，工作台模式也要编。
+# 业务对象树 registry（L1 机制库）：InletRegistry/OutletRegistry 依赖它，工作台模式也要编。
 add_subdirectory(contrib/common/registry)
-# Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
-# 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
-add_subdirectory(contrib/common/dataset)
+# 数据包的数据读写半边（ps_dataset：Dataset 门面 + 仓库 + 数据源/数据集登记表）。
+# 只链 kernel + Qt Core/Gui，不带 Widgets：绘图页与 CLI 读数据集不必吞下数据源界面。
+# 包的界面半边（ps_contrib_dataset）在下面随产品目标编——同一个包，两个 add_subdirectory。
+add_subdirectory(contrib/dataset/model)
 
 # 意图契约库：Intent/Job/执行器抽象，只依赖 foundation + Qt Core。
 
@@ -318,8 +319,8 @@ add_subdirectory(contrib/plotting)
 # Scintilla 文本编辑器 Contribution：随产品目标链接，不进 minimal 闭包。
 add_subdirectory(contrib/scintillaeditor)
 
-# dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
-# 地基库 ps_dataset / ps_context / ps_parser 已在上方（工作台模式）编入；数据贡献随产品目标链接。
+# dataset 数据包界面半边：进程级数据中枢 + 数据命令 + Ribbon + 状态栏（模型半边 model/ 已在上方编入）。
+# ps_context / ps_parser 亦在上方；数据贡献随产品目标链接。
 # recording 依赖已删的 AppContext 录制接缝，属铁律不支持，源码已物理删除。
 add_subdirectory(contrib/dataset)
 
