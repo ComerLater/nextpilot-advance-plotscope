@@ -89,10 +89,24 @@ ScintillaEditorContribution::ScintillaEditorContribution(
             editor->revealFind(args.value(QStringLiteral("replace")).toBool());
             return QVariant(true);
         });
+
+    // 对位 VSCode `editor.action.startFindReplaceAction`（findController.ts:1004 / Ctrl+H）：
+    // 独立命令（基准 FIND_IDS.StartFindReplaceAction），显示带替换行的查找浮层。
+    // 键位在 workbench 默认表声明；这里只注册命令 handler，与 Ctrl+F 的两条命令并列。
+    m_findReplaceCommand = nextpilot::plotscope::commands::commandsRegistry().registerCommand(
+        QStringLiteral("editor.action.startFindReplaceAction"),
+        [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &) {
+            ScintillaEditorWidget *editor = ScintillaEditorWidget::fromFocus(QApplication::focusWidget());
+            if (!editor)
+                return QVariant(false);
+            editor->revealFind(true);
+            return QVariant(true);
+        });
 }
 
 void ScintillaEditorContribution::dispose()
 {
+    m_findReplaceCommand.reset();
     m_findCommand.reset();
     m_wordWrapCommand.reset();
     m_registration.reset();

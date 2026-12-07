@@ -1,7 +1,10 @@
 // Scintilla 编辑器贡献：lexer 工厂、语言推断、编辑器注册与文件读写冒烟。
+#include "ScintillaEditorContribution.h"
 #include "ScintillaEditorProvider.h"
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "platform/commands/common/commands.h"
+#include "platform/instantiation/common/instantiation.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -20,6 +23,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
@@ -357,6 +361,30 @@ int main(int argc, char **argv)
         // 大小写敏感：SCFIND_MATCHCASE 下 "GLOBAL" 不匹配 "global"。
         CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), SCFIND_MATCHCASE) == 0);
         CHECK(editor.matchesCount(QStringLiteral("GLOBAL"), 0) == 2);
+    }
+
+    // Ctrl+F / Ctrl+H 对位 VSCode 两条独立命令（findModel.ts FIND_IDS）：
+    // actions.find 与 editor.action.startFindReplaceAction 都须由 contribution 注册。
+    // 键位是 workbench 默认表的数据声明，见 workbench.cpp kDefaults（Ctrl+H → 后者）。
+    {
+        auto collection = std::make_shared<instantiation::ServiceCollection>();
+        workbench::EditorResolverService resolver;
+        FakeThemeService theme;
+        FakeStatusbarService statusbar;
+        collection->set(workbench::Extensions::EditorResolverService, &resolver);
+        collection->set(workbench::Extensions::ThemeService, static_cast<workbench::IThemeService *>(&theme));
+        collection->set(workbench::Extensions::StatusbarService,
+                        static_cast<workbench::IStatusbarService *>(&statusbar));
+        instantiation::InstantiationService services(collection);
+
+        const QString findId = QStringLiteral("actions.find");
+        const QString replaceId = QStringLiteral("editor.action.startFindReplaceAction");
+        {
+            scintillaeditor::ScintillaEditorContribution contribution(services.accessor());
+            CHECK(commands::commandsRegistry().hasHandler(findId));
+            CHECK(commands::commandsRegistry().hasHandler(replaceId));
+            contribution.dispose();
+        }
     }
 
     // 状态栏 Ln/Col（对位 VSCode 光标位置项）：widget 构造推初始位置，光标移动再推新位置。

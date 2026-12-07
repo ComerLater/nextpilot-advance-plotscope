@@ -35,9 +35,10 @@ private:
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_cursorEntry = nullptr;
     std::unique_ptr<ScintillaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;
-    // 编辑器动作命令（对位 VSCode editor.action.toggleWordWrap / actions.find）。
+    // 编辑器动作命令（对位 VSCode editor.action.toggleWordWrap / actions.find / editor.action.startFindReplaceAction）。
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_wordWrapCommand;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_findCommand;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_findReplaceCommand;
 };
 
 } // namespace nextpilot::plotscope::scintillaeditor
