@@ -25,6 +25,7 @@ namespace nextpilot::plotscope::contrib::data {
 using nextpilot::plotscope::data::DataService;
 using nextpilot::plotscope::data::dataService;
 using nextpilot::plotscope::foundation::Result;
+namespace progress = nextpilot::plotscope::progress;
 
 namespace {
 
@@ -121,7 +122,19 @@ void DataLoadContribution::registerCommands()
             m_statusbar->updateEntry(QStringLiteral("data.load.progress"), QStringLiteral("加载中…"));
             QCoreApplication::processEvents(); // 让阻塞摄取前的"加载中"有机会绘制
         }
-        const int id = loadAndOpen(dataService(), m_editors, path, format);
+        // 对位 VSCode：长任务经 IProgressService.withProgress 承载进度语义
+        // （progress.ts:21/25）。task 内 report 两步：摄取开始、表格打开完成。
+        // 返回 R 与基准 withProgress<R> 一致；statusbar 文案是其可见投影。
+        progress::IProgressOptions progressOpts;
+        progressOpts.location = progress::ProgressLocation::Notification;
+        progressOpts.title = QStringLiteral("加载数据").toStdString();
+        progressOpts.total = 2;
+        const int id = m_progress.withProgress<int>(progressOpts, [&](progress::IProgress<> &p) -> int {
+            p.report(progress::IProgressStep{1, 2});
+            const int loaded = loadAndOpen(dataService(), m_editors, path, format);
+            p.report(progress::IProgressStep{1, 2});
+            return loaded;
+        });
         if (id != dataset::kInvalidDataset && m_commands)
         {
             // 加载成功记入最近文件（data.recent 命令读写同一处，不复制 QSettings key）。

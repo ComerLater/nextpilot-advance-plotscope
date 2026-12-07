@@ -16,6 +16,7 @@
 #include "platform/uriIdentity/common/uriIdentity.h"
 
 #include <QHash>
+#include <QTemporaryFile>
 
 #include <memory>
 #include <string>
@@ -90,8 +91,8 @@ TEST_CASE("contracts: ReferenceCollection 首份创建/末份销毁/幂等")
     auto r1 = c.acquire(QStringLiteral("k").toStdString());
     auto r2 = c.acquire(QStringLiteral("k").toStdString());
     CHECK(c.created == 1);
-    r1->object().v = 7;
-    CHECK(r2->object().v == 7); // 同一对象
+    r1->object()->v = 7;
+    CHECK(r2->object()->v == 7); // 同一对象
     CHECK(c.destroyed == 0);
     r1->dispose();
     r1->dispose(); // 幂等
@@ -266,6 +267,39 @@ TEST_CASE("contracts: IFileService 按 scheme 解析 provider")
     CHECK_FALSE(svc.canHandleResource(u));
 }
 
+TEST_CASE("contracts: FileService 默认 file: provider 真实 stat/readFile")
+{
+    // 对位基准 DiskFileSystemProvider：FileService 默认注册 file: 本地 provider，
+    // 不再只有接口空壳。用临时文件实证 stat/readFile/canHandleResource。
+    files::FileService svc;
+    auto fileUri = [](const QString &path) { return foundation::URI(QStringLiteral("file"), {}, path); };
+
+    QTemporaryFile tmp;
+    REQUIRE(tmp.open());
+    tmp.write("hello-provider");
+    tmp.flush();
+    const QString path = tmp.fileName();
+
+    const auto u = fileUri(path);
+    CHECK(svc.hasProvider(u)); // 默认 file: provider 已注册
+    CHECK(svc.canHandleResource(u));
+    CHECK(svc.hasCapability(u, files::FileSystemProviderCapabilities::PathCaseSensitive));
+
+    files::IStat st;
+    REQUIRE(svc.resolve(u, st));
+    CHECK(st.type == files::FileType::File);
+    CHECK(st.size == 14);
+
+    QByteArray content;
+    REQUIRE(svc.readFile(u, content));
+    CHECK(content == QByteArray("hello-provider"));
+
+    // 不存在的路径：stat/readFile 失败但不崩溃。
+    const auto missing = fileUri(path + QStringLiteral(".missing"));
+    CHECK_FALSE(svc.resolve(missing, st));
+    CHECK_FALSE(svc.readFile(missing, content));
+}
+
 namespace {
 
 // 对位基准组合形态：ReferenceCollection<Promise<T>> + AsyncReferenceCollection<T> 包装。
@@ -287,7 +321,7 @@ struct AsyncCollection final
 
     base::AsyncReferenceCollection<Foo> async{collection};
 
-    std::unique_ptr<base::IAsyncReference<Foo>> acquire(const std::string &key) { return async.acquire(key); }
+    std::unique_ptr<base::IReference<Foo>> acquire(const std::string &key) { return async.acquire(key); }
 
     int &destroyedRef() { return collection.destroyed; }
 

@@ -136,7 +136,7 @@ DatasetTextModelService::registerTextModelContentProvider(const QString &scheme,
     });
 }
 
-std::unique_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>
+std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
 DatasetTextModelService::createModelReference(const foundation::URI &resource)
 {
     // 对位 textModelResolverService.ts:249：先规范 URI 再进引用集合。
@@ -144,7 +144,7 @@ DatasetTextModelService::createModelReference(const foundation::URI &resource)
     return m_asyncCollection->acquire(canonical.toString().toStdString());
 }
 
-std::unique_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>
+std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
 DatasetTextModelService::createSyntheticDocument(const QString &value, const QString &languageId)
 {
     Q_UNUSED(languageId);
@@ -274,6 +274,23 @@ editor::ITextModel *DatasetTextModelContentProvider::provideTextContent(const fo
 } // namespace nextpilot::plotscope::dataset
 
 namespace {
+
+// 对位 VSCode `registerSingleton(IFileService, FileService)`（fileService.ts）。
+// 提供 file: 本地 DiskFileSystemProvider，供 ITextModelService 注入做能力探测。
+struct FileServiceRegistrar
+{
+    FileServiceRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        instantiation::registerSingleton(files::kFileService,
+                                         instantiation::SyncDescriptor<files::IFileService>(
+                                             [](const instantiation::ServicesAccessor &) {
+                                                 return std::make_unique<files::FileService>().release();
+                                             },
+                                             true));
+    }
+};
+[[maybe_unused]] const FileServiceRegistrar g_fileServiceRegistered;
 
 // 对位 VSCode `registerSingleton(ITextModelService, TextModelResolverService, Delayed)`
 // （textModelResolverService.ts:275）。静态注册 TU，构造函数 noexcept 满足 LLVM 23

@@ -2,14 +2,15 @@
 
 // 对位 VSCode base/common/lifecycle.ts:714 AsyncReferenceCollection<T> 与
 // Promise<T> 的两条终态路径。C++ 无语言级 Promise，这里用"借条 + 两个事件"承载：
-//   - acquire() 立刻返回 IAsyncReference，object() 未解析时为 nullptr；
+//   - acquire() 立刻返回 IReference，object() 未解析时为 nullptr；
 //   - onDidResolve 只发一次，携带真正的 object；
 //   - onDidReject 只发一次，携带失败/取消原因；
 //   - dispose() 未解析=取消等待（发 reject），已解析=归还引用（引用计数减一）。
 //
-// 为什么不在 lifecycle.h 里定义：event.h 已 include lifecycle.h，反向 include 会成环。
-// 按 C++ 语言差异拆同目录头文件，契约与方法名仍逐字对齐基准。
-// 对位基准的 late `.then()` 语义：已 settle 后再订阅，事件立即重放一次。
+// 借条接口只有一个 IReference<T>（lifecycle.h），同步 ReferenceCollection 与异步
+// AsyncReferenceCollection 共用它——对位基准两处 acquire() 都返回 IReference<T>
+// （lifecycle.ts:690/723），差异只在 T 是否为 Promise。事件化是 C++ 承载 Promise
+// 的语言差异，已在对齐文档登记。
 
 #include "base/common/event.h"
 #include "base/common/lifecycle.h"
@@ -21,28 +22,6 @@
 #include <utility>
 
 namespace nextpilot::plotscope::base {
-
-// 事件载荷：对位 Promise fulfilled 的 resolve value。
-template <typename T> struct AsyncResolvedEvent
-{
-    T *object = nullptr;
-};
-
-// 对位 AsyncReferenceCollection 返回的 IReference 包装。
-template <typename T> class IAsyncReference
-{
-public:
-    virtual ~IAsyncReference() = default;
-
-    // 未解析时为空；onDidResolve 之后指向对象。
-    virtual T *object() = 0;
-
-    virtual foundation::Event<AsyncResolvedEvent<T>> onDidResolve() const = 0;
-    virtual foundation::Event<QString> onDidReject() const = 0;
-
-    // 幂等。未解析时取消等待，已解析时归还引用。
-    virtual void dispose() = 0;
-};
 
 // 每个 key 一份的延迟值：持有对象所有权 + 两个终态事件。
 // 对位 ReferenceCollection<Promise<T>> 中的 Promise 格。
@@ -79,9 +58,10 @@ private:
     foundation::Emitter<QString> m_rejected;
 };
 
-// 具体借条：持有一份 ReferenceCollection 引用；转发 Deferred 的两个终态事件，
-// 失败时自动归还引用（对位基准 AsyncReferenceCollection.acquire 的 catch 分支）。
-template <typename T> class AsyncReference final : public IAsyncReference<T>
+// 异步借条：对位基准 AsyncReferenceCollection.acquire() 在 await 成功后返回的
+// IReference<T>。持有一份同步 ReferenceCollection 引用；转发 Deferred 的两个终态
+// 事件，失败时自动归还引用（对位基准 acquire 的 catch 分支）。
+template <typename T> class AsyncReference final : public IReference<T>
 {
 public:
     using ResolveListener = typename foundation::EventType<AsyncResolvedEvent<T>>::Listener;
@@ -89,9 +69,9 @@ public:
 
     explicit AsyncReference(std::unique_ptr<IReference<Deferred<T>>> ref) : m_ref(std::move(ref))
     {
-        if (!m_ref)
+        if (!m_ref || !m_ref->object())
             return;
-        Deferred<T> &deferred = m_ref->object();
+        Deferred<T> &deferred = *m_ref->object();
         m_resolveSub = deferred.onDidResolve()([this](const AsyncResolvedEvent<T> &e) { acceptResolved(e); });
         m_rejectSub = deferred.onDidReject()([this](const QString &reason) { acceptRejected(reason); });
         // 对位已 settled 的 Promise 上 .then()：晚订阅也立即拿到结果。
@@ -191,7 +171,7 @@ template <typename T> class AsyncReferenceCollection
 public:
     explicit AsyncReferenceCollection(ReferenceCollection<Deferred<T>> &collection) : m_collection(collection) {}
 
-    std::unique_ptr<IAsyncReference<T>> acquire(const std::string &key)
+    std::unique_ptr<IReference<T>> acquire(const std::string &key)
     {
         auto ref = m_collection.acquire(key);
         return std::make_unique<AsyncReference<T>>(std::move(ref));

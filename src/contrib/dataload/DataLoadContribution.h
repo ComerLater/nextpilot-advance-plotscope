@@ -7,6 +7,7 @@
 // 不复活老 host/DataLoadHandler 的 Intent/AppContext 通路。
 
 #include "base/common/lifecycle.h"
+#include "platform/progress/common/progress.h"
 #include "workbench/common/contributions.h"
 
 #include <QVector>
@@ -48,6 +49,9 @@ private:
     nextpilot::plotscope::workbench::IEditorService *m_editors = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_progressEntry = nullptr;
+    // 对位基准 data.load 用 @IProgressService.withProgress 承载长任务进度；
+    // 本仓 withProgress 是模板方法（C++ 模板不能虚），故以值成员持有并直接调用。
+    nextpilot::plotscope::progress::IProgressService m_progress;
     QVector<std::shared_ptr<nextpilot::plotscope::base::IDisposable>> m_disposables;
     bool m_registered = false;
 };

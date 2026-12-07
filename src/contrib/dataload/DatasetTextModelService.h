@@ -59,9 +59,9 @@ public:
     explicit DatasetTextModelService(files::IFileService *fileService = nullptr);
     ~DatasetTextModelService() override;
 
-    std::unique_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>
+    std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
     createModelReference(const foundation::URI &resource) override;
-    std::unique_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>
+    std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
     createSyntheticDocument(const QString &value, const QString &languageId) override;
     std::unique_ptr<base::IDisposable>
     registerTextModelContentProvider(const QString &scheme, editor::ITextModelContentProvider *provider) override;

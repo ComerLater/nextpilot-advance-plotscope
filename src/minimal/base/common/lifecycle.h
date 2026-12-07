@@ -12,6 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
+class QString;
+
 namespace nextpilot::plotscope::base {
 
 // 对位基准 lifecycle.ts:312 IDisposable。
@@ -169,23 +171,45 @@ private:
     DisposableStore m_store;
 };
 
-// 对位基准 lifecycle.ts:682 IReference<T> extends IDisposable：引用句柄。
-// .object 指向被引用对象，dispose() 归还一次引用（幂等，由 ReferenceCollection 保证）。
+// 对位基准 Promise fulfilled 的 resolve value：事件载荷。
+// C++ 无语言级 Promise，基准 resolve(value) 以事件载荷承载（见 asyncReference.h）。
+template <typename T> struct AsyncResolvedEvent
+{
+    T *object = nullptr;
+};
+
+// 对位基准 lifecycle.ts:682 IReference<T> extends IDisposable：唯一借条接口。
+// 基准 acquire() 返回 IReference<T>（ReferenceCollection<Promise<T>> 展开后仍是它），
+// 故同步/异步两条路径共用本接口，不另设名字：
+//   - 基准 readonly object: T → C++ T*（异步未解析时为空，属已登记的 Promise 展开差异）；
+//   - onDidResolve/onDidReject 承载基准 Promise 两条终态，是 C++ 事件化差异。
+// 事件签名与 foundation::Event 结构同构（Event<T> = 同形 std::function），在此以
+// 等价 std::function 写出，避免 lifecycle.h ↔ event.h 的 include 环。
 // 与基准一致：调用方拿到 reference 后借 object，用完 dispose，不得直接持有对象所有权。
 template <typename T> class IReference
 {
 public:
     virtual ~IReference() = default;
-    virtual T &object() = 0;
-    virtual const T &object() const = 0;
+    // 未解析时为空（异步）；同步引用构造即就绪，始终非空。
+    virtual T *object() = 0;
+
+    using ResolveListener = std::function<void(const AsyncResolvedEvent<T> &)>;
+    using RejectListener = std::function<void(const QString &)>;
+    virtual std::function<std::unique_ptr<IDisposable>(ResolveListener)> onDidResolve() const = 0;
+    virtual std::function<std::unique_ptr<IDisposable>(RejectListener)> onDidReject() const = 0;
+
+    // 幂等。未解析时取消等待，已解析时归还引用。
     virtual void dispose() = 0;
 };
 
-// 具体引用句柄：持 shared_ptr<State> 做一次归还，允许多份 reference 并存。
+// 同步引用句柄：对位基准 ReferenceCollection<T>.acquire() 返回的 IReference<T>。
+// 构造即就绪，故 onDidResolve 晚订阅也立即重放一次，onDidReject 永不触发。
 template <typename T> class Reference final : public IReference<T>
 {
 public:
     using ReleaseFn = std::function<void()>;
+    using ResolveListener = typename IReference<T>::ResolveListener;
+    using RejectListener = typename IReference<T>::RejectListener;
     Reference(T *object, ReleaseFn release) : m_object(object), m_release(std::move(release)) {}
     ~Reference() override
     {
@@ -195,8 +219,22 @@ public:
     Reference(const Reference &) = delete;
     Reference &operator=(const Reference &) = delete;
 
-    T &object() override { return *m_object; }
-    const T &object() const override { return *m_object; }
+    T *object() override { return m_object; }
+
+    std::function<std::unique_ptr<IDisposable>(ResolveListener)> onDidResolve() const override
+    {
+        return [this](ResolveListener listener) -> std::unique_ptr<IDisposable> {
+            if (listener)
+                listener(AsyncResolvedEvent<T>{m_object});
+            return toDisposable([] {});
+        };
+    }
+
+    std::function<std::unique_ptr<IDisposable>(RejectListener)> onDidReject() const override
+    {
+        return [](RejectListener) -> std::unique_ptr<IDisposable> { return toDisposable([] {}); };
+    }
+
     void dispose() override
     {
         if (m_release)

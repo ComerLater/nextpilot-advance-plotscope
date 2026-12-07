@@ -13,6 +13,7 @@
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QHash>
 #include <QFileInfo>
@@ -116,12 +117,62 @@ public:
     virtual bool readFile(const foundation::URI &resource, QByteArray &out) const = 0;
 };
 
+// 对位基准 DiskFileSystemProvider（platform/files/common/diskFileSystemProvider.ts）：
+// file: scheme 的本地磁盘提供者，QFileInfo/QDir/QFile 承载 stat/readdir/readFile。
+// 让 IFileSystemProvider 契约有真实实现与消费端，而非只有接口空壳。
+class DiskFileSystemProvider final : public IFileSystemProvider
+{
+public:
+    FileSystemProviderCapabilities capabilities() const override
+    {
+        // 本地 POSIX 文件系统大小写敏感（对位基准 Unix DiskFileSystemProvider）。
+        return FileSystemProviderCapabilities::PathCaseSensitive;
+    }
+
+    bool stat(const foundation::URI &resource, IStat &out) const override
+    {
+        const QFileInfo info(resource.path());
+        if (!info.exists())
+            return false;
+        out.type = info.isDir() ? FileType::Directory : (info.isSymLink() ? FileType::SymbolicLink : FileType::File);
+        out.size = static_cast<quint64>(info.size());
+        out.mtime = static_cast<quint64>(info.lastModified().toMSecsSinceEpoch());
+        return true;
+    }
+
+    bool readFile(const foundation::URI &resource, foundation::CancellationToken &token, QByteArray &out) const override
+    {
+        (void)token; // 本地同步读一次完成，无中途取消点（对位基准 token 可选）
+        QFile file(resource.path());
+        if (!file.open(QIODevice::ReadOnly))
+            return false;
+        out = file.readAll();
+        return true;
+    }
+
+    bool readdir(const foundation::URI &resource, QVector<QPair<QString, FileType>> &out) const override
+    {
+        const QDir dir(resource.path());
+        if (!dir.exists())
+            return false;
+        for (const QFileInfo &info : dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries))
+        {
+            const FileType type =
+                info.isDir() ? FileType::Directory : (info.isSymLink() ? FileType::SymbolicLink : FileType::File);
+            out.append(qMakePair(info.fileName(), type));
+        }
+        return true;
+    }
+};
+
 // 对位基准 FileService（platform/files/common/fileService.ts）：按 scheme 注册 provider。
-// 本仓默认带一个 file: 本地 provider（QFileInfo/QFile），供 canHandleResource/stat 探测；
+// 本仓默认带一个 file: 本地 provider（DiskFileSystemProvider），供 canHandleResource/stat 探测；
 // 大文件绝不经 readFile 全量进 C++——数据集摄取仍走 Rust 流式路径。
 class FileService final : public IFileService
 {
 public:
+    FileService() { registerProvider(QStringLiteral("file"), &m_diskProvider); }
+
     std::unique_ptr<base::IDisposable> registerProvider(const QString &scheme, IFileSystemProvider *provider) override
     {
         if (scheme.isEmpty() || !provider)
@@ -168,6 +219,7 @@ public:
     }
 
 private:
+    DiskFileSystemProvider m_diskProvider; // 默认 file: provider（对位基准 DiskFileSystemProvider）
     QHash<QString, IFileSystemProvider *> m_providers;
 };
 

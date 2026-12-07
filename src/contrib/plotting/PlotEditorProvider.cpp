@@ -66,7 +66,7 @@ PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelServi
 
         // 资源还没打开：provider 持有借条（否则析构=取消等待），下一轮事件循环重渲染。
         PlotEditorProvider::HeldReference held;
-        held.reference = std::shared_ptr<base::IAsyncReference<editor::IResolvedTextEditorModel>>(ticket.release());
+        held.reference = std::shared_ptr<base::IReference<editor::IResolvedTextEditorModel>>(ticket.release());
         held.subscription = held.reference->onDidResolve()(
             [widget](const base::AsyncResolvedEvent<editor::IResolvedTextEditorModel> &) {
                 if (!widget.isNull())

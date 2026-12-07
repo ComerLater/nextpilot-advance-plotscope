@@ -1,7 +1,7 @@
 #pragma once
 
 // 对位 VSCode editor/common/services/resolverService.ts：ITextModelService 三件套。
-// C++ 承载：基准 Promise<IReference<T>> → base::IAsyncReference<T> 借条（未解析
+// C++ 承载：基准 Promise<IReference<T>> → base::IReference<T> 借条（未解析
 // object() 为空，onDidResolve/onDidReject 两条终态事件，dispose 取消或归还引用）；
 // ITextEditorModel 继承 platform/editor/common/editor.h 的 IResolvableEditorModel。
 // 方法名逐字对齐基准。
@@ -77,12 +77,12 @@ public:
 
     // 对位基准 createModelReference(resource): Promise<IReference<IResolvedTextEditorModel>>。
     // C++ 借条：object() 在 resolve 前为 nullptr，onDidResolve/onDidReject 两条终态事件。
-    virtual std::unique_ptr<base::IAsyncReference<IResolvedTextEditorModel>>
+    virtual std::unique_ptr<base::IReference<IResolvedTextEditorModel>>
     createModelReference(const foundation::URI &resource) = 0;
 
     // 对位基准 createSyntheticDocument(value, languageSelection, ...)：内存文档。
     // C++ 承载：value 为初始文本，languageId 可空。
-    virtual std::unique_ptr<base::IAsyncReference<IResolvedTextEditorModel>>
+    virtual std::unique_ptr<base::IReference<IResolvedTextEditorModel>>
     createSyntheticDocument(const QString &value, const QString &languageId) = 0;
 
     // 对位基准 registerTextModelContentProvider(scheme, provider): IDisposable。

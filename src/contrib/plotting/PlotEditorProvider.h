@@ -51,8 +51,7 @@ public:
     // provider 持有的借条 + 事件退订句柄（未解析时不能让借条析构）。
     struct HeldReference
     {
-        std::shared_ptr<
-            nextpilot::plotscope::base::IAsyncReference<nextpilot::plotscope::editor::IResolvedTextEditorModel>>
+        std::shared_ptr<nextpilot::plotscope::base::IReference<nextpilot::plotscope::editor::IResolvedTextEditorModel>>
             reference;
         std::unique_ptr<nextpilot::plotscope::base::IDisposable> subscription;
     };
