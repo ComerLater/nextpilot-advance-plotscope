@@ -23,6 +23,19 @@ target_include_directories(ps_cli_core PUBLIC
 target_link_libraries(ps_cli_core PUBLIC ps_contributions Qt6::Core)
 target_compile_features(ps_cli_core PUBLIC cxx_std_17)
 
+# ps_headless_services —— headless command 入口的纯 Core service 装配（initHeadlessServices）。
+# 独立成库：只有带 contrib 的 CLI/产品目标链它（它们已链 commands/log/environment/workspace 等 service 库）；
+# 零业务壳 plotscope-minimal(-cli) 不链，保持链接面纯净。与 GUI 的 registerWorkbenchServices 分开，
+# 避免把 Statusbar/Theme/Workbench 等 GUI 符号拖进 headless 入口。
+add_library(ps_headless_services STATIC
+    ${CMAKE_SOURCE_DIR}/src/minimal/workbench/workbench.services.main.cpp
+)
+target_include_directories(ps_headless_services PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
+target_link_libraries(ps_headless_services PUBLIC
+    ps_foundation ps_instantiation ps_contributions
+    Qt6::Core)
+target_compile_features(ps_headless_services PUBLIC cxx_std_17)
+
 # ps_add_cli_target —— 两个 headless CLI 产物共用同一份 cli.cpp 入口，
 # 只靠 PS_PRODUCT_NAME 区分身份；contrib 差异由调用方追加链接。
 # 用 CMAKE_SOURCE_DIR 绝对定位（function 内 CMAKE_CURRENT_LIST_DIR 指向调用处，不能用）。

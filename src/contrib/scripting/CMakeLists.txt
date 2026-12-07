@@ -11,6 +11,7 @@ endif()
 add_library(ps_contrib_scripting OBJECT
     ScriptDebugContribution.cpp
     ScriptDebugContribution.h
+    ScriptCliContribution.cpp
     LuaEngine.cpp
     LuaEngine.h
 )

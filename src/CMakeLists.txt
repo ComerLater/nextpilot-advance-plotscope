@@ -328,7 +328,7 @@ if(TARGET ps_contrib_scripting)
     add_executable(plotscope ${CMAKE_CURRENT_SOURCE_DIR}/minimal/code/electron-browser/workbench/workbench.cpp)
     # ps_parsers_builtin 是 OBJECT 库：内置解析器的 PS_REGISTER_PARSER 自注册 TU
     # 必须显式链进最终二进制（OBJECT 库经另一 OBJECT 库传递不会自动进 exe）。
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_contrib_mcp ps_parsers_builtin ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataset ps_contrib_mcp ps_parsers_builtin ps_headless_services ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。
@@ -345,7 +345,7 @@ if(TARGET ps_contrib_scripting)
     ps_add_cli_target(plotscope-cli plotscope-cli)
     # contrib OBJECT 库的编辑器实现依赖 Widgets 符号，故补链 Qt6::Widgets/Gui；
     # 入口仍是 QCoreApplication，不建窗口——链接面带 Widgets ≠ 运行时起 GUI。
-    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset ps_parsers_builtin Qt6::Widgets Qt6::Gui)
+    target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataset ps_parsers_builtin ps_headless_services Qt6::Widgets Qt6::Gui)
     add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
     add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
     add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)
@@ -356,6 +356,10 @@ if(TARGET ps_contrib_scripting)
     add_test(NAME plotscope-cli_plot_types COMMAND plotscope-cli --plot-types)
     set_tests_properties(plotscope-cli_plot_types PROPERTIES
         PASS_REGULAR_EXPRESSION "timeseries")
+    # --script：headless 装配壳服务 + Starting 贡献，脚本内 app.call 走 command 能力面。
+    add_test(NAME plotscope-cli_script COMMAND plotscope-cli --script ${CMAKE_SOURCE_DIR}/tests/cli_script_demo.lua)
+    set_tests_properties(plotscope-cli_script PROPERTIES
+        PASS_REGULAR_EXPRESSION "cli script ok: dataset id")
 endif()
 # 空工作台独立产物：只链 ps_workbench_browser + libs + Qt，零模块（PS_BUILD_MINIMAL 默认 ON）。
 # 装配层工具 / 基准产物（可链模块与工具箱）——工作台模式下业务模块不存在，bench 无从链接，
