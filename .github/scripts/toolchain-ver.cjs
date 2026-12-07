@@ -3,9 +3,10 @@
 //
 // 用法：node .github/scripts/toolchain-ver.cjs <qt|cmake|ninja|ccache|python|rust|actionlint>
 //
-// 取值来源：
-//   - qt / cmake / ninja / ccache / python / actionlint → 仓库根 toolchain.json 的 toolchains.<name>.require
-//   - rust → src/contrib/dataset/kernel/rust-toolchain.toml 的 channel（cargo 直读的同一份文件）
+// 取值来源（两者的路径都只在 toolchain.json 里声明一次，本脚本不另立第二份口径）：
+//   - qt / cmake / ninja / ccache / python / actionlint → toolchains.<name>.require
+//   - rust → 读 toolchains.rust.channel_from 指向的 rust-toolchain.toml 的 channel
+//     （cargo 直读的同一份文件，rustup 的原生入口）
 //
 // 输出裸版本（不带比较运算符），便于直接喂给 install-qt-action / dtolnay-rust-toolchain。
 // 遇到 ">=x" 这类门禁表达式时脚本拒绝输出，避免把区间当成可安装的具体版本。
@@ -26,8 +27,19 @@ function fail(message) {
     process.exit(1);
 }
 
+function readManifest() {
+    const file = path.join(ROOT, 'toolchain.json');
+    if (!fs.existsSync(file)) fail(`缺 ${file}`);
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
 function readRustChannel() {
-    const file = path.join(ROOT, 'src', 'contrib', 'dataset', 'common', 'dataset', 'kernel', 'rust-toolchain.toml');
+    const manifest = readManifest();
+    const entry = manifest.toolchains && manifest.toolchains.rust;
+    // 清单里没有 rust 的 channel_from 就不知道该读哪份 rust-toolchain.toml：
+    // 宁可报错，也不要退回一个写死的路径（搬家一次就会静默读空）。
+    if (!entry || !entry.channel_from) fail('toolchain.json 缺 toolchains.rust.channel_from');
+    const file = path.join(ROOT, entry.channel_from);
     if (!fs.existsSync(file)) fail(`缺 ${file}`);
     const match = fs.readFileSync(file, 'utf8').match(/^\s*channel\s*=\s*"([^"]+)"/m);
     if (!match) fail('rust-toolchain.toml 缺 channel = "..."');
@@ -35,9 +47,7 @@ function readRustChannel() {
 }
 
 function readToolchain(key) {
-    const file = path.join(ROOT, 'toolchain.json');
-    if (!fs.existsSync(file)) fail(`缺 ${file}`);
-    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const manifest = readManifest();
     const entry = manifest.toolchains && manifest.toolchains[key];
     if (!entry || !entry.require) fail(`toolchain.json 缺 toolchains.${key}.require`);
     return entry.require;
