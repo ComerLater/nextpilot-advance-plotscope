@@ -15,6 +15,10 @@
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/search/common/searchService.h"
+#include "workbench/services/lifecycle/common/lifecycle.h"
+#include "platform/progress/common/progress.h"
+#include "platform/instantiation/common/instantiationService.h"
+#include "platform/instantiation/common/extensions.h"
 #include "workbench/contrib/debug/browser/debugService.h"
 
 #include <QApplication>
@@ -33,6 +37,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
@@ -403,13 +408,77 @@ int main(int argc, char *argv[])
         debug.stopSession();
         CHECK(debug.state() == State::Inactive);
 
-        // ISearchService 骨架：schemeHasFileSearchProvider + textSearch 占位返回空。
+        // ISearchService：schemeHasFileSearchProvider + 空 pattern 文本搜索返回空。
         SearchService &search = SearchService::instance();
         CHECK(search.schemeHasFileSearchProvider(QStringLiteral("file")));
         CHECK(!search.schemeHasFileSearchProvider(QStringLiteral("git")));
         ISearchQuery textQuery;
         textQuery.type = QueryType::Text;
-        CHECK(search.textSearch(textQuery).results.isEmpty()); // 骨架占位，待 lua 文本引擎接入
+        CHECK(search.textSearch(textQuery).results.isEmpty()); // 空 pattern 无命中
+    }
+
+    // === 1:1 契约修复验收：空壳契约接上真实消费端 ===
+    {
+        // (1) ConfigurationRegistry 有真实生产消费端：ConfigSpecs 构造期登记内置声明，
+        //     configurations() 从 registry 读回（单一事实源，非接口空壳）。
+        auto &registry = ConfigurationRegistry::instance();
+        CHECK(!registry.getConfigurations().isEmpty());
+        CHECK(!registry.getConfigurationProperties().isEmpty());
+
+        // (2) ISearchResultProvider 有真实实现+注册+消费：本地 provider 注册进 SearchService，
+        //     textSearch 对真实文件做逐行匹配并产出带行号的命中。
+        const QString searchDir = QDir::tempPath() + QStringLiteral("/ps-search-provider-test");
+        QDir().mkpath(searchDir);
+        const QString hitFile = searchDir + QStringLiteral("/needle.txt");
+        {
+            QFile f(hitFile);
+            f.open(QIODevice::WriteOnly | QIODevice::Text);
+            f.write("alpha\nPS_NEEDLE_TOKEN beta\n");
+        }
+        ISearchQuery q;
+        q.type = QueryType::Text;
+        q.folderQueries = {searchDir};
+        q.contentPattern.pattern = QStringLiteral("PS_NEEDLE_TOKEN");
+        q.contentPattern.isCaseSensitive = true;
+        const ISearchComplete hits = SearchService::instance().textSearch(q);
+        CHECK(hits.results.size() == 1);
+        if (!hits.results.isEmpty())
+        {
+            CHECK(hits.results.first().lineNumber == 2);
+            CHECK(hits.results.first().previewText.contains(QStringLiteral("PS_NEEDLE_TOKEN")));
+        }
+        QFile::remove(hitFile);
+        QDir().rmdir(searchDir);
+
+        // (3) IProgressService / ILifecycleService 经 registerSingleton 由服务定位器取用
+        //     （对位基准 @IProgressService / @ILifecycleService 注入）。
+        auto collection = std::make_shared<instantiation::ServiceCollection>();
+        for (const auto &descriptor : instantiation::getSingletonServiceDescriptors())
+            descriptor.insert(*collection);
+        instantiation::InstantiationService services(collection);
+        auto *progress = services.accessor().get(instantiation::kProgressService);
+        CHECK(progress != nullptr);
+        auto *lifecycle = services.accessor().get(instantiation::kLifecycleService);
+        CHECK(lifecycle != nullptr);
+        if (progress)
+        {
+            progress::IProgressOptions opts;
+            opts.total = 3;
+            const int r = progress->withProgress<int>(opts, [](progress::IProgress<> &p) {
+                p.report(progress::IProgressStep{1, 3});
+                return 7;
+            });
+            CHECK(r == 7);
+        }
+        if (lifecycle)
+        {
+            bool notified = false;
+            auto sub = lifecycle->onWillShutdown()([&notified] { notified = true; });
+            lifecycle->shutdown();
+            CHECK(notified);
+            CHECK(lifecycle->willShutdown());
+            sub->dispose();
+        }
     }
 
     fprintf(stdout, "[ok] minimal 壳服务、设置页签与 settings 落盘恢复均就位\n");

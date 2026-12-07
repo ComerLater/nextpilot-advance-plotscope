@@ -5,6 +5,7 @@
 #include "workbench/contrib/debug/browser/debugService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
+#include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/services/themes/browser/workbenchThemeService.h"
 #include "workbench/services/views/common/viewsService.h"
 #include "workbench.h"
@@ -254,6 +255,13 @@ void Workbench::startup()
     m_workspaceService = accessor.get(Extensions::WorkspaceService);
     m_notificationService = accessor.get(Extensions::NotificationService);
     m_dialogService = accessor.get(Extensions::DialogService);
+    // 关闭生命周期：取服务并订阅 onWillShutdown → saveState（对位基准
+    // onWillShutdown 里 flush storage/settings）。closeEvent 统一经 shutdown() 触发。
+    m_lifecycleService = accessor.get(instantiation::kLifecycleService);
+    if (m_lifecycleService && m_lifecycleService->onWillShutdown())
+    {
+        m_lifecycleSubscription = m_lifecycleService->onWillShutdown()([this] { saveState(); });
+    }
     // 注入真实模态对话框渲染器（VSCode browser 层对话框展示对位）：GUI 有 Widgets，
     // 订阅 DialogService.onWillShowDialog，把 model 的对话框弹成 QMessageBox/QInputDialog。
     if (auto *concreteDialogService = dynamic_cast<dialogs::DialogService *>(m_dialogService))
@@ -723,9 +731,13 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
 void Workbench::closeEvent(QCloseEvent *event)
 {
-    // 关闭路径统一落盘运行态：storage flush + settings flush（对位官方 onWillShutdown 的
-    // 存储 flush 位置）。不再写 session 快照文件——VSCode 没有那种单一 hub 文件。
-    saveState();
+    // 关闭路径经 ILifecycleService.shutdown() 触发 onWillShutdown（订阅者=saveState，
+    // 对位官方 onWillShutdown 的 storage/settings flush 位置）。无服务时（bare headless）
+    // 直接落盘兜底。不再写 session 快照文件——VSCode 没有那种单一 hub 文件。
+    if (m_lifecycleService)
+        m_lifecycleService->shutdown();
+    else
+        saveState();
     QMainWindow::closeEvent(event);
 }
 

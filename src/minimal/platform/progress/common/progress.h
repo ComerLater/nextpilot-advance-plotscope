@@ -4,6 +4,8 @@
 // C++ 承载：基准 withProgress(options, task: Promise<R>) → 同步 task(cb) -> R，cb 报进度；
 // onDidCancel 保留为可选回调。方法/类型名逐字对齐基准，供 data.load 统一进度语义。
 
+#include "platform/instantiation/common/instantiation.h"
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -44,8 +46,14 @@ public:
     virtual void report(const IProgressStep &step) = 0;
 };
 
-// 对位基准 IProgressService（progress.ts:21）。
-// task 签名 (IProgress&)->R；onDidCancel 可选。C++ 同步返回 R。
+// 对位基准 IProgressService（progress.ts:21）；服务 id 对位
+// `createDecorator<IProgressService>('progressService')`（progress.ts:16）。
+// task 签名 (IProgress&)->R；onDidCancel 可选。C++ 同步返回 R（Promise→同步承载差异）。
+//
+// 1:1 要点：本仓把 IProgressService 做成真正可 DI 的服务接口（对位基准 @IProgressService
+// 注入），注册进 ServiceCollection 后由 accessor.get(kProgressService) 取用。因 C++ 模板
+// 成员不能虚，withProgress<R> 保留为非虚便利包装；创建进度报告器的职责下沉到纯虚
+// createReporter()，使接口可被具体服务实现、可被服务定位器持有。
 class IProgressService
 {
 public:
@@ -55,13 +63,17 @@ public:
     R withProgress(const IProgressOptions &options, const std::function<R(IProgress<> &)> &task,
                    const std::function<void()> &onDidCancel = {})
     {
-        ProgressReporter reporter(options);
+        std::unique_ptr<IProgress<>> reporter = createReporter(options);
         if (options.cancellable && onDidCancel)
-            reporter.setCancellationCallback(onDidCancel);
-        return task(reporter);
+            setCancellation(*reporter, onDidCancel);
+        return task(*reporter);
     }
 
-private:
+protected:
+    // 对位基准 withProgress 内部创建 IProgress 报告器的职责；由具体服务实现。
+    virtual std::unique_ptr<IProgress<>> createReporter(const IProgressOptions &options) = 0;
+    virtual void setCancellation(IProgress<> &, const std::function<void()> &) {}
+
     // 最小报告器：聚合进度步骤；本仓 statusbar 消费者读取 total/current。
     class ProgressReporter final : public IProgress<>
     {
@@ -89,4 +101,24 @@ private:
     };
 };
 
+// 对位基准 ProgressService（progress.ts:645 的默认 @IProgressService 实现）。
+class ProgressService final : public IProgressService
+{
+protected:
+    std::unique_ptr<IProgress<>> createReporter(const IProgressOptions &options) override
+    {
+        return std::make_unique<ProgressReporter>(options);
+    }
+    void setCancellation(IProgress<> &reporter, const std::function<void()> &onDidCancel) override
+    {
+        if (auto *r = dynamic_cast<ProgressReporter *>(&reporter))
+            r->setCancellationCallback(onDidCancel);
+    }
+};
+
 } // namespace nextpilot::plotscope::progress
+
+// 服务标识：对位基准 createDecorator<IProgressService>('progressService')（progress.ts:16）。
+namespace nextpilot::plotscope::instantiation {
+inline constexpr ServiceIdentifier<progress::IProgressService> kProgressService{"progressService"};
+} // namespace nextpilot::plotscope::instantiation

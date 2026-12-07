@@ -12,6 +12,7 @@
 //   - 基准 URI 以 QString 承载（C++ 语言差异），CancellationToken 以 QObject 信号/轮询承载，
 //     Promise 以同步返回承载（headless 可链）。
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -81,6 +82,16 @@ public:
     virtual ISearchComplete fileSearch(const ISearchQuery &query) = 0;
 };
 
+// 对位基准 FileSearchProvider / TextSearchProvider 的默认本地实现：对 folderQueries
+// 内的本地文件做枚举（fileSearch）与逐文件文本匹配（textSearch）。SearchService 构造时
+// 以 file scheme 注册，让 ISearchResultProvider 契约有真实实现+注册+消费端（非接口空壳）。
+class LocalSearchResultProvider final : public ISearchResultProvider
+{
+public:
+    ISearchComplete fileSearch(const ISearchQuery &query) override;
+    ISearchComplete textSearch(const ISearchQuery &query) override;
+};
+
 // 对位基准 ISearchService（search.ts:45）。C++ 承载：进程级单例 instance()
 // （同 markerService 惯例），Promise → 同步返回，Event → Qt 信号。
 class SearchService : public QObject
@@ -101,7 +112,12 @@ public:
     void clearCache(const QString &cacheKey);
 
 private:
-    SearchService() = default;
+    SearchService();
+
+    // 对位基准 SearchService 的 provider 注册表（scheme → (type → provider)）。
+    QHash<QString, QHash<int, ISearchResultProvider *>> m_providers;
+    // 无状态实现，const 的 fileSearch/textSearch 兜底路径需调用其非 const 契约方法。
+    mutable LocalSearchResultProvider m_localProvider;
 };
 
 } // namespace nextpilot::plotscope::workbench

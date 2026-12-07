@@ -82,6 +82,7 @@ DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor)
     m_commands = accessor.get(workbench::Extensions::CommandService);
     m_editors = accessor.get(workbench::Extensions::EditorService);
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
+    m_progress = accessor.get(instantiation::kProgressService);
 
     m_registered = true;
     registerCommands();
@@ -129,12 +130,17 @@ void DataLoadContribution::registerCommands()
         progressOpts.location = progress::ProgressLocation::Notification;
         progressOpts.title = QStringLiteral("加载数据").toStdString();
         progressOpts.total = 2;
-        const int id = m_progress.withProgress<int>(progressOpts, [&](progress::IProgress<> &p) -> int {
+        auto task = [&](progress::IProgress<> &p) -> int {
             p.report(progress::IProgressStep{1, 2});
             const int loaded = loadAndOpen(dataService(), m_editors, path, format);
             p.report(progress::IProgressStep{1, 2});
             return loaded;
-        });
+        };
+        // m_progress 由 accessor.get(kProgressService) 注入；headless 场景未注册时用
+        // 本地实现兜底，保证 data.load 仍可执行（对位基准服务的可选注入语义）。
+        progress::ProgressService fallback;
+        progress::IProgressService *progressService = m_progress ? m_progress : &fallback;
+        const int id = progressService->withProgress<int>(progressOpts, task);
         if (id != dataset::kInvalidDataset && m_commands)
         {
             // 加载成功记入最近文件（data.recent 命令读写同一处，不复制 QSettings key）。

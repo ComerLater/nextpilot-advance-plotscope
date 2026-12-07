@@ -1,4 +1,5 @@
 #include "platform/configuration/common/configurationService.h"
+#include "platform/configuration/common/configurationRegistry.h"
 
 #include <QDir>
 #include <QFile>
@@ -247,10 +248,18 @@ IConfigurationNode builtinSpec()
 ConfigurationService::ConfigurationService(nextpilot::plotscope::configuration::ConfigurationService &settings)
     : m_settings(settings), m_specs{builtinSpec()}
 {
+    // 对位基准 ConfigurationRegistry 是配置 schema 的唯一事实源；内置声明在构造期登记，
+    // 使 registry 获得真实生产消费端（设置页/诊断从 registry 读回，非接口空壳）。
+    ConfigurationRegistry::instance().registerConfigurations(m_specs, false);
 }
 
 QList<IConfigurationNode> ConfigurationService::configurations() const
 {
+    // 对位基准 settings 编辑器从 IConfigurationRegistry.getConfigurations() 枚举配置项。
+    const QList<IConfigurationNode> fromRegistry = ConfigurationRegistry::instance().getConfigurations();
+    if (!fromRegistry.isEmpty())
+        return fromRegistry;
+    // registry 未登记（bare headless）时回退本地声明面，保持行为不变。
     QList<IConfigurationNode> all = m_specs;
     for (const auto &specs : m_extensionSpecs)
         all.append(specs);
@@ -263,9 +272,16 @@ void ConfigurationService::declare(const QString &owner,
     if (owner.isEmpty() || specs.isEmpty())
         return;
     m_extensionSpecs.insert(owner, specs);
+    // 扩展声明同步进 registry（对位基准 configurationExtensionPoint 调 registry.registerConfigurations）。
+    ConfigurationRegistry::instance().registerConfigurations(specs, false);
 }
 
-void ConfigurationService::undeclare(const QString &owner) { m_extensionSpecs.remove(owner); }
+void ConfigurationService::undeclare(const QString &owner)
+{
+    if (m_extensionSpecs.contains(owner))
+        ConfigurationRegistry::instance().deregisterConfigurations(m_extensionSpecs.value(owner));
+    m_extensionSpecs.remove(owner);
+}
 
 // 对位基准 updateValue(key, value)：不指定 target 时，Undefined 清所有可写层（重置），
 // 否则写用户层（基准默认 target=USER）。

@@ -22,6 +22,8 @@
 #include "platform/log/common/logService.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
+#include "platform/progress/common/progress.h"
+#include "workbench/services/lifecycle/common/lifecycle.h"
 #include "platform/storage/common/storage.h"
 #include "platform/storage/common/storageService.h"
 #include "platform/telemetry/common/telemetry.h"
@@ -84,6 +86,18 @@ void registerWorkbenchServices()
     registerSingleton(Extensions::TelemetryService,
                       SyncDescriptor<telemetry::ITelemetryService>(
                           [](const ServicesAccessor &) { return new telemetry::NullTelemetryServiceShape(); }));
+
+    // 对位基准 `registerSingleton(IProgressService, ProgressService)`（progress.ts）：
+    // 进度服务作为 platform DI 服务注册，data.load 经 accessor.get(kProgressService) 取用。
+    registerSingleton(instantiation::kProgressService,
+                      SyncDescriptor<progress::IProgressService>(
+                          [](const ServicesAccessor &) { return new progress::ProgressService(); }));
+
+    // 对位基准 `registerSingleton(ILifecycleService, LifecycleService)`（lifecycleService.ts）：
+    // 关闭生命周期服务；workbench closeEvent 经它触发 onWillShutdown（落盘订阅者）。
+    registerSingleton(instantiation::kLifecycleService, SyncDescriptor<ILifecycleService>([](const ServicesAccessor &) {
+                          return new LifecycleService();
+                      }));
 
     // 视图注册三块各自独立登记（对位基准三个独立 registry/service，无聚合 facade）：
     //   ViewsRegistry        → 进程级单例 viewsRegistry()（`Registry.as<IViewsRegistry>`，不进 DI）

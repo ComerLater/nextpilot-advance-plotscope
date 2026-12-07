@@ -50,8 +50,8 @@ private:
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_progressEntry = nullptr;
     // 对位基准 data.load 用 @IProgressService.withProgress 承载长任务进度；
-    // 本仓 withProgress 是模板方法（C++ 模板不能虚），故以值成员持有并直接调用。
-    nextpilot::plotscope::progress::IProgressService m_progress;
+    // 1:1：经服务定位器 accessor.get(kProgressService) 注入，不再自持值成员。
+    nextpilot::plotscope::progress::IProgressService *m_progress = nullptr;
     QVector<std::shared_ptr<nextpilot::plotscope::base::IDisposable>> m_disposables;
     bool m_registered = false;
 };

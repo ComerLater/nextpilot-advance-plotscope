@@ -1,5 +1,13 @@
 #pragma once
 
+// 对位 VSCode workbench/services/lifecycle/common/lifecycle.ts：
+// ILifecycleService（@ILifecycleService，含 phase/onWillShutdown/onDidShutdown/shutdown）。
+// C++ 承载差异（§3.1）：Event<T> 用 foundation::Event，Promise 的 when() 以"已过阶段查询"
+// 同步承载；veto/reason 等浏览器层细节本仓不需要，不引入空壳面。
+
+#include "base/common/event.h"
+#include "platform/instantiation/common/instantiation.h"
+
 namespace nextpilot::plotscope::workbench {
 
 // 对位 VSCode `LifecyclePhase`：贡献按阶段初始化，数值即顺序。
@@ -29,4 +37,65 @@ constexpr LifecyclePhase toLifecyclePhase(WorkbenchPhase phase)
     return static_cast<LifecyclePhase>(static_cast<int>(phase));
 }
 
+// 对位基准 ILifecycleService（lifecycle.ts:232）：关闭生命周期契约。
+// onWillShutdown：关闭前通知（本仓订阅者=workbench 落盘 saveState，对位基准 onWillShutdown
+// 里的存储 flush）；onDidShutdown：关闭完成；shutdown() 触发 willShutdown 序列。
+// 注：基准 event 携带 WillShutdownEvent（reason/join/veto），C++ 承载裁剪为 Event<void>
+// （§3.1），本仓关闭无 veto/多窗口场景，无需事件参数。
+class ILifecycleService
+{
+public:
+    virtual ~ILifecycleService() = default;
+
+    virtual LifecyclePhase phase() const = 0;
+    virtual bool willShutdown() const = 0;
+
+    virtual foundation::Event<void> onWillShutdown() const = 0;
+    virtual foundation::Event<void> onDidShutdown() const = 0;
+
+    // 对位基准 when(phase): Promise<void>；C++ 以"阶段已到达"同步查询承载（§3.1）。
+    virtual bool hasReached(LifecyclePhase phase) const = 0;
+
+    // 对位基准 shutdown(reason): 触发 onWillShutdown → onDidShutdown。
+    virtual void shutdown() = 0;
+};
+
+// 对位基准 NativeLifecycleService / LifecycleService（browser/electron-sandbox 实现）。
+class LifecycleService final : public ILifecycleService
+{
+public:
+    LifecyclePhase phase() const override { return m_phase; }
+    bool willShutdown() const override { return m_willShutdown; }
+
+    foundation::Event<void> onWillShutdown() const override { return m_onWillShutdown.event(); }
+    foundation::Event<void> onDidShutdown() const override { return m_onDidShutdown.event(); }
+
+    bool hasReached(LifecyclePhase phase) const override
+    {
+        return static_cast<int>(m_phase) >= static_cast<int>(phase);
+    }
+
+    void setPhase(LifecyclePhase phase) { m_phase = phase; }
+
+    void shutdown() override
+    {
+        if (m_willShutdown)
+            return;
+        m_willShutdown = true;
+        m_onWillShutdown.fire();
+        m_onDidShutdown.fire();
+    }
+
+private:
+    LifecyclePhase m_phase = LifecyclePhase::Starting;
+    bool m_willShutdown = false;
+    foundation::Emitter<void> m_onWillShutdown;
+    foundation::Emitter<void> m_onDidShutdown;
+};
+
 } // namespace nextpilot::plotscope::workbench
+
+// 服务标识：对位基准 createDecorator<ILifecycleService>('lifecycleService')（lifecycle.ts:10）。
+namespace nextpilot::plotscope::instantiation {
+inline constexpr ServiceIdentifier<workbench::ILifecycleService> kLifecycleService{"lifecycleService"};
+} // namespace nextpilot::plotscope::instantiation

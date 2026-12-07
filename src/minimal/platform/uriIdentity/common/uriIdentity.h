@@ -159,8 +159,9 @@ private:
     QHash<QString, Entry> m_canonicalUris;
 };
 
-// 对位基准 createDecorator<IUriIdentityService>('uriIdentityService')（uriIdentity.ts:14）。
+// 对位基准 createDecorator<IUriIdentityService>('IUriIdentityService')（uriIdentity.ts:11）。
+// 服务 id 字符串逐字对齐基准（含大写 I 前缀）；1:1 铁律要求名字对上。
 // 消费端经 ServicesAccessor 注入，不再各自持有实现类值成员。
-inline constexpr instantiation::ServiceIdentifier<IUriIdentityService> kUriIdentityService{"uriIdentityService"};
+inline constexpr instantiation::ServiceIdentifier<IUriIdentityService> kUriIdentityService{"IUriIdentityService"};
 
 } // namespace nextpilot::plotscope::uriIdentity

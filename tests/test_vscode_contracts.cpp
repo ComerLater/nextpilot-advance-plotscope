@@ -203,7 +203,7 @@ TEST_CASE("contracts: ITextModel 接口形状与逻辑行")
 
 TEST_CASE("contracts: IProgressService withProgress 同步报告")
 {
-    progress::IProgressService svc;
+    progress::ProgressService svc;
     progress::IProgressOptions opts;
     opts.title = "load";
     opts.total = 10;

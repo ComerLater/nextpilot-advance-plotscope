@@ -2,10 +2,27 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QSet>
 
 namespace nextpilot::plotscope::workbench {
+
+namespace {
+// 对位基准 search.exclude 的最小态：隐藏项 + 常见构建产物目录。
+bool isIgnoredPath(const QString &relative)
+{
+    static const QSet<QString> kIgnoredDirs = {QStringLiteral("build"), QStringLiteral("node_modules"),
+                                               QStringLiteral("__pycache__"), QStringLiteral("venv"),
+                                               QStringLiteral(".venv")};
+    for (const QString &segment : relative.split(QLatin1Char('/')))
+    {
+        if (segment.startsWith(QLatin1Char('.')) || kIgnoredDirs.contains(segment))
+            return true;
+    }
+    return false;
+}
+} // namespace
 
 SearchService &SearchService::instance()
 {
@@ -13,23 +30,11 @@ SearchService &SearchService::instance()
     return self;
 }
 
-ISearchComplete SearchService::fileSearch(const ISearchQuery &query) const
+// === LocalSearchResultProvider：本地文件/文本搜索实现（对位基准内置 provider）===
+
+ISearchComplete LocalSearchResultProvider::fileSearch(const ISearchQuery &query)
 {
     ISearchComplete complete;
-    // 当前实现：从 folderQueries 枚举工作区文件（对位基准 fileSearch 的本地文件 provider）。
-    // 排除规则对位基准 search.exclude 的最小态：隐藏项 + 常见构建产物目录。
-    static const QSet<QString> kIgnoredDirs = {QStringLiteral("build"), QStringLiteral("node_modules"),
-                                               QStringLiteral("__pycache__"), QStringLiteral("venv"),
-                                               QStringLiteral(".venv")};
-    auto isIgnored = [](const QString &relative) {
-        for (const QString &segment : relative.split(QLatin1Char('/')))
-        {
-            if (segment.startsWith(QLatin1Char('.')) || kIgnoredDirs.contains(segment))
-                return true;
-        }
-        return false;
-    };
-
     const int limit = query.maxResults > 0 ? query.maxResults : 500;
     int scanned = 0;
     for (const QString &root : query.folderQueries)
@@ -44,7 +49,7 @@ ISearchComplete SearchService::fileSearch(const ISearchQuery &query) const
             if (!info.isFile())
                 continue;
             const QString relative = QDir(root).relativeFilePath(path);
-            if (isIgnored(relative))
+            if (isIgnoredPath(relative))
                 continue;
             ++scanned;
             ISearchResult result;
@@ -61,35 +66,94 @@ ISearchComplete SearchService::fileSearch(const ISearchQuery &query) const
     return complete;
 }
 
+ISearchComplete LocalSearchResultProvider::textSearch(const ISearchQuery &query)
+{
+    ISearchComplete complete;
+    const QString &pattern = query.contentPattern.pattern;
+    if (pattern.isEmpty())
+        return complete;
+
+    const Qt::CaseSensitivity cs = query.contentPattern.isCaseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    const int limit = query.maxResults > 0 ? query.maxResults : 200;
+    int found = 0;
+    // 先经 fileSearch 拿候选文件集（对位基准 textSearchManager 的文件枚举 + 匹配两阶段）。
+    ISearchQuery fileQuery = query;
+    fileQuery.type = QueryType::File;
+    const ISearchComplete files = fileSearch(fileQuery);
+    for (const ISearchResult &file : files.results)
+    {
+        QFile f(file.resource);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        int lineNo = 0;
+        while (!f.atEnd() && found < limit)
+        {
+            const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            ++lineNo;
+            if (!line.contains(pattern, cs))
+                continue;
+            ISearchResult hit;
+            hit.resource = file.resource;
+            hit.previewText = line;
+            hit.lineNumber = lineNo;
+            complete.results.append(hit);
+            ++found;
+        }
+        if (found >= limit)
+        {
+            complete.limitHit = true;
+            break;
+        }
+    }
+    return complete;
+}
+
+// === SearchService：provider 注册表 + 转发（对位基准 ISearchService）===
+
+SearchService::SearchService()
+{
+    // 默认以 file scheme 注册本地 provider（对位基准内置 File/TextSearchProvider）。
+    registerSearchResultProvider(QStringLiteral("file"), SearchProviderType::File, &m_localProvider);
+    registerSearchResultProvider(QStringLiteral("file"), SearchProviderType::Text, &m_localProvider);
+}
+
+ISearchComplete SearchService::fileSearch(const ISearchQuery &query) const
+{
+    // 对位基准：按 scheme 找已注册 provider 并转发；本仓 folderQueries 均为本地文件。
+    const auto byType = m_providers.value(QStringLiteral("file"));
+    if (auto *provider = byType.value(static_cast<int>(SearchProviderType::File)))
+        return provider->fileSearch(query);
+    return m_localProvider.fileSearch(query);
+}
+
 ISearchComplete SearchService::textSearch(const ISearchQuery &query) const
 {
-    Q_UNUSED(query);
-    // 骨架占位：完整文本搜索依赖 ripgrep / 文本引擎（基准 textSearchManager + ripgrep SDK），
-    // 属深度复杂模块，暂不搬。lua 编辑器接入后在此实现对 folderQueries 内文件的文本匹配。
-    return {};
+    const auto byType = m_providers.value(QStringLiteral("file"));
+    if (auto *provider = byType.value(static_cast<int>(SearchProviderType::Text)))
+        return provider->textSearch(query);
+    return m_localProvider.textSearch(query);
 }
 
 bool SearchService::schemeHasFileSearchProvider(const QString &scheme) const
 {
-    // 当前只支持工作区本地文件（file scheme）。
+    if (m_providers.contains(scheme))
+        return true;
     return scheme.isEmpty() || scheme == QStringLiteral("file") || scheme == QStringLiteral("workspace");
 }
 
 bool SearchService::registerSearchResultProvider(const QString &scheme, SearchProviderType type,
                                                  ISearchResultProvider *provider)
 {
-    Q_UNUSED(scheme);
-    Q_UNUSED(type);
-    Q_UNUSED(provider);
-    // 骨架占位：扩展/lua 编辑器提供自定义 scheme 的文件/文本搜索时在此登记。
-    // 当前无自定义 provider 消费者，登记恒返回 false（未接受），避免空壳状态。
-    return false;
+    if (scheme.isEmpty() || !provider)
+        return false;
+    m_providers[scheme].insert(static_cast<int>(type), provider);
+    return true;
 }
 
 void SearchService::clearCache(const QString &cacheKey)
 {
     Q_UNUSED(cacheKey);
-    // 骨架占位：当前 fileSearch 不缓存结果，无需清理。
+    // 当前 fileSearch/textSearch 不缓存结果，无需清理（对位基准 clearCache 存在但此处无缓存）。
 }
 
 } // namespace nextpilot::plotscope::workbench

@@ -122,6 +122,7 @@ using commands::KeybindingsRegistry;
 class ActivitybarPart;
 class AuxiliaryBarPart;
 class EditorPart;
+class ILifecycleService;
 class Layout;
 class PanelPart;
 class BrowserTitlebarPart;
@@ -421,6 +422,9 @@ private:
     workspace::IWorkspaceContextService *m_workspaceService = nullptr;
     notification::INotificationService *m_notificationService = nullptr;
     dialogs::IDialogService *m_dialogService = nullptr;
+    // 关闭生命周期服务（对位基准 @ILifecycleService）：onWillShutdown 订阅落盘。
+    ILifecycleService *m_lifecycleService = nullptr;
+    std::unique_ptr<base::IDisposable> m_lifecycleSubscription;
     // 真实模态对话框渲染器（VSCode browser 层 DialogsCenter 对位）：订阅 DialogService
     // 的 willShow，把 model 的对话框用 QMessageBox/QInputDialog 渲染并同步写回结果。
     std::unique_ptr<QtDialogHandler> m_dialogHandler;
