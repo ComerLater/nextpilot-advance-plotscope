@@ -152,8 +152,11 @@ void PreferencesActionsContribution::dispose()
         m_commandRegistration->dispose();
     m_commandRegistration.reset();
 
-    m_providerRegistration.reset(); // 先从 registry 移除借用引用
-    m_provider.reset();             // 再销毁 provider，避免裸指针悬空
+    // 显式 dispose() 从 registry 撤销借用引用，再 reset + 销毁 provider，避免裸指针悬空。
+    if (m_providerRegistration)
+        m_providerRegistration->dispose();
+    m_providerRegistration.reset();
+    m_provider.reset();
     if (m_declarations)
         m_declarations->undeclare(QString::fromLatin1(kOwner));
     if (m_editorResolver)

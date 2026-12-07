@@ -392,6 +392,50 @@ int main(int argc, char **argv)
         }
     }
 
+    // GUI 冒烟（铁律：改 UI 做冒烟）：Ctrl+H 全链路——命令执行 → handler 的 hasModel 判断
+    // → revealFind(true) → 查找浮层可见且替换行展开。QAction→命令的键位映射属 workbench
+    // 通用机制（Ctrl+F 既有使用已证明），此处验证业务链路与浮层呈现，不依赖 Xvfb 坐标。
+    {
+        QTemporaryDir guiDir;
+        CHECK(guiDir.isValid());
+        const QString guiPath = guiDir.path() + QStringLiteral("/gui.lua");
+        {
+            QFile f(guiPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local a = 1\n") > 0);
+        }
+        auto collection = std::make_shared<instantiation::ServiceCollection>();
+        workbench::EditorResolverService resolver;
+        FakeThemeService theme;
+        FakeStatusbarService statusbar;
+        collection->set(workbench::Extensions::EditorResolverService, &resolver);
+        collection->set(workbench::Extensions::ThemeService, static_cast<workbench::IThemeService *>(&theme));
+        collection->set(workbench::Extensions::StatusbarService,
+                        static_cast<workbench::IStatusbarService *>(&statusbar));
+        instantiation::InstantiationService services(collection);
+
+        workbench::IResourceEditorInput guiRef{guiPath, QStringLiteral("text/plain"), QStringLiteral("gui.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, guiRef);
+        CHECK(editor.hasModel());
+        editor.show();
+        editor.setFocus();
+        QApplication::processEvents();
+        CHECK(QApplication::focusWidget() == &editor);
+
+        scintillaeditor::ScintillaEditorContribution contribution(services.accessor());
+        QString cmdError;
+        CHECK(commands::commandsRegistry().execute(QStringLiteral("editor.action.startFindReplaceAction"), &cmdError));
+        QApplication::processEvents();
+
+        QWidget *findWidget = editor.findChild<QWidget *>(QStringLiteral("editor.scintilla.findWidget"));
+        CHECK(findWidget != nullptr);
+        CHECK(findWidget->isVisible());
+        QWidget *replaceLine = editor.findChild<QWidget *>(QStringLiteral("editor.scintilla.findWidget.replace"));
+        CHECK(replaceLine != nullptr);
+        CHECK(replaceLine->isVisible());
+        contribution.dispose();
+    }
+
     // 状态栏 Ln/Col（对位 VSCode 光标位置项）：widget 构造推初始位置，光标移动再推新位置。
     // 条目声明归 contribution；这里只验证 widget 走 IStatusbarService::updateEntry 推运行态文案。
     {

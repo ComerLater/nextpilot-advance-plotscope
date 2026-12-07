@@ -136,6 +136,11 @@ const commands::RawContextKey<QString> kActivityActive(QStringLiteral("activity.
 const commands::RawContextKey<QString> kEditorActive(QStringLiteral("editor.active"), QString());
 const commands::RawContextKey<bool> kEditorMultiTab(QStringLiteral("editor.multiTab"), false);
 const commands::RawContextKey<bool> kEditorClosable(QStringLiteral("editor.closable"), false);
+// 对位 VSCode `EditorContextKeys.focus`（editorContextKeys.ts:16 editorTextFocus）与
+// `EditorsVisibleContext`（workbench/common/contextkeys.ts:127 editorIsOpen）。
+// find action 的 precondition（findController.ts:569/1007）= focus || editorIsOpen。
+const commands::RawContextKey<bool> kEditorTextFocus(QStringLiteral("editorTextFocus"), false);
+const commands::RawContextKey<bool> kEditorIsOpen(QStringLiteral("editorIsOpen"), false);
 
 } // namespace
 
@@ -969,14 +974,19 @@ void Workbench::buildCommandLayer()
         {"workbench.action.splitEditor", "Ctrl+\\", ""},
         // 对位 VSCode findController.ts StartFindAction（Ctrl+F）/ StartFindReplaceAction（Ctrl+H）：
         // 两条独立命令（findModel.ts FIND_IDS），由 scintillaeditor contrib 注册，键位在此统一声明。
-        {"actions.find", "Ctrl+F", "editorTextFocus"},
-        {"editor.action.startFindReplaceAction", "Ctrl+H", "editorTextFocus"},
+        // when 对位两条 action 的 precondition：focus || editorIsOpen（findController.ts:569/1007）。
+        {"actions.find", "Ctrl+F", "editorTextFocus || editorIsOpen"},
+        {"editor.action.startFindReplaceAction", "Ctrl+H", "editorTextFocus || editorIsOpen"},
     };
     for (const DefaultBinding &binding : kDefaults)
         (void)m_keybindings->registerKeybindingRule(
             QString::fromLatin1(binding.id), QString::fromLatin1(binding.sequence), QString::fromLatin1(binding.when));
     // 对位基准 commandsQuickAccess.ts:281 ShowAllCommandsAction 的 secondary:[F1]。
     m_keybindings->registerSecondary(QStringLiteral("workbench.action.showCommands"), QStringLiteral("F1"));
+    // 对位 StartFindReplaceAction 的 mac variable：Cmd+Alt+F（findController.ts:1011）。
+    // 本仓 registerKeybindingRule 无平台条件字段（已登记例外），以 secondary 承载 mac 变体。
+    m_keybindings->registerSecondary(QStringLiteral("editor.action.startFindReplaceAction"),
+                                     QStringLiteral("Ctrl+Alt+F"));
 
     const QStringList activities = m_parts.activitybar->activityIds();
     for (int i = 0; i < activities.size() && i < 9; ++i)
@@ -1268,6 +1278,14 @@ void Workbench::updateEditorMultiTabContext()
         kEditorMultiTab.setValue(keys, multiTab);
     if (kEditorClosable.getValue(keys) != closable)
         kEditorClosable.setValue(keys, closable);
+    // 对位 VSCode EditorContextKeys.focus / EditorsVisibleContext：焦点在编辑器内、
+    // 或编辑器区有任一页签。供 find action 的 when（focus || editorIsOpen）求值。
+    const bool textFocus = m_parts.editor->containsFocus(QApplication::focusWidget());
+    const bool isOpen = m_parts.editor->hasClosableTab();
+    if (kEditorTextFocus.getValue(keys) != textFocus)
+        kEditorTextFocus.setValue(keys, textFocus);
+    if (kEditorIsOpen.getValue(keys) != isOpen)
+        kEditorIsOpen.setValue(keys, isOpen);
 }
 
 void Workbench::updateCommandContext()

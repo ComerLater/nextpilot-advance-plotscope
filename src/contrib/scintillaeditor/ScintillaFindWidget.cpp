@@ -68,6 +68,7 @@ ScintillaFindWidget::ScintillaFindWidget(ScintillaEditorWidget *editor, QWidget 
     auto *replaceRow = new QHBoxLayout;
     replaceRow->setSpacing(4);
     m_replace = new QLineEdit(this);
+    m_replace->setObjectName(QStringLiteral("editor.scintilla.findWidget.replace"));
     m_replace->setPlaceholderText(QStringLiteral("替换为"));
     m_replace->setClearButtonEnabled(true);
     replaceRow->addWidget(m_replace, 1);

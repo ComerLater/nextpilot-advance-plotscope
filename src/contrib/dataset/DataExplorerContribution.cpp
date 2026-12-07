@@ -3274,7 +3274,13 @@ void DataExplorerContribution::unregister()
     if (!m_registered)
         return;
     m_registered = false;
+    // IDisposable 析构不触发撤销 lambda：逐个显式 dispose() 再清空（命令注册精确撤销）。
+    for (const auto &token : m_commandTokens)
+        if (token)
+            token->dispose();
     m_commandTokens.clear();
+    if (m_viewRegistration)
+        m_viewRegistration->dispose();
     m_viewRegistration.reset();
     rollback();
 }

@@ -53,7 +53,10 @@ void DataTableEditorContribution::dispose()
     if (!m_registered)
         return;
     m_registered = false;
-    m_registration.reset(); // IDisposable 精确撤销声明 + provider
+    // IDisposable 析构不触发撤销 lambda：显式 dispose() 再 reset()，精确撤销声明 + provider。
+    if (m_registration)
+        m_registration->dispose();
+    m_registration.reset();
     m_provider.reset();
     m_registry = nullptr;
 }

@@ -18,7 +18,8 @@ class ScintillaEditorProvider;
 namespace nextpilot::plotscope::scintillaeditor {
 
 // 普通 Workbench Contribution：声明高 priority 文本 customEditor 并注册 Scintilla provider。
-// src/minimal 壳零改动，靠链接后的静态登记生效。
+// 靠静态登记自注册进组合根，无需改装配入口；键位声明在 workbench 默认表（kDefaults），
+// 命令注册在本贡献——两者分离对位 VSCode 的 editor action（命令）+ keybindings（键位）。
 class ScintillaEditorContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                           public nextpilot::plotscope::base::IDisposable
 {

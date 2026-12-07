@@ -185,8 +185,12 @@ void ExplorerViewletViewsContribution::rollback(const QString &owner)
 
 void ExplorerViewletViewsContribution::dispose()
 {
-    // 对位基准 register 返回的 IDisposable：精确撤销本次 view provider 注册。
+    // 对位基准 register 返回的 IDisposable：显式 dispose() 触发撤销 lambda 再 reset()。
+    if (m_viewRegistration)
+        m_viewRegistration->dispose();
     m_viewRegistration.reset();
+    if (m_textRegistration)
+        m_textRegistration->dispose();
     m_textRegistration.reset();
     m_textProvider.reset();
     rollback(fileExplorerOwner());

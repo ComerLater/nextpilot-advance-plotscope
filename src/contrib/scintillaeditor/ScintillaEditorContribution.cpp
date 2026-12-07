@@ -84,7 +84,10 @@ ScintillaEditorContribution::ScintillaEditorContribution(
         QStringLiteral("actions.find"),
         [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &args) {
             ScintillaEditorWidget *editor = ScintillaEditorWidget::fromFocus(QApplication::focusWidget());
-            if (!editor)
+            // 对位基准 findController.ts:573/1022 的 `!editor.hasModel()` 早退：
+            // 无模型（空编辑器）不显示查找浮层。基准的 readOnly 早退无 C++ 对位
+            // （ScintillaEditorWidget 无 readOnly 选项，属 C++/Qt 差异豁免）。
+            if (!editor || !editor->hasModel())
                 return QVariant(false);
             editor->revealFind(args.value(QStringLiteral("replace")).toBool());
             return QVariant(true);
@@ -97,7 +100,8 @@ ScintillaEditorContribution::ScintillaEditorContribution(
         QStringLiteral("editor.action.startFindReplaceAction"),
         [](const nextpilot::plotscope::instantiation::ServicesAccessor &, const QVariantMap &) {
             ScintillaEditorWidget *editor = ScintillaEditorWidget::fromFocus(QApplication::focusWidget());
-            if (!editor)
+            // 对位基准 findController.ts:1022 的 `!editor.hasModel()` 早退（readOnly 无 C++ 对位）。
+            if (!editor || !editor->hasModel())
                 return QVariant(false);
             editor->revealFind(true);
             return QVariant(true);
