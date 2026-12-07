@@ -4,7 +4,6 @@
 //   3. file:/ 外部资源先挂起借条，数据集被打开后 resolve；
 //   4. IFileService 只做 scheme 能力探测。
 
-#define DOCTEST_CONFIG_IMPLEMENTATION_IN_DLL
 #include "doctest/doctest.h"
 
 #include "DataService.h"

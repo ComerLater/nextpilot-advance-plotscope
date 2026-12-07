@@ -1,7 +1,6 @@
 // VSCode 1:1 契约验收：Event/Emitter、IReference/ReferenceCollection、
 // CancellationToken、URI/IExtUri/IUriIdentityService、ITextModel 接口形状、
 // IProgressService、IFileService。纯契约测试，无业务依赖，工作台模式也建。
-#define DOCTEST_CONFIG_IMPLEMENTATION_IN_DLL
 #include "doctest/doctest.h"
 
 #include "base/common/asyncReference.h"
