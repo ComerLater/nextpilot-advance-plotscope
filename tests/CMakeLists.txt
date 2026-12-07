@@ -726,9 +726,9 @@ add_executable(ps_test_mcp_bridge
 target_include_directories(ps_test_mcp_bridge PRIVATE
     ${CMAKE_SOURCE_DIR}/src/contrib/mcp
     ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal Qt6::Core)
+target_link_libraries(ps_test_mcp_bridge PRIVATE ps_minimal ps_test_main Qt6::Core)
 set_target_properties(ps_test_mcp_bridge PROPERTIES AUTOMOC ON)
-add_test(NAME ps_mcp_bridge COMMAND ps_test_mcp_bridge)
+ps_doctest_discover_tests(ps_test_mcp_bridge TEST_PREFIX "mcp.")
 
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_live_udp）
 add_executable(ps_test_live_udp test_live_udp.cpp)

@@ -1,10 +1,12 @@
-// MCP stdio 桥契约测试：直接调 mcp::handleRequest 纯函数（不经过 stdin/stdout）。
+// MCP stdio 桥契约测试（doctest）：直接调 mcp::handleRequest 纯函数（不经过 stdin/stdout）。
 // 覆盖：initialize / ping / tools/list（schema 转换）/ tools/call 正常与工具失败 /
 // 未知 method / notification 不回包 / 坏 JSON 错误码 / 白名单拒绝任意 op。
 //
 // 测试替身：用本地 CommandsRegistry + 真 AI 工具门面（registerAiToolCommands）+
 // data.* stub 命令，注入给 bridge。不依赖已退役的 App/Intent 老机制，
 // 也不需要 Workbench 装配——测的是 bridge 协议语义 + 工具门面白名单映射。
+#include "doctest/doctest.h"
+
 #include "mcp_bridge.h"
 #include "AiToolsCommands.h"
 
@@ -15,33 +17,19 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QList>
 #include <QVariant>
 #include <QVariantMap>
 
-#include <cstdio>
+#include <memory>
 
 using namespace nextpilot::plotscope;
 using namespace nextpilot::plotscope::commands;
 using namespace nextpilot::plotscope::mcp;
 
-static int g_pass = 0;
-static int g_fail = 0;
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (cond)                                                                                                      \
-        {                                                                                                              \
-            ++g_pass;                                                                                                  \
-        }                                                                                                              \
-        else                                                                                                           \
-        {                                                                                                              \
-            ++g_fail;                                                                                                  \
-            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
-        }                                                                                                              \
-    } while (0)
-#define OK(label) fprintf(stdout, "[ok] %s\n", label)
+namespace {
 
-static QJsonObject req(const QString &method, const QJsonValue &id, const QJsonObject &params = {})
+QJsonObject req(const QString &method, const QJsonValue &id, const QJsonObject &params = {})
 {
     QJsonObject r;
     r[QStringLiteral("jsonrpc")] = QStringLiteral("2.0");
@@ -53,7 +41,7 @@ static QJsonObject req(const QString &method, const QJsonValue &id, const QJsonO
     return r;
 }
 
-static QJsonObject call(const QJsonObject &request, ICommandService &commands)
+QJsonObject call(const QJsonObject &request, ICommandService &commands)
 {
     const QJsonObject resp = handleRequest(request, commands);
     CHECK(resp.value(QStringLiteral("jsonrpc")).toString() == QLatin1String("2.0"));
@@ -61,7 +49,7 @@ static QJsonObject call(const QJsonObject &request, ICommandService &commands)
 }
 
 // data.* stub：只为验证门面转发链，返回与真实命令同构的 payload。
-static void installDataStubs(CommandsRegistry &registry, QList<std::shared_ptr<base::IDisposable>> &tokens)
+void installDataStubs(CommandsRegistry &registry, QList<std::shared_ptr<base::IDisposable>> &tokens)
 {
     tokens.append(std::shared_ptr<base::IDisposable>(
         registry
@@ -104,143 +92,154 @@ static void installDataStubs(CommandsRegistry &registry, QList<std::shared_ptr<b
             .release()));
 }
 
-int main()
+// 每个用例独立装配：registry + 真 AI 工具门面 + data.* stub。
+// 析构统一 dispose 所有注册，避免用例之间残留命令相互干扰。
+struct McpEnv
 {
     CommandsRegistry registry;
-    CommandService commands(registry);
-    QList<std::shared_ptr<base::IDisposable>> tokens = registerAiToolCommands(registry);
-    installDataStubs(registry, tokens);
+    CommandService commands;
+    QList<std::shared_ptr<base::IDisposable>> tokens;
 
-    // 1. initialize：协议版本 + serverInfo + tools 能力。
+    McpEnv() : commands(registry)
     {
-        const QJsonObject resp = call(req(QStringLiteral("initialize"), 1), commands);
-        const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
-        CHECK(result.value(QStringLiteral("protocolVersion")).toString() == QLatin1String("2024-11-05"));
-        CHECK(result.value(QStringLiteral("serverInfo")).toObject().value(QStringLiteral("name")).toString() ==
-              QLatin1String("plotscope"));
-        CHECK(result.value(QStringLiteral("capabilities")).toObject().contains(QStringLiteral("tools")));
-        OK("initialize");
+        tokens = registerAiToolCommands(registry);
+        installDataStubs(registry, tokens);
     }
 
-    // 2. ping。
+    ~McpEnv()
     {
-        const QJsonObject resp = call(req(QStringLiteral("ping"), 2), commands);
-        CHECK(resp.contains(QStringLiteral("result")));
-        OK("ping");
+        for (auto &token : tokens)
+            if (token)
+                token->dispose();
     }
+};
 
-    // 3. tools/list：≥10 工具，schema 有 properties/required，inputSchema 类型映射正确。
+} // namespace
+
+TEST_CASE("initialize 返回协议版本 / serverInfo / tools 能力")
+{
+    McpEnv env;
+    const QJsonObject resp = call(req(QStringLiteral("initialize"), 1), env.commands);
+    const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
+    CHECK(result.value(QStringLiteral("protocolVersion")).toString() == QLatin1String("2024-11-05"));
+    CHECK(result.value(QStringLiteral("serverInfo")).toObject().value(QStringLiteral("name")).toString() ==
+          QLatin1String("plotscope"));
+    CHECK(result.value(QStringLiteral("capabilities")).toObject().contains(QStringLiteral("tools")));
+}
+
+TEST_CASE("ping 返回空 result")
+{
+    McpEnv env;
+    const QJsonObject resp = call(req(QStringLiteral("ping"), 2), env.commands);
+    CHECK(resp.contains(QStringLiteral("result")));
+}
+
+TEST_CASE("tools/list schema 转换：≥10 工具且 required 映射正确")
+{
+    McpEnv env;
+    const QJsonObject resp = call(req(QStringLiteral("tools/list"), 3), env.commands);
+    const QJsonArray tools = resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray();
+    CHECK(tools.size() >= 10);
+    bool foundReadSeries = false;
+    bool foundRequiredPath = false;
+    for (const auto &tv : tools)
     {
-        const QJsonObject resp = call(req(QStringLiteral("tools/list"), 3), commands);
-        const QJsonArray tools =
-            resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray();
-        CHECK(tools.size() >= 10);
-        bool foundReadSeries = false;
-        bool foundRequiredPath = false;
-        for (const auto &tv : tools)
-        {
-            const QJsonObject t = tv.toObject();
-            CHECK(!t.value(QStringLiteral("name")).toString().isEmpty());
-            CHECK(t.value(QStringLiteral("inputSchema")).toObject().value(QStringLiteral("type")).toString() ==
-                  QLatin1String("object"));
-            if (t.value(QStringLiteral("name")).toString() == QLatin1String("read_series"))
-                foundReadSeries = true;
-            const QJsonObject schema = t.value(QStringLiteral("inputSchema")).toObject();
-            if (schema.value(QStringLiteral("required")).toArray().contains(QStringLiteral("path")))
-                foundRequiredPath = true;
-        }
-        CHECK(foundReadSeries);   // #215 的 read_series 必须在目录里
-        CHECK(foundRequiredPath); // open_file 的 path 必填 → inputSchema.required 类型转换
-        OK("tools/list");
+        const QJsonObject t = tv.toObject();
+        CHECK(!t.value(QStringLiteral("name")).toString().isEmpty());
+        CHECK(t.value(QStringLiteral("inputSchema")).toObject().value(QStringLiteral("type")).toString() ==
+              QLatin1String("object"));
+        if (t.value(QStringLiteral("name")).toString() == QLatin1String("read_series"))
+            foundReadSeries = true;
+        const QJsonObject schema = t.value(QStringLiteral("inputSchema")).toObject();
+        if (schema.value(QStringLiteral("required")).toArray().contains(QStringLiteral("path")))
+            foundRequiredPath = true;
     }
+    CHECK(foundReadSeries);   // #215 的 read_series 必须在目录里
+    CHECK(foundRequiredPath); // open_file 的 path 必填 → inputSchema.required 类型转换
+}
 
-    // 4. tools/call 正常路径：read_series 经门面转发到 data.series stub。
-    {
-        QJsonObject resp = call(req(QStringLiteral("tools/call"), 5,
-                                    QJsonObject{{QStringLiteral("name"), QStringLiteral("read_series")},
-                                                {QStringLiteral("arguments"),
-                                                 QJsonObject{{QStringLiteral("column"), QStringLiteral("battery_v[V]")},
-                                                             {QStringLiteral("limit"), 64}}}}),
-                                commands);
-        const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
-        CHECK(!result.value(QStringLiteral("isError")).toBool());
-        const QJsonObject payload = QJsonDocument::fromJson(result.value(QStringLiteral("content"))
-                                                                .toArray()
-                                                                .first()
-                                                                .toObject()
-                                                                .value(QStringLiteral("text"))
-                                                                .toString()
-                                                                .toUtf8())
-                                        .object();
-        // ai.tool.call 的 payload 是 {tool, op, result:{data.series 的字段}}。
-        CHECK(payload.value(QStringLiteral("tool")).toString() == QLatin1String("read_series"));
-        CHECK(payload.value(QStringLiteral("op")).toString() == QLatin1String("data.series"));
-        const QJsonObject inner = payload.value(QStringLiteral("result")).toObject();
-        const int count = inner.value(QStringLiteral("count")).toInt();
-        CHECK(count == 3);
-        CHECK(inner.value(QStringLiteral("t")).toArray().size() == count);
-        CHECK(inner.value(QStringLiteral("v")).toArray().size() == count);
-        CHECK(inner.value(QStringLiteral("truncated")).toBool());
-        OK("tools/call read_series");
-    }
+TEST_CASE("tools/call read_series 经门面转发到 data.series")
+{
+    McpEnv env;
+    QJsonObject resp = call(req(QStringLiteral("tools/call"), 5,
+                                QJsonObject{{QStringLiteral("name"), QStringLiteral("read_series")},
+                                            {QStringLiteral("arguments"),
+                                             QJsonObject{{QStringLiteral("column"), QStringLiteral("battery_v[V]")},
+                                                         {QStringLiteral("limit"), 64}}}}),
+                            env.commands);
+    const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
+    CHECK(!result.value(QStringLiteral("isError")).toBool());
+    const QJsonObject payload = QJsonDocument::fromJson(result.value(QStringLiteral("content"))
+                                                            .toArray()
+                                                            .first()
+                                                            .toObject()
+                                                            .value(QStringLiteral("text"))
+                                                            .toString()
+                                                            .toUtf8())
+                                    .object();
+    // ai.tool.call 的 payload 是 {tool, op, result:{data.series 的字段}}。
+    CHECK(payload.value(QStringLiteral("tool")).toString() == QLatin1String("read_series"));
+    CHECK(payload.value(QStringLiteral("op")).toString() == QLatin1String("data.series"));
+    const QJsonObject inner = payload.value(QStringLiteral("result")).toObject();
+    const int count = inner.value(QStringLiteral("count")).toInt();
+    CHECK(count == 3);
+    CHECK(inner.value(QStringLiteral("t")).toArray().size() == count);
+    CHECK(inner.value(QStringLiteral("v")).toArray().size() == count);
+    CHECK(inner.value(QStringLiteral("truncated")).toBool());
+}
 
-    // 5. tools/call 工具失败：unload_file 走 data.remove stub 失败 → isError 而非协议错误。
-    {
-        const QJsonObject resp =
-            call(req(QStringLiteral("tools/call"), 6,
-                     QJsonObject{{QStringLiteral("name"), QStringLiteral("unload_file")},
-                                 {QStringLiteral("arguments"), QJsonObject{{QStringLiteral("id"), 999}}}}),
-                 commands);
-        const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
-        CHECK(result.value(QStringLiteral("isError")).toBool());
-        CHECK(!resp.contains(QStringLiteral("error")));
-        OK("tools/call isError");
-    }
+TEST_CASE("tools/call 工具失败返回 isError 而非协议错误")
+{
+    McpEnv env;
+    const QJsonObject resp =
+        call(req(QStringLiteral("tools/call"), 6,
+                 QJsonObject{{QStringLiteral("name"), QStringLiteral("unload_file")},
+                             {QStringLiteral("arguments"), QJsonObject{{QStringLiteral("id"), 999}}}}),
+             env.commands);
+    const QJsonObject result = resp.value(QStringLiteral("result")).toObject();
+    CHECK(result.value(QStringLiteral("isError")).toBool());
+    CHECK(!resp.contains(QStringLiteral("error")));
+}
 
-    // 6. 未知工具 → isError；白名单拒绝任意 op。
-    {
-        const QJsonObject resp = call(req(QStringLiteral("tools/call"), 7,
-                                          QJsonObject{{QStringLiteral("name"), QStringLiteral("kernel_selfcheck")}}),
-                                      commands);
-        CHECK(resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("isError")).toBool());
-        OK("tools/call 未知工具拒绝");
-    }
+TEST_CASE("tools/call 未知工具拒绝")
+{
+    McpEnv env;
+    const QJsonObject resp = call(
+        req(QStringLiteral("tools/call"), 7, QJsonObject{{QStringLiteral("name"), QStringLiteral("kernel_selfcheck")}}),
+        env.commands);
+    CHECK(resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("isError")).toBool());
+}
 
-    // 7. 未知 method → -32601。
-    {
-        const QJsonObject resp = call(req(QStringLiteral("resources/list"), 8), commands);
-        CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32601);
-        OK("method 未实现");
-    }
+TEST_CASE("未知 method 返回 -32601")
+{
+    McpEnv env;
+    const QJsonObject resp = call(req(QStringLiteral("resources/list"), 8), env.commands);
+    CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32601);
+}
 
-    // 8. notification（无 id）不回包。
-    {
-        QJsonObject notify;
-        notify[QStringLiteral("jsonrpc")] = QStringLiteral("2.0");
-        notify[QStringLiteral("method")] = QStringLiteral("notifications/initialized");
-        const QJsonObject resp = handleRequest(notify, commands);
-        CHECK(resp.isEmpty());
-        OK("notification 静默");
-    }
+TEST_CASE("notification 无 id 静默不回包")
+{
+    McpEnv env;
+    QJsonObject notify;
+    notify[QStringLiteral("jsonrpc")] = QStringLiteral("2.0");
+    notify[QStringLiteral("method")] = QStringLiteral("notifications/initialized");
+    const QJsonObject resp = handleRequest(notify, env.commands);
+    CHECK(resp.isEmpty());
+}
 
-    // 9. errorResponse 直构。
-    {
-        const QJsonObject resp = errorResponse(QJsonValue::Null, -32700, QStringLiteral("bad"));
-        CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32700);
-        OK("errorResponse");
-    }
+TEST_CASE("errorResponse 直构错误码")
+{
+    const QJsonObject resp = errorResponse(QJsonValue::Null, -32700, QStringLiteral("bad"));
+    CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32700);
+}
 
-    // 10. dispose 对称：撤销所有注册后，tools/call 走 isError（命令不可达）。
-    for (auto &token : tokens)
+TEST_CASE("dispose 对称撤销后命令不可达")
+{
+    McpEnv env;
+    for (auto &token : env.tokens)
         if (token)
             token->dispose();
-    tokens.clear();
-    {
-        const QJsonObject resp = call(req(QStringLiteral("tools/list"), 9), commands);
-        CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32603);
-        OK("dispose 对称撤销");
-    }
-
-    fprintf(stdout, "ps_test_mcp_bridge: %d passed, %d failed\n", g_pass, g_fail);
-    return g_fail == 0 ? 0 : 1;
+    env.tokens.clear();
+    const QJsonObject resp = call(req(QStringLiteral("tools/list"), 9), env.commands);
+    CHECK(resp.value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toInt() == -32603);
 }
