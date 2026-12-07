@@ -8,6 +8,7 @@
 
 #include "DataContribution.h"
 #include "DataExplorerContribution.h"
+#include "DataFileViewerProvider.h"
 #include "DataService.h"
 #include "DataTableEditorProvider.h"
 #include "DataTableModel.h"
@@ -161,20 +162,90 @@ TEST_CASE("dataset: 数据表格 provider 识别 dataset:/ 资源")
     CHECK(QUrl(encoded).path() == QStringLiteral("/1/") + special);
 }
 
+TEST_CASE("dataset: 数据文件查看器 provider 直接打开 CSV 成表格")
+{
+    // 本用例创建 QWidget，需 QApplication（共享 doctest main 不建）。
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "data_file_viewer_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+
+    using namespace nextpilot::plotscope;
+
+    // 同一文件两种打开方式并存：编辑器查看用临时 Dataset，不进数据源树。
+    data::DataService service;
+    data::setDataService(&service);
+    const int countBefore = service.datasets().count();
+
+    data::DataFileViewerProvider provider;
+    CHECK(provider.readonly());
+
+    // 后缀命中：有解析器的 csv 该接管，无解析器的普通文本不该抢。
+    // 注：ulog 解析器在本测试目标未链接（属 ps_toolbox_autopilot），
+    // 其 canOpen 在生产目标（链了 ps_parsers_builtin 全集）由 selector 覆盖。
+    workbench::IResourceEditorInput csv{QStringLiteral("file:///tmp/x.csv"), QStringLiteral("text/csv"),
+                                        QStringLiteral("x.csv")};
+    CHECK(provider.canOpen(csv));
+    workbench::IResourceEditorInput txt{QStringLiteral("file:///tmp/x.txt"), QString(), QStringLiteral("x.txt")};
+    CHECK_FALSE(provider.canOpen(txt));
+
+    // 真实 fixture：双击式打开，产出非空表格（不进数据源树、不占源 id）。
+    const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
+    workbench::IResourceEditorInput ref{fixture, QStringLiteral("text/csv"), QStringLiteral("demo_flight.csv")};
+    QWidget *editor = provider.createEditor(ref, nullptr);
+    REQUIRE(editor != nullptr);
+    auto *view = qobject_cast<QTableView *>(editor);
+    REQUIRE(view != nullptr);
+    auto *model = qobject_cast<data::DataTableModel *>(view->model());
+    REQUIRE(model != nullptr);
+    CHECK(model->rowCount() > 0);
+    CHECK(model->columnCount() > 1); // 时间列 + 至少一列数据
+
+    // 同一文件重复打开：复用同一 Dataset，第一页 model 不悬垂（UAF 回归）。
+    QWidget *second = provider.createEditor(ref, nullptr);
+    REQUIRE(second != nullptr);
+    auto *secondView = qobject_cast<QTableView *>(second);
+    REQUIRE(secondView != nullptr);
+    auto *secondModel = qobject_cast<data::DataTableModel *>(secondView->model());
+    REQUIRE(secondModel != nullptr);
+    CHECK(secondModel->rowCount() > 0);
+    CHECK(model->rowCount() > 0); // 第一页仍有效
+
+    // 方式 1（editor 看内容）：不进数据源树，count 不变。
+    CHECK(service.datasets().count() == countBefore);
+
+    // 方式 2（数据源加载供绘图）：同一文件走 data.load 才进树，count 增加。
+    const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
+    REQUIRE(loaded.ok());
+    CHECK(service.datasets().count() == countBefore + 1);
+    const auto *treeDs = service.datasets().get(loaded.value());
+    REQUIRE(treeDs != nullptr);
+    CHECK_FALSE(treeDs->tableNames().isEmpty()); // 进树的那份可绘图的 dataset 有表
+
+    delete editor;
+    delete second;
+    data::setDataService(nullptr);
+}
+
 TEST_CASE("dataset: 两个贡献进入进程级登记表")
 {
     const auto infos = workbench::registeredWorkbenchContributions();
     bool hasData = false;
     bool hasTable = false;
+    bool hasFileViewer = false;
     for (const auto &info : infos)
     {
         if (info.id == QStringLiteral("core.data"))
             hasData = true;
         if (info.id == QStringLiteral("core.dataTable"))
             hasTable = true;
+        if (info.id == QStringLiteral("core.dataFileViewer"))
+            hasFileViewer = true;
     }
     CHECK(hasData);
     CHECK(hasTable);
+    CHECK(hasFileViewer);
 }
 
 TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")

@@ -12,6 +12,8 @@ add_library(ps_contrib_dataset OBJECT
     DataContribution.cpp DataContribution.h
     DataTableEditorProvider.cpp DataTableEditorProvider.h
     DataTableEditorContribution.cpp DataTableEditorContribution.h
+    DataFileViewerProvider.cpp DataFileViewerProvider.h
+    DataFileViewerContribution.cpp DataFileViewerContribution.h
     DataLoadContribution.cpp DataLoadContribution.h
     DataExplorerContribution.cpp DataExplorerContribution.h
     LiveSession.cpp LiveSession.h
