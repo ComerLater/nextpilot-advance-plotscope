@@ -105,14 +105,14 @@ constexpr const char *kCmdCacheStats = "data.cache.stats";
 constexpr const char *kCmdReload = "data.reload";
 constexpr const char *kCmdRecent = "data.recent";
 // 派生/过滤/状态：老 DataManagerPanel 经 data.derive/data.filter/data.state 意图
-// 下发的分析命令，按 VSCode 契约统一落到命令注册表；内核全部在 dataset 包内
+// 下发的分析命令，按 VSCode 契约统一落到命令注册表；内核全部在 dataload 包内
 // （Dataset::applyFilter/previewFilter/readColumnF64 + DerivedSeriesStore）。
 constexpr const char *kCmdDerive = "data.derive";
 constexpr const char *kCmdFilter = "data.filter";
 constexpr const char *kCmdState = "data.state";
 constexpr const char *kCmdDeriveList = "data.derive.list";
 constexpr const char *kCmdDeriveRemove = "data.derive.remove";
-// plot 侧分析动作（由 plot 贡献桥接到命令面）：dataset 包只按 id 调用，不直连 plot 类型。
+// plot 侧分析动作（由 plot 贡献桥接到命令面）：dataload 包只按 id 调用，不直连 plot 类型。
 constexpr const char *kCmdExpandColumns = "plot.expandColumns";
 constexpr const char *kCmdOverlaySame = "plot.overlaySame";
 constexpr const char *kCmdCompareSame = "plot.compareSame";
@@ -755,7 +755,7 @@ QVariant executeRemoveAllSources(const QVariantMap &)
 
 // ---------------------------------------------------------------------------
 // 派生 / 过滤 / 状态视图：1:1 复刻老 DataManagerPanel 的分析能力。
-// 内核全部在 dataset 包内（Dataset::readTimeRows/readColumnRows/applyFilter、
+// 内核全部在 dataload 包内（Dataset::readTimeRows/readColumnRows/applyFilter、
 // DerivedSeriesStore），只把老 intent 入口换成 VSCode 命令面。派生结果不写回
 // 原始 dataset，登记到进程级 DerivedSeriesStore，画布/数据树经派生名穿透读取。
 // ---------------------------------------------------------------------------

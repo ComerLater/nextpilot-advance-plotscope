@@ -243,7 +243,7 @@ bool installPlotCommands(instantiation::InstantiationService *services, context:
         });
 
     // 数据树右键的多源分析动作：handler 在 CanvasActions（viewAction），
-    // 这里把它们桥接到命令面，供 dataset 贡献按 VSCode 命令契约调用。
+    // 这里把它们桥接到命令面，供 dataload 贡献按 VSCode 命令契约调用。
     // 参数口径与 viewAction 一致：expandColumns 收 dataset/table，
     // overlaySame/compareSame 收 dataset/column；原样透传。
     // plot.align 收 mode=start|center|end，做多源时间对齐（同类桥接）。
