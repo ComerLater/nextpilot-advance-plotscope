@@ -139,8 +139,19 @@ const commands::RawContextKey<bool> kEditorClosable(QStringLiteral("editor.closa
 // 对位 VSCode `EditorContextKeys.focus`（editorContextKeys.ts:16 editorTextFocus）与
 // `EditorsVisibleContext`（workbench/common/contextkeys.ts:127 editorIsOpen）。
 // find action 的 precondition（findController.ts:569/1007）= focus || editorIsOpen。
-const commands::RawContextKey<bool> kEditorTextFocus(QStringLiteral("editorTextFocus"), false);
-const commands::RawContextKey<bool> kEditorIsOpen(QStringLiteral("editorIsOpen"), false);
+// 函数内 static（Meyers singleton）而非全局静态：QString 的构造在首次调用时发生，
+// 避开加载期静态初始化——既满足 clang-tidy 的 bugprone-throwing-static-initialization，
+// 也不改变 RawContextKey 契约。
+const commands::RawContextKey<bool> &editorTextFocusKey()
+{
+    static const commands::RawContextKey<bool> k(QStringLiteral("editorTextFocus"), false);
+    return k;
+}
+const commands::RawContextKey<bool> &editorIsOpenKey()
+{
+    static const commands::RawContextKey<bool> k(QStringLiteral("editorIsOpen"), false);
+    return k;
+}
 
 } // namespace
 
@@ -1282,10 +1293,10 @@ void Workbench::updateEditorMultiTabContext()
     // 或编辑器区有任一页签。供 find action 的 when（focus || editorIsOpen）求值。
     const bool textFocus = m_parts.editor->containsFocus(QApplication::focusWidget());
     const bool isOpen = m_parts.editor->hasClosableTab();
-    if (kEditorTextFocus.getValue(keys) != textFocus)
-        kEditorTextFocus.setValue(keys, textFocus);
-    if (kEditorIsOpen.getValue(keys) != isOpen)
-        kEditorIsOpen.setValue(keys, isOpen);
+    if (editorTextFocusKey().getValue(keys) != textFocus)
+        editorTextFocusKey().setValue(keys, textFocus);
+    if (editorIsOpenKey().getValue(keys) != isOpen)
+        editorIsOpenKey().setValue(keys, isOpen);
 }
 
 void Workbench::updateCommandContext()
