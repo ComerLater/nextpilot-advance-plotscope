@@ -106,9 +106,19 @@ ScintillaEditorContribution::ScintillaEditorContribution(
 
 void ScintillaEditorContribution::dispose()
 {
+    // IDisposable 析构不自动触发撤销 lambda（对位 VSCode dispose 契约）：
+    // 必须显式 dispose() 再 reset()，否则命令/编辑器声明会残留在全局注册表。
+    if (m_findReplaceCommand)
+        m_findReplaceCommand->dispose();
     m_findReplaceCommand.reset();
+    if (m_findCommand)
+        m_findCommand->dispose();
     m_findCommand.reset();
+    if (m_wordWrapCommand)
+        m_wordWrapCommand->dispose();
     m_wordWrapCommand.reset();
+    if (m_registration)
+        m_registration->dispose();
     m_registration.reset();
     m_provider.reset();
     // 撤销 addEntry 登记的项（dispose 内部 deleteLater，不重复 delete）。

@@ -364,7 +364,7 @@ int main(int argc, char **argv)
     }
 
     // Ctrl+F / Ctrl+H 对位 VSCode 两条独立命令（findModel.ts FIND_IDS）：
-    // actions.find 与 editor.action.startFindReplaceAction 都须由 contribution 注册。
+    // actions.find 与 editor.action.startFindReplaceAction 都须由 contribution 注册，dispose 对称撤销。
     // 键位是 workbench 默认表的数据声明，见 workbench.cpp kDefaults（Ctrl+H → 后者）。
     {
         auto collection = std::make_shared<instantiation::ServiceCollection>();
@@ -379,11 +379,16 @@ int main(int argc, char **argv)
 
         const QString findId = QStringLiteral("actions.find");
         const QString replaceId = QStringLiteral("editor.action.startFindReplaceAction");
+        const bool findBefore = commands::commandsRegistry().hasHandler(findId);
+        const bool replaceBefore = commands::commandsRegistry().hasHandler(replaceId);
         {
             scintillaeditor::ScintillaEditorContribution contribution(services.accessor());
             CHECK(commands::commandsRegistry().hasHandler(findId));
             CHECK(commands::commandsRegistry().hasHandler(replaceId));
             contribution.dispose();
+            // IDisposable 必须显式 dispose() 才触发撤销 lambda；reset() 只 delete。
+            CHECK(commands::commandsRegistry().hasHandler(findId) == findBefore);
+            CHECK(commands::commandsRegistry().hasHandler(replaceId) == replaceBefore);
         }
     }
 
