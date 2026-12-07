@@ -42,17 +42,23 @@ public:
         if (m_settled)
             return;
         m_settled = true;
+        // Promise 保留 rejection 值：晚到的 .then(_, onRejected) 也要拿到原始原因，
+        // 不能被占位符替换（对位 Promise 的 rejected 状态携带 reason）。
+        m_reason = reason;
         m_rejected.fire(reason);
     }
 
     bool isSettled() const { return m_settled; }
     T *object() const { return m_object.get(); }
+    // 已 settle 且为 reject 时返回原始原因；resolve 或未 settle 时为空。
+    QString rejectionReason() const { return m_settled && !m_object ? m_reason : QString(); }
 
     foundation::Event<AsyncResolvedEvent<T>> onDidResolve() const { return m_resolved.event(); }
     foundation::Event<QString> onDidReject() const { return m_rejected.event(); }
 
 private:
     std::shared_ptr<T> m_object;
+    QString m_reason;
     bool m_settled = false;
     foundation::Emitter<AsyncResolvedEvent<T>> m_resolved;
     foundation::Emitter<QString> m_rejected;
@@ -80,7 +86,7 @@ public:
             if (T *object = deferred.object())
                 acceptResolved(AsyncResolvedEvent<T>{object});
             else
-                acceptRejected(QStringLiteral("deferred already rejected"));
+                acceptRejected(deferred.rejectionReason()); // 保留原始原因，不用占位符
         }
     }
 

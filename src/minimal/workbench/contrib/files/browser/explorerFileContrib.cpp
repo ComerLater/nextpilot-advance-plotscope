@@ -5,6 +5,7 @@
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 
 #include "platform/commands/common/commands.h"
+#include "platform/files/common/files.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/views.h"
@@ -160,7 +161,9 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
         return;
     }
 
-    m_textProvider = std::make_unique<TextEditorProvider>(m_theme);
+    // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
+    m_textProvider =
+        std::make_unique<TextEditorProvider>(m_theme, accessor.get(nextpilot::plotscope::files::kFileService));
     m_textRegistration = m_editorResolver->registerEditor(textEditorViewType(), m_textProvider.get(), owner);
     if (!m_textRegistration)
     {

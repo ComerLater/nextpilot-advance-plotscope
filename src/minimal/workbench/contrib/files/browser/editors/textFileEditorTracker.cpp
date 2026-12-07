@@ -1,6 +1,9 @@
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
 
+#include "base/common/uri.h"
+#include "platform/files/common/files.h"
+
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -11,6 +14,9 @@
 #include <QTextCursor>
 
 namespace nextpilot::plotscope::workbench::files {
+
+// 本命名空间也叫 files，直接用 files:: 会自指；显式别名指向 platform/files 契约。
+namespace psfiles = nextpilot::plotscope::files;
 
 namespace {
 // 文本页只接有界文件；超出上限不读入内存，避免打开大文件时卡住 UI 线程。
@@ -24,7 +30,11 @@ QString refKeyOf(const IResourceEditorInput &ref) { return ref.resource + QLatin
 class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::EditorInput
 {
 public:
-    explicit TextFileInput(const IResourceEditorInput &ref) : m_ref(ref) {}
+    // saveAs 产出的输入由 setText 填充、不读盘，fileService 可为空。
+    explicit TextFileInput(const IResourceEditorInput &ref, psfiles::IFileService *fileService = nullptr)
+        : m_ref(ref), m_fileService(fileService)
+    {
+    }
 
     IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
@@ -51,6 +61,23 @@ public:
 
     bool load()
     {
+        // 对位 VSCode TextFileWorkingCopy：经 platform IFileService 读盘（resolve 门禁 +
+        // readFile 取字节），bare QFile 仅作无服务注入时的兜底（minimal 独立测试构造）。
+        const foundation::URI uri = foundation::URI::file(m_ref.resource);
+        if (m_fileService)
+        {
+            psfiles::IStat stat;
+            if (!m_fileService->resolve(uri, stat) || stat.type != psfiles::FileType::File)
+                return fail(QStringLiteral("文件不存在：%1").arg(m_ref.resource));
+            if (stat.size > kMaxTextFileBytes)
+                return fail(QStringLiteral("文件过大，未打开（上限 5 MiB）：%1").arg(m_ref.resource));
+            QByteArray bytes;
+            if (!m_fileService->readFile(uri, bytes))
+                return fail(QStringLiteral("无法读取文件：%1").arg(m_ref.resource));
+            m_text = QString::fromUtf8(bytes);
+            m_dirty = false;
+            return true;
+        }
         const QFileInfo info(m_ref.resource);
         if (!info.isFile())
             return fail(QStringLiteral("文件不存在：%1").arg(m_ref.resource));
@@ -115,6 +142,7 @@ private:
     }
 
     IResourceEditorInput m_ref;
+    psfiles::IFileService *m_fileService = nullptr;
     QString m_text;
     QString m_unavailable;
     bool m_dirty = false;
@@ -136,7 +164,8 @@ bool TextEditorProvider::canOpen(const IResourceEditorInput &ref) const
     return byFile.isValid() && byFile.inherits(QStringLiteral("text/plain"));
 }
 
-TextEditorProvider::TextEditorProvider(IThemeService *theme) : m_theme(theme)
+TextEditorProvider::TextEditorProvider(IThemeService *theme, psfiles::IFileService *fileService)
+    : m_theme(theme), m_fileService(fileService)
 {
     m_syncTimer.setSingleShot(true);
     m_syncTimer.setInterval(150);
@@ -173,7 +202,7 @@ TextEditorProvider::createInput(const IResourceEditorInput &ref)
     if (existing != m_inputs.constEnd() && existing.value())
         return existing.value();
 
-    auto input = std::make_shared<TextFileInput>(ref);
+    auto input = std::make_shared<TextFileInput>(ref, m_fileService);
     // load 失败时输入进入 unavailable 状态，createView 据此展示只读提示页，故此处只记日志。
     if (!input->load())
         qWarning() << "TextFileInput load failed:" << input->unavailable();

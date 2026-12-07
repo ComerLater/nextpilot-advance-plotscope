@@ -5,6 +5,9 @@
 #include "editor/common/languages/supports/syntaxHighlighter.h"
 #include "workbench/services/themes/common/workbenchThemeService.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
+#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
+#include "platform/files/common/files.h"
+#include "base/common/uri.h"
 
 #include <QApplication>
 #include <QKeyEvent>
@@ -72,6 +75,56 @@ public:
 private:
     QString m_id = QStringLiteral("light");
     std::function<void(const QString &)> m_listener;
+};
+
+} // namespace
+
+namespace {
+
+namespace ps = nextpilot::plotscope;
+namespace psfiles = nextpilot::plotscope::files;
+
+// 对位 VSCode TextFileWorkingCopy：注入的 IFileService 必须被文本编辑器读盘消费。
+// 用与磁盘不同的内容回读，证明 TextEditorProvider 走的是 readFile 而非裸 QFile。
+class CountingFileService final : public nextpilot::plotscope::files::IFileService
+{
+public:
+    explicit CountingFileService(QByteArray payload) : m_payload(std::move(payload)) {}
+
+    std::unique_ptr<ps::base::IDisposable> registerProvider(const QString &, psfiles::IFileSystemProvider *) override
+    {
+        return nullptr;
+    }
+    psfiles::IFileSystemProvider *getProvider(const QString &) const override { return nullptr; }
+    bool hasProvider(const ps::foundation::URI &resource) const override
+    {
+        return resource.scheme() == QStringLiteral("file");
+    }
+    bool hasCapability(const ps::foundation::URI &, psfiles::FileSystemProviderCapabilities) const override
+    {
+        return false;
+    }
+    bool canHandleResource(const ps::foundation::URI &resource) const override
+    {
+        return resource.scheme() == QStringLiteral("file");
+    }
+    bool resolve(const ps::foundation::URI &, psfiles::IStat &out) const override
+    {
+        out.type = psfiles::FileType::File;
+        out.size = static_cast<quint64>(m_payload.size());
+        return true;
+    }
+    bool readFile(const ps::foundation::URI &, QByteArray &out) const override
+    {
+        ++readCalls;
+        out = m_payload;
+        return true;
+    }
+
+    mutable int readCalls = 0;
+
+private:
+    QByteArray m_payload;
 };
 
 } // namespace
@@ -247,5 +300,26 @@ int main(int argc, char *argv[])
 
     delete readonly;
     delete editor;
+
+    // --- 文本读盘经 platform IFileService（对位 VSCode TextFileWorkingCopy）---
+    // 注入的 readFile 返回与磁盘不同的内容；编辑器显示注入内容即证明走契约而非裸 QFile。
+    {
+        const QString path = dir.filePath(QStringLiteral("via-service.json"));
+        CHECK(writeFile(path, QStringLiteral("{\"disk\":true}"))); // 磁盘内容与注入内容不同
+        IResourceEditorInput viaService;
+        viaService.resource = path;
+        viaService.mime = QStringLiteral("application/json");
+        viaService.label = QStringLiteral("via-service.json");
+
+        CountingFileService fileService(QByteArray("{\"from\":\"ifileservice\"}"));
+        nextpilot::plotscope::workbench::files::TextEditorProvider provider(nullptr, &fileService);
+        QWidget *widget = provider.createEditor(viaService, nullptr);
+        auto *serviceEditor = dynamic_cast<TextFileEditor *>(widget);
+        CHECK(serviceEditor != nullptr);
+        CHECK(fileService.readCalls == 1); // load() 经 IFileService::readFile 一次
+        CHECK(serviceEditor->toPlainText() == QStringLiteral("{\"from\":\"ifileservice\"}"));
+        delete widget;
+    }
+
     return 0;
 }

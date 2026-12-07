@@ -56,7 +56,10 @@ class DatasetTextModelService final : public editor::ITextModelService
 public:
     // fileService 只对 file:/ 方案做能力探测（对位 TextModelResolverService 注入 @IFileService）；
     // 大文件绝不通过 IFileService::readFile 全量进 C++，摄取仍走 Rust。
-    explicit DatasetTextModelService(files::IFileService *fileService = nullptr);
+    // uriIdentityService 对位 TextModelResolverService 注入 @IUriIdentityService；
+    // 默认空时自持一份实现，兼容 workbench 外的独立测试构造。
+    explicit DatasetTextModelService(files::IFileService *fileService = nullptr,
+                                     uriIdentity::IUriIdentityService *uriIdentityService = nullptr);
     ~DatasetTextModelService() override;
 
     std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
@@ -91,7 +94,9 @@ private:
     std::unique_ptr<QObject> m_signalContext;
     QMetaObject::Connection m_datasetAddedConnection;
     bool m_watchingDatasets = false;
-    uriIdentity::UriIdentityService m_uriIdentity;
+    // 经服务定位器注入的 IUriIdentityService；独立构造时自持的实现兜底。
+    std::unique_ptr<uriIdentity::IUriIdentityService> m_ownedUriIdentity;
+    uriIdentity::IUriIdentityService *m_uriIdentity = nullptr;
     std::unique_ptr<DatasetTextModelContentProvider> m_datasetProvider;
     // 对位基准 resourceModelCollection + asyncModelCollection 两成员的组合关系。
     std::unique_ptr<DatasetDeferredCollection> m_modelCollection;

@@ -67,7 +67,7 @@ PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelServi
         // 资源还没打开：provider 持有借条（否则析构=取消等待），下一轮事件循环重渲染。
         PlotEditorProvider::HeldReference held;
         held.reference = std::shared_ptr<base::IReference<editor::IResolvedTextEditorModel>>(ticket.release());
-        held.subscription = held.reference->onDidResolve()(
+        held.resolveSubscription = held.reference->onDidResolve()(
             [widget](const base::AsyncResolvedEvent<editor::IResolvedTextEditorModel> &) {
                 if (!widget.isNull())
                     QTimer::singleShot(0, widget.data(), [widget] {
@@ -75,6 +75,25 @@ PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelServi
                             widget->reloadDocument();
                     });
             });
+        // 错误终态：借条 onDidReject 的生产订阅者。用 ITextModelService 的
+        // createSyntheticDocument 把失败原因包成内存诊断文档，经 ITextSnapshot 读回
+        // （Promise 的错误路径也走契约，绘图侧仍不认识 dataset 头文件）。
+        held.rejectSubscription = held.reference->onDidReject()([service, widget](const QString &reason) {
+            if (widget.isNull() || !service)
+                return;
+            QString message = reason;
+            auto diagnostic = service->createSyntheticDocument(reason, QStringLiteral("plaintext"));
+            if (diagnostic)
+            {
+                if (editor::IResolvedTextEditorModel *model = diagnostic->object())
+                    if (std::unique_ptr<editor::ITextSnapshot> snapshot = model->createSnapshot())
+                        message = snapshot->read();
+            }
+            QTimer::singleShot(0, widget.data(), [widget, message] {
+                if (widget)
+                    widget->setLoadError(message);
+            });
+        });
         references->push_back(std::move(held));
         return out;
     };

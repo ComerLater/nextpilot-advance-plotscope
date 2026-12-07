@@ -17,6 +17,7 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QLabel>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -517,6 +518,51 @@ int main(int argc, char *argv[])
         delete widget;
         data::setDataService(nullptr);
         delete lateService;
+    }
+
+    // 错误终态：dataset 通道解析失败 → onDidReject → createSyntheticDocument 诊断文档
+    // → ITextSnapshot 回读 → widget 错误横幅。证明两个新增契约都有真实生产消费端。
+    {
+        using namespace nextpilot::plotscope;
+        auto *emptyService = new data::DataService();
+        data::setDataService(emptyService); // 空服务：ghost 数据集解析不到 → reject
+
+        dataset::DatasetTextModelService modelService;
+        PlotEditorProvider provider(nullptr);
+        provider.setTextModelService(&modelService);
+
+        const QString path = dir.filePath(QStringLiteral("reject-channel.psplot"));
+        const QByteArray json = R"({
+            "version":1,"name":"解析失败",
+            "pages":[{"id":"p1","title":"错误通道",
+              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+                "datasetOrigin":"ghost","channels":["imu.x"]}}}]
+        })";
+        {
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        QWidget *widget = provider.createEditor(refFor(path), nullptr);
+        auto *editor = qobject_cast<PlotEditorWidget *>(widget);
+        CHECK(editor != nullptr);
+        CHECK(editor->loadError().isEmpty());
+
+        editor->setChartType(QStringLiteral("timeseries")); // 触发取数：dataset ghost → reject
+        for (int i = 0; i < 20 && editor->loadError().isEmpty(); ++i)
+        {
+            QApplication::processEvents();
+            QThread::msleep(10);
+        }
+        CHECK(editor->loadError().contains(QStringLiteral("cannot resolve resource")));
+        auto *banner = widget->findChild<QLabel *>(QStringLiteral("plotLoadErrorBanner"));
+        CHECK(banner != nullptr);
+        CHECK(!banner->isHidden()); // setLoadError 已取消隐藏（widget 未 show 时用 isHidden 判定）
+        CHECK(banner->text() == editor->loadError());
+
+        delete widget;
+        data::setDataService(nullptr);
+        delete emptyService;
     }
 
     std::printf("test_plot_editor: ALL PASS\n");

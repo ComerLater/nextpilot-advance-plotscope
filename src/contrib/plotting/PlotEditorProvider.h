@@ -53,7 +53,8 @@ public:
     {
         std::shared_ptr<nextpilot::plotscope::base::IReference<nextpilot::plotscope::editor::IResolvedTextEditorModel>>
             reference;
-        std::unique_ptr<nextpilot::plotscope::base::IDisposable> subscription;
+        std::unique_ptr<nextpilot::plotscope::base::IDisposable> resolveSubscription;
+        std::unique_ptr<nextpilot::plotscope::base::IDisposable> rejectSubscription;
     };
 
 private:

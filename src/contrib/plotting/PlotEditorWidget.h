@@ -17,6 +17,7 @@
 class QEvent;
 class QFocusEvent;
 class QContextMenuEvent;
+class QLabel;
 class QTabWidget;
 
 namespace nextpilot::plotscope::fastplot {
@@ -119,6 +120,10 @@ public:
     int currentSampleCount() const;
     // 数据晚到（如 ulg 打开/摄取完成）后重渲染当前文档；不改文档内容、不入撤销栈。
     void reloadDocument();
+    // 加载错误态：借条 onDidReject 的生产落点。显示错误诊断文本，空串清除。
+    // 错误态与通道数据并存——旧数据仍可见，横幅只提示本次取数失败原因。
+    void setLoadError(const QString &message);
+    QString loadError() const { return m_loadError; }
     // 播放组：会话级时间游标 + 播放/暂停/循环/速率/步进（迁入的老 GUI 能力）。
     void setPlaybackRange(double lo, double hi);
     void play();
@@ -228,6 +233,8 @@ private:
         nextpilot::plotscope::fastplot::Picker *picker = nullptr;
     };
     QVector<InteractionSet> m_interactions;
+    QLabel *m_loadErrorLabel = nullptr; // 加载失败横幅（懒创建，位于 root 顶部）
+    QString m_loadError;                // 当前错误文本（空=无错误），供查询与去重
     QString m_tool = QStringLiteral("pan");
     struct ABState
     {

@@ -13,6 +13,9 @@
 #include "DatasetTextModelService.h"
 #include "base/common/asyncReference.h"
 #include "platform/files/common/files.h"
+#include "platform/instantiation/common/extensions.h"
+#include "platform/instantiation/common/instantiationService.h"
+#include "platform/uriIdentity/common/uriIdentity.h"
 
 using namespace nextpilot::plotscope;
 
@@ -158,4 +161,73 @@ TEST_CASE("dataset text model: IFileService probes file scheme capability only")
     CHECK(stat.size == 11);
 
     registration->dispose();
+}
+
+TEST_CASE("dataset text model: createSyntheticDocument produces in-memory document consumable via snapshot")
+{
+    DataHub hub;
+    dataset::DatasetTextModelService service;
+
+    auto ticket =
+        service.createSyntheticDocument(QStringLiteral("通道解析失败：列不存在"), QStringLiteral("plaintext"));
+    REQUIRE(ticket != nullptr);
+    // 合成文档同步 resolve：object() 立即可用，snapshot.read() 回读初始文本。
+    REQUIRE(ticket->object() != nullptr);
+    auto snapshot = ticket->object()->createSnapshot();
+    REQUIRE(snapshot != nullptr);
+    CHECK(snapshot->read() == QStringLiteral("通道解析失败：列不存在"));
+
+    int resolved = 0;
+    ticket->onDidResolve()([&](const base::AsyncResolvedEvent<editor::IResolvedTextEditorModel> &) { ++resolved; });
+    CHECK(resolved == 1); // 晚订阅重放：对位已 settle 的 Promise.then
+    ticket->dispose();
+}
+
+TEST_CASE("dataset text model: unresolved dataset channel rejects with reason on onDidReject")
+{
+    DataHub hub; // 空数据服务：dataset scheme 有 provider 但解析不到数据集 → reject
+    dataset::DatasetTextModelService service;
+    const auto uri = foundation::URI(QStringLiteral("dataset"), {}, QStringLiteral("/ghost/imu/x"));
+
+    auto ticket = service.createModelReference(uri);
+    REQUIRE(ticket != nullptr);
+    CHECK(ticket->object() == nullptr);
+
+    int rejected = 0;
+    QString reason;
+    auto sub = ticket->onDidReject()([&](const QString &r) {
+        ++rejected;
+        reason = r;
+    });
+    CHECK(rejected == 1); // 同步 reject 晚订阅重放
+    CHECK(reason.contains(QStringLiteral("cannot resolve resource")));
+
+    sub->dispose();
+    ticket->dispose();
+}
+
+TEST_CASE("dataset text model: IUriIdentityService 经 registerSingleton 由服务定位器注入")
+{
+    // 复现 Workbench.startup → initServices：全局 descriptor 表 → ServiceCollection → InstantiationService。
+    // 证明 IUriIdentityService/ITextModelService 不是各自 new 实现类，而是登记后按 id 取用。
+    auto collection = std::make_shared<instantiation::ServiceCollection>();
+    for (const auto &descriptor : instantiation::getSingletonServiceDescriptors())
+        descriptor.insert(*collection);
+
+    instantiation::InstantiationService services(collection);
+    auto *uriIdentity = services.accessor().get(uriIdentity::kUriIdentityService);
+    REQUIRE(uriIdentity != nullptr);
+    auto *textModels = services.accessor().get(editor::kTextModelService);
+    REQUIRE(textModels != nullptr);
+
+    // IUriIdentityService 实例可用：canonical 化在注入实例上真实生效。
+    auto canonical = uriIdentity->asCanonicalUri(foundation::URI::parse(QStringLiteral("dataset:/a/../b")));
+    CHECK(canonical.scheme() == QStringLiteral("dataset"));
+
+    // ITextModelService 是同一个 TextModelResolverService 实例：合成文档经契约取用。
+    auto ticket = textModels->createSyntheticDocument(QStringLiteral("注入 OK"), QStringLiteral("plaintext"));
+    REQUIRE(ticket != nullptr);
+    REQUIRE(ticket->object() != nullptr);
+    CHECK(ticket->object()->createSnapshot()->read() == QStringLiteral("注入 OK"));
+    ticket->dispose();
 }

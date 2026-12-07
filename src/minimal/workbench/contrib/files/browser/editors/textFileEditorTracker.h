@@ -13,6 +13,9 @@
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 }
+namespace nextpilot::plotscope::files {
+class IFileService;
+}
 
 namespace nextpilot::plotscope::workbench::files {
 
@@ -23,7 +26,8 @@ class TextFileEditor;
 class TextEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
-    explicit TextEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme = nullptr);
+    explicit TextEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme = nullptr,
+                                nextpilot::plotscope::files::IFileService *fileService = nullptr);
     ~TextEditorProvider() override;
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
@@ -52,6 +56,8 @@ private:
     TextFileInput *inputFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
+    // platform IFileService：文本读盘经它（对位 VSCode TextFileWorkingCopy）；空时回退本地 QFile。
+    nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
     // 资源键（uri + mime）→ 共享模型；不支持共享的 provider 不产生输入。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     // 资源键 → 该资源的全部视图；同一资源可能在多个组各一份。

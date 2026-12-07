@@ -37,7 +37,9 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
+#include <QPalette>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -85,6 +87,14 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     : QWidget(parent), m_theme(theme), m_ref(ref)
 {
     auto *root = new QVBoxLayout(this);
+
+    // 加载错误横幅：懒创建，默认隐藏；reject 路径填入诊断文本（见 setLoadError）。
+    // 放在最顶部，不参与页签/播放条的布局，错误态与已渲染数据并存。
+    m_loadErrorLabel = new QLabel(this);
+    m_loadErrorLabel->setObjectName(QStringLiteral("plotLoadErrorBanner"));
+    m_loadErrorLabel->setWordWrap(true);
+    m_loadErrorLabel->setVisible(false);
+    root->addWidget(m_loadErrorLabel, 0);
 
     // 文档内绘图页签：一页 = 一套 Figure。documentMode 让页签融入编辑器内容，
     // 与工作台顶层的 editor tab 分层；scroll buttons 支撑很多页时横向滚动。
@@ -136,6 +146,12 @@ void PlotEditorWidget::applyTheme()
     const QColor grid = m_theme->color(QStringLiteral("tree.indentGuidesStroke"));
 
     m_plotTabs->setStyleSheet(QStringLiteral("QTabWidget::pane{border:1px solid %1;}").arg(grid.name()));
+    // 错误横幅用前景色描边；主题色 token 缺失时回退到 palette 的 WindowText。
+    const QColor errorInk = m_theme->color(QStringLiteral("errorForeground"));
+    const QColor ink = errorInk.isValid() && errorInk != QColor(QStringLiteral("#FF00FF"))
+                           ? errorInk
+                           : palette().color(QPalette::WindowText);
+    m_loadErrorLabel->setStyleSheet(QStringLiteral("color:%1; padding:2px 4px;").arg(ink.name()));
     for (fastplot::Figure *page : m_pages)
         if (page && page->axes())
         {
@@ -297,6 +313,15 @@ int PlotEditorWidget::currentSampleCount() const
 }
 
 void PlotEditorWidget::reloadDocument() { renderDocument(m_document); }
+
+void PlotEditorWidget::setLoadError(const QString &message)
+{
+    m_loadError = message;
+    if (!m_loadErrorLabel)
+        return;
+    m_loadErrorLabel->setText(message);
+    m_loadErrorLabel->setVisible(!message.isEmpty());
+}
 
 // ---- 播放组：会话级时间游标（迁入的老 GUI 能力，纯逻辑无老门面）----
 void PlotEditorWidget::setPlaybackRange(double lo, double hi)

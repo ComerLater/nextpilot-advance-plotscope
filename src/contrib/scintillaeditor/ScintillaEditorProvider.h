@@ -11,6 +11,9 @@ class IThemeService;
 class IStatusbarService;
 class IDebugService;
 }
+namespace nextpilot::plotscope::files {
+class IFileService;
+}
 
 namespace nextpilot::plotscope::scintillaeditor {
 
@@ -24,7 +27,8 @@ class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::Cu
 public:
     explicit ScintillaEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme,
                                      nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
-                                     nextpilot::plotscope::workbench::IDebugService *debug = nullptr);
+                                     nextpilot::plotscope::workbench::IDebugService *debug = nullptr,
+                                     nextpilot::plotscope::files::IFileService *fileService = nullptr);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
@@ -50,6 +54,8 @@ private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::workbench::IDebugService *m_debug = nullptr;
+    // platform IFileService：文本读盘经它；空时回退本地 QFile（独立测试构造）。
+    nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
     // 资源键（resource + mime）→ 共享输入 + 视图（同资源多组视图共用一份模型）。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     QHash<QString, QList<QPointer<ScintillaEditorWidget>>> m_widgets;

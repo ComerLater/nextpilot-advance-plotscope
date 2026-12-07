@@ -10,6 +10,7 @@
 #include "base/common/resources.h"
 #include "base/common/uri.h"
 #include "platform/files/common/files.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 
@@ -157,5 +158,9 @@ private:
     foundation::ExtUri m_extUri;
     QHash<QString, Entry> m_canonicalUris;
 };
+
+// 对位基准 createDecorator<IUriIdentityService>('uriIdentityService')（uriIdentity.ts:14）。
+// 消费端经 ServicesAccessor 注入，不再各自持有实现类值成员。
+inline constexpr instantiation::ServiceIdentifier<IUriIdentityService> kUriIdentityService{"uriIdentityService"};
 
 } // namespace nextpilot::plotscope::uriIdentity

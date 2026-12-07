@@ -2,6 +2,8 @@
 
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "base/common/uri.h"
+#include "platform/files/common/files.h"
 #include "workbench/common/editor/editorInput.h"
 
 #include <QFile>
@@ -20,7 +22,12 @@ QString refKeyOf(const workbench::IResourceEditorInput &ref) { return ref.resour
 class ScintillaEditorProvider::ScintillaEditorInput final : public workbench::EditorInput
 {
 public:
-    explicit ScintillaEditorInput(const workbench::IResourceEditorInput &ref) : m_ref(ref) {}
+    // saveAs 产出的输入由 setText 填充、不读盘，fileService 可为空。
+    explicit ScintillaEditorInput(const workbench::IResourceEditorInput &ref,
+                                  files::IFileService *fileService = nullptr)
+        : m_ref(ref), m_fileService(fileService)
+    {
+    }
 
     workbench::IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
@@ -87,6 +94,27 @@ public:
     }
     bool load()
     {
+        // 对位 VSCode TextFileWorkingCopy：经 platform IFileService 读盘；bare QFile 兜底。
+        const foundation::URI uri = foundation::URI::file(m_ref.resource);
+        if (m_fileService)
+        {
+            files::IStat stat;
+            if (!m_fileService->resolve(uri, stat) || stat.type != files::FileType::File ||
+                stat.size > kMaxTextFileBytes)
+            {
+                m_unavailable = true;
+                return false;
+            }
+            QByteArray bytes;
+            if (!m_fileService->readFile(uri, bytes))
+            {
+                m_unavailable = true;
+                return false;
+            }
+            m_text = std::move(bytes);
+            m_dirty = false;
+            return true;
+        }
         const QFileInfo info(m_ref.resource);
         if (!info.isFile() || info.size() > kMaxTextFileBytes)
         {
@@ -109,6 +137,7 @@ private:
     static constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
 
     workbench::IResourceEditorInput m_ref;
+    files::IFileService *m_fileService = nullptr;
     QByteArray m_text;
     bool m_dirty = false;
     bool m_unavailable = false;
@@ -118,8 +147,8 @@ private:
 
 ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme,
                                                  workbench::IStatusbarService *statusbar,
-                                                 workbench::IDebugService *debug)
-    : m_theme(theme), m_statusbar(statusbar), m_debug(debug)
+                                                 workbench::IDebugService *debug, files::IFileService *fileService)
+    : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService)
 {
     // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
@@ -144,7 +173,7 @@ std::shared_ptr<workbench::EditorInput> ScintillaEditorProvider::createInput(con
     const auto existing = m_inputs.constFind(key);
     if (existing != m_inputs.constEnd() && existing.value())
         return existing.value();
-    auto input = std::make_shared<ScintillaEditorInput>(ref);
+    auto input = std::make_shared<ScintillaEditorInput>(ref, m_fileService);
     input->load();
     input->setDirtyCallback([this](bool) { emitDirty(); });
     m_inputs.insert(key, input);

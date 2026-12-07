@@ -3,6 +3,7 @@
 #include "ScintillaEditorProvider.h"
 #include "ScintillaEditorWidget.h"
 #include "platform/commands/common/commands.h"
+#include "platform/files/common/files.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/contrib/debug/common/debugModel.h"
@@ -67,7 +68,9 @@ ScintillaEditorContribution::ScintillaEditorContribution(
 
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
     auto *debug = accessor.get(workbench::Extensions::DebugService);
-    m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug);
+    // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
+    m_provider =
+        std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug, accessor.get(files::kFileService));
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 对位 VSCode `editor.action.toggleWordWrap`（workbench/contrib/codeEditor/browser/toggleWordWrap.ts:55）：

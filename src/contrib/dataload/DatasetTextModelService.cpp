@@ -100,13 +100,23 @@ const Dataset *resolveDataset(const QString &origin)
 
 } // namespace
 
-DatasetTextModelService::DatasetTextModelService(files::IFileService *fileService)
-    : m_fileService(fileService), m_uriIdentity(fileService),
-      m_datasetProvider(std::make_unique<DatasetTextModelContentProvider>()),
-      m_modelCollection(std::make_unique<DatasetDeferredCollection>(*this)),
-      m_asyncCollection(
-          std::make_unique<base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>>(*m_modelCollection))
+DatasetTextModelService::DatasetTextModelService(files::IFileService *fileService,
+                                                 uriIdentity::IUriIdentityService *uriIdentityService)
+    : m_fileService(fileService)
 {
+    // 生产路径由服务定位器注入；独立构造（workbench 外）时自持一份实现兜底。
+    if (uriIdentityService)
+        m_uriIdentity = uriIdentityService;
+    else
+    {
+        m_ownedUriIdentity = std::make_unique<uriIdentity::UriIdentityService>(fileService);
+        m_uriIdentity = m_ownedUriIdentity.get();
+    }
+    m_datasetProvider = std::make_unique<DatasetTextModelContentProvider>();
+    m_modelCollection = std::make_unique<DatasetDeferredCollection>(*this);
+    m_asyncCollection =
+        std::make_unique<base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>>(*m_modelCollection);
+
     // dataset 通道 + 三种外部资源 scheme 共用同一个内容提供者；外部资源未提供时
     // provideTextContent 返回 null，createReferencedObject 转成挂起借条。
     for (const QString &scheme :
@@ -140,7 +150,7 @@ std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
 DatasetTextModelService::createModelReference(const foundation::URI &resource)
 {
     // 对位 textModelResolverService.ts:249：先规范 URI 再进引用集合。
-    const foundation::URI canonical = m_uriIdentity.asCanonicalUri(resource);
+    const foundation::URI canonical = m_uriIdentity->asCanonicalUri(resource);
     return m_asyncCollection->acquire(canonical.toString().toStdString());
 }
 
@@ -149,7 +159,7 @@ DatasetTextModelService::createSyntheticDocument(const QString &value, const QSt
 {
     Q_UNUSED(languageId);
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const foundation::URI canonical = m_uriIdentity.asCanonicalUri(
+    const foundation::URI canonical = m_uriIdentity->asCanonicalUri(
         foundation::URI(QStringLiteral("inMemory"), {}, QStringLiteral("/synthetic/%1").arg(id)));
     const std::string key = canonical.toString().toStdString();
     m_synthetic.insert(key, value);
@@ -292,6 +302,25 @@ struct FileServiceRegistrar
 };
 [[maybe_unused]] const FileServiceRegistrar g_fileServiceRegistered;
 
+// 对位 VSCode `registerSingleton(IUriIdentityService, UriIdentityService)`（uriIdentityService.ts）。
+// 消费端（TextModelResolverService）经 accessor.get 注入，不再各自持有实现类值成员。
+struct UriIdentityServiceRegistrar
+{
+    UriIdentityServiceRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        instantiation::registerSingleton(uriIdentity::kUriIdentityService,
+                                         instantiation::SyncDescriptor<uriIdentity::IUriIdentityService>(
+                                             [](const instantiation::ServicesAccessor &accessor) {
+                                                 return std::make_unique<uriIdentity::UriIdentityService>(
+                                                            accessor.get(files::kFileService))
+                                                     .release();
+                                             },
+                                             true));
+    }
+};
+[[maybe_unused]] const UriIdentityServiceRegistrar g_uriIdentityServiceRegistered;
+
 // 对位 VSCode `registerSingleton(ITextModelService, TextModelResolverService, Delayed)`
 // （textModelResolverService.ts:275）。静态注册 TU，构造函数 noexcept 满足 LLVM 23
 // 静态初始化检查；实例在 ServiceCollection 装配后首次取用时创建。
@@ -304,7 +333,8 @@ struct TextModelServiceRegistrar
                                          instantiation::SyncDescriptor<editor::ITextModelService>(
                                              [](const instantiation::ServicesAccessor &accessor) {
                                                  return std::make_unique<dataset::DatasetTextModelService>(
-                                                            accessor.get(files::kFileService))
+                                                            accessor.get(files::kFileService),
+                                                            accessor.get(uriIdentity::kUriIdentityService))
                                                      .release();
                                              },
                                              true));
