@@ -1,3 +1,5 @@
+#include <memory>
+
 #include "contrib/common/result.h"
 #include "IngestPipeline.h"
 #include "ErrorCodes.h"
@@ -228,8 +230,10 @@ void IngestPipeline::finish(int sourceId)
         // 收尾：所有批次灌完后刷新一次 schema 投影（O(行数)，只做一次）。
         if (ctxs[i] && ctxs[i]->dirty)
         {
-            const Dataset *handle = asConstDataset(self->m_repo.get(ctxs[i]->datasetId));
-            if (Dataset *ds = const_cast<Dataset *>(handle))
+            // 仓库对外只发契约读句柄；写入方按 dynamic 下降拿到可写强引用，
+            // 所有权仍在仓库，本管道只借用（不靠 const_cast 抹掉只读）。
+            if (const std::shared_ptr<Dataset> ds =
+                    std::dynamic_pointer_cast<Dataset>(self->m_repo.get(ctxs[i]->datasetId)))
                 ds->refreshSchema();
             ctxs[i]->dirty = false;
         }
@@ -272,12 +276,12 @@ int32_t IngestPipeline::onFrameBatch(void *ctx, const PsFrameBatch *batch)
 
     // 仓库只发契约读句柄，但摄取管道是数据集的**写入方**：
     // 数据集在本管道内仍是可追加的（appendFrame 是非 const 方法）。
-    // 这里刻意做一次转型——所有权在中枢，管道只借用。
-    const nextpilot::plotscope::dataset::Dataset *handle =
-        nextpilot::plotscope::dataset::asConstDataset(self->m_repo.get(sc->datasetId));
-    Dataset *ds = const_cast<Dataset *>(handle);
-    if (!ds)
+    // 用 dynamic 下降拿到可写强引用——所有权在中枢，管道只借用；
+    // 局部持有 shared_ptr 保证调用期间对象不悬垂。
+    const std::shared_ptr<Dataset> holder = std::dynamic_pointer_cast<Dataset>(self->m_repo.get(sc->datasetId));
+    if (!holder)
         return -1;
+    Dataset *ds = holder.get();
 
     // SPI 批结构与 Dataset::appendFrame 入参同构：列名/单位/类型/指针直接搬，
     // kernel 立即拷贝（C++ 侧不留副本）。

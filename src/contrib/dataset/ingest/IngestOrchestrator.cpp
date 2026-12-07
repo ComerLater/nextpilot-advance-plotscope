@@ -235,7 +235,7 @@ Result<int> IngestOrchestrator::ingest(IInlet &inlet, const QStringList &parserI
     qint64 totalRead = 0;
     while (true)
     {
-        const qint64 n = inlet.readChunk(buffer, 256 * 1024);
+        const qint64 n = inlet.readChunk(buffer, qint64(256) * 1024);
         if (n < 0)
         {
             m_sources.setState(sourceId, SourceState::Error, QStringLiteral("读取失败"));
@@ -256,7 +256,7 @@ Result<int> IngestOrchestrator::ingest(IInlet &inlet, const QStringList &parserI
         if (inlet.atEnd())
         {
             // 继续读一次确认没有残留（某些实现最后一读会返回 0）。
-            const qint64 extra = inlet.readChunk(buffer, 256 * 1024);
+            const qint64 extra = inlet.readChunk(buffer, qint64(256) * 1024);
             if (extra <= 0)
                 break;
             totalRead += extra;

@@ -6,7 +6,7 @@
 namespace nextpilot::plotscope::byteio {
 
 StreamInlet::StreamInlet(QString origin, qint64 maxBufferedBytes)
-    : m_origin(std::move(origin)), m_maxBuffered(maxBufferedBytes > 0 ? maxBufferedBytes : 8 * 1024 * 1024)
+    : m_origin(std::move(origin)), m_maxBuffered(maxBufferedBytes > 0 ? maxBufferedBytes : qint64(8) * 1024 * 1024)
 {
 }
 
