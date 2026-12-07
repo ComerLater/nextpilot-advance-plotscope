@@ -623,7 +623,7 @@ target_link_libraries(ps_test_gui PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     # 领域面板呈现层（OBJECT 库）：自注册 TU 必须显式链接进来。
     ps_toolbox_automotive_gui
@@ -718,7 +718,7 @@ target_link_libraries(ps_test_instrument PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_recording
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)
@@ -737,7 +737,7 @@ target_link_libraries(ps_test_plot_io PRIVATE
     # 主题库：OBJECT 库之间不传播目标文件，必须显式链进可执行文件。
     ps_workbench_theme
     ps_widgets
-    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_recording
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)
@@ -756,7 +756,7 @@ add_executable(ps_test_live_udp test_live_udp.cpp)
 target_include_directories(ps_test_live_udp PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
 target_link_libraries(ps_test_live_udp PRIVATE
     ps_workbench_browser ps_workbench_theme ps_widgets
-    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_plot_gui ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
+    ps_contrib_dataload ps_contrib_dataload_gui ps_contrib_plot ps_contrib_scripting ps_contrib_scripting_gui ps_contrib_protocol ps_contrib_analysis ps_contrib_report ps_contrib_report_gui ps_contrib_workspace
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     ps_toolbox_automotive_gui
     ps_app ps_host ps_context ps_recording Qt6::Widgets Qt6::Gui Qt6::Core)

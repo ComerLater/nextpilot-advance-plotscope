@@ -952,10 +952,13 @@ CMake 保证 CLI 只链 headless 那一半：`ldd` 验证 CLI 与 headless 测�
 
 ### 6.2 视图层声明 + provider 装配
 
-每个视图在自己所属呈现层的装配 TU 里声明并注册（同 TU 同次完成，A2c/A2d 定稿）：
+每个视图在自己所属呈现层的装配 TU 里声明并注册（同 TU 同次完成，A2c/A2d 定稿）。
+下面的 `PlotViewFactories.cpp` / `plot.workspace` 是历史示例：该呈现层已随 `plotting/gui/*`
+退役删除；现行装配见 `DataExplorerContribution` 等存活 Contribution 的 `initialize()`，
+机制（同 TU 声明 + 注册、viewId 字符串解耦）不变：
 
 ```cpp
-// modules/plot/gui/PlotViewFactories.cpp（功能专属视图已聚合进功能目录）
+// 历史示例：modules/plot/gui/PlotViewFactories.cpp（已删除）
 views->declareView({"plot.workspace", "plot", "plot"});
 views->registerViewProvider("plot.workspace", createPlotWorkspacePanel);
 ```
@@ -1115,6 +1118,11 @@ QWidget *p = ui.openView("automotive.canBrowser");
 
 #### 判据四：拖拽画图——画布只解码，取数仍走意图层
 
+> 历史机制记录：下文 `AxesView` / `ChannelView` / `PlotWorkspace` 属已退役的 `plotting/gui/*` 呈现层
+> （物理删除，未挂载构建）。现行绘图走 `ps_contrib_plot` + `PlotEditorWidget` 的 VSCode customEditor
+> 契约，字段拖放由 `ChannelMime` 落 `PlotEditorWidget` 的 DataProvider。决策原理（拖拽/双击同源、
+> 单一数据变更源、内存铁律）仍然成立，类名与调用链仅作历史参照。
+
 字段树的"列"节点可拖到画布（`ChannelMime` 线协议：`datasetId|table|column` 逻辑标识，
 不传裸指针）。两端职责严格切开：
 
@@ -1131,6 +1139,10 @@ QWidget *p = ui.openView("automotive.canBrowser");
   Qt 的 QDrag 投递机制解耦，headless 测试可直接验证这条链（真实拖拽由 QDrag 投递同一函数）。
 
 ### 6.6 plotting 会话层
+
+> 历史机制记录：本节描述的 `AxesView` / `ChannelView` 会话层已随 `plotting/gui/*` 退役并物理删除。
+> 现行实现为 `ps_contrib_plot` 的 `PlotEditorWidget` customEditor；绘制内核 `libs/fastplot`、内存铁律
+> （每条曲线三元组数 ≤ 像素宽）与双 Y 轴等决策保留，类名与 `plot.channel` 意图调用链仅作历史参照。
 
 - 会话层与绘制内核分离：绘制内核为 `libs/fastplot`，会话层负责画布宿主、
   页面管理、LOD 取数与交互框架。
