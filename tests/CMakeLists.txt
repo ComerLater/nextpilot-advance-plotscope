@@ -215,7 +215,9 @@ if(PS_WORKBENCH_ONLY)
 
     # scripting 作为普通 Workbench Contribution：LuaEngine commands 通道 + 沙箱白名单（doctest）。
     add_executable(ps_test_lua_engine_workbench test_lua_engine_workbench.cpp)
-    target_link_libraries(ps_test_lua_engine_workbench PRIVATE ps_contrib_scripting ps_commands ps_test_main Qt6::Core)
+    # ScriptCliContribution.cpp 在 ps_contrib_scripting OBJECT 库内，其 --script 命令
+    # 引用 initHeadlessServices，故链 scripting 的测试须补链 ps_headless_services 解析符号。
+    target_link_libraries(ps_test_lua_engine_workbench PRIVATE ps_contrib_scripting ps_headless_services ps_commands ps_test_main Qt6::Core)
     set_target_properties(ps_test_lua_engine_workbench PROPERTIES AUTOMOC OFF)
     ps_doctest_discover_tests(ps_test_lua_engine_workbench TEST_PREFIX "lua_engine_workbench.")
 
@@ -223,7 +225,7 @@ if(PS_WORKBENCH_ONLY)
     # 同时链 scripting 与 scintillaeditor 两个 contrib 的公开面，测跨包协作接缝。
     add_executable(ps_test_script_debug test_script_debug.cpp)
     target_link_libraries(ps_test_script_debug PRIVATE
-        ps_contrib_scripting ps_contrib_scintillaeditor ps_minimal
+        ps_contrib_scripting ps_headless_services ps_contrib_scintillaeditor ps_minimal
         ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_script_debug PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_script_debug TEST_PREFIX "script_debug.")
