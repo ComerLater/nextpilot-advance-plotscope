@@ -330,6 +330,17 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 
 补齐后全仓不再有"声明对位但从不 fire"的枚举值；`neverShowAgain` 的持久化走真实 storage（单测用 `QTemporaryDir` + `StorageService` 校验整条去重链路）。
 
+### 11.1 再审查补齐（第三批，2026-12）
+
+对已合并 `a31414a8` 的再审查发现四处「部分达标/虚标」，逐项正面补齐（契约名/方法名仍逐字对位基准，不新增豁免）：
+
+| 缺口                                   | 基准出处                                                                      | 补齐内容                                                                                                                                                                                                                                                                               | 状态 |
+| -------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| WorkingCopy `onDidSave` 虚标           | `workingCopyService.ts:55/169/203`、`workingCopy.ts:103/159`、`editor.ts:713` | 补 `SaveReason`(1-4)/`SaveSource`/`IWorkingCopySaveEvent` 契约 + `WorkingCopyService.didSave` 信号与 `notifySaved`（仅转发已登记副本）；`TextFileInput.notifySaved` 为真实 fire 点；`WorkingCopyBackupTracker` 订阅 didSave 撤销 pending + 丢备份（防抖窗口内保存的竞态）              | ✅   |
+| 恢复链路零测试                         | `workingCopyBackupTracker.ts:resolveBackupsToRestore/restoreBackups`          | 补端到端用例：真实 backup 写入 → `FakeEditorService.workingCopyFor` 命中 → `restoreBackups` → 断言回填未保存内容 + 标脏 + 计数                                                                                                                                                         | ✅   |
+| History `GoScope` 假对位空壳           | `history.ts:44`、`browser/historyService.ts:395-455`（`getStack`）            | `HistoryEntry` 加 `groupKey/editorKey`（对位按 group.id/editor 分栈）；注入 `setScopeKeyProvider`（装配取 `EditorPart::activeGroupIndex`）；`goForward/goBack/goPrevious/goLast` 增 `GoScope` 参数，Default 全栈 / EditorGroup 本组 / Editor 单编辑器过滤；默认 Default 保持旧调用兼容 | ✅   |
+| debug 假句柄 + `State::Stopped` 死枚举 | `debug.ts:217/1337`、`browser/debugService.ts:526`（`generateUuid`）          | 会话 id 改 `QUuid`（对位 `generateUuid`，不再硬编码 `debug.session.1`）；`IDebugService.setPaused(bool)` 让 `Running↔Stopped` 由真实 Lua 断点/单步暂停驱动（PauseCallback + continue/step 命令），非活跃会话不迁移                                                                     | ✅   |
+
 ## 12. 脚本调试贡献（IL0JGB，2026-12）
 
 Lua 脚本运行/调试 1:1 接入 VSCode debug 贡献点；旧 `LuaEditorWidget`/`LuaEditorProvider`/
