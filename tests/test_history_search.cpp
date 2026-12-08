@@ -221,3 +221,50 @@ TEST_CASE("search: registerSearchResultProvider 登记与 IDisposable 撤销")
     // 幂等撤销
     token->dispose();
 }
+
+TEST_CASE("search: 缓存键覆盖大小写开关，include/exclude glob 生效")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString textPath = dir.path() + QStringLiteral("/sample.txt");
+    const QString logPath = dir.path() + QStringLiteral("/sample.log");
+    {
+        QFile f(textPath);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream s(&f);
+        s << "alpha beta\n" << "ALPHA gamma\n";
+    }
+    {
+        QFile f(logPath);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream s(&f);
+        s << "alpha beta\n";
+    }
+
+    auto &svc = SearchService::instance();
+    svc.clearCache(QString());
+    ISearchQuery q;
+    q.type = QueryType::Text;
+    q.folderQueries << dir.path();
+    q.filePattern = QStringLiteral("*.txt"); // 通配写法：此前被直接跳过，形同虚设
+    q.contentPattern.pattern = QStringLiteral("alpha");
+
+    // *.txt 通配生效 → 只扫 sample.txt，不扫 sample.log（两文件都含 alpha）。
+    const ISearchComplete glob = svc.textSearch(q);
+    CHECK(glob.results.size() == 2); // alpha beta + ALPHA gamma
+
+    // 缓存键必须含 isCaseSensitive：同一 pattern 只翻大小写开关，结果应从 2 变 1。
+    // 旧缓存键漏此字段 → 第二次命中第一次缓存仍返回 2（回归点）。
+    q.contentPattern.isCaseSensitive = true;
+    const ISearchComplete sensitive = svc.textSearch(q);
+    CHECK(sensitive.results.size() == 1); // 仅 "alpha beta"
+
+    // exclude glob 真正参与过滤：排除 *.txt 后只剩 sample.log，命中 1 条。
+    // 若 exclude 未生效，会命中 sample.txt(2) + sample.log(1) = 3 条（回归点）。
+    svc.clearCache(QString());
+    q.contentPattern.isCaseSensitive = false;
+    q.filePattern.clear();
+    q.excludePattern = QStringLiteral("*.txt");
+    const ISearchComplete excluded = svc.textSearch(q);
+    CHECK(excluded.results.size() == 1);
+}

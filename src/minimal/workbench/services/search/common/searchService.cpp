@@ -33,14 +33,46 @@ bool isIgnoredPath(const QString &relative)
 }
 
 // 对位基准 ISearchQuery → 缓存键（同一查询复用结果，clearCache 按此键清理）。
+// 缓存键必须覆盖所有影响结果的查询字段，否则大小写/正则开关/正则类型/通配符变化会命中
+// 上一次的结果而返回错误命中。此前漏掉 isRegExp/isCaseSensitive/isWordSeparated/
+// includePattern/excludePattern，属真实缺陷（审查发现），此处补齐。
 QString cacheKeyFor(const ISearchQuery &query)
 {
-    QString key = QStringLiteral("%1|%2|%3|%4|%5")
-                      .arg(int(query.type))
-                      .arg(query.folderQueries.join(QLatin1Char(';')))
-                      .arg(query.filePattern, query.contentPattern.pattern)
-                      .arg(query.maxResults);
-    return key;
+    const IPatternInfo &p = query.contentPattern;
+    // 注意：QString::arg 的占位符只认 %1~%9（%10 会被解析成 %1 后跟字符 '0'），
+    // 字段超过 9 个时改用 QStringList::join，避免占位符错配。
+    return QStringList{QString::number(int(query.type)),
+                       query.folderQueries.join(QLatin1Char(';')),
+                       query.filePattern,
+                       p.pattern,
+                       query.includePattern,
+                       query.excludePattern,
+                       QString::number(int(p.isRegExp)),
+                       QString::number(int(p.isCaseSensitive)),
+                       QString::number(int(p.isWordSeparated)),
+                       QString::number(query.maxResults)}
+        .join(QLatin1Char('|'));
+}
+
+// 对位基准 glob.IExpression：本仓以分号分隔的简单通配串承载（语言差异，无 glob 库）。
+// 每个片段支持 '*' 通配；空表达式视为不过滤。基准 glob 的 include/exclude 语义同此：
+// include 命中任一即保留，exclude 命中任一即剔除。
+bool matchesAnyGlob(const QString &path, const QString &expression)
+{
+    if (expression.isEmpty())
+        return false;
+    const QStringList patterns = expression.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString &raw : patterns)
+    {
+        const QString pattern = raw.trimmed();
+        if (pattern.isEmpty())
+            continue;
+        QRegularExpression re(QRegularExpression::wildcardToRegularExpression(pattern),
+                              QRegularExpression::CaseInsensitiveOption);
+        if (re.isValid() && re.match(path).hasMatch())
+            return true;
+    }
+    return false;
 }
 
 // 对位基准 folderQueries → 本地文件枚举，供 fileSearch / textSearch 共用。
@@ -62,9 +94,15 @@ QStringList collectFiles(const ISearchQuery &query, int limit)
             const QString relative = QDir(root).relativeFilePath(path);
             if (isIgnoredPath(relative))
                 continue;
-            // 对位基准 filePattern / includePattern：最小后缀匹配（*.ext）。
-            if (!query.filePattern.isEmpty() && !query.filePattern.startsWith(QLatin1Char('*')) &&
+            // 对位基准 filePattern / includePattern / excludePattern：统一走 glob 通配。
+            // 此前 filePattern 以 '*' 开头时直接跳过匹配（导致 *.ext 形同虚设），
+            // 且 includePattern/excludePattern 字段从未参与过滤（审查发现），此处补齐。
+            if (!query.filePattern.isEmpty() && !matchesAnyGlob(relative, query.filePattern) &&
                 !relative.endsWith(query.filePattern, Qt::CaseInsensitive))
+                continue;
+            if (!query.includePattern.isEmpty() && !matchesAnyGlob(relative, query.includePattern))
+                continue;
+            if (!query.excludePattern.isEmpty() && matchesAnyGlob(relative, query.excludePattern))
                 continue;
             ++scanned;
             files.append(path);
