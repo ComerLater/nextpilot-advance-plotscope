@@ -1,5 +1,7 @@
 #include "debugService.h"
 
+#include <QUuid>
+
 namespace nextpilot::plotscope::workbench {
 
 DebugService &DebugService::instance()
@@ -25,13 +27,25 @@ bool DebugService::startDebugging(const QString &name)
         return false;
     setState(State::Initializing);
     IDebugSession session;
-    session.id = QStringLiteral("debug.session.1");
+    // 对位基准 debugService.ts:526 generateUuid()：每次会话生成唯一 id。
+    // C++ 承载用 QUuid（本仓既有惯例，如 DatasetTextModelService），不再用固定假句柄。
+    session.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     session.name = name;
     emit willNewSession(session);
     m_current = session;
     emit didNewSession(session);
     setState(State::Running);
     return true;
+}
+
+void DebugService::setPaused(bool paused)
+{
+    // 对位基准 debug.ts:217 State.Stopped/Running：只在活跃会话内迁移，
+    // 暂停 → Stopped，继续 → Running；Inactive/Initializing 不变（无会话可暂停）。
+    if (paused && m_state == State::Running)
+        setState(State::Stopped);
+    else if (!paused && m_state == State::Stopped)
+        setState(State::Running);
 }
 
 void DebugService::stopSession()

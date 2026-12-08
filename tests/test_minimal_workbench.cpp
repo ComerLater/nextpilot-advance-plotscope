@@ -402,11 +402,30 @@ int main(int argc, char *argv[])
         CHECK(debug.state() == State::Inactive);
         int stateChanges = 0;
         QObject::connect(&debug, &DebugService::didChangeState, [&stateChanges](State) { ++stateChanges; });
+        // 会话 id 唯一（对位基准 generateUuid，不再硬编码 debug.session.1）。
+        QString firstSessionId;
+        QObject::connect(&debug, &DebugService::willNewSession,
+                         [&firstSessionId](const IDebugSession &s) { firstSessionId = s.id; });
         CHECK(debug.startDebugging(QStringLiteral("lua")));
+        CHECK(!firstSessionId.isEmpty());
+        CHECK(firstSessionId != QStringLiteral("debug.session.1"));
         CHECK(debug.state() == State::Running);
         CHECK(stateChanges == 2); // Initializing + Running（对位 onDidChangeState 生命周期）
+
+        // State::Stopped 真实迁移（对位 debug.ts:217 会话暂停）：Running→Stopped→Running。
+        // 此前 Stopped 只在 getStateLabel 的 switch 出现，无 setState 可达（死枚举）。
+        debug.setPaused(true);
+        CHECK(debug.state() == State::Stopped);
+        CHECK(stateChanges == 3);
+        debug.setPaused(false);
+        CHECK(debug.state() == State::Running);
+        CHECK(stateChanges == 4);
+        // 非活跃会话 setPaused 不迁移（无会话可暂停）。
         debug.stopSession();
         CHECK(debug.state() == State::Inactive);
+        debug.setPaused(true);
+        CHECK(debug.state() == State::Inactive);
+        CHECK(stateChanges == 5);
 
         // ISearchService：schemeHasFileSearchProvider + 空 pattern 文本搜索返回空。
         SearchService &search = SearchService::instance();

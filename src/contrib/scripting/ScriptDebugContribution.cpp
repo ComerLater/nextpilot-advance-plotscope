@@ -117,6 +117,10 @@ void ScriptDebugContribution::runCurrent(bool debug)
     const auto r = engine->runStringDebug(
         source, QStringLiteral("@%1").arg(name), bps,
         [this, uri, name](const script::LuaEngine::DebugPause &pause) {
+            // 对位基准 debug.ts:217 State.Stopped：命中断点/单步暂停 → Running→Stopped，
+            // 让 State::Stopped 由真实 Lua 暂停驱动（不再只是枚举里的死值）。
+            if (m_debug)
+                m_debug->setPaused(true);
             echo(QStringLiteral("暂停 @ %1:%2（%3）").arg(name).arg(pause.line).arg(pause.reason),
                  QStringLiteral("debug"));
             // 局部变量：对位 VSCode 调试控制台变量视图（逐行 key = value）。
@@ -185,21 +189,39 @@ void ScriptDebugContribution::registerCommands()
     reg(kToggleBreakpoint, [this]() { toggleBreakpoint(); });
 
     // 继续 / 单步（越过 / 进入 / 跳出）/ 停止：作用于当前暂停的 VM，不依赖焦点。
+    // 各控制命令恢复运行：对位基准 State.Stopped→Running；随后若再命中断点，
+    // PauseCallback 会再次 setPaused(true) 回到 Stopped。
     reg(kDebugContinue, [this]() {
         if (m_pausedEngine && m_pausedEngine->debugPaused())
+        {
+            if (m_debug)
+                m_debug->setPaused(false);
             m_pausedEngine->debugContinue();
+        }
     });
     reg(kDebugStepOver, [this]() {
         if (m_pausedEngine && m_pausedEngine->debugPaused())
+        {
+            if (m_debug)
+                m_debug->setPaused(false);
             m_pausedEngine->debugStepOver();
+        }
     });
     reg(kDebugStepInto, [this]() {
         if (m_pausedEngine && m_pausedEngine->debugPaused())
+        {
+            if (m_debug)
+                m_debug->setPaused(false);
             m_pausedEngine->debugStepIn();
+        }
     });
     reg(kDebugStepOut, [this]() {
         if (m_pausedEngine && m_pausedEngine->debugPaused())
+        {
+            if (m_debug)
+                m_debug->setPaused(false);
             m_pausedEngine->debugStepOut();
+        }
     });
     reg(kDebugStop, [this]() {
         if (m_pausedEngine && m_pausedEngine->debugPaused())

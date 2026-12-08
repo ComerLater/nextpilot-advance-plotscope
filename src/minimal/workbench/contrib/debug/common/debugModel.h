@@ -120,6 +120,10 @@ public:
     // 命令层（workbench.action.debug.start）经此进入真实调试会话，state 机反映其生命周期。
     virtual bool startDebugging(const QString &name) = 0;
     virtual void stopSession() = 0;
+    // 对位基准会话暂停/恢复（debug.ts:217 State.Stopped/Running 迁移）：命中断点/单步暂停
+    // 时 Running→Stopped，继续/结束 Stopped→Running。让 State::Stopped 有真实迁移路径，
+    // 而非只在 getStateLabel 的 switch 里出现的死枚举。
+    virtual void setPaused(bool paused) = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -64,11 +64,14 @@ public:
         return true;
     }
     void stopSession() override { m_sessionActive = false; }
+    void setPaused(bool paused) override { m_paused = paused; }
     bool sessionActive() const { return m_sessionActive; }
+    bool paused() const { return m_paused; }
 
 private:
     workbench::DebugModel m_model;
     bool m_sessionActive = false;
+    bool m_paused = false;
     QString m_sessionName;
 };
 
