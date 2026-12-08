@@ -22,6 +22,7 @@
 #include "workbench/contrib/debug/browser/debugService.h"
 
 #include <QApplication>
+#include <QAction>
 #include <QFile>
 #include <QIcon>
 #include <QJsonDocument>
@@ -478,6 +479,44 @@ int main(int argc, char *argv[])
             CHECK(lifecycle->willShutdown());
             sub->dispose();
         }
+    }
+
+    // keybinding when 通用分派：QAction 快捷键触发前必须按 keybinding.when 求值。
+    // 审查发现此前只有 nextEditor/closeActiveEditor 两条硬编码命令过 when，其余 QAction
+    // 无条件 executeCommand。此处用 navigateBack（默认 when=editorIsOpen）验证全链路。
+    {
+        Workbench workbench(spec, settingsPath);
+        workbench.startup();
+        auto &ctx = commands::contextKeyService();
+        const QString commandId = QStringLiteral("workbench.action.showCommands"); // Ctrl+Shift+P，无 presentation.when
+        int executed = 0;
+        // prepend 一个计数 handler，覆盖真实命令，用于观察是否走到分派。
+        auto handler = workbench.commandRegistry()->registerCommand(commandId, [&executed](const QVariantMap &) {
+            ++executed;
+            return QVariant(true);
+        });
+
+        // 把该命令的 when 改成一个不会被 updateCommandContext 刷新的自定义键，
+        // 使 QAction 分派前的 when 求值不受命令层上下文刷新干扰。
+        const QString probeKey = QStringLiteral("testKeybindingWhenProbe");
+        workbench.keybindingRegistry()->registerKeybindingRule(commandId, QStringLiteral("Ctrl+Shift+P"), probeKey);
+        workbench.rebuildKeybindingActions();
+
+        auto *action = workbench.findChild<QAction *>(QStringLiteral("command.action.%1").arg(commandId));
+        CHECK(action != nullptr);
+
+        // when 为假 → 分派被拒（命令不执行）。
+        ctx.set(ContextKeyScope::Global, probeKey, false);
+        action->trigger();
+        CHECK(executed == 0);
+
+        // when 为真 → 分派放行。
+        ctx.set(ContextKeyScope::Global, probeKey, true);
+        action->trigger();
+        CHECK(executed == 1);
+
+        handler->dispose();
+        ctx.reset(ContextKeyScope::Global, probeKey);
     }
 
     fprintf(stdout, "[ok] minimal 壳服务、设置页签与 settings 落盘恢复均就位\n");

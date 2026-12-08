@@ -1929,7 +1929,15 @@ void Workbench::rebuildKeybindingActions()
             action->setShortcut(QKeySequence(seq));
             action->setShortcutContext(Qt::WindowShortcut);
             addAction(action);
-            connect(action, &QAction::triggered, this, [this, id]() { (void)executeCommand(id); });
+            // 对位基准 AbstractKeybindingService._doDispatch：分派前按 when 求值。
+            // 此前通用 QAction 快捷键无条件 executeCommand，when 只对 nextEditor/closeActiveEditor
+            // 两条硬编码命令生效（审查发现的 1:1 硬缺口）。when 依赖运行时上下文，故在触发时求值：
+            // 不满足则拒绝分派（基准 keybindingResolver 的 when 为 false 即不 resolve）。
+            connect(action, &QAction::triggered, this, [this, id]() {
+                if (!evaluateWhen(m_keybindings->whenFor(id)))
+                    return;
+                (void)executeCommand(id);
+            });
             m_keybindingActions.append(action);
         };
         installShortcut(sequence);

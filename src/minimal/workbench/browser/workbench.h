@@ -262,6 +262,8 @@ public:
     void showQuickSwitch();
     bool executeCommand(const QString &id, QString *error = nullptr);
     void openKeybindingDialog();
+    // 重建快捷键 QAction（对位基准 IKeybindingService 重载后重新分派）。测试与 UI 驱动共用。
+    void rebuildKeybindingActions();
 
 private:
     void declareViewToggleCommands();
@@ -332,7 +334,6 @@ private:
     // "?" 全文搜索 provider（对位 VSCode workbench.action.findInFiles / textSearch）：
     // 经 ISearchService.textSearch 在工作区逐行匹配，结果带行号跳到命中处。
     QList<CommandPalette::Item> buildTextSearchItems(const QString &query) const;
-    void rebuildKeybindingActions();
     void applyKeybindingConfig();
     void saveKeybindingConfig();
 
