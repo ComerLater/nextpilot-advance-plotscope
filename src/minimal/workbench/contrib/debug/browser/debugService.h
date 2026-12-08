@@ -4,14 +4,14 @@
 // IDebugService / IDebugSession）；文件名与落位对位 browser/debugService.ts。
 // C++ 合并单文件承载契约+实现（基准拆在两个 .ts）。
 //
-// 骨架范围（用户裁定 C10：后续 lua 编辑器需要调试，先立契约骨架，
-// 注释标明当前实现范围——同 AbstractStorageService 范式）：
+// 实现范围（2026-12 已接入 Lua 调试器，不再是无会话骨架）：
 //   - 契约名、枚举值、核心方法名 1:1 对齐基准；
-//   - 当前工作台只有 repl 调试控制台事件视图（contrib/debug/browser/repl.*），
-//     无 DAP 会话/断点/调用栈引擎——状态恒 Inactive；
-//   - DAP 全套方法（focusStackFrame/addBreakpoints/watch 等）待 lua 调试器接入后补，
-//     本骨架不注册空实现（避免死代码）；
-//   - 基准 Promise → 同步承载，Event → Qt 信号，IDebugSession → 不透明句柄（语言差异）。
+//   - Lua 脚本调试经 ScriptDebugContribution 驱动真实会话：startDebugging/stopSession 维护
+//     Inactive→Initializing→Running→Stopped 状态机（由断点暂停/单步真实迁移，State 四值均可达），
+//     addBreakpoints/removeBreakpoints/getModel 由 DebugModel 提供源码断点集合；
+//   - 本仓无 DAP/launch 配置，IDebugSession 以不透明句柄承载；基准 DAP 全套方法
+//     （focusStackFrame/watch 等）无本地场景，不注册空实现（避免死代码）；
+//   - 基准 Promise → 同步承载，Event → Qt 信号（语言差异）。
 
 #include "workbench/contrib/debug/common/debugModel.h"
 
@@ -32,7 +32,7 @@ class DebugService : public QObject, public IDebugService
 public:
     static DebugService &instance();
 
-    // 对位基准 IDebugService.state：当前无会话，恒 Inactive。
+    // 对位基准 IDebugService.state：当前会话状态（由 Lua 调试会话真实驱动）。
     State state() const override { return m_state; }
 
     // 对位基准 IDebugService.startDebugging（debug.ts:1337）：命令层

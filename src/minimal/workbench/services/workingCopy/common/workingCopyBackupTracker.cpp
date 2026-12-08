@@ -18,6 +18,9 @@ WorkingCopyBackupTracker::WorkingCopyBackupTracker()
     m_backupTimer.setSingleShot(true);
     connect(&m_backupTimer, &QTimer::timeout, this, [this]() {
         const QSet<IWorkingCopy *> snapshot = m_pending;
+        // 对位基准 flushBackup 后 doClearPendingBackupOperation：flush 完即清 pending，
+        // 避免已落盘的副本继续留在集合里、下次到点对已释放指针调用 isDirty()（UAF）。
+        m_pending.clear();
         for (IWorkingCopy *wc : snapshot)
             flushBackup(wc);
     });
@@ -32,6 +35,8 @@ void WorkingCopyBackupTracker::setWorkingCopyService(WorkingCopyService *working
     // 对位基准 registerListeners 的 onDidChangeDirty / onDidChangeContent 订阅。
     if (m_workingCopies)
     {
+        disconnect(m_workingCopies, &WorkingCopyService::didRegister, this, nullptr);
+        disconnect(m_workingCopies, &WorkingCopyService::didUnregister, this, nullptr);
         disconnect(m_workingCopies, &WorkingCopyService::didChangeDirty, this, nullptr);
         disconnect(m_workingCopies, &WorkingCopyService::didChangeContent, this, nullptr);
         disconnect(m_workingCopies, &WorkingCopyService::didSave, this, nullptr);
@@ -39,6 +44,7 @@ void WorkingCopyBackupTracker::setWorkingCopyService(WorkingCopyService *working
     m_workingCopies = workingCopies;
     if (m_workingCopies)
     {
+        connect(m_workingCopies, &WorkingCopyService::didUnregister, this, &WorkingCopyBackupTracker::onDidUnregister);
         connect(m_workingCopies, &WorkingCopyService::didChangeDirty, this,
                 &WorkingCopyBackupTracker::onDidChangeDirty);
         connect(m_workingCopies, &WorkingCopyService::didChangeContent, this,
@@ -48,6 +54,18 @@ void WorkingCopyBackupTracker::setWorkingCopyService(WorkingCopyService *working
 }
 
 void WorkingCopyBackupTracker::setBackupDelay(int msec) { m_backupDelay = msec; }
+
+void WorkingCopyBackupTracker::onDidUnregister(IWorkingCopy *workingCopy)
+{
+    // 对位基准 onDidUnregister：工作副本注销（编辑器关闭/输入丢弃）时无条件撤销 pending，
+    // 杜绝 m_pending 持有已释放的裸指针。备份是否保留由调用方（保存/显式丢弃）决定，
+    // 这里只摘 pending，不 discardBackup——注销时副本可能仍是脏的（崩溃恢复前关闭）。
+    if (!workingCopy)
+        return;
+    m_pending.remove(workingCopy);
+    if (m_pending.isEmpty())
+        m_backupTimer.stop();
+}
 
 void WorkingCopyBackupTracker::onDidChangeContent(IWorkingCopy *workingCopy)
 {

@@ -243,7 +243,21 @@ TextEditorProvider::TextFileInput *TextEditorProvider::inputFor(const IResourceE
     return static_cast<TextFileInput *>(m_inputs.value(refKeyOf(ref)).get());
 }
 
-workbench::IWorkingCopy *TextEditorProvider::workingCopyFor(const IResourceEditorInput &ref) { return inputFor(ref); }
+workbench::IWorkingCopy *TextEditorProvider::workingCopyFor(const IResourceEditorInput &ref)
+{
+    // 对位基准 handler.isOpen：按 resource 判断备份是否已有编辑器打开。
+    // IWorkingCopyIdentifier = (resource, typeId) 不含 mime，故 working-copy 身份不应依赖 mime。
+    // 崩溃恢复经 restoreBackups 构造的 ref 只有 resource（mime 空），若走 inputFor 的
+    // resource+'\n'+mime 精确键会命不中已打开编辑器、重复 openEditor 出第二份输入。
+    if (IWorkingCopy *exact = inputFor(ref))
+        return exact;
+    if (ref.resource.isEmpty())
+        return nullptr;
+    for (auto it = m_inputs.constBegin(); it != m_inputs.constEnd(); ++it)
+        if (it.value() && it.value()->resource().resource == ref.resource)
+            return static_cast<TextFileInput *>(it.value().get());
+    return nullptr;
+}
 
 std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
 TextEditorProvider::createInput(const IResourceEditorInput &ref)

@@ -104,6 +104,28 @@ TEST_CASE("backup: getBackups 从 preamble 解析 identifier")
     CHECK(sawB);
 }
 
+TEST_CASE("backup: 含空格路径 preamble 不误切（对位基准 URI.toString 转义空格）")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &svc = WorkingCopyBackupService::instance();
+    svc.setBackupHomeProvider([&dir]() { return dir.path(); });
+    svc.discardBackups();
+
+    // 裸路径含空格：定长空格分隔符会被误切，须按 URI 转义约定编码 %20。
+    const IWorkingCopyIdentifier id{"workbench.editor.text", QStringLiteral("/tmp/my project/脚本 一.lua")};
+    REQUIRE(svc.backup(id, "space path content"));
+
+    const auto backups = svc.getBackups();
+    REQUIRE(backups.size() == 1);
+    CHECK(backups.first().resource == id.resource);
+    CHECK(backups.first().typeId == id.typeId);
+
+    IResolvedWorkingCopyBackup resolved;
+    REQUIRE(svc.resolve(id, resolved));
+    CHECK(resolved.value == "space path content");
+}
+
 TEST_CASE("backup: discardBackup 与 discardBackups(except)")
 {
     QTemporaryDir dir;
@@ -291,6 +313,13 @@ TEST_CASE("workingCopy: onDidSave 契约原因/来源透传 + 未登记不 fire"
 
 TEST_CASE("tracker: 防抖窗口内 onDidSave 撤销 pending，避免旧内容写回备份")
 {
+    // 本 exe 用共享 doctest main（无 QCoreApplication），QTimer 需一个应用实例才能驱动定时器；
+    // 用进程级静态实例构造一次（原测试正是缺少它才恒真）。
+    static int argc = 1;
+    static char arg0[] = "wc_backup_test";
+    static char *argv[] = {arg0};
+    [[maybe_unused]] static QCoreApplication app(argc, argv);
+
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     auto &backup = WorkingCopyBackupService::instance();
@@ -300,26 +329,39 @@ TEST_CASE("tracker: 防抖窗口内 onDidSave 撤销 pending，避免旧内容�
     auto &wcs = WorkingCopyService::instance();
     auto &tracker = WorkingCopyBackupTracker::instance();
     tracker.setWorkingCopyService(&wcs);
-    tracker.setBackupDelay(10000); // 长防抖，确保定时器在 save 前不会到点
+    tracker.setBackupDelay(80); // 短防抖：等待 > 80ms 后未撤销的 pending 必定落盘
 
-    FakeWorkingCopy wc("save.race", QStringLiteral("save://race.lua"), "race", "dirty text", true);
-    auto reg = wcs.registerWorkingCopy(&wc);
-    REQUIRE(reg != nullptr);
+    const auto waitForBackupTimer = []() {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 200)
+            QCoreApplication::processEvents();
+    };
 
-    // 脏 → 调度 pending（长防抖未落盘）。
-    wcs.notifyChanged(&wc);
-    // 用户保存：onDidSave 到 tracker → 撤销 pending + discardBackup。
+    // 对照组：脏 → 调度 pending，不保存 → 定时器到点应落盘（证明等待时间足够，测试非恒真）。
+    FakeWorkingCopy unsaved("save.race.a", QStringLiteral("save://race_a.lua"), "raceA", "dirty text", true);
+    auto regA = wcs.registerWorkingCopy(&unsaved);
+    REQUIRE(regA != nullptr);
+    wcs.notifyChanged(&unsaved);
+    waitForBackupTimer();
+    CHECK(backup.hasBackupSync(unsaved.identifier())); // 对照组必须为真
+
+    // 实验组：脏 → 调度 pending → 防抖窗口内保存（onDidSave 撤销 pending + discardBackup）
+    // → 定时器到点不应把旧内容写回备份。
+    backup.discardBackups();
+    FakeWorkingCopy saved("save.race.b", QStringLiteral("save://race_b.lua"), "raceB", "dirty text", true);
+    auto regB = wcs.registerWorkingCopy(&saved);
+    REQUIRE(regB != nullptr);
+    wcs.notifyChanged(&saved);
     IWorkingCopySaveEvent ev;
     ev.reason = SaveReason::Explicit;
-    wcs.notifySaved(&wc, ev);
-    // 等待时间足以让"未被撤销的"定时器写盘；若 pending 未撤销，这里会有备份。
-    QElapsedTimer timer;
-    timer.start();
-    while (timer.elapsed() < 50)
-        QCoreApplication::processEvents();
-    CHECK(!backup.hasBackupSync(wc.identifier()));
+    saved.setDirty(false); // 真实保存链路先落盘、清脏，再发 didSave
+    wcs.notifySaved(&saved, ev);
+    waitForBackupTimer();
+    CHECK(!backup.hasBackupSync(saved.identifier())); // 实验组必须为假
 
-    reg->dispose();
+    regA->dispose();
+    regB->dispose();
     tracker.setBackupDelay(1000);
 }
 

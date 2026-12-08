@@ -7,8 +7,9 @@
 //   - deleting backups for saved working copies（保存后删备份）
 //   - handling backups on shutdown（shutdown joinBackups）
 //
-// C++ 承载：进程级单例 + 装配期注入（对位基准构造注入 7 个服务）；Promise → 同步返回；
-// Event → Qt signal；backupDelay 延迟 → QTimer；IDisposable → unique_ptr 订阅句柄。
+// C++ 承载：进程级单例 + 装配期注入（本仓仅注入实际需要的 editorService / workingCopyService
+// 两个；基准构造注入的 fileService/logService/lifecycleService 等在本仓无对应场景，不注入空壳）；
+// Promise → 同步返回；Event → Qt signal；backupDelay 延迟 → QTimer；IDisposable → unique_ptr 订阅句柄。
 // 基准：vs/workbench/services/workingCopy/common/workingCopyBackupTracker.ts:21-64/335-431；
 //       electron-browser/workingCopyBackupTracker.ts（hot exit shutdown veto）。
 //
@@ -43,16 +44,20 @@ public:
     // 对位基准 onWillShutdown → joinBackups()：冲刷所有 pending 备份，确保落盘完成。
     void joinBackups();
 
-    // 备份延迟（毫秒，对位基准 getBackupDelay：默认 1000ms，untitled 立即）。默认 1000。
+    // 全局备份延迟（毫秒，对位基准 getBackupDelay 的默认分支：1000ms）。本仓不分类型，
+    // 无基准的 untitled 立即延迟分支（无该场景，不造空壳）。
     void setBackupDelay(int msec);
 
 private slots:
+    // 对位基准 onDidUnregister（tracker.ts:57）：注销时撤销 pending，避免 m_pending
+    // 残留已释放的裸指针（UAF）；是否丢弃备份由保存/discard 链路决定，此处不丢。
+    void onDidUnregister(IWorkingCopy *workingCopy);
     // 对位基准 onDidChangeDirty：脏 → scheduleBackup；干净 → discardBackup。
     void onDidChangeDirty(IWorkingCopy *workingCopy);
     // 对位基准 onDidChangeContent：内容变化 → 更新内容版本并调度备份。
     void onDidChangeContent(IWorkingCopy *workingCopy);
-    // 对位基准 onDidSave（workingCopyService.ts:55）：保存成功 → 撤销 pending 并丢备份，
-    // 防抖窗口内保存时避免定时器到点把旧内容写回备份（真实竞态防护）。
+    // 本仓防抖竞态增强（基准 tracker 不订阅 onDidSave，靠 dirty 语义删备份）：保存成功
+    // 时撤销 pending 并丢备份，防抖窗口内保存避免定时器到点把旧内容写回备份。
     void onDidSave(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event);
 
 private:

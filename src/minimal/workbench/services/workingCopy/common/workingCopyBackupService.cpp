@@ -13,8 +13,22 @@ namespace nextpilot::plotscope::workbench {
 namespace {
 
 // 对位基准 PREAMBLE_META_SEPARATOR=' ' / PREAMBLE_END_MARKER='\n'（workingCopyBackupService.ts:225-227）。
+// 基准注释明确：分隔符选空格，是因为空格在 URI 中会被 toString() 转义（%20），故 preamble 内
+// 资源段不含裸空格。本仓 resource 是裸路径（QFileDialog 返回值可含空格），createPreamble 时
+// 需同样把空格转义，才能保证“第一个空格=分隔符”的解析约定成立。
 constexpr char kPreambleSeparator = ' ';
 constexpr char kPreambleEndMarker = '\n';
+
+constexpr const char *kSpaceEscape = "%20";
+QByteArray preambleResource(const QString &resource)
+{
+    // 对位 URI.toString() 的空格转义；其余字符本仓按裸路径原样承载。
+    return QString(resource).replace(QLatin1Char(' '), QLatin1String(kSpaceEscape)).toUtf8();
+}
+QString unescapePreambleResource(const QByteArray &raw)
+{
+    return QString::fromUtf8(raw).replace(QLatin1String(kSpaceEscape), QStringLiteral(" "));
+}
 // 本仓 resource 用本地路径/自定义 scheme 字符串承载（无 VSCode URI 类型），scheme 提取同 uri.h：
 // 第一个 ':' 之前为 scheme；无冒号按 "file" 处理（对位基准 Schemas.file）。
 QString schemeOf(const QString &resource)
@@ -32,12 +46,14 @@ qint32 numberHash(qint32 val, qint32 h)
 }
 
 // 对位基准 stringHash(s,0)：初值 numberHash(149417,0)，逐 UTF-16 code unit 累进。
-// QChar::unicode() 与 JS charCodeAt() 同为 UTF-16 code unit，逐字符一致。
+// QChar::unicode() 与 JS charCodeAt() 同为 UTF-16 code unit（0..65535 无符号）。
+// 此前用 static_cast<qint16> 会把 >=0x8000 的 code unit 变负（如“高” U+9AD8 → -25912），
+// 使 hash 偏离基准；改为 quint16 与 charCodeAt() 逐字一致。
 qint32 stringHash(const QString &s)
 {
     qint32 h = numberHash(149417, 0);
     for (int i = 0; i < s.size(); ++i)
-        h = numberHash(static_cast<qint16>(s.at(i).unicode()), h);
+        h = numberHash(static_cast<qint32>(static_cast<quint16>(s.at(i).unicode())), h);
     return h;
 }
 
@@ -96,7 +112,7 @@ QByteArray WorkingCopyBackupService::createPreamble(const IWorkingCopyIdentifier
     QJsonObject meta;
     meta.insert(QStringLiteral("typeId"), identifier.typeId);
     const QByteArray metaJson = QJsonDocument(meta).toJson(QJsonDocument::Compact);
-    QByteArray preamble = identifier.resource.toUtf8();
+    QByteArray preamble = preambleResource(identifier.resource);
     preamble.append(kPreambleSeparator);
     preamble.append(metaJson);
     preamble.append(kPreambleEndMarker);
@@ -170,7 +186,7 @@ QVector<IWorkingCopyIdentifier> WorkingCopyBackupService::getBackups() const
             if (sep <= 0)
                 continue; // preamble 损坏，跳过（对位基准 coalesce 丢弃 undefined）
             IWorkingCopyIdentifier id;
-            id.resource = QString::fromUtf8(raw.left(sep));
+            id.resource = unescapePreambleResource(raw.left(sep));
             const QJsonObject meta = QJsonDocument::fromJson(raw.mid(sep + 1, end - sep - 1)).object();
             id.typeId = meta.value(QStringLiteral("typeId")).toString();
             result.append(id);

@@ -179,7 +179,7 @@ void ScintillaEditorWidget::installFileWatch()
         m_fileWatchHandle = m_fileService->watch(foundation::URI::file(m_ref.resource), files::IWatchOptions{});
         m_fileChangeSubscription = m_fileService->onDidFilesChange()([this](const files::FileChangesEvent &event) {
             for (const files::IFileChange &change : event.changes())
-                if (change.type == files::FileChangeType::Changed && change.resource.path() == m_ref.resource)
+                if (change.type == files::FileChangeType::Updated && change.resource.path() == m_ref.resource)
                     onFileChanged(m_ref.resource);
         });
         return;

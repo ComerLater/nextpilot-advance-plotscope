@@ -23,6 +23,9 @@
 #include <QSet>
 #include <QVector>
 
+#include <algorithm>
+#include <initializer_list>
+
 namespace nextpilot::plotscope::files {
 
 // 对位基准 FileType（files.ts enum）。
@@ -57,20 +60,24 @@ struct IFileContent
     QByteArray value;
 };
 
-// 对位基准 FileChangeType（files.ts:1007）：文件变更类型。位值与基准一致。
+// 对位基准 FileChangeType（files.ts:1007）：文件变更类型。逐字对齐基准枚举名与数值
+// （基准 const enum 无显式赋值 → UPDATED=0/ADDED=1/DELETED=2）。此前写 Changed=1/Added=2/
+// Deleted=3 混用了扩展 API vscode.FileChangeType 的取值，与所声称对位的内部 files.ts 不符，已修正。
 enum class FileChangeType
 {
-    Changed = 1, // 基准 UPDATED
-    Added = 2,   // 基准 ADDED
-    Deleted = 3  // 基准 DELETED
+    Updated = 0, // 基准 UPDATED
+    Added = 1,   // 基准 ADDED
+    Deleted = 2  // 基准 DELETED
 };
 
 // 对位基准 IFileChange（files.ts:1016）：单条变更。resource 以 URI 承载（本仓 QString path 同源）。
 struct IFileChange
 {
     foundation::URI resource;
-    FileChangeType type = FileChangeType::Changed;
-    QString correlationId; // 对位基准 cId?：关联 id，空 = 全局事件
+    FileChangeType type = FileChangeType::Updated;
+    // 对位基准 IFileChange.cId?: number（files.ts:1016）：关联 id，0 = 全局事件。
+    // 此前用 QString correlationId 且名/类型均不符，已改为 cId + 数值承载。
+    int cId = 0;
 };
 
 // 对位基准 IWatchOptions（files.ts:527）：recursive/excludes。
@@ -90,15 +97,40 @@ public:
     const QVector<IFileChange> &changes() const { return m_changes; }
     bool isEmpty() const { return m_changes.isEmpty(); }
 
-    bool contains(const foundation::URI &resource, FileChangeType type) const
+    // 对位基准 FileChangesEvent.contains(resource, ...types)（files.ts:1039）：精确匹配资源，
+    // types 为空表示任意类型（基准 doContains 不传 types 时不按类型过滤）。
+    bool contains(const foundation::URI &resource, std::initializer_list<FileChangeType> types = {}) const
     {
-        for (const IFileChange &c : m_changes)
-            if (c.type == type && c.resource.toString() == resource.toString())
-                return true;
-        return false;
+        return doContains(resource, types, false);
+    }
+
+    // 对位基准 FileChangesEvent.affects(resource, ...types)（files.ts:1047）：资源本身或其子路径。
+    bool affects(const foundation::URI &resource, std::initializer_list<FileChangeType> types = {}) const
+    {
+        return doContains(resource, types, true);
     }
 
 private:
+    bool doContains(const foundation::URI &resource, std::initializer_list<FileChangeType> types,
+                    bool includeChildren) const
+    {
+        if (resource.path().isEmpty())
+            return false;
+        const QString target = resource.toString();
+        for (const IFileChange &c : m_changes)
+        {
+            if (!types.size() || std::find(types.begin(), types.end(), c.type) != types.end())
+            {
+                const QString candidate = c.resource.toString();
+                if (candidate == target)
+                    return true;
+                if (includeChildren && candidate.startsWith(target + QLatin1Char('/')))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     QVector<IFileChange> m_changes;
 };
 
@@ -201,10 +233,10 @@ public:
     DiskFileSystemProvider()
     {
         // 对位基准 DiskFileSystemProvider 的 watcher client：QFileSystemWatcher 承载底层变更。
-        // directoryChanged 覆盖 ADDED/DELETED，fileChanged 覆盖 Changed（对位基准 IFileChange.type）。
+        // directoryChanged 覆盖 ADDED/DELETED，fileChanged 覆盖 UPDATED（对位基准 IFileChange.type）。
         // 三参数 connect（无 context 对象）：DiskFileSystemProvider 非 QObject，lambda 直连。
         QObject::connect(&m_watcher, &QFileSystemWatcher::fileChanged,
-                         [this](const QString &path) { emitChange(path, FileChangeType::Changed); });
+                         [this](const QString &path) { emitChange(path, FileChangeType::Updated); });
         QObject::connect(&m_watcher, &QFileSystemWatcher::directoryChanged,
                          [this](const QString &path) { onDirectoryChanged(path); });
     }

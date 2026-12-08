@@ -21,7 +21,8 @@ namespace nextpilot::plotscope::workbench {
 // （脚本 print、外壳提示、调试事件全收）。与问题的分工：问题只留 warn/error，
 // 输出保留全部级别——排查"为什么这条错误前面还有一堆 info"时用。
 //
-// 数据源是 Workbench::messages()：订阅 messageAppended 增量追加，不重读全表。
+// 数据源是 IOutputService 的 active channel：订阅通道 onDidChangeContent / onActiveOutputChannel
+// 增量刷新（对位基准 OutputViewPane.showChannel）；bare 工作台无服务时回退 messageAppended。
 class OutputViewPane final : public QWidget
 {
     Q_OBJECT

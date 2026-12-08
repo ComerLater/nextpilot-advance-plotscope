@@ -507,7 +507,7 @@ TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报
 
     files::FileService svc;
     int changes = 0;
-    files::FileChangeType lastType = files::FileChangeType::Changed;
+    files::FileChangeType lastType = files::FileChangeType::Updated;
     auto sub = svc.onDidFilesChange()([&](const files::FileChangesEvent &e) {
         for (const files::IFileChange &c : e.changes())
             if (c.resource.path() == path)
@@ -529,7 +529,7 @@ TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报
     for (int i = 0; i < 30 && changes == 0; ++i)
         QApplication::processEvents();
     CHECK(changes >= 1);
-    CHECK(lastType == files::FileChangeType::Changed);
+    CHECK(lastType == files::FileChangeType::Updated);
 
     // dispose 后不再上报。
     watcher->dispose();

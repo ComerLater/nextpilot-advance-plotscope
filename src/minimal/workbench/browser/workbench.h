@@ -409,7 +409,7 @@ private:
     nextpilot::plotscope::log::LogService *m_log = nullptr;
     nextpilot::plotscope::workbench::IOutputService *m_outputService = nullptr;
     std::function<bool(const QString &, QString *)> m_invokeCommand;
-    std::function<bool(const QString &, const QHash<QString, QVariant> &)> m_evalWhen; // 系统级主题管理，生命周期归宿主
+    std::function<bool(const QString &, const QHash<QString, QVariant> &)> m_evalWhen; // keybinding when 条件求值回调
     // Ribbon 页/组读回服务（裁定 52442006 Step 4）：未装配（bare 工作台）为 nullptr。
     nextpilot::plotscope::workbench::MenuRegistry *m_menuRegistry = nullptr;
     // 视图/编辑器服务接口面（= m_views / m_editor 的接口子对象；未装配为 nullptr）。

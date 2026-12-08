@@ -28,20 +28,21 @@
 
 namespace nextpilot::plotscope::workbench {
 
-// 对位基准 search.ts:60 SearchProviderType。
+// 对位基准 search.ts:60 SearchProviderType（file/text/aiText，const enum 无显式赋值 → 0/1/2）。
+// 枚举名照基准小写；C++ 枚举项首字母改为大写属语言风格差异，数值逐字对齐。
 enum class SearchProviderType
 {
     File = 0,
     Text = 1,
-    AiText = 2
+    AiText = 2 // 基准 aiText
 };
 
-// 对位基准 search.ts:37 QueryType。
+// 对位基准 search.ts:161 QueryType（File=1/Text=2/aiText=3）。此前写 0/1/2 数值整体错位。
 enum class QueryType
 {
-    File = 0,
-    Text = 1,
-    AiText = 2
+    File = 1,
+    Text = 2,
+    AiText = 3 // 基准 aiText
 };
 
 // 对位基准 IPatternInfo（search.ts:213 附近）：文本搜索的 pattern 描述。

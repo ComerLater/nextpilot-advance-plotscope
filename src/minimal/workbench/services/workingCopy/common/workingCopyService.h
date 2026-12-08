@@ -62,10 +62,10 @@ public:
         Q_UNUSED(content);
         return false;
     }
-    // 对位基准 workingCopy.onDidSave（workingCopy.ts:159）：C++ 承载为保存成功后由
-    // 保存链路主动调用本入口， WorkingCopyService 据此 fire didSave（同 notifyChanged 范式）。
-    // 默认空实现：不产生保存事件的工作副本无需介入。
-    virtual void notifySaved(const IWorkingCopySaveEvent &event) { Q_UNUSED(event); }
+    // 对位基准 workingCopy.onDidSave（workingCopy.ts:159）：基准是事件而非可调用方法。
+    // C++ 承载为保存成功后由保存链路调 WorkingCopyService::notifySaved(wc, event) 统一 fire
+    // didSave（同 notifyChanged 范式）；不在 IWorkingCopy 上放可覆写的 notifySaved 方法
+    // （此前该方法零调用零覆写，是自造空壳，已删除）。
 };
 
 // 对位基准 IWorkingCopyService（workingCopyService.ts:25）+ WorkingCopyService 实现。
