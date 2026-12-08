@@ -66,6 +66,55 @@ static void testWorkspace()
     WorkspaceService single({"/single"});
     CHECK(!single.isMultiRoot());
     CHECK(single.rootPath() == "/single");
+
+    // --- 基准 1:1 契约：WorkbenchState / IWorkspace / IWorkspaceFolder / 变更事件 ---
+    CHECK(empty.getWorkbenchState() == WorkbenchState::EMPTY);
+    CHECK(single.getWorkbenchState() == WorkbenchState::FOLDER);
+    CHECK(ws.getWorkbenchState() == WorkbenchState::WORKSPACE);
+    CHECK(!empty.hasWorkspaceData());
+    CHECK(single.hasWorkspaceData());
+
+    // IWorkspaceFolder.toResource 对位基准 joinPath。
+    IWorkspaceFolder folder;
+    folder.uri = QStringLiteral("/proj/src");
+    folder.name = QStringLiteral("src");
+    folder.index = 2;
+    CHECK(folder.toResource(QStringLiteral("main.cpp")) == QStringLiteral("/proj/src/main.cpp"));
+
+    IWorkspace full = ws.getWorkspace();
+    CHECK(full.folders.size() == 2);
+    CHECK(full.folders.at(0).uri == QStringLiteral("/a/b"));
+    CHECK(full.folders.at(0).name == QStringLiteral("b"));
+    CHECK(full.folders.at(1).index == 1);
+
+    // getWorkspaceFolder 最长前缀命中（多根取最具体根）。
+    WorkspaceService multi({"/proj", "/proj/sub"});
+    auto hit = multi.getWorkspaceFolder(QStringLiteral("/proj/sub/a.txt"));
+    CHECK(hit.has_value());
+    CHECK(hit.has_value() && hit->uri == QStringLiteral("/proj/sub"));
+    CHECK(multi.isInsideWorkspace(QStringLiteral("/proj/other")));
+    CHECK(!multi.isInsideWorkspace(QStringLiteral("/elsewhere")));
+    CHECK(multi.isCurrentWorkspace(QStringLiteral("/proj")));
+
+    // 变更事件：will 先于 did、added/removed diff 正确、state 变化才 fire。
+    int willCount = 0, didCount = 0, stateCount = 0, nameCount = 0;
+    WorkspaceFoldersChangeEvent lastDiff;
+    multi.onWillChangeWorkspaceFolders()([&](const IWorkspaceFoldersWillChangeEvent &) { ++willCount; });
+    multi.onDidChangeWorkspaceFolders()([&](const WorkspaceFoldersChangeEvent &e) {
+        ++didCount;
+        lastDiff = e;
+    });
+    multi.onDidChangeWorkbenchState()([&](const WorkbenchState &) { ++stateCount; });
+    multi.onDidChangeWorkspaceName()([&]() { ++nameCount; });
+    CHECK(!multi.setFolders({"/proj", "/proj/sub"})); // 相同集合不触发
+    CHECK(willCount == 0 && didCount == 0);
+    CHECK(multi.setFolders({"/proj"})); // 多根→单根：移除 /proj/sub
+    CHECK(willCount == 1 && didCount == 1);
+    CHECK(stateCount == 1); // WORKSPACE→FOLDER
+    CHECK(lastDiff.removed.size() == 1);
+    CHECK(lastDiff.removed.at(0).uri == QStringLiteral("/proj/sub"));
+    CHECK(lastDiff.added.isEmpty());
+    CHECK(nameCount == 1);
 }
 
 static void testEnvironment()
