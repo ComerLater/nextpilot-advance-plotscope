@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 using namespace nextpilot::plotscope;
 
@@ -83,6 +84,73 @@ TEST_CASE("contracts: Event subscribe/unsubscribe/dispose")
     em.fire(1);
     CHECK(seen == 5); // dispose 后无通知
     sub2->dispose();
+}
+
+TEST_CASE("contracts: Event 算子 map/filter/once/forEach/signal/reduce/any")
+{
+    using namespace nextpilot::plotscope::foundation;
+    Emitter<int> em;
+
+    // map: 负载 ×2
+    std::vector<int> mapped;
+    auto mapSub =
+        mapEvent<int, int>(em.event(), [](const int &x) { return x * 2; })([&](const int &x) { mapped.push_back(x); });
+    em.fire(3);
+    CHECK(mapped == std::vector<int>{6});
+    mapSub->dispose();
+
+    // filter: 只放行偶数
+    std::vector<int> filtered;
+    auto filterSub = filterEvent<int>(em.event(), [](const int &x) { return x % 2 == 0; })(
+        [&](const int &x) { filtered.push_back(x); });
+    em.fire(3);
+    em.fire(4);
+    CHECK(filtered == std::vector<int>{4});
+    filterSub->dispose();
+
+    // once: 只发一次
+    int onceCount = 0;
+    auto onceSub = onceEvent<int>(em.event())([&](const int &) { ++onceCount; });
+    em.fire(1);
+    em.fire(2);
+    CHECK(onceCount == 1);
+    onceSub->dispose();
+
+    // forEach: 副作用先跑，再透传
+    int sideEffect = 0;
+    int passed = 0;
+    auto forEachSub =
+        forEachEvent<int>(em.event(), [&](const int &x) { sideEffect += x; })([&](const int &x) { passed += x; });
+    em.fire(5);
+    CHECK(sideEffect == 5);
+    CHECK(passed == 5);
+    forEachSub->dispose();
+
+    // signal: 丢弃负载
+    int signalCount = 0;
+    auto signalSub = signalEvent<int>(em.event())([&]() { ++signalCount; });
+    em.fire(100);
+    CHECK(signalCount == 1);
+    signalSub->dispose();
+
+    // reduce: 累积求和
+    std::vector<int> reduced;
+    auto reduceSub = reduceEvent<int, int>(
+        em.event(), [](const int &acc, const int &x) { return acc + x; },
+        0)([&](const int &x) { reduced.push_back(x); });
+    em.fire(1);
+    em.fire(2);
+    CHECK(reduced == (std::vector<int>{1, 3}));
+    reduceSub->dispose();
+
+    // any: 合并两个事件
+    Emitter<int> other;
+    std::vector<int> combined;
+    auto anySub = anyEvent<int>({em.event(), other.event()})([&](const int &x) { combined.push_back(x); });
+    em.fire(7);
+    other.fire(8);
+    CHECK(combined == (std::vector<int>{7, 8}));
+    anySub->dispose();
 }
 
 TEST_CASE("contracts: ReferenceCollection 首份创建/末份销毁/幂等")
