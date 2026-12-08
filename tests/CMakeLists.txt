@@ -230,6 +230,22 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_script_debug PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_script_debug TEST_PREFIX "script_debug.")
 
+    # IHistoryService 导航历史 + SearchService 真实文本搜索：doctest，只经 ps_minimal 公开面。
+    add_executable(ps_test_history_search test_history_search.cpp)
+    target_link_libraries(ps_test_history_search PRIVATE
+        ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
+        ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Sql)
+    set_target_properties(ps_test_history_search PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_history_search TEST_PREFIX "history_search.")
+
+    # IWorkingCopyBackupService / IWorkingCopyService 崩溃恢复：doctest，对位基准 workingCopy。
+    add_executable(ps_test_working_copy_backup test_working_copy_backup.cpp)
+    target_link_libraries(ps_test_working_copy_backup PRIVATE
+        ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
+        ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Sql)
+    set_target_properties(ps_test_working_copy_backup PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_working_copy_backup TEST_PREFIX "working_copy.")
+
     # dataset 工作台贡献：进程级数据中枢 + 命令/Ribbon 注册撤销 + 表格编辑器 provider + 登记表。
     add_executable(ps_test_dataset_contribution test_dataset_contribution.cpp)
     target_include_directories(ps_test_dataset_contribution PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/dataload)

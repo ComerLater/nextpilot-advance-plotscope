@@ -54,9 +54,22 @@ public:
     }
     void removeBreakpoints(const QString &id) override { m_model.removeBreakpoints(id); }
     bool canSetBreakpointsIn(bool hasModel) const override { return m_model.canSetBreakpointsIn(hasModel); }
+    // 对位 IDebugService.startDebugging/stopSession：测试用状态跟踪（反映真实会话生命周期）。
+    bool startDebugging(const QString &name) override
+    {
+        if (m_sessionActive)
+            return false;
+        m_sessionActive = true;
+        m_sessionName = name;
+        return true;
+    }
+    void stopSession() override { m_sessionActive = false; }
+    bool sessionActive() const { return m_sessionActive; }
 
 private:
     workbench::DebugModel m_model;
+    bool m_sessionActive = false;
+    QString m_sessionName;
 };
 
 // 测试用 ICodeEditorService：注入一个当前编辑器（对位 getFocusedCodeEditor/getActiveCodeEditor）。

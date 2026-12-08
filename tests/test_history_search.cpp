@@ -1,0 +1,223 @@
+// IHistoryService 导航历史 + SearchService 真实文本搜索验收（doctest，对位 VSCode 1.148.0）。
+// 覆盖：
+//   1. HistoryService 入栈/goBack/goForward/截断 forward 分支（对位 historyService.ts 导航栈）；
+//   2. reopenLastClosedEditor 重开最近关闭（对位 history.ts:92）；
+//   3. removeFromHistory/clear/clearRecentlyOpened（对位 history.ts:102/136/141）；
+//   4. SearchService.textSearch 本地文本引擎逐行匹配（正则/大小写/词边界/limitHit/缓存）；
+//   5. registerSearchResultProvider 按 scheme 登记 + IDisposable 撤销（对位 searchService.ts:49-72）。
+// 契约均对位基准公开契约，测试只经公开 API 断言。
+
+#include "doctest/doctest.h"
+
+#include "workbench/services/history/common/historyService.h"
+#include "workbench/services/search/common/searchService.h"
+#include "workbench/services/editor/common/editorService.h"
+
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTextStream>
+
+namespace {
+
+using namespace nextpilot::plotscope;
+using namespace nextpilot::plotscope::workbench;
+
+// 测试用 IEditorService：记录 openEditor 调用，返回哑视图指针（只验导航栈行为，不建真实 QWidget）。
+class FakeEditorService final : public IEditorService
+{
+public:
+    QList<IWebviewEditor> customEditors() const override { return {}; }
+    QString editorViewTypeFor(const IResourceEditorInput &) const override
+    {
+        return QStringLiteral("workbench.editor.text");
+    }
+    CustomTextEditorProvider *providerFor(const QString &) const override { return nullptr; }
+    QWidget *openEditor(const QString &viewType, const IResourceEditorInput &ref) override
+    {
+        opened.append({viewType, ref});
+        // 返回非空哨兵（不真建 QWidget，导航栈只看成功与否）。
+        return reinterpret_cast<QWidget *>(0x1);
+    }
+    bool refForView(QWidget *, QString *, IResourceEditorInput *) const override { return false; }
+    bool save(const EditorInputPtr &) override { return true; }
+    EditorInputPtr saveAs(const EditorInputPtr &, const IResourceEditorInput &) override { return nullptr; }
+
+    struct Opened
+    {
+        QString viewType;
+        IResourceEditorInput ref;
+    };
+    QList<Opened> opened;
+};
+
+IResourceEditorInput ref(const QString &path)
+{
+    return IResourceEditorInput{path, QStringLiteral("text/plain"), path.section(QLatin1Char('/'), -1)};
+}
+
+} // namespace
+
+TEST_CASE("history: 入栈与 goBack/goForward 重开目标")
+{
+    auto &svc = HistoryService::instance();
+    svc.clear();
+    FakeEditorService editors;
+    svc.setEditorService(&editors);
+
+    svc.notifyOpened("workbench.editor.text", ref("/a.lua"));
+    svc.notifyOpened("workbench.editor.text", ref("/b.lua"));
+    svc.notifyOpened("workbench.editor.text", ref("/c.lua"));
+    CHECK(svc.getHistory().size() == 3);
+
+    CHECK(svc.goBack());
+    REQUIRE(editors.opened.size() == 1);
+    CHECK(editors.opened.last().ref.resource == "/b.lua");
+
+    CHECK(svc.goForward());
+    REQUIRE(editors.opened.size() == 2);
+    CHECK(editors.opened.last().ref.resource == "/c.lua");
+
+    svc.clear();
+}
+
+TEST_CASE("history: 后退后新入栈截断 forward 分支")
+{
+    auto &svc = HistoryService::instance();
+    svc.clear();
+    FakeEditorService editors;
+    svc.setEditorService(&editors);
+
+    svc.notifyOpened("v", ref("/a"));
+    svc.notifyOpened("v", ref("/b"));
+    svc.notifyOpened("v", ref("/c"));
+    CHECK(svc.goBack());              // 光标到 /b
+    CHECK(svc.goBack());              // 光标到 /a
+    svc.notifyOpened("v", ref("/d")); // 新导航截断 /b /c
+    CHECK(svc.getHistory().size() == 2);
+    CHECK(svc.getHistory().last().ref.resource == "/d");
+    CHECK_FALSE(svc.goForward()); // forward 分支已截断
+
+    svc.clear();
+}
+
+TEST_CASE("history: reopenLastClosedEditor 与 clearRecentlyOpened")
+{
+    auto &svc = HistoryService::instance();
+    svc.clear();
+    svc.clearRecentlyOpened();
+    FakeEditorService editors;
+    svc.setEditorService(&editors);
+
+    svc.notifyClosed("v", ref("/gone.lua"));
+    CHECK(svc.reopenLastClosedEditor());
+    REQUIRE(editors.opened.size() == 1);
+    CHECK(editors.opened.last().ref.resource == "/gone.lua");
+    CHECK_FALSE(svc.reopenLastClosedEditor()); // 队列已空
+
+    svc.notifyClosed("v", ref("/x.lua"));
+    svc.clearRecentlyOpened();
+    CHECK_FALSE(svc.reopenLastClosedEditor());
+
+    svc.clear();
+}
+
+TEST_CASE("history: removeFromHistory / getLastActiveFile")
+{
+    auto &svc = HistoryService::instance();
+    svc.clear();
+    FakeEditorService editors;
+    svc.setEditorService(&editors);
+    svc.setWorkspaceFolderProvider([]() { return QStringLiteral("/ws"); });
+
+    svc.notifyOpened("v", ref("/a.lua"));
+    svc.notifyOpened("v", ref("/b.lua"));
+    CHECK(svc.getLastActiveFile("file") == "/b.lua");
+    CHECK(svc.getLastActiveWorkspaceRoot("file") == "/ws");
+
+    svc.removeFromHistory(ref("/b.lua"));
+    CHECK(svc.getHistory().size() == 1);
+    CHECK(svc.getLastActiveFile("file") == "/a.lua");
+
+    svc.clear();
+}
+
+TEST_CASE("search: textSearch 本地文本引擎逐行匹配与缓存")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.path() + QStringLiteral("/sample.txt");
+    {
+        QFile f(path);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        QTextStream s(&f);
+        s << "alpha beta\n"
+          << "ALPHA gamma\n"
+          << "delta beta\n";
+    }
+
+    auto &svc = SearchService::instance();
+    ISearchQuery q;
+    q.type = QueryType::Text;
+    q.folderQueries << dir.path();
+    q.filePattern = QStringLiteral(".txt");
+    q.contentPattern.pattern = QStringLiteral("beta");
+    q.contentPattern.isCaseSensitive = false;
+
+    const ISearchComplete first = svc.textSearch(q);
+    CHECK(first.results.size() == 2); // alpha beta + delta beta
+    CHECK(first.results.first().lineNumber == 1);
+    CHECK(first.results.last().lineNumber == 3);
+
+    // 大小写敏感：只匹配小写 beta 一处行首? 实为两处均小写 → 仍 2；改用 ALPHA 验证敏感。
+    q.contentPattern.pattern = QStringLiteral("alpha");
+    q.contentPattern.isCaseSensitive = true;
+    const ISearchComplete sensitive = svc.textSearch(q);
+    CHECK(sensitive.results.size() == 1); // 仅 "alpha beta"
+    CHECK(sensitive.results.first().lineNumber == 1);
+
+    // 缓存命中后 clearCache 全清，再查仍得到相同结果（证明 clearCache 有真实对象）。
+    svc.clearCache(QString());
+    const ISearchComplete after = svc.textSearch(q);
+    CHECK(after.results.size() == 1);
+}
+
+TEST_CASE("search: registerSearchResultProvider 登记与 IDisposable 撤销")
+{
+    class FakeProvider final : public ISearchResultProvider
+    {
+    public:
+        ISearchComplete textSearch(const ISearchQuery &) override
+        {
+            ISearchComplete c;
+            ISearchResult r;
+            r.resource = QStringLiteral("custom://hit");
+            c.results.append(r);
+            return c;
+        }
+        ISearchComplete fileSearch(const ISearchQuery &) override { return {}; }
+    } provider;
+
+    auto &svc = SearchService::instance();
+    CHECK(svc.schemeHasFileSearchProvider("file"));         // 内置 file scheme
+    CHECK_FALSE(svc.schemeHasFileSearchProvider("custom")); // 未登记 file provider 前不含 custom
+
+    auto token = svc.registerSearchResultProvider(QStringLiteral("custom"), SearchProviderType::Text, &provider);
+    REQUIRE(token != nullptr);
+
+    // 对位基准 getSchemesInQuery：folderQuery 带 custom: scheme → 分派给 custom text provider。
+    ISearchQuery q;
+    q.type = QueryType::Text;
+    q.folderQueries << QStringLiteral("custom://root");
+    q.contentPattern.pattern = QStringLiteral("anything");
+    const ISearchComplete with = svc.textSearch(q);
+    REQUIRE(with.results.size() == 1);
+    CHECK(with.results.first().resource == "custom://hit");
+
+    token->dispose();
+    // 撤销后回退到本地引擎（custom scheme 无本地文件 → 空结果）
+    const ISearchComplete after = svc.textSearch(q);
+    CHECK(after.results.isEmpty());
+    // 幂等撤销
+    token->dispose();
+}

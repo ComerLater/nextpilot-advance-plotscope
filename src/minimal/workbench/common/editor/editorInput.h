@@ -13,6 +13,7 @@
 class QWidget;
 
 namespace nextpilot::plotscope::workbench {
+class IWorkingCopy;
 
 // 对位基准 IResourceEditorInput（vs/platform/editor/common/editor.ts:94）：编辑器打开目标
 // 的纯数据引用。基准字段 resource（URI）/ label（显示名）——Qt 以 QString 承载（C++ 语言
@@ -153,6 +154,10 @@ public:
     virtual bool saveAs(const IResourceEditorInput &ref) { return true; }
     // 只读：工作台据此渲染只读页签、禁保存。
     virtual bool readonly() const { return false; }
+
+    // 对位基准 IWorkingCopyEditorHandler.isOpen / WorkingCopyBackupTracker.restoreBackups：
+    // 崩溃恢复时按资源读回该 provider 已打开的工作副本视图。默认 nullptr = 不参与恢复。
+    virtual IWorkingCopy *workingCopyFor(const IResourceEditorInput &) { return nullptr; }
 };
 
 } // namespace nextpilot::plotscope::workbench

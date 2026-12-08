@@ -1,5 +1,6 @@
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
+#include "workbench/services/workingCopy/common/workingCopyService.h"
 
 #include "base/common/uri.h"
 #include "platform/files/common/files.h"
@@ -27,7 +28,8 @@ QString refKeyOf(const IResourceEditorInput &ref) { return ref.resource + QLatin
 
 // 对位 vscode 的 text file input：一个文件一份模型（文本 + 脏态 + 保存），
 // 多组视图共享它；每个视图仍持有自己的页面文档，内容由 provider 对齐。
-class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::EditorInput
+class TextEditorProvider::TextFileInput final : public nextpilot::plotscope::workbench::EditorInput,
+                                                public nextpilot::plotscope::workbench::IWorkingCopy
 {
 public:
     // saveAs 产出的输入由 setText 填充、不读盘，fileService 可为空。
@@ -35,10 +37,48 @@ public:
         : m_ref(ref), m_fileService(fileService)
     {
     }
+    ~TextFileInput() override
+    {
+        // base::IDisposable 的 unique_ptr 析构只 delete、不调 dispose()（LambdaDisposable
+        // 的 lambda 仅在显式 dispose 时执行），故此处必须显式撤销 WorkingCopyService 登记，
+        // 否则 registry 残留悬空指针。须在被销毁对象仍完整时（析构函数体内）执行。
+        if (m_registration)
+            m_registration->dispose();
+    }
 
     IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override { return m_dirty; }
     void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
+
+    // ---- IWorkingCopy（对位基准 StoredFileWorkingCopy/TextFileEditorModel 作为 working copy）----
+    workbench::IWorkingCopyIdentifier identifier() const override
+    {
+        return {QStringLiteral("workbench.editor.text"), m_ref.resource};
+    }
+    QString name() const override { return m_ref.label.isEmpty() ? m_ref.resource : m_ref.label; }
+    QByteArray backupContent() const override { return m_text.toUtf8(); }
+    // 崩溃恢复回填：写入共享模型并标脏，随后经 provider 同步到所有视图（对位基准
+    // textFileEditorModel.resolve 读回备份后 value 进入模型并标脏）。
+    bool applyBackupContent(const QByteArray &content) override
+    {
+        if (m_unavailable.isEmpty() && m_text == QString::fromUtf8(content))
+            return false;
+        m_text = QString::fromUtf8(content);
+        m_unavailable.clear();
+        setDirty(true);
+        emitContentChanged();
+        return true;
+    }
+    void setContentChangedCallback(std::function<void()> cb) { m_contentChangedCallback = std::move(cb); }
+    void emitContentChanged()
+    {
+        if (m_contentChangedCallback)
+            m_contentChangedCallback();
+        // 对位基准 workingCopy.onDidChangeContent → tracker.scheduleBackup。
+        workbench::WorkingCopyService::instance().notifyChanged(this);
+    }
+    // WorkingCopyService 注册句柄：随输入析构自动撤销登记，避免悬空指针。
+    void setRegistration(std::unique_ptr<base::IDisposable> reg) { m_registration = std::move(reg); }
     // 对位基准 EditorInput.capabilities / isReadonly：加载失败时只读。
     EditorInputCapabilities capabilities() const override
     {
@@ -57,6 +97,9 @@ public:
         m_dirty = dirty;
         if (m_dirtyCallback)
             m_dirtyCallback(dirty);
+        // 对位基准 workingCopy.onDidChangeDirty → tracker.onDidChangeDirty：
+        // 脏→scheduleBackup，干净→discardBackup（保存后清备份）。
+        workbench::WorkingCopyService::instance().notifyChanged(this);
     }
 
     bool load()
@@ -147,7 +190,9 @@ private:
     QString m_unavailable;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
+    std::function<void()> m_contentChangedCallback;
     QList<std::function<void()>> m_saveListeners;
+    std::unique_ptr<base::IDisposable> m_registration;
 };
 
 bool TextEditorProvider::canOpen(const IResourceEditorInput &ref) const
@@ -193,6 +238,8 @@ TextEditorProvider::TextFileInput *TextEditorProvider::inputFor(const IResourceE
     return static_cast<TextFileInput *>(m_inputs.value(refKeyOf(ref)).get());
 }
 
+workbench::IWorkingCopy *TextEditorProvider::workingCopyFor(const IResourceEditorInput &ref) { return inputFor(ref); }
+
 std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
 TextEditorProvider::createInput(const IResourceEditorInput &ref)
 {
@@ -207,6 +254,9 @@ TextEditorProvider::createInput(const IResourceEditorInput &ref)
     if (!input->load())
         qWarning() << "TextFileInput load failed:" << input->unavailable();
     input->setDirtyCallback([this](bool) { emitDirty(); });
+    // 对位基准 FileWorkingCopyManager.registerWorkingCopy：输入创建即登记为 working copy，
+    // 供 backup tracker 订阅脏态/内容变化落备份；句柄随输入析构自动撤销。
+    input->setRegistration(workbench::WorkingCopyService::instance().registerWorkingCopy(input.get()));
     m_inputs.insert(key, input);
     return input;
 }

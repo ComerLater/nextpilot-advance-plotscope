@@ -114,6 +114,12 @@ public:
     virtual QVector<Breakpoint> addBreakpoints(const QString &uri, const QVector<int> &lineNumbers) = 0;
     virtual void removeBreakpoints(const QString &id) = 0;
     virtual bool canSetBreakpointsIn(bool hasModel) const = 0;
+
+    // 对位 debug.ts:1337 IDebugService.startDebugging / :194 stopSession。
+    // C++ 无 launch/config/DAP，name 承载 configOrName；返回是否成功启动。
+    // 命令层（workbench.action.debug.start）经此进入真实调试会话，state 机反映其生命周期。
+    virtual bool startDebugging(const QString &name) = 0;
+    virtual void stopSession() = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

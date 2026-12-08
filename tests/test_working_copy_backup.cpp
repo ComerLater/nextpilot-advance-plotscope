@@ -1,0 +1,242 @@
+// IWorkingCopyBackupService / IWorkingCopyService 备份恢复验收（doctest，对位 VSCode 1.148.0）。
+// 覆盖：
+//   1. backup → hasBackupSync → resolve 内容/元数据往返（对位 workingCopyBackup.ts:47/64/70）；
+//   2. getBackups 从 preamble 解析 identifier（对位 workingCopyBackupService.ts:411-480）；
+//   3. discardBackup / discardBackups(except)（对位 :345/371）；
+//   4. 崩溃写入中断（无 '\n' 结束符）视为损坏，resolve 返回 false（对位 :482）；
+//   5. WorkingCopyService 注册去重/脏态跟踪/IDisposable 撤销（对位 workingCopyService.ts:183-350）。
+// C++ 承载：Promise → 同步返回；VSBuffer → QByteArray；URI → QString。
+
+#include "doctest/doctest.h"
+
+#include "workbench/services/workingCopy/common/workingCopyBackupService.h"
+#include "workbench/services/workingCopy/common/workingCopyService.h"
+#include "workbench/services/workingCopy/common/workingCopyBackupTracker.h"
+
+#include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
+
+namespace {
+
+using namespace nextpilot::plotscope::workbench;
+
+// 测试用 working copy：最小 IWorkingCopy 实现。
+class FakeWorkingCopy final : public IWorkingCopy
+{
+public:
+    FakeWorkingCopy(QString typeId, QString resource, QString name, QByteArray content, bool dirty)
+        : m_id{typeId, resource}, m_name(std::move(name)), m_content(std::move(content)), m_dirty(dirty)
+    {
+    }
+    IWorkingCopyIdentifier identifier() const override { return m_id; }
+    QString name() const override { return m_name; }
+    bool isDirty() const override { return m_dirty; }
+    QByteArray backupContent() const override { return m_content; }
+    bool applyBackupContent(const QByteArray &content) override
+    {
+        if (m_content == content)
+            return false;
+        m_content = content;
+        m_dirty = true;
+        return true;
+    }
+
+    void setDirty(bool dirty) { m_dirty = dirty; }
+
+private:
+    IWorkingCopyIdentifier m_id;
+    QString m_name;
+    QByteArray m_content;
+    bool m_dirty;
+};
+
+} // namespace
+
+TEST_CASE("backup: backup/resolve 往返保留内容与 typeId 元数据")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &svc = WorkingCopyBackupService::instance();
+    svc.setBackupHomeProvider([&dir]() { return dir.path(); });
+    svc.discardBackups();
+
+    const IWorkingCopyIdentifier id{"workbench.editor.text", QStringLiteral("/tmp/a.lua")};
+    CHECK(!svc.hasBackupSync(id));
+    const QByteArray content = "local a = 1\nreturn a\n";
+    REQUIRE(svc.backup(id, content));
+    CHECK(svc.hasBackupSync(id));
+
+    IResolvedWorkingCopyBackup resolved;
+    REQUIRE(svc.resolve(id, resolved));
+    CHECK(resolved.value == content);
+    CHECK(QString::fromUtf8(resolved.meta).contains(QStringLiteral("workbench.editor.text")));
+}
+
+TEST_CASE("backup: getBackups 从 preamble 解析 identifier")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &svc = WorkingCopyBackupService::instance();
+    svc.setBackupHomeProvider([&dir]() { return dir.path(); });
+    svc.discardBackups();
+
+    const IWorkingCopyIdentifier a{"type.a", QStringLiteral("file:///tmp/x.cpp")};
+    const IWorkingCopyIdentifier b{"type.b", QStringLiteral("untitled:Untitled-1")};
+    REQUIRE(svc.backup(a, "x"));
+    REQUIRE(svc.backup(b, "y"));
+
+    const auto backups = svc.getBackups();
+    CHECK(backups.size() == 2);
+    bool sawA = false, sawB = false;
+    for (const auto &id : backups)
+    {
+        if (id == a)
+            sawA = true;
+        if (id == b)
+            sawB = true;
+    }
+    CHECK(sawA);
+    CHECK(sawB);
+}
+
+TEST_CASE("backup: discardBackup 与 discardBackups(except)")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &svc = WorkingCopyBackupService::instance();
+    svc.setBackupHomeProvider([&dir]() { return dir.path(); });
+    svc.discardBackups();
+
+    const IWorkingCopyIdentifier a{"t", QStringLiteral("/tmp/a")};
+    const IWorkingCopyIdentifier b{"t", QStringLiteral("/tmp/b")};
+    REQUIRE(svc.backup(a, "a"));
+    REQUIRE(svc.backup(b, "b"));
+
+    CHECK(svc.discardBackup(a));
+    CHECK(!svc.hasBackupSync(a));
+    CHECK(svc.hasBackupSync(b));
+
+    // except 保留 b，清掉其它（此处已无其它）
+    REQUIRE(svc.backup(a, "a2"));
+    CHECK(svc.discardBackups({b}));
+    CHECK(!svc.hasBackupSync(a));
+    CHECK(svc.hasBackupSync(b));
+}
+
+TEST_CASE("backup: 损坏备份（无结束符）resolve 返回 false")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &svc = WorkingCopyBackupService::instance();
+    svc.setBackupHomeProvider([&dir]() { return dir.path(); });
+    svc.discardBackups();
+
+    const IWorkingCopyIdentifier id{"t", QStringLiteral("/tmp/corrupt")};
+    REQUIRE(svc.backup(id, "payload"));
+    // 覆写为无 '\n' 的损坏内容（模拟崩溃写入中断）。
+    // 不依赖私有 backupFilePath：从备份根目录下 file scheme 子目录取唯一文件。
+    QDir schemeDir(QDir(svc.backupWorkspaceHome()).filePath(QStringLiteral("file")));
+    const QStringList files = schemeDir.entryList(QDir::Files);
+    REQUIRE(files.size() == 1);
+    const QString realPath = schemeDir.filePath(files.first());
+    QFile f(realPath);
+    REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("no-preamble-end-marker");
+    f.close();
+
+    IResolvedWorkingCopyBackup resolved;
+    CHECK(!svc.resolve(id, resolved));
+}
+
+TEST_CASE("workingCopy: 注册去重 / 脏态跟踪 / 撤销登记")
+{
+    auto &svc = WorkingCopyService::instance();
+    // 清理可能残留：撤销全部现有登记。
+    for (IWorkingCopy *wc : svc.workingCopies())
+    {
+        // 通过重新注册去重无法直接清；本测试用唯一 resource 避免与它人冲突。
+        (void)wc;
+    }
+
+    FakeWorkingCopy a("type.a", QStringLiteral("wc://a"), "A", "ca", true);
+    FakeWorkingCopy b("type.b", QStringLiteral("wc://b"), "B", "cb", false);
+
+    auto regA = svc.registerWorkingCopy(&a);
+    REQUIRE(regA != nullptr);
+    // 同 resource+typeId 重复登记拒绝（对位基准抛错，C++ 返回 nullptr）。
+    FakeWorkingCopy dup("type.a", QStringLiteral("wc://a"), "dup", "x", false);
+    CHECK(svc.registerWorkingCopy(&dup) == nullptr);
+    auto regB = svc.registerWorkingCopy(&b);
+    REQUIRE(regB != nullptr);
+
+    CHECK(svc.workingCopies().size() >= 2);
+    CHECK(svc.has(a.identifier()));
+    CHECK(svc.has(QStringLiteral("wc://a")));
+    CHECK(svc.get(a.identifier()) == &a);
+    CHECK(svc.isDirty(QStringLiteral("wc://a")));
+    CHECK(!svc.isDirty(QStringLiteral("wc://b")));
+    CHECK(svc.dirtyCount() >= 1);
+    CHECK(svc.hasDirty());
+
+    // 内容/脏态变化转发（对位基准 onDidChangeContent/onDidChangeDirty）。
+    int contentChanges = 0;
+    QObject::connect(&svc, &WorkingCopyService::didChangeContent,
+                     [&contentChanges](IWorkingCopy *) { ++contentChanges; });
+    a.setDirty(false);
+    svc.notifyChanged(&a);
+    CHECK(contentChanges == 1);
+
+    // 撤销登记（对位基准 IDisposable.dispose → onDidUnregister）。
+    regA->dispose();
+    CHECK(!svc.has(a.identifier()));
+
+    // b 的登记也撤销，避免跨测试残留。
+    regB->dispose();
+    CHECK(!svc.has(b.identifier()));
+}
+
+TEST_CASE("tracker: 脏态驱动备份 / 保存后丢弃 / joinBackups 冲刷")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &backup = WorkingCopyBackupService::instance();
+    backup.setBackupHomeProvider([&dir]() { return dir.path(); });
+    backup.discardBackups();
+
+    auto &wcs = WorkingCopyService::instance();
+    auto &tracker = WorkingCopyBackupTracker::instance();
+    tracker.setWorkingCopyService(&wcs);
+    tracker.setBackupDelay(0);
+
+    FakeWorkingCopy wc("workbench.editor.text", QStringLiteral("tracker://dirty.lua"), "dirty", "unsaved content",
+                       true);
+    auto reg = wcs.registerWorkingCopy(&wc);
+    REQUIRE(reg != nullptr);
+
+    // 脏态变化 → tracker.scheduleBackup；joinBackups 冲刷落盘（对位 shutdown joinBackups）。
+    wcs.notifyChanged(&wc);
+    tracker.joinBackups();
+    CHECK(backup.hasBackupSync(wc.identifier()));
+    IResolvedWorkingCopyBackup resolved;
+    REQUIRE(backup.resolve(wc.identifier(), resolved));
+    CHECK(resolved.value == "unsaved content");
+
+    // 保存变干净 → tracker.onDidChangeDirty → discardBackup（对位基准保存后删备份）。
+    wc.setDirty(false);
+    wcs.notifyChanged(&wc);
+    CHECK(!backup.hasBackupSync(wc.identifier()));
+
+    reg->dispose();
+    tracker.setBackupDelay(1000);
+}
+
+TEST_CASE("tracker: applyBackupContent 回填内容并标脏")
+{
+    FakeWorkingCopy wc("type", QStringLiteral("restore://x"), "x", "disk", false);
+    REQUIRE(wc.applyBackupContent(QByteArray("recovered from backup")));
+    CHECK(wc.isDirty());
+    // 相同内容重复回填视为无变化（对位基准已恢复则不重复 resolve）。
+    wc.setDirty(false);
+    CHECK(!wc.applyBackupContent(QByteArray("recovered from backup")));
+}

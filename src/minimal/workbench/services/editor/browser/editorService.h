@@ -33,6 +33,10 @@ public:
     nextpilot::plotscope::workbench::CustomTextEditorProvider *providerFor(const QString &viewType) const override;
     QWidget *openEditor(const QString &viewType,
                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
+    bool refForView(QWidget *view, QString *viewType,
+                    nextpilot::plotscope::workbench::IResourceEditorInput *ref) const override;
+    workbench::IWorkingCopy *
+    workingCopyFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     bool save(const nextpilot::plotscope::workbench::EditorInputPtr &input) override;
     nextpilot::plotscope::workbench::EditorInputPtr
     saveAs(const nextpilot::plotscope::workbench::EditorInputPtr &input,

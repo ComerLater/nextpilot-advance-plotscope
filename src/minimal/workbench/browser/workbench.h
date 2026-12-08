@@ -16,6 +16,7 @@
 #include "product.h"
 #include "parts/statusbar/statusbarPart.h"
 #include "platform/commands/common/commands.h"
+#include "base/common/lifecycle.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/services/layout/browser/layoutService.h"
@@ -328,6 +329,9 @@ private:
     // "%" 文件搜索 provider（A0-M7j）：遍历 workspaceFolder，按文件名/相对路径做候选，
     // 命中项的 action 复用 file-explorer 的打开链路（editorService）。
     QList<CommandPalette::Item> buildFileItems(const QString &query) const;
+    // "?" 全文搜索 provider（对位 VSCode workbench.action.findInFiles / textSearch）：
+    // 经 ISearchService.textSearch 在工作区逐行匹配，结果带行号跳到命中处。
+    QList<CommandPalette::Item> buildTextSearchItems(const QString &query) const;
     void rebuildKeybindingActions();
     void applyKeybindingConfig();
     void saveKeybindingConfig();
@@ -374,6 +378,10 @@ private:
     std::unique_ptr<IQuickAccessProvider> m_gotoProvider;
     std::unique_ptr<IQuickAccessProvider> m_symbolsProvider;
     std::unique_ptr<IQuickAccessProvider> m_filesProvider;
+    std::unique_ptr<IQuickAccessProvider> m_textSearchProvider;
+    // 内置 search result provider 注册句柄（对位基准 registerSearchResultProvider 的消费者）。
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable> m_searchProviderRegistration;
+    std::unique_ptr<::nextpilot::plotscope::base::IDisposable> m_textSearchProviderRegistration;
     QList<QAction *> m_keybindingActions;
     QString m_pendingChordCommand;
     int m_chordToken = 0;

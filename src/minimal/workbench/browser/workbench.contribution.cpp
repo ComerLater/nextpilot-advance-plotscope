@@ -116,6 +116,15 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 声明+菜单+handler 归 layoutActions/panelActions/auxiliaryBarActions），此处不再重复声明。
     declareShell(QStringLiteral("workbench.action.nextEditor"), QStringLiteral("下一个编辑器"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+Tab"), QStringLiteral("editor.multiTab"));
+    // 对位基准 editorActions.ts:1467/1502/1539/1694 的编辑器导航命令。
+    declareShell(QStringLiteral("workbench.action.navigateBack"), QStringLiteral("后退"), QStringLiteral("导航"),
+                 QStringLiteral("Alt+Left"), QStringLiteral("editorIsOpen"));
+    declareShell(QStringLiteral("workbench.action.navigateForward"), QStringLiteral("前进"), QStringLiteral("导航"),
+                 QStringLiteral("Alt+Right"), QStringLiteral("editorIsOpen"));
+    declareShell(QStringLiteral("workbench.action.navigateLast"), QStringLiteral("跳到最后"), QStringLiteral("导航"),
+                 QString(), QStringLiteral("editorIsOpen"));
+    declareShell(QStringLiteral("workbench.action.reopenClosedEditor"), QStringLiteral("重新打开关闭的编辑器"),
+                 QStringLiteral("导航"), QString(), QString());
     declareShell(QStringLiteral("workbench.action.closeActiveEditor"), QStringLiteral("关闭当前编辑器"),
                  QStringLiteral("视图"), QStringLiteral("Ctrl+W"), QStringLiteral("editor.closable"));
     declareShell(QStringLiteral("workbench.action.splitEditor"), QStringLiteral("拆分编辑器组"), QStringLiteral("视图"),

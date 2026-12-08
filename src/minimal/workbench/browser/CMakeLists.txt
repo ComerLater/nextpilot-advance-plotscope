@@ -122,6 +122,18 @@ add_library(ps_workbench_browser OBJECT
     ../../editor/contrib/find/browser/findController.h
     ../services/editor/browser/editorService.cpp
     ../services/editor/browser/editorService.h
+    # IHistoryService 导航历史（对位基准 workbench/services/history）：editorService 打开成功后
+    # 经 notifyOpened 入栈，goBack/goForward 重开；与 editorService 同库避免跨库符号。
+    ../services/history/common/historyService.cpp
+    ../services/history/common/historyService.h
+    # IWorkingCopyService / IWorkingCopyBackupService：崩溃恢复（对位基准 workbench/services/workingCopy）。
+    # Registry 跟踪脏态，备份服务落盘 <userDataDir>/User/Backups/<workspaceId>/<scheme>/<hash>。
+    ../services/workingCopy/common/workingCopyService.cpp
+    ../services/workingCopy/common/workingCopyService.h
+    ../services/workingCopy/common/workingCopyBackupService.cpp
+    ../services/workingCopy/common/workingCopyBackupService.h
+    ../services/workingCopy/common/workingCopyBackupTracker.cpp
+    ../services/workingCopy/common/workingCopyBackupTracker.h
     ../services/extensions/browser/extensionService.cpp
     ../services/extensions/browser/extensionService.h
     # A0-M7d：外部扩展扫描 + 原生库加载（ps.native.v1，仅 QLibrary）。

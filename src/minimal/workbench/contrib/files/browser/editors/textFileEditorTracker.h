@@ -12,6 +12,7 @@
 
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
+class IWorkingCopy;
 }
 namespace nextpilot::plotscope::files {
 class IFileService;
@@ -54,6 +55,9 @@ private:
     void pruneWidgets(const QString &key, bool releaseInput);
     void emitDirty();
     TextFileInput *inputFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
+    // 读回：按 ref 取该输入暴露的 IWorkingCopy（供 EditorService.workingCopyFor 转发，对位基准
+    // IEditorService.getEditors 在恢复时判断备份是否已有编辑器打开）。
+    workbench::IWorkingCopy *workingCopyFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     // platform IFileService：文本读盘经它（对位 VSCode TextFileWorkingCopy）；空时回退本地 QFile。

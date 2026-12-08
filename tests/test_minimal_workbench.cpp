@@ -389,8 +389,7 @@ int main(int argc, char *argv[])
         window->close();
     }
 
-    // C10 骨架契约（后续 lua 编辑器对接 search/debug）：契约名/枚举值 1:1 对齐基准，
-    // 当前实现范围见各头文件注释。
+    // C10 search/debug 契约（已转正为真实实现）：契约名/枚举值 1:1 对齐基准。
     {
         using namespace nextpilot::plotscope::workbench;
         // State 四值 + getStateLabel（对位基准 debug.ts:217/224）。
@@ -402,7 +401,7 @@ int main(int argc, char *argv[])
         CHECK(debug.state() == State::Inactive);
         int stateChanges = 0;
         QObject::connect(&debug, &DebugService::didChangeState, [&stateChanges](State) { ++stateChanges; });
-        CHECK(debug.startSession(QStringLiteral("lua")));
+        CHECK(debug.startDebugging(QStringLiteral("lua")));
         CHECK(debug.state() == State::Running);
         CHECK(stateChanges == 2); // Initializing + Running（对位 onDidChangeState 生命周期）
         debug.stopSession();

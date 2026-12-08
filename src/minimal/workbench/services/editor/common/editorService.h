@@ -20,6 +20,8 @@ class Workbench;
 
 namespace nextpilot::plotscope::workbench {
 
+class IWorkingCopy; // 前向声明：workingCopy 服务，避免 services 层互相 include
+
 class IEditorService
 {
 public:
@@ -38,6 +40,18 @@ public:
     // 打开编辑器内容（VSCode 对位 `IEditorService.openEditor`）：工作台侧实现负责
     // createEditor 转发与中央区摆放；viewType 未注册或 provider 拒开返回 nullptr。
     virtual QWidget *openEditor(const QString &viewType, const workbench::IResourceEditorInput &ref) = 0;
+
+    // 视图 → 资源输入反查（对位基准 IEditorService.getEditors 的读回面）：
+    // 供导航历史在编辑器关闭时记录最后资源；未持有返回 false。
+    // C++ 承载形式差异：基准由 editor group model 的 onDidCloseEditor 事件直接带出资源，
+    // 本仓 closeEditor 只拿到 QWidget，故以反查辅助方法承载；默认 false 让无需反查的实现
+    //（测试替身等）满足接口，生产 EditorService override 提供真实读回。
+    virtual bool refForView(QWidget *, QString *, workbench::IResourceEditorInput *) const { return false; }
+
+    // 对位基准 IEditorService.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE)：崩溃恢复时
+    // 判断某备份标识是否已有编辑器打开、并在新窗口重建编辑器。返回当前已打开输入里
+    // resource 匹配的工作副本视图（借用指针）；未打开返回 nullptr。默认实现供测试替身满足接口。
+    virtual workbench::IWorkingCopy *workingCopyFor(const workbench::IResourceEditorInput &) const { return nullptr; }
 
     // 保存指定输入承载的模型。对位 VSCode `IEditorService.save(editors, options)`：
     // 保存语义归 EditorInput（`editorInput.ts:249 save`），服务层只做输入合法性校验并转发。

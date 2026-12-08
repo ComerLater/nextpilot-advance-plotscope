@@ -35,10 +35,11 @@ public:
     // 对位基准 IDebugService.state：当前无会话，恒 Inactive。
     State state() const override { return m_state; }
 
-    // 对位基准 IDebugService 会话入口骨架：当前无 DAP 后端，start 不建立真实会话，
-    // 仅切换状态并发出生命周期信号，供 repl/状态视图订阅；lua 调试器接入后替换为真实会话。
-    bool startSession(const QString &name);
-    void stopSession();
+    // 对位基准 IDebugService.startDebugging（debug.ts:1337）：命令层
+    // workbench.action.debug.start → ScriptDebugContribution::runCurrent(true) 在真实 Lua
+    // 调试启动时调用，状态机 Initializing→Running 反映真实会话；结束调 stopSession（debug.ts:194）。
+    bool startDebugging(const QString &name) override;
+    void stopSession() override;
 
     // IL0JGB：lua 调试器接入，补 IDebugService 源码断点子集（接口声明见 common/debugModel.h）。
     DebugModel &getModel() override { return m_model; }

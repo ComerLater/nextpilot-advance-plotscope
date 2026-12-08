@@ -2,12 +2,23 @@
 
 #include "parts/editor/editorPart.h"
 #include "workbench/browser/layout.h"
+#include "workbench/services/history/common/historyService.h"
 
 #include <QMainWindow>
 
 namespace nextpilot::plotscope::workbench {
 
 using namespace nextpilot::plotscope::workbench;
+
+namespace {
+// 对位基准 HistoryService 监听 IEditorService.onDidOpenEditor 入栈：每次 openEditor
+// 成功返回可见视图时通知导航历史（含"已有视图置前"与"新建视图"两条路径）。
+void trackOpened(const QString &viewType, const IResourceEditorInput &ref, QWidget *view)
+{
+    if (view)
+        HistoryService::instance().notifyOpened(viewType, ref);
+}
+} // namespace
 
 EditorService::EditorService(IEditorResolverService &resolver, Layout *layout, EditorPart *editor, QMainWindow *window)
     : m_resolver(resolver), m_layout(layout), m_editor(editor), m_window(window)
@@ -52,6 +63,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
             m_editor->activateGroupOf(view);
             if (m_layout)
                 m_layout->focusPanel(view);
+            trackOpened(viewType, ref, view);
             return view;
         }
     }
@@ -85,6 +97,7 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
         views.append(second);
         if (m_layout)
             m_layout->setCentralContent(second, titleFor(ref, viewType), QString(), -1, input);
+        trackOpened(viewType, ref, second);
         return second;
     }
 
@@ -98,7 +111,42 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
     if (m_layout)
         m_layout->setCentralContent(widget, titleFor(ref, viewType), QString(), -1, input);
     views.append(widget);
+    trackOpened(viewType, ref, widget);
     return widget;
+}
+
+IWorkingCopy *EditorService::workingCopyFor(const IResourceEditorInput &ref) const
+{
+    // 对位基准 IEditorService.getEditors + handler.isOpen：崩溃恢复时判断某备份是否已有编辑器打开。
+    const QString viewType = m_resolver.resolveEditor(ref);
+    if (viewType.isEmpty())
+        return nullptr;
+    CustomTextEditorProvider *provider = m_resolver.providerFor(viewType);
+    return provider ? provider->workingCopyFor(ref) : nullptr;
+}
+
+bool EditorService::refForView(QWidget *view, QString *viewType, IResourceEditorInput *ref) const
+{
+    // 对位基准 IEditorService.getEditors 读回：从视图簿记反查 (viewType, ref)。
+    if (!view)
+        return false;
+    for (auto it = m_viewsByRef.constBegin(); it != m_viewsByRef.constEnd(); ++it)
+    {
+        for (const QPointer<QWidget> &held : it.value())
+        {
+            if (held.data() != view)
+                continue;
+            const QStringList parts = it.key().split(QLatin1Char('\n'));
+            if (parts.size() < 3)
+                return false;
+            if (viewType)
+                *viewType = parts.at(0);
+            if (ref)
+                *ref = IResourceEditorInput{parts.at(1), parts.at(2), QString()};
+            return true;
+        }
+    }
+    return false;
 }
 
 bool EditorService::save(const EditorInputPtr &input)

@@ -2,6 +2,10 @@
 #include "platform/log/common/logService.h"
 #include "platform/markers/common/markerService.h"
 #include "workbench/services/search/common/searchService.h"
+#include "workbench/services/history/common/historyService.h"
+#include "workbench/services/workingCopy/common/workingCopyBackupService.h"
+#include "workbench/services/workingCopy/common/workingCopyService.h"
+#include "workbench/services/workingCopy/common/workingCopyBackupTracker.h"
 #include "workbench/contrib/debug/browser/debugService.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
@@ -25,6 +29,7 @@
 #include "platform/quickinput/browser/commandsQuickAccess.h"
 #include "platform/quickinput/common/quickAccess.h"
 #include "workbench/browser/parts/editor/textEditor.h"
+#include "workbench/contrib/files/browser/editors/textFileEditor.h"
 #include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "workbench/common/editor/editorInput.h"
@@ -154,6 +159,23 @@ const commands::RawContextKey<bool> &editorIsOpenKey()
     return k;
 }
 
+// 对位基准 SearchService 内建的 file scheme search result provider：由工作台装配期经
+// registerSearchResultProvider 登记（基准由 search workbench contribution 注册），
+// 委托 SearchService 本地引擎，使 provider 表在运行时有真实消费者、fileSearch/textSearch
+// 经 scheme 分派走 provider（register API 不再是测试专用死壳）。
+class WorkspaceSearchResultProvider final : public ISearchResultProvider
+{
+public:
+    ISearchComplete textSearch(const ISearchQuery &query) override
+    {
+        return SearchService::instance().localTextSearch(query);
+    }
+    ISearchComplete fileSearch(const ISearchQuery &query) override
+    {
+        return SearchService::instance().localFileSearch(query);
+    }
+};
+
 } // namespace
 
 Workbench::Workbench(const product::IProductConfiguration &spec, const QString &settingsPath,
@@ -261,6 +283,19 @@ void Workbench::startup()
     if (m_lifecycleService && m_lifecycleService->onWillShutdown())
     {
         m_lifecycleSubscription = m_lifecycleService->onWillShutdown()([this] { saveState(); });
+    }
+
+    // 对位基准 WorkingCopyBackupService 构造注入 userRoamingDataHome + workspace.id：
+    // 备份目录 <userDataDir>/User/Backups/<workspaceId>（workspace.id 与 storage 同用 empty-window）。
+    // 目录解析以回调注入，避免备份服务反向依赖 environment/workspace 层（C++ 承载差异）。
+    {
+        const QString userDataDir = m_environmentService ? m_environmentService->userDataDir() : QString();
+        WorkingCopyBackupService::instance().setBackupHomeProvider([userDataDir]() {
+            if (userDataDir.isEmpty())
+                return QString();
+            return userDataDir + QStringLiteral("/User/Backups/") +
+                   QString::fromLatin1(storage::EMPTY_WINDOW_WORKSPACE_ID);
+        });
     }
     // 注入真实模态对话框渲染器（VSCode browser 层对话框展示对位）：GUI 有 Widgets，
     // 订阅 DialogService.onWillShowDialog，把 model 的对话框弹成 QMessageBox/QInputDialog。
@@ -453,11 +488,13 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_extensionService = extensions;
     m_menuRegistry = &menus;
 
-    // 装载 search / debug 服务骨架（对位基准 workbench.common.main.ts registerSingleton）。
-    // 两者为进程级单例：工作台装配期触碰一次完成装载，lua 编辑器后续经 instance() 取用。
-    // 当前范围见各自头文件注释（search 仅 fileSearch；debug 仅状态机 + repl 事件视图）。
+    // 装载 search / debug / history 服务（对位基准 workbench.common.main.ts registerSingleton）。
+    // 三者为进程级单例：工作台装配期触碰一次完成装载，lua 编辑器后续经 instance() 取用。
     (void)SearchService::instance();
     (void)DebugService::instance();
+    // 对位基准 HistoryService 构造注入 IEditorService / workspace context：
+    // 注入点在 m_editorService 就位后（见下方 560 行附近的 set 段），此处先触碰单例完成装载。
+    (void)HistoryService::instance();
 
     // 工作台读回服务（裁定 52441633 §三 + 52442006 Step 4）：Ribbon 页组/视图声明
     // 经 workbench 接口；实现由装配层注册进服务容器。扩展主题 token 走 VSCode 原生
@@ -569,6 +606,13 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // 读回面登记：对位基准 `serviceCollection.set(id, instance)`。
             m_serviceCollection->set(Extensions::ViewsService, static_cast<IViewsService *>(m_views));
             m_serviceCollection->set(Extensions::EditorService, static_cast<IEditorService *>(m_editor));
+            // 对位基准 HistoryService 构造注入 IEditorService + workspace context。
+            HistoryService::instance().setEditorService(m_editor);
+            HistoryService::instance().setWorkspaceFolderProvider([this]() { return workspaceFolder(); });
+            // 对位基准 WorkingCopyBackupTracker 构造注入 IWorkingCopyService + IEditorService：
+            // tracker 订阅脏态/内容变化落备份，恢复时打开编辑器并 resolve 回填。
+            WorkingCopyBackupTracker::instance().setWorkingCopyService(&WorkingCopyService::instance());
+            WorkingCopyBackupTracker::instance().setEditorService(m_editor);
             // IL0JGB：对位 VSCode `collection.set(IDebugService/ICodeEditorService, instance)`。
             // DebugService 为进程单例；EditorPart 承载 ICodeEditorService（取聚焦/激活编辑器）。
             m_serviceCollection->set(Extensions::DebugService, static_cast<IDebugService *>(&DebugService::instance()));
@@ -731,6 +775,31 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
 void Workbench::closeEvent(QCloseEvent *event)
 {
+    // 对位基准 WorkingCopyBackupTracker.onWillShutdown → joinBackups()：
+    // 常规落备份已由 tracker 订阅 WorkingCopyService 脏态信号驱动；这里先冲刷所有 pending，
+    // 确保退出前写盘完成。再遍历脏编辑器兜底直写一次，覆盖"信号未驱动"的边界（双保险，
+    // 对位基准 tracker 在 shutdown 也会对 modified working copies 再做一次 backup）。
+    WorkingCopyBackupTracker::instance().joinBackups();
+    if (m_editorService)
+    {
+        auto &backup = WorkingCopyBackupService::instance();
+        for (QWidget *view : m_parts.editor->widgets())
+        {
+            // TextFileEditor 无 Q_OBJECT（moc 不生成 metaObject），用 dynamic_cast 向下转型
+            // 从中央区视图取内容（C++ 承载差异：基准由 IWorkingCopy.backup() 提供内容）。
+            auto *textEditor = dynamic_cast<files::TextFileEditor *>(view);
+            if (!textEditor || !textEditor->isDirty())
+                continue;
+            QString viewType;
+            IResourceEditorInput ref;
+            if (!m_editorService->refForView(view, &viewType, &ref))
+                continue;
+            const IWorkingCopyIdentifier id{viewType.isEmpty() ? QStringLiteral("workbench.editor.text") : viewType,
+                                            ref.resource};
+            backup.backup(id, textEditor->toPlainText().toUtf8());
+        }
+    }
+
     // 关闭路径经 ILifecycleService.shutdown() 触发 onWillShutdown（订阅者=saveState，
     // 对位官方 onWillShutdown 的 storage/settings flush 位置）。无服务时（bare headless）
     // 直接落盘兜底。不再写 session 快照文件——VSCode 没有那种单一 hub 文件。
@@ -814,6 +883,9 @@ void Workbench::showEvent(QShowEvent *event)
     {
         m_sessionRestored = true;
         restoreWorkspaceData();
+        // 对位基准 WorkingCopyBackupTracker.restoreBackups：重启后把崩溃前未保存的
+        // working copy 重开成编辑器并 resolve 回填内容——"重开会话"界面流程。
+        WorkingCopyBackupTracker::instance().restoreBackups();
     }
 }
 
@@ -973,11 +1045,27 @@ void Workbench::buildCommandLayer()
     m_filesProvider =
         std::make_unique<LambdaQuickAccessProvider>(QStringLiteral("%"), QStringLiteral("输入文件名搜索工作区文件"),
                                                     [this](const QString &query) { return buildFileItems(query); });
+    m_textSearchProvider = std::make_unique<LambdaQuickAccessProvider>(
+        QStringLiteral("?"), QStringLiteral("输入文本全文搜索工作区"),
+        [this](const QString &query) { return buildTextSearchItems(query); });
     m_commandPalette->registerProvider(m_defaultProvider.get());
     m_commandPalette->registerProvider(m_commandsProvider.get());
     m_commandPalette->registerProvider(m_gotoProvider.get());
     m_commandPalette->registerProvider(m_symbolsProvider.get());
     m_commandPalette->registerProvider(m_filesProvider.get());
+    m_commandPalette->registerProvider(m_textSearchProvider.get());
+
+    // 对位基准 SearchService 内建 file provider 登记：由工作台（对应 search contribution）
+    // 经 registerSearchResultProvider 注册工作区 file scheme 的 file/text provider，
+    // 使 provider 表与 register API 在运行时有真实消费者（非测试专用死壳）。
+    {
+        static WorkspaceSearchResultProvider builtinProvider;
+        m_searchProviderRegistration = SearchService::instance().registerSearchResultProvider(
+            QStringLiteral("file"), SearchProviderType::File, &builtinProvider);
+        // 文本 provider 用另一张表登记（同实例，按 type 分表，对位基准三张 Map）。
+        m_textSearchProviderRegistration = SearchService::instance().registerSearchResultProvider(
+            QStringLiteral("file"), SearchProviderType::Text, &builtinProvider);
+    }
 
     registerShellCommands();
 
@@ -994,6 +1082,9 @@ void Workbench::buildCommandLayer()
         // 各自 Action2 descriptor 的 shortcut 经 registerAction2 注册进本表，这里不再硬编码。
         {"workbench.action.nextEditor", "Ctrl+Tab", "editor.multiTab"},
         {"workbench.action.closeActiveEditor", "Ctrl+W", "editor.closable"},
+        // 对位基准 editorActions.ts NavigateBackAction/NavigateForwardAction 键位 Alt+Left/Right。
+        {"workbench.action.navigateBack", "Alt+Left", "editorIsOpen"},
+        {"workbench.action.navigateForward", "Alt+Right", "editorIsOpen"},
         {"workbench.action.splitEditor", "Ctrl+\\", ""},
         // 对位 VSCode findController.ts StartFindAction（Ctrl+F）/ StartFindReplaceAction（Ctrl+H）：
         // 两条独立命令（findModel.ts FIND_IDS），由 scintillaeditor contrib 注册，键位在此统一声明。
@@ -1037,7 +1128,12 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         model = group >= 0 ? m_parts.editor->groupModel(group) : nullptr;
         const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
         if (input && m_editorService)
-            return m_editorService->save(input);
+        {
+            const bool ok = m_editorService->save(input);
+            if (ok)
+                SearchService::instance().clearCache(); // 保存后文件树/内容变化 → 搜索缓存失效（对位基准 clearCache）
+            return ok;
+        }
         return false; // 无活动编辑器：不吞命令，交给上层报错。
     }
     if (op == QStringLiteral("workbench.action.files.saveAs"))
@@ -1104,8 +1200,43 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     }
     if (op == QStringLiteral("workbench.action.closeActiveEditor"))
     {
+        // 对位基准 HistoryService 监听 onDidCloseEditor 记入最近关闭，供 reopenLastClosedEditor。
+        if (m_editorService)
+        {
+            const QList<QWidget *> views = m_parts.editor->widgets();
+            const int idx = m_parts.editor->currentIndex();
+            if (idx >= 0 && idx < views.size())
+            {
+                QString viewType;
+                IResourceEditorInput ref;
+                if (m_editorService->refForView(views.at(idx), &viewType, &ref))
+                    HistoryService::instance().notifyClosed(viewType, ref);
+            }
+        }
         if (!m_parts.editor->closeCurrent())
             m_parts.statusbar->showMessage(QStringLiteral("当前页签不可关闭"));
+        return true;
+    }
+    // 对位基准 editorActions.ts:1467/1502/1539/1694 的编辑器导航命令。
+    if (op == QStringLiteral("workbench.action.navigateBack"))
+    {
+        HistoryService::instance().goBack();
+        return true;
+    }
+    if (op == QStringLiteral("workbench.action.navigateForward"))
+    {
+        HistoryService::instance().goForward();
+        return true;
+    }
+    if (op == QStringLiteral("workbench.action.navigateLast"))
+    {
+        HistoryService::instance().goLast();
+        return true;
+    }
+    if (op == QStringLiteral("workbench.action.reopenClosedEditor"))
+    {
+        if (!HistoryService::instance().reopenLastClosedEditor())
+            m_parts.statusbar->showMessage(QStringLiteral("没有可重新打开的编辑器"));
         return true;
     }
     if (op == QStringLiteral("workbench.action.splitEditor"))
@@ -1587,6 +1718,53 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
                 viewType = nextpilot::plotscope::workbench::files::textEditorViewType();
             if (!viewType.isEmpty())
                 m_editorService->openEditor(viewType, ref);
+        };
+        items.append(item);
+    }
+    return items;
+}
+
+QList<CommandPalette::Item> Workbench::buildTextSearchItems(const QString &query) const
+{
+    QList<CommandPalette::Item> items;
+    if (query.trimmed().isEmpty())
+        return items;
+    const QString root = workspaceFolder();
+    if (root.isEmpty() || !QDir(root).exists())
+        return items;
+
+    // 对位基准 workbench.action.findInFiles → ISearchService.textSearch（骨架转正的真实消费者）：
+    // 在工作区逐行正则匹配 query，命中项带行号，点击跳到命中文件/行。
+    ISearchQuery searchQuery;
+    searchQuery.type = QueryType::Text;
+    searchQuery.folderQueries << root;
+    searchQuery.contentPattern.pattern = query;
+    searchQuery.contentPattern.isRegExp = false;
+    searchQuery.maxResults = 200;
+    const ISearchComplete complete = SearchService::instance().textSearch(searchQuery);
+    for (const ISearchResult &result : complete.results)
+    {
+        const QString path = result.resource;
+        const QString preview = result.previewText.trimmed();
+        CommandPalette::Item item;
+        item.id = QStringLiteral("text.%1.%2").arg(path).arg(result.lineNumber);
+        item.title = preview.isEmpty() ? QFileInfo(path).fileName()
+                                       : QStringLiteral("%1:%2").arg(QFileInfo(path).fileName()).arg(result.lineNumber);
+        item.category = QStringLiteral("文本搜索");
+        item.keywords = preview + QLatin1Char(' ') + path;
+        item.action = [this, path, preview]() {
+            const QFileInfo fileInfo(path);
+            if (!fileInfo.isFile() || !m_editorService)
+                return;
+            const IResourceEditorInput ref{
+                fileInfo.absoluteFilePath(),
+                QMimeDatabase().mimeTypeForFile(fileInfo, QMimeDatabase::MatchDefault).name(), fileInfo.fileName()};
+            QString viewType = m_editorService->editorViewTypeFor(ref);
+            if (viewType.isEmpty() && nextpilot::plotscope::workbench::files::TextEditorProvider::isTextMime(ref.mime))
+                viewType = nextpilot::plotscope::workbench::files::textEditorViewType();
+            if (!viewType.isEmpty())
+                m_editorService->openEditor(viewType, ref);
+            Q_UNUSED(preview);
         };
         items.append(item);
     }

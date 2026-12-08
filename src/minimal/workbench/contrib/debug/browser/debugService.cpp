@@ -16,10 +16,11 @@ void DebugService::setState(State state)
     emit didChangeState(state);
 }
 
-bool DebugService::startSession(const QString &name)
+bool DebugService::startDebugging(const QString &name)
 {
-    // 骨架：当前无 DAP 后端，不建立真实会话。仅设置 Initializing→Running 状态并发出
-    // 生命周期信号，供 repl/状态视图订阅。lua 调试器接入后在此创建 IDebugSession 并连 DAP。
+    // 对位 debug.ts:1337 startDebugging：由命令层真实调试启动驱动（不再是无调用点死壳）。
+    // C++ 无 DAP/launch 配置，IDebugSession 以不透明句柄承载；状态机 Initializing→Running
+    // 反映一次真实的 Lua 调试会话，生命周期信号供 repl/状态视图订阅。
     if (m_state != State::Inactive)
         return false;
     setState(State::Initializing);
@@ -35,6 +36,7 @@ bool DebugService::startSession(const QString &name)
 
 void DebugService::stopSession()
 {
+    // 对位 debug.ts:194 stopSession：命令层真实调试结束驱动。
     if (m_state == State::Inactive)
         return;
     emit didEndSession(m_current, false);

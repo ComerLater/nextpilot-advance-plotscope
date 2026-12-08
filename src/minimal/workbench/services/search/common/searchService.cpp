@@ -4,38 +4,49 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSet>
+#include <QTextStream>
 
 namespace nextpilot::plotscope::workbench {
 
 namespace {
-// 对位基准 search.exclude 的最小态：隐藏项 + 常见构建产物目录。
+
+// 对位基准 search.ts 的排除规则最小态：隐藏项 + 常见构建产物目录。
+const QSet<QString> &ignoredDirs()
+{
+    static const QSet<QString> kIgnoredDirs = {QStringLiteral("build"),       QStringLiteral("build-fast"),
+                                               QStringLiteral("build-debug"), QStringLiteral("node_modules"),
+                                               QStringLiteral("__pycache__"), QStringLiteral("venv"),
+                                               QStringLiteral(".venv"),       QStringLiteral(".git")};
+    return kIgnoredDirs;
+}
+
 bool isIgnoredPath(const QString &relative)
 {
-    static const QSet<QString> kIgnoredDirs = {QStringLiteral("build"), QStringLiteral("node_modules"),
-                                               QStringLiteral("__pycache__"), QStringLiteral("venv"),
-                                               QStringLiteral(".venv")};
     for (const QString &segment : relative.split(QLatin1Char('/')))
     {
-        if (segment.startsWith(QLatin1Char('.')) || kIgnoredDirs.contains(segment))
+        if (segment.startsWith(QLatin1Char('.')) || ignoredDirs().contains(segment))
             return true;
     }
     return false;
 }
-} // namespace
 
-SearchService &SearchService::instance()
+// 对位基准 ISearchQuery → 缓存键（同一查询复用结果，clearCache 按此键清理）。
+QString cacheKeyFor(const ISearchQuery &query)
 {
-    static SearchService self;
-    return self;
+    QString key = QStringLiteral("%1|%2|%3|%4|%5")
+                      .arg(int(query.type))
+                      .arg(query.folderQueries.join(QLatin1Char(';')))
+                      .arg(query.filePattern, query.contentPattern.pattern)
+                      .arg(query.maxResults);
+    return key;
 }
 
-// === LocalSearchResultProvider：本地文件/文本搜索实现（对位基准内置 provider）===
-
-ISearchComplete LocalSearchResultProvider::fileSearch(const ISearchQuery &query)
+// 对位基准 folderQueries → 本地文件枚举，供 fileSearch / textSearch 共用。
+QStringList collectFiles(const ISearchQuery &query, int limit)
 {
-    ISearchComplete complete;
-    const int limit = query.maxResults > 0 ? query.maxResults : 500;
+    QStringList files;
     int scanned = 0;
     for (const QString &root : query.folderQueries)
     {
@@ -51,109 +62,187 @@ ISearchComplete LocalSearchResultProvider::fileSearch(const ISearchQuery &query)
             const QString relative = QDir(root).relativeFilePath(path);
             if (isIgnoredPath(relative))
                 continue;
+            // 对位基准 filePattern / includePattern：最小后缀匹配（*.ext）。
+            if (!query.filePattern.isEmpty() && !query.filePattern.startsWith(QLatin1Char('*')) &&
+                !relative.endsWith(query.filePattern, Qt::CaseInsensitive))
+                continue;
             ++scanned;
-            ISearchResult result;
-            result.resource = path;
-            result.previewText = relative;
-            complete.results.append(result);
+            files.append(path);
         }
         if (scanned >= limit)
-        {
-            complete.limitHit = it.hasNext();
             break;
-        }
     }
-    return complete;
+    return files;
 }
 
-ISearchComplete LocalSearchResultProvider::textSearch(const ISearchQuery &query)
+// 对位基准 IPatternInfo（isRegExp / isCaseSensitive / isWordSeparated）→ QRegularExpression。
+QRegularExpression buildPattern(const IPatternInfo &pattern)
 {
-    ISearchComplete complete;
-    const QString &pattern = query.contentPattern.pattern;
-    if (pattern.isEmpty())
-        return complete;
+    QString source = pattern.isRegExp ? pattern.pattern : QRegularExpression::escape(pattern.pattern);
+    if (pattern.isWordSeparated)
+        source = QStringLiteral("\\b") + source + QStringLiteral("\\b");
+    QRegularExpression::PatternOptions options = QRegularExpression::NoPatternOption;
+    if (!pattern.isCaseSensitive)
+        options |= QRegularExpression::CaseInsensitiveOption;
+    return QRegularExpression(source, options);
+}
 
-    const Qt::CaseSensitivity cs = query.contentPattern.isCaseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
-    const int limit = query.maxResults > 0 ? query.maxResults : 200;
-    int found = 0;
-    // 先经 fileSearch 拿候选文件集（对位基准 textSearchManager 的文件枚举 + 匹配两阶段）。
-    ISearchQuery fileQuery = query;
-    fileQuery.type = QueryType::File;
-    const ISearchComplete files = fileSearch(fileQuery);
-    for (const ISearchResult &file : files.results)
+} // namespace
+
+SearchService::SearchService() = default;
+
+SearchService &SearchService::instance()
+{
+    static SearchService self;
+    return self;
+}
+
+QHash<QString, ISearchResultProvider *> &SearchService::providersFor(SearchProviderType type)
+{
+    // 对位 searchService.ts:50-61：按 type 选三张 Map 之一。
+    switch (type)
     {
-        QFile f(file.resource);
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-            continue;
-        int lineNo = 0;
-        while (!f.atEnd() && found < limit)
-        {
-            const QString line = QString::fromUtf8(f.readLine()).trimmed();
-            ++lineNo;
-            if (!line.contains(pattern, cs))
-                continue;
-            ISearchResult hit;
-            hit.resource = file.resource;
-            hit.previewText = line;
-            hit.lineNumber = lineNo;
-            complete.results.append(hit);
-            ++found;
-        }
-        if (found >= limit)
-        {
-            complete.limitHit = true;
-            break;
-        }
+        case SearchProviderType::File: return m_fileProviders;
+        case SearchProviderType::Text: return m_textProviders;
+        case SearchProviderType::AiText: return m_aiTextProviders;
     }
-    return complete;
-}
-
-// === SearchService：provider 注册表 + 转发（对位基准 ISearchService）===
-
-SearchService::SearchService()
-{
-    // 默认以 file scheme 注册本地 provider（对位基准内置 File/TextSearchProvider）。
-    registerSearchResultProvider(QStringLiteral("file"), SearchProviderType::File, &m_localProvider);
-    registerSearchResultProvider(QStringLiteral("file"), SearchProviderType::Text, &m_localProvider);
+    return m_fileProviders;
 }
 
 ISearchComplete SearchService::fileSearch(const ISearchQuery &query) const
 {
-    // 对位基准：按 scheme 找已注册 provider 并转发；本仓 folderQueries 均为本地文件。
-    const auto byType = m_providers.value(QStringLiteral("file"));
-    if (auto *provider = byType.value(static_cast<int>(SearchProviderType::File)))
+    // 对位基准 doSearch 的 getSchemesInQuery：从 folderQueries 的 URI 提取 scheme。
+    QString scheme = QStringLiteral("file");
+    if (!query.folderQueries.isEmpty())
+    {
+        const QString &first = query.folderQueries.first();
+        const int colon = first.indexOf(QLatin1Char(':'));
+        if (colon > 0)
+            scheme = first.left(colon);
+    }
+    if (auto *provider = m_fileProviders.value(scheme, nullptr))
         return provider->fileSearch(query);
-    return m_localProvider.fileSearch(query);
+
+    return localFileSearch(query);
+}
+
+ISearchComplete SearchService::localFileSearch(const ISearchQuery &query) const
+{
+    // 对位基准 SearchService 的结果缓存（clearCache 有真实清理对象）。
+    const QString key = cacheKeyFor(query);
+    if (m_cache.contains(key))
+        return m_cache.value(key);
+
+    ISearchComplete complete;
+    const int limit = query.maxResults > 0 ? query.maxResults : 500;
+    const QStringList files = collectFiles(query, limit);
+    for (const QString &path : files)
+    {
+        ISearchResult result;
+        result.resource = path;
+        result.previewText = path;
+        complete.results.append(result);
+    }
+    complete.limitHit = complete.results.size() >= limit;
+    m_cache.insert(key, complete);
+    return complete;
 }
 
 ISearchComplete SearchService::textSearch(const ISearchQuery &query) const
 {
-    const auto byType = m_providers.value(QStringLiteral("file"));
-    if (auto *provider = byType.value(static_cast<int>(SearchProviderType::Text)))
+    // 对位基准 doSearch 的 getSchemesInQuery：从 folderQueries 的 URI 提取 scheme，
+    // 按 scheme 找已注册的 text provider；本仓路径无 scheme 时按 "file" 处理。
+    QString scheme = QStringLiteral("file");
+    if (!query.folderQueries.isEmpty())
+    {
+        const QString &first = query.folderQueries.first();
+        const int colon = first.indexOf(QLatin1Char(':'));
+        if (colon > 0)
+            scheme = first.left(colon);
+    }
+    if (auto *provider = m_textProviders.value(scheme, nullptr))
         return provider->textSearch(query);
-    return m_localProvider.textSearch(query);
+
+    return localTextSearch(query);
+}
+
+ISearchComplete SearchService::localTextSearch(const ISearchQuery &query) const
+{
+    const QString key = cacheKeyFor(query);
+    if (m_cache.contains(key))
+        return m_cache.value(key);
+
+    ISearchComplete complete;
+    // 本地文本引擎：对位基准 TextSearchManager + ripgrep 的逐行匹配结果形态。
+    // 本仓无 Node/ripgrep，以 Qt 正则 + 文件遍历承载（语言差异，功能结果一致）。
+    if (query.contentPattern.pattern.isEmpty())
+        return complete;
+
+    const QRegularExpression regex = buildPattern(query.contentPattern);
+    if (!regex.isValid())
+        return complete;
+
+    const int limit = query.maxResults > 0 ? query.maxResults : 500;
+    const QStringList files = collectFiles(query, limit);
+    for (const QString &path : files)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        QTextStream stream(&file);
+        int lineNo = 0;
+        while (!stream.atEnd())
+        {
+            const QString line = stream.readLine();
+            ++lineNo;
+            if (!regex.match(line).hasMatch())
+                continue;
+            ISearchResult result;
+            result.resource = path;
+            result.previewText = line;
+            result.lineNumber = lineNo;
+            complete.results.append(result);
+            if (complete.results.size() >= limit)
+            {
+                complete.limitHit = true;
+                file.close();
+                m_cache.insert(key, complete);
+                return complete;
+            }
+        }
+    }
+    m_cache.insert(key, complete);
+    return complete;
 }
 
 bool SearchService::schemeHasFileSearchProvider(const QString &scheme) const
 {
-    if (m_providers.contains(scheme))
+    // 对位基准 schemeHasFileSearchProvider = fileSearchProviders.has(scheme)：
+    // 本仓内置 file provider（语言差异，构造期不注册对象，内置能力直接查表 + file scheme）。
+    if (scheme.isEmpty() || scheme == QStringLiteral("file") || scheme == QStringLiteral("workspace"))
         return true;
-    return scheme.isEmpty() || scheme == QStringLiteral("file") || scheme == QStringLiteral("workspace");
+    return m_fileProviders.contains(scheme);
 }
 
-bool SearchService::registerSearchResultProvider(const QString &scheme, SearchProviderType type,
-                                                 ISearchResultProvider *provider)
+std::unique_ptr<base::IDisposable> SearchService::registerSearchResultProvider(const QString &scheme,
+                                                                               SearchProviderType type,
+                                                                               ISearchResultProvider *provider)
 {
+    // 对位 searchService.ts:49-72：按 type 选表、按 scheme 登记、返回 toDisposable 精确撤销。
     if (scheme.isEmpty() || !provider)
-        return false;
-    m_providers[scheme].insert(static_cast<int>(type), provider);
-    return true;
+        return nullptr;
+    auto &table = providersFor(type);
+    table.insert(scheme, provider);
+    return base::toDisposable([this, scheme, type]() { providersFor(type).remove(scheme); });
 }
 
 void SearchService::clearCache(const QString &cacheKey)
 {
-    Q_UNUSED(cacheKey);
-    // 当前 fileSearch/textSearch 不缓存结果，无需清理（对位基准 clearCache 存在但此处无缓存）。
+    // 对位基准 clearCache：按 key 清理，空 key 清全部。
+    if (cacheKey.isEmpty())
+        m_cache.clear();
+    else
+        m_cache.remove(cacheKey);
 }
 
 } // namespace nextpilot::plotscope::workbench

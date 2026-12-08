@@ -104,7 +104,14 @@ void ScriptDebugContribution::runCurrent(bool debug)
         return;
     }
 
-    // 调试模式：暂停时上报行/局部变量/调用栈进调试控制台（DebugPause 全量快照），
+    // 调试模式：对位 VSCode debugService.startDebugging（debug.ts:1337）——命令层进入真实
+    // 会话，DebugService 状态机 Initializing→Running 反映本次调试生命周期，不再是无调用点死壳。
+    if (m_debug && !m_debug->startDebugging(name))
+    {
+        echo(QStringLiteral("已有调试会话在运行"), QStringLiteral("warn"));
+        return;
+    }
+    // 暂停时上报行/局部变量/调用栈进调试控制台（DebugPause 全量快照），
     // 暂停行经 DebugModel 广播给编辑器画 current-line decoration；控制命令作用于 m_pausedEngine。
     m_pausedEngine = engine;
     const auto r = engine->runStringDebug(
@@ -123,7 +130,10 @@ void ScriptDebugContribution::runCurrent(bool debug)
         },
         bps.isEmpty());
     if (m_debug)
+    {
         m_debug->getModel().setDebugLine(uri, 0);
+        m_debug->stopSession(); // 对位 debug.ts:194 stopSession：真实调试结束。
+    }
     m_pausedEngine = nullptr;
     if (!r)
         echo(QStringLiteral("调试失败: %1").arg(r.error().message), QStringLiteral("error"));
