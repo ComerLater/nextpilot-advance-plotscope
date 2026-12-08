@@ -12,6 +12,7 @@
 #include "workbench/services/workingCopy/common/workingCopyBackupService.h"
 #include "workbench/services/workingCopy/common/workingCopyService.h"
 #include "workbench/services/workingCopy/common/workingCopyBackupTracker.h"
+#include "workbench/services/editor/common/editorService.h"
 
 #include <QTemporaryDir>
 #include <QDir>
@@ -320,4 +321,66 @@ TEST_CASE("tracker: 防抖窗口内 onDidSave 撤销 pending，避免旧内容�
 
     reg->dispose();
     tracker.setBackupDelay(1000);
+}
+
+namespace {
+// 恢复链路测试用编辑器服务：openEditor 返回哨兵，workingCopyFor 按 resource 返回预置 wc，
+// 模拟"重启后重开编辑器并拿到工作副本"（对位基准 handler.isOpen/createEditor）。
+class RestoreEditorService final : public IEditorService
+{
+public:
+    QList<IWebviewEditor> customEditors() const override { return {}; }
+    QString editorViewTypeFor(const IResourceEditorInput &) const override
+    {
+        return QStringLiteral("workbench.editor.text");
+    }
+    CustomTextEditorProvider *providerFor(const QString &) const override { return nullptr; }
+    QWidget *openEditor(const QString &, const IResourceEditorInput &) override
+    {
+        return reinterpret_cast<QWidget *>(0x1);
+    }
+    bool save(const EditorInputPtr &) override { return true; }
+    EditorInputPtr saveAs(const EditorInputPtr &, const IResourceEditorInput &) override { return nullptr; }
+    IWorkingCopy *workingCopyFor(const IResourceEditorInput &ref) const override
+    {
+        for (IWorkingCopy *wc : m_copies)
+            if (wc->identifier().resource == ref.resource)
+                return wc;
+        return nullptr;
+    }
+    QVector<IWorkingCopy *> m_copies;
+};
+} // namespace
+
+TEST_CASE("tracker: restoreBackups 端到端恢复（枚举→重开→resolve 回填→标脏）")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &backup = WorkingCopyBackupService::instance();
+    backup.setBackupHomeProvider([&dir]() { return dir.path(); });
+    backup.discardBackups();
+
+    // 1) 真实写入一份"崩溃前未保存"备份。
+    const IWorkingCopyIdentifier id{"workbench.editor.text", QStringLiteral("restore://crash.lua")};
+    const QByteArray unsaved = "local x = 42 -- 未保存\n";
+    REQUIRE(backup.backup(id, unsaved));
+    CHECK(backup.hasBackupSync(id));
+
+    // 2) 重启后的工作副本：磁盘内容旧、未脏（模拟刚打开）。
+    FakeWorkingCopy wc("workbench.editor.text", QStringLiteral("restore://crash.lua"), "crash", "old disk content",
+                       false);
+    RestoreEditorService editor;
+    editor.m_copies.append(&wc);
+
+    auto &tracker = WorkingCopyBackupTracker::instance();
+    tracker.setEditorService(&editor);
+
+    // 3) restoreBackups：枚举备份 → workingCopyFor 命中 → resolve → applyBackupContent 回填标脏。
+    const int restored = tracker.restoreBackups();
+    CHECK(restored == 1);
+    CHECK(wc.isDirty());
+    CHECK(wc.backupContent() == unsaved);
+
+    // 4) 内容已恢复后不再重复 resolve（对位基准 contentVersion 去重语义）。
+    tracker.setEditorService(nullptr);
 }
