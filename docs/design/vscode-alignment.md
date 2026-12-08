@@ -130,7 +130,7 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 | `Reference<T>` / `AsyncReference<T>`（实现类名） | 基准 `lifecycle.ts` 只有 `ReferenceCollection`/`AsyncReferenceCollection`/`ImmortalReference`，无独立 `Reference`/`AsyncReference` 导出类 | 这两个是实现类（满足 `IReference<T>` 的具体借条），仅在 `ReferenceCollection::acquire`（`lifecycle.h:293`）与 `AsyncReferenceCollection::acquire`（`asyncReference.h:183`）内部 new，不出现在任何对外契约签名；对位基准 `IReference` 的匿名实现类。名字为实现细节，不影响契约 1:1（契约名 `IReference`/`ReferenceCollection`/`AsyncReferenceCollection` 均与基准逐字对齐）。属实现承载差异 |
 | `IProgressService::withProgress<R>`（模板便利包装 + `createReporter` 虚方法） | 基准 `withProgress<R>(options, task): Promise<R>`（`progress.ts:22-27`）是接口唯一方法；返回 Promise | C++ 模板成员不能虚，故把"创建进度报告器"下沉为纯虚 `createReporter`（返回 `IProgress<>`），`withProgress<R>` 保留为非虚便利包装、同步返回 R（Promise→同步承载）。`IProgressService` 仍是真正可 DI 的接口：`kProgressService{"progressService"}` 逐字对位基准 id，`ProgressService` 实现经 `registerSingleton` 注册、`DataLoadContribution` 经 `accessor.get` 取用。属语言差异 |
 | `ILifecycleService`（C++ 裁剪面） | 基准 `ILifecycleService`（`lifecycle.ts:232`）含 phase/onBeforeShutdown/onWillShutdown/event/reason/veto/onDidShutdown/when/shutdown | 本仓取核心面：`phase`/`willShutdown`/`onWillShutdown`/`onDidShutdown`/`hasReached`（对位 `when(phase)` 的同步查询）/`shutdown`。veto、ShutdownReason、join 等浏览器多窗口细节本仓无场景，不引入空壳事件参数。服务 id `kLifecycleService{"lifecycleService"}` 对位基准 `@ILifecycleService`。`Workbench::closeEvent` 经 `shutdown()` 触发 `onWillShutdown`，订阅者=`saveState()`（对位基准 onWillShutdown 里的 storage flush）。属语言差异 |
-| `ISearchResultProvider` + `LocalSearchResultProvider` | 基准 `ISearchResultProvider`（`search.ts:66`）由搜索扩展注册进 `ISearchService.registerSearchResultProvider`，`fileSearch`/`textSearch` 转发给 provider | 本仓补默认本地实现 `LocalSearchResultProvider`（file 枚举 + 逐行文本匹配），`SearchService` 构造期以 `file` scheme 注册，`fileSearch`/`textSearch` 按 scheme 转发、无 provider 时回退本地实现。`registerSearchResultProvider` 由骨架占位改为真实登记。契约有实现+注册+消费，非空壳。Promise→同步、URI→QString 属语言差异 |
+| `ISearchResultProvider` + 默认本地 provider | 基准 `ISearchResultProvider`（`search.ts:66`）由搜索扩展注册进 `ISearchService.registerSearchResultProvider`，`fileSearch`/`textSearch` 转发给 provider | 本仓默认本地实现名为 `WorkspaceSearchResultProvider`（`workbench.cpp:166`，file 枚举 + 逐行文本匹配），在装配期以 `file` scheme 注册；无 provider 时回退 `SearchService::localFileSearch/localTextSearch`。`registerSearchResultProvider(scheme, type, provider)` 返回 `IDisposable`（撤销登记），按 scheme 分派。契约有实现+注册+消费，非空壳。注意：基准无 `localFileSearch/localTextSearch` 名、无 `SearchService` 自持结果缓存（基准 `clearCache` 只转发给各 provider），此二者为 C++ 承载差异，非字面对位。Promise→同步、URI→QString 属语言差异。（更正 2026-12：原文称类名 `LocalSearchResultProvider` 且「构造期注册」，与源码不符） |
 | `Extensions::ConfigurationService` / `Extensions::LogService`（标识绑定具体类） | 基准各服务标识绑接口：`IConfigurationService = createDecorator('configurationService')`、`ILogService = createDecorator('logService')` | 本仓 `Extensions::ConfigurationService` 绑的是底层 `configuration::ConfigurationService`（settings 存储服务，提供 scopedValue/落盘）；基准 `IConfigurationService`（getConfiguration/inspect/update）的对位物在本仓是 `Extensions::ConfigSpecs`（`settings::ConfigurationService : IConfigurationService`），两者职责分拆，标识名沿用历史。本仓无 `ILogService` 接口，`LogService` 标识绑唯一实现类。功能对位、标识绑定属实现细节，不改以免破坏大量取用点。属语言差异 + 历史承载 |
 | `IExtUri` / `ExtUri`（4 方法子集）、`IFileService`（7 方法子集）、`IEditorService`（openEditor 返回 QWidget*）、`createSyntheticDocument` 第二参 `languageId`、`eventNone<T>` | 基准 `IExtUri` 约 16 方法（含 basename/dirname/joinPath 等）、`IFileService` 约 20 方法（含 watch/写/三事件）、`IEditorService.openEditor(...): Promise<IEditorPane>`、`createSyntheticDocument(value, languageSelection)`、`Event.None` | 这些是**按需裁剪的能力子集**：本仓只需 compare/isEqual/getComparisonKey/ignorePathCasing（uriIdentity 消费）、stat/readdir/readFile（文本编辑器 + dataset 消费）、resolve+readFile（文本编辑器消费）；写文件走 QSaveFile、watch 无消费者、路径操作走 QDir/QFileInfo，硬补只会制造新的空壳方法。`IEditorService.openEditor` 返回 QWidget* 是 Qt pane 承载；`languageId` 代 `ILanguageSelection` 因本仓无语言选择服务；`eventNone<T>` 仅未用泛型版，实际空事件走 `eventNoneVoid()`。`Subscription`（`= QMetaObject::Connection`）保留兼容既有 Qt signal 用户，新契约订阅统一走 `IDisposable`。属语言差异 + 按需裁剪 |
 
@@ -250,7 +250,17 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 > 原例外 `IThemeTokensService.h`（Gitee 评论 52584268 登记保留）已在轮15按铁律删除：
 > `platform/theme/common/themeService.ts` 只有 `IThemeService`，无 `ThemeTokens` 服务类型；
 > 本仓已改为照抄基准 `ColorRegistry` / `IColorTheme.getColor` 的色表机制，扩展主题 token
-> 读回面随之移除。`themeService.h` 仅留一行删除说明注释，无 active 实现/注册。
+> 读回面随之移除。
+>
+> 更正（2026-12 审查）：此处原文称「`themeService.h` 仅留一行删除说明注释，无 active
+> 实现/注册」，与源码不符，属文档漂移。实际 `platform/theme/common/themeService.h:19-47`
+> 有完整 `IThemeService`（`currentTheme`/`color`/`onDidChangeTheme`）+ 服务标识
+> `Extensions::ThemeService{"themeService"}`；active 实现为
+> `workbench/services/themes/browser/workbenchThemeService.{h,cpp}`（`setTheme`/`toggle`/
+> QSS/palette/扩展 token 注入），在 `workbench.common.main.cpp:134` 注册、`workbench.cpp:617`
+> 注入，消费端遍布 ribbon/ADS/Scintilla/Plot/Protocol/syntaxHighlighter。被删除的只是自创的
+> `IThemeTokensService` 这个类型，不是主题服务本身。主题契约仍待补的深度项（主题包注册表、
+> IColorTheme token 面、colorCustomizations、icon theme）见 §3.1 与后续细分清单。
 
 其余自创契约在 9P 已按基准锚点归并或删除：
 
