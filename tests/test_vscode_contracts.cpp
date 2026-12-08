@@ -15,6 +15,7 @@
 #include "platform/progress/common/progress.h"
 #include "platform/uriIdentity/common/uriIdentity.h"
 #include "workbench/services/output/common/output.h"
+#include "workbench/contrib/debug/common/replModel.h"
 
 #include <QHash>
 #include <QApplication>
@@ -626,4 +627,97 @@ TEST_CASE("contracts: IOutputService 通道注册/激活/追加/清空 + 事件"
     contentSub->dispose();
     filterSub->dispose();
     removeSub->dispose();
+}
+
+TEST_CASE("contracts: ReplModel 元素追加/折叠/清屏/表达式/事件")
+{
+    using namespace nextpilot::plotscope::workbench;
+    using namespace nextpilot::plotscope::foundation;
+
+    ReplModel model;
+    int changeCount = 0;
+    int lastIndex = -99;
+    QObject::connect(&model, &ReplModel::onDidChangeElements, [&](int index) {
+        ++changeCount;
+        lastIndex = index;
+    });
+
+    // 场景1：未完成行拼接 —— 上一条不以 \n 结尾时合并（对位 replModel.ts:315-337）。
+    INewReplElementData a;
+    a.output = QStringLiteral("line1"); // 未完成行
+    a.sev = Severity::Info;
+    model.appendToRepl(a);
+    REQUIRE(model.getReplElements().size() == 1);
+    CHECK(model.getReplElements().at(0).kind == ReplElementKind::Output);
+    CHECK(model.getReplElements().at(0).value == QStringLiteral("line1"));
+    CHECK(model.getReplElements().at(0).sev == Severity::Info);
+    CHECK(lastIndex == 0);
+    INewReplElementData b;
+    b.output = QStringLiteral("+tail");
+    b.sev = Severity::Info;
+    model.appendToRepl(b);
+    CHECK(model.getReplElements().size() == 1); // 合并，未新增
+    CHECK(model.getReplElements().at(0).value == QStringLiteral("line1+tail"));
+
+    // 场景2：已完成行（以 \n 结尾）后追加 → 新元素，不拼接。
+    model.removeReplExpressions();
+    INewReplElementData done;
+    done.output = QStringLiteral("complete\n");
+    done.sev = Severity::Info;
+    model.appendToRepl(done);
+    INewReplElementData next;
+    next.output = QStringLiteral("fresh");
+    next.sev = Severity::Info;
+    model.appendToRepl(next);
+    CHECK(model.getReplElements().size() == 2); // "complete\n" / "fresh"（两条独立）
+
+    // 场景3：完全相同行折叠 count++（对位 replModel.ts:345-350）。
+    model.removeReplExpressions();
+    INewReplElementData same;
+    same.output = QStringLiteral("dupe\n"); // 以 \n 收尾，使后续 same 走折叠分支
+    same.sev = Severity::Warning;
+    model.appendToRepl(same);
+    INewReplElementData same2 = same;
+    model.appendToRepl(same2);
+    CHECK(model.getReplElements().size() == 1);
+    CHECK(model.getReplElements().at(0).count == 2);
+
+    // 场景4：expression 优先展示为 variable（无 output）元素（对位 298-305）。
+    model.removeReplExpressions();
+    INewReplElementData var;
+    var.expression = QStringLiteral("x");
+    var.sev = Severity::Info;
+    model.appendToRepl(var);
+    CHECK(model.getReplElements().size() == 1);
+    CHECK(model.getReplElements().at(0).kind == ReplElementKind::Variable);
+    CHECK(model.getReplElements().at(0).expression.has_value());
+
+    // 场景5：addReplExpression 记录输入 + 结果占位两元素（对位 281-286）。
+    model.removeReplExpressions();
+    model.addReplExpression(QStringLiteral("1+1"));
+    CHECK(model.getReplElements().size() == 2);
+    CHECK(model.getReplElements().at(0).kind == ReplElementKind::EvaluationInput);
+    CHECK(model.getReplElements().at(1).kind == ReplElementKind::EvaluationResult);
+    CHECK(model.getReplElements().at(1).expression.value_or(QString()) == QStringLiteral("1+1"));
+
+    // 场景6：[2J 清屏序列：清掉之前所有元素，只保留其后内容（对位 291-296）。
+    INewReplElementData clearData;
+    clearData.output = QStringLiteral("old\u001b[2Jfresh");
+    clearData.sev = Severity::Info;
+    model.appendToRepl(clearData);
+    CHECK(model.getReplElements().size() == 1);
+    CHECK(model.getReplElements().at(0).value == QStringLiteral("fresh"));
+
+    // 场景7：startGroup/endGroup 分组元素（对位 462/468）。
+    model.removeReplExpressions();
+    model.startGroup(QStringLiteral("g"), true);
+    model.endGroup();
+    CHECK(model.getReplElements().size() == 1);
+    CHECK(model.getReplElements().at(0).value.contains(QStringLiteral("g")));
+
+    // 场景8：removeReplExpressions 全清（changedIndex=-1，对位 488）。
+    model.removeReplExpressions();
+    CHECK(model.getReplElements().isEmpty());
+    CHECK(lastIndex == -1);
+    CHECK(changeCount > 0);
 }

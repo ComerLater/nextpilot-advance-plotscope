@@ -12,6 +12,7 @@
 #include <QWidget>
 #include <QString>
 #include "platform/commands/common/commands.h"
+#include "workbench/contrib/debug/common/replModel.h"
 
 class QPlainTextEdit;
 
@@ -31,11 +32,18 @@ public:
     void appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator);
     void clearConsole();
 
+public:
+    // 调试控制台元素模型（对位 VSCode ReplView 持有 ReplModel）：状态唯一源。
+    const workbench::ReplModel &model() const { return m_model; }
+    workbench::ReplModel &model() { return m_model; }
+
 private:
     void reloadFromLog();
+    void renderModel();
 
     Workbench &m_workbench;
     QPlainTextEdit *m_view = nullptr;
+    workbench::ReplModel m_model;
 };
 
 // 视图工厂（导出）：工作台装配经 registerViewProvider 注册（owner core.workbench）。
