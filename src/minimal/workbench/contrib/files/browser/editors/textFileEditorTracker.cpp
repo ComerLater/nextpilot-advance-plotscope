@@ -174,6 +174,11 @@ public:
         for (const auto &listener : m_saveListeners)
             if (listener)
                 listener();
+        // 对位基准 workingCopy.onDidSave → service.onDidSave（workingCopyService.ts:203）：
+        // 显式保存成功后转发给服务，供 history/accessibility 等消费者订阅。
+        workbench::IWorkingCopySaveEvent saveEvent;
+        saveEvent.reason = workbench::SaveReason::Explicit;
+        workbench::WorkingCopyService::instance().notifySaved(this, saveEvent);
     }
 
 private:

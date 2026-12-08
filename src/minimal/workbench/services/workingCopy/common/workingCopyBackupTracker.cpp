@@ -34,6 +34,7 @@ void WorkingCopyBackupTracker::setWorkingCopyService(WorkingCopyService *working
     {
         disconnect(m_workingCopies, &WorkingCopyService::didChangeDirty, this, nullptr);
         disconnect(m_workingCopies, &WorkingCopyService::didChangeContent, this, nullptr);
+        disconnect(m_workingCopies, &WorkingCopyService::didSave, this, nullptr);
     }
     m_workingCopies = workingCopies;
     if (m_workingCopies)
@@ -42,6 +43,7 @@ void WorkingCopyBackupTracker::setWorkingCopyService(WorkingCopyService *working
                 &WorkingCopyBackupTracker::onDidChangeDirty);
         connect(m_workingCopies, &WorkingCopyService::didChangeContent, this,
                 &WorkingCopyBackupTracker::onDidChangeContent);
+        connect(m_workingCopies, &WorkingCopyService::didSave, this, &WorkingCopyBackupTracker::onDidSave);
     }
 }
 
@@ -73,6 +75,21 @@ void WorkingCopyBackupTracker::onDidChangeDirty(IWorkingCopy *workingCopy)
         if (m_pending.isEmpty())
             m_backupTimer.stop();
     }
+}
+
+void WorkingCopyBackupTracker::onDidSave(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event)
+{
+    Q_UNUSED(event);
+    if (!workingCopy)
+        return;
+    // 对位基准 onDidSave：保存成功 → 撤销待写备份并丢弃已落备份。
+    // 真实价值：防抖窗口内（如 1000ms）用户保存，定时器到点本会把旧内容写回备份，
+    // 这里先从 pending 摘除，杜绝该竞态。reason/source 留给消费者，本 tracker 不区分。
+    const IWorkingCopyIdentifier id = workingCopy->identifier();
+    m_pending.remove(workingCopy);
+    WorkingCopyBackupService::instance().discardBackup(id);
+    if (m_pending.isEmpty())
+        m_backupTimer.stop();
 }
 
 void WorkingCopyBackupTracker::scheduleBackup(IWorkingCopy *workingCopy)

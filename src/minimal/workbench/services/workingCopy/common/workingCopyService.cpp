@@ -114,4 +114,12 @@ void WorkingCopyService::notifyChanged(IWorkingCopy *workingCopy)
     emit didChangeDirty(workingCopy);
 }
 
+void WorkingCopyService::notifySaved(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event)
+{
+    // 对位基准 workingCopyService.ts:203：仅转发**已登记**workingCopy 的 onDidSave。
+    if (!workingCopy || !has(workingCopy->identifier()))
+        return;
+    emit didSave(workingCopy, event);
+}
+
 } // namespace nextpilot::plotscope::workbench

@@ -16,6 +16,9 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
+#include <QElapsedTimer>
+#include <QCoreApplication>
+#include <optional>
 
 namespace {
 
@@ -239,4 +242,82 @@ TEST_CASE("tracker: applyBackupContent 回填内容并标脏")
     // 相同内容重复回填视为无变化（对位基准已恢复则不重复 resolve）。
     wc.setDirty(false);
     CHECK(!wc.applyBackupContent(QByteArray("recovered from backup")));
+}
+
+TEST_CASE("workingCopy: onDidSave 契约原因/来源透传 + 未登记不 fire")
+{
+    auto &svc = WorkingCopyService::instance();
+    FakeWorkingCopy wc("save.type", QStringLiteral("save://e"), "save", "body", false);
+
+    int saveCount = 0;
+    std::optional<SaveReason> lastReason;
+    std::optional<SaveSource> lastSource;
+    IWorkingCopy *lastWc = nullptr;
+    QObject::connect(&svc, &WorkingCopyService::didSave, [&](IWorkingCopy *w, const IWorkingCopySaveEvent &e) {
+        ++saveCount;
+        lastWc = w;
+        lastReason = e.reason;
+        lastSource = e.source;
+    });
+
+    // 未登记副本保存不转发（对位基准只转发已登记 workingCopy）。
+    IWorkingCopySaveEvent ev;
+    ev.reason = SaveReason::Explicit;
+    svc.notifySaved(&wc, ev);
+    CHECK(saveCount == 0);
+
+    auto reg = svc.registerWorkingCopy(&wc);
+    REQUIRE(reg != nullptr);
+    IWorkingCopySaveEvent autoEv;
+    autoEv.reason = SaveReason::Auto;
+    autoEv.source = QStringLiteral("autoSave");
+    svc.notifySaved(&wc, autoEv);
+    CHECK(saveCount == 1);
+    CHECK(lastWc == &wc);
+    REQUIRE(lastReason.has_value());
+    CHECK(*lastReason == SaveReason::Auto);
+    REQUIRE(lastSource.has_value());
+    CHECK(*lastSource == QStringLiteral("autoSave"));
+
+    // SaveReason 枚举值逐字对位基准 1-4。
+    CHECK(static_cast<int>(SaveReason::Explicit) == 1);
+    CHECK(static_cast<int>(SaveReason::Auto) == 2);
+    CHECK(static_cast<int>(SaveReason::FocusChange) == 3);
+    CHECK(static_cast<int>(SaveReason::WindowChange) == 4);
+
+    reg->dispose();
+}
+
+TEST_CASE("tracker: 防抖窗口内 onDidSave 撤销 pending，避免旧内容写回备份")
+{
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto &backup = WorkingCopyBackupService::instance();
+    backup.setBackupHomeProvider([&dir]() { return dir.path(); });
+    backup.discardBackups();
+
+    auto &wcs = WorkingCopyService::instance();
+    auto &tracker = WorkingCopyBackupTracker::instance();
+    tracker.setWorkingCopyService(&wcs);
+    tracker.setBackupDelay(10000); // 长防抖，确保定时器在 save 前不会到点
+
+    FakeWorkingCopy wc("save.race", QStringLiteral("save://race.lua"), "race", "dirty text", true);
+    auto reg = wcs.registerWorkingCopy(&wc);
+    REQUIRE(reg != nullptr);
+
+    // 脏 → 调度 pending（长防抖未落盘）。
+    wcs.notifyChanged(&wc);
+    // 用户保存：onDidSave 到 tracker → 撤销 pending + discardBackup。
+    IWorkingCopySaveEvent ev;
+    ev.reason = SaveReason::Explicit;
+    wcs.notifySaved(&wc, ev);
+    // 等待时间足以让"未被撤销的"定时器写盘；若 pending 未撤销，这里会有备份。
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 50)
+        QCoreApplication::processEvents();
+    CHECK(!backup.hasBackupSync(wc.identifier()));
+
+    reg->dispose();
+    tracker.setBackupDelay(1000);
 }

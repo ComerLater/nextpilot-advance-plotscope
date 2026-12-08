@@ -51,6 +51,9 @@ private slots:
     void onDidChangeDirty(IWorkingCopy *workingCopy);
     // 对位基准 onDidChangeContent：内容变化 → 更新内容版本并调度备份。
     void onDidChangeContent(IWorkingCopy *workingCopy);
+    // 对位基准 onDidSave（workingCopyService.ts:55）：保存成功 → 撤销 pending 并丢备份，
+    // 防抖窗口内保存时避免定时器到点把旧内容写回备份（真实竞态防护）。
+    void onDidSave(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event);
 
 private:
     WorkingCopyBackupTracker();

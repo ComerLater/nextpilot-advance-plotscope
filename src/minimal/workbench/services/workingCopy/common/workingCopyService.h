@@ -15,10 +15,32 @@
 
 #include <QHash>
 #include <QObject>
+#include <QString>
 #include <QVector>
 #include <memory>
+#include <optional>
 
 namespace nextpilot::plotscope::workbench {
+
+// 对位基准 SaveReason（workbench/common/editor.ts:713）：保存原因。
+// 逐字对齐基准枚举值 1-4（EXPLICIT 用户显式、AUTO 定时自动、FOCUS_CHANGE 焦点切换、WINDOW_CHANGE 窗口切换）。
+enum class SaveReason
+{
+    Explicit = 1,
+    Auto = 2,
+    FocusChange = 3,
+    WindowChange = 4
+};
+
+// 对位基准 SaveSource（editor.ts:736 SaveSource = string）：保存请求来源。
+using SaveSource = QString;
+
+// 对位基准 IWorkingCopySaveEvent（workingCopy.ts:103）：onDidSave 事件载荷。
+struct IWorkingCopySaveEvent
+{
+    std::optional<SaveReason> reason;
+    std::optional<SaveSource> source;
+};
 
 // 对位基准 IWorkingCopy（workingCopy.ts:115）：可编辑工作副本的最小契约。
 // 本仓由打开编辑器的 EditorInput 适配而来（适配层在工作台装配处注入）。
@@ -40,6 +62,10 @@ public:
         Q_UNUSED(content);
         return false;
     }
+    // 对位基准 workingCopy.onDidSave（workingCopy.ts:159）：C++ 承载为保存成功后由
+    // 保存链路主动调用本入口， WorkingCopyService 据此 fire didSave（同 notifyChanged 范式）。
+    // 默认空实现：不产生保存事件的工作副本无需介入。
+    virtual void notifySaved(const IWorkingCopySaveEvent &event) { Q_UNUSED(event); }
 };
 
 // 对位基准 IWorkingCopyService（workingCopyService.ts:25）+ WorkingCopyService 实现。
@@ -60,6 +86,8 @@ Q_SIGNALS:
     void didUnregister(IWorkingCopy *workingCopy);
     void didChangeDirty(IWorkingCopy *workingCopy);
     void didChangeContent(IWorkingCopy *workingCopy);
+    // 对位基准 onDidSave: Event<IWorkingCopySaveEvent>（workingCopyService.ts:55/169/203）。
+    void didSave(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event);
 
 public:
     // 对位基准 dirtyCount/dirtyWorkingCopies/hasDirty/workingCopies（:320-344）。
@@ -79,6 +107,8 @@ public:
 
     // 供适配层在内容/脏态变化时驱动事件（对位基准 workingCopy 的 onDidChangeContent/onDidChangeDirty）。
     void notifyChanged(IWorkingCopy *workingCopy);
+    // 供保存链路在保存成功后驱动 didSave（对位基准 service 转发 workingCopy.onDidSave）。
+    void notifySaved(IWorkingCopy *workingCopy, const IWorkingCopySaveEvent &event = {});
 
 private:
     WorkingCopyService();
