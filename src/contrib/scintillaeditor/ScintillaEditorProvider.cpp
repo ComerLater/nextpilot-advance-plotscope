@@ -193,6 +193,8 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar);
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService：断点 decoration 由 DebugModel 驱动。
     editor->setDebugService(m_debug);
+    // 对位 VSCode TextFileEditor：外部变更监听经 IFileService.watch/onDidFilesChange（老自管 watcher 退役）。
+    editor->setFileService(m_fileService);
     if (input->available())
         editor->applyModelText(input->text());
     wireDirtyCallback(editor);

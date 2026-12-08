@@ -14,10 +14,13 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileSystemWatcher>
 #include <QHash>
 #include <QFileInfo>
 #include <QPair>
+#include <QSet>
 #include <QVector>
 
 namespace nextpilot::plotscope::files {
@@ -54,6 +57,51 @@ struct IFileContent
     QByteArray value;
 };
 
+// 对位基准 FileChangeType（files.ts:1007）：文件变更类型。位值与基准一致。
+enum class FileChangeType
+{
+    Changed = 1, // 基准 UPDATED
+    Added = 2,   // 基准 ADDED
+    Deleted = 3  // 基准 DELETED
+};
+
+// 对位基准 IFileChange（files.ts:1016）：单条变更。resource 以 URI 承载（本仓 QString path 同源）。
+struct IFileChange
+{
+    foundation::URI resource;
+    FileChangeType type = FileChangeType::Changed;
+    QString correlationId; // 对位基准 cId?：关联 id，空 = 全局事件
+};
+
+// 对位基准 IWatchOptions（files.ts:527）：recursive/excludes。
+struct IWatchOptions
+{
+    bool recursive = false;
+    QStringList excludes; // 对位基准 excludes（glob 串，本仓简化为后缀/目录片段）
+};
+
+// 对位基准 FileChangesEvent（files.ts:1037）：一批变更，按类型可查。
+// C++ 承载：直接持有 QVector<IFileChange>，提供 contains(uri, type) 便捷查询。
+class FileChangesEvent
+{
+public:
+    explicit FileChangesEvent(QVector<IFileChange> changes = {}) : m_changes(std::move(changes)) {}
+
+    const QVector<IFileChange> &changes() const { return m_changes; }
+    bool isEmpty() const { return m_changes.isEmpty(); }
+
+    bool contains(const foundation::URI &resource, FileChangeType type) const
+    {
+        for (const IFileChange &c : m_changes)
+            if (c.type == type && c.resource.toString() == resource.toString())
+                return true;
+        return false;
+    }
+
+private:
+    QVector<IFileChange> m_changes;
+};
+
 // 对位基准 IFileSystemProvider（files.ts:686）：scheme 提供者。
 // 只取本仓需要的 stat/readFile/readdir 子集；其余（write/rename/watch）留纯虚默认实现，
 // 派生类按需覆盖——对位基准这些方法是 optional（readFile?/writeFile?）。
@@ -62,7 +110,19 @@ class IFileSystemProvider
 public:
     virtual ~IFileSystemProvider() = default;
 
-    virtual foundation::Event<void> onDidChangeFile() const { return foundation::eventNoneVoid(); }
+    // 对位基准 IFileSystemProvider.onDidChangeFile: Event<readonly IFileChange[]>（files.ts:689）。
+    // 此前为 Event<void> 空壳，改为携带真实变更集合；无 watch 能力的 provider 仍可返回空事件。
+    virtual foundation::Event<QVector<IFileChange>> onDidChangeFile() const
+    {
+        return foundation::eventNone<QVector<IFileChange>>();
+    }
+
+    // 对位基准 IFileSystemProvider.watch(resource, options): IDisposable（files.ts:691）。
+    // 默认无 watch 能力返回空句柄；DiskFileSystemProvider 覆盖为真实 QFileSystemWatcher。
+    virtual std::unique_ptr<base::IDisposable> watch(const foundation::URI &, const IWatchOptions &)
+    {
+        return base::toDisposable([] {});
+    }
 
     // 对位基准 capabilities（files.ts:637）：provider 能力位。默认 None。
     virtual FileSystemProviderCapabilities capabilities() const { return FileSystemProviderCapabilities::None; }
@@ -115,6 +175,21 @@ public:
 
     // 对位基准 readFile(resource): Promise<IFileContent> → bool + out。
     virtual bool readFile(const foundation::URI &resource, QByteArray &out) const = 0;
+
+    // 对位基准 IFileService.onDidFilesChange: Event<FileChangesEvent>（files.ts:95）。
+    // provider 级 onDidChangeFile 由 FileService 聚合包装为 FileChangesEvent 后在此发出。
+    // 无 watch 能力的最小实现可返回空事件（对位基准可选能力，不强加给只读 provider）。
+    virtual foundation::Event<FileChangesEvent> onDidFilesChange() const
+    {
+        return foundation::eventNone<FileChangesEvent>();
+    }
+
+    // 对位基准 IFileService.watch(resource, options?): IDisposable（files.ts:248）。
+    // 按 scheme 转给对应 provider；无能力者返回空句柄。
+    virtual std::unique_ptr<base::IDisposable> watch(const foundation::URI &, const IWatchOptions & = {})
+    {
+        return base::toDisposable([] {});
+    }
 };
 
 // 对位基准 DiskFileSystemProvider（platform/files/common/diskFileSystemProvider.ts）：
@@ -123,6 +198,47 @@ public:
 class DiskFileSystemProvider final : public IFileSystemProvider
 {
 public:
+    DiskFileSystemProvider()
+    {
+        // 对位基准 DiskFileSystemProvider 的 watcher client：QFileSystemWatcher 承载底层变更。
+        // directoryChanged 覆盖 ADDED/DELETED，fileChanged 覆盖 Changed（对位基准 IFileChange.type）。
+        // 三参数 connect（无 context 对象）：DiskFileSystemProvider 非 QObject，lambda 直连。
+        QObject::connect(&m_watcher, &QFileSystemWatcher::fileChanged,
+                         [this](const QString &path) { emitChange(path, FileChangeType::Changed); });
+        QObject::connect(&m_watcher, &QFileSystemWatcher::directoryChanged,
+                         [this](const QString &path) { onDirectoryChanged(path); });
+    }
+
+    foundation::Event<QVector<IFileChange>> onDidChangeFile() const override { return m_emitter.event(); }
+
+    // 对位基准 watch(resource, options)：QFileSystemWatcher.addPath 按路径去重，
+    // 返回的 disposable 只 removePath 本次路径（对位基准 IDisposable 撤销）。
+    std::unique_ptr<base::IDisposable> watch(const foundation::URI &resource, const IWatchOptions &options) override
+    {
+        const QString path = resource.path();
+        if (path.isEmpty())
+            return base::toDisposable([] {});
+        if (QFileInfo(path).isDir())
+        {
+            m_watcher.addPath(path);
+            // recursive：显式枚举子目录逐个 addPath（对位基准 recursive watcher）。
+            if (options.recursive)
+            {
+                QDirIterator it(path, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+                while (it.hasNext())
+                    m_watcher.addPath(it.next());
+            }
+        }
+        else
+        {
+            m_watcher.addPath(path);
+        }
+        return base::toDisposable([this, path] {
+            if (m_watcher.files().contains(path) || m_watcher.directories().contains(path))
+                m_watcher.removePath(path);
+        });
+    }
+
     FileSystemProviderCapabilities capabilities() const override
     {
         // 本地 POSIX 文件系统大小写敏感（对位基准 Unix DiskFileSystemProvider）。
@@ -163,6 +279,39 @@ public:
         }
         return true;
     }
+
+private:
+    void emitChange(const QString &path, FileChangeType type)
+    {
+        IFileChange change;
+        change.resource = foundation::URI::file(path);
+        change.type = type;
+        m_emitter.fire(QVector<IFileChange>{change});
+    }
+
+    // 目录变更：对位基准 watcher 的 ADDED/DELETED——用当前文件集合与上次快照比对。
+    void onDirectoryChanged(const QString &dirPath)
+    {
+        QSet<QString> current;
+        const QDir dir(dirPath);
+        for (const QFileInfo &info : dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries))
+            current.insert(info.absoluteFilePath());
+        const QSet<QString> previous = m_dirSnapshot.value(dirPath);
+        QVector<IFileChange> changes;
+        for (const QString &path : current)
+            if (!previous.isEmpty() && !previous.contains(path))
+                changes.append({foundation::URI::file(path), FileChangeType::Added, {}});
+        for (const QString &path : previous)
+            if (!current.contains(path))
+                changes.append({foundation::URI::file(path), FileChangeType::Deleted, {}});
+        m_dirSnapshot.insert(dirPath, current);
+        if (!changes.isEmpty())
+            m_emitter.fire(changes);
+    }
+
+    QFileSystemWatcher m_watcher;
+    foundation::Emitter<QVector<IFileChange>> m_emitter;
+    QHash<QString, QSet<QString>> m_dirSnapshot;
 };
 
 // 对位基准 FileService（platform/files/common/fileService.ts）：按 scheme 注册 provider。
@@ -171,7 +320,13 @@ public:
 class FileService final : public IFileService
 {
 public:
-    FileService() { registerProvider(QStringLiteral("file"), &m_diskProvider); }
+    FileService()
+    {
+        registerProvider(QStringLiteral("file"), &m_diskProvider);
+        // 对位基准 fileService.ts:66-79：provider 级 onDidChangeFile → 包装 FileChangesEvent。
+        m_diskSubscription = m_diskProvider.onDidChangeFile()(
+            [this](const QVector<IFileChange> &changes) { m_changes.fire(FileChangesEvent(changes)); });
+    }
 
     std::unique_ptr<base::IDisposable> registerProvider(const QString &scheme, IFileSystemProvider *provider) override
     {
@@ -218,9 +373,23 @@ public:
         return false;
     }
 
+    foundation::Event<FileChangesEvent> onDidFilesChange() const override { return m_changes.event(); }
+
+    // 对位基准 watch(resource, options)：按 scheme 转给 provider。
+    std::unique_ptr<base::IDisposable> watch(const foundation::URI &resource, const IWatchOptions &options) override
+    {
+        if (auto *provider = getProvider(resource.scheme()))
+            return provider->watch(resource, options);
+        return base::toDisposable([] {});
+    }
+
 private:
     DiskFileSystemProvider m_diskProvider; // 默认 file: provider（对位基准 DiskFileSystemProvider）
     QHash<QString, IFileSystemProvider *> m_providers;
+    mutable foundation::Emitter<FileChangesEvent> m_changes;
+    // 对位基准 fileService.ts:66-79 的事件桥句柄。外部 provider（如 dataset:）暂无 watch
+    // 消费者，只桥接内置 file: provider，登记为 C++ 承载差异。
+    std::unique_ptr<base::IDisposable> m_diskSubscription;
 };
 
 // 对位基准 createDecorator<IFileService>('fileService')（files.ts）。

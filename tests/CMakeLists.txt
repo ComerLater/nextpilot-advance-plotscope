@@ -324,7 +324,7 @@ if(PS_WORKBENCH_ONLY)
     # CancellationToken、URI/IExtUri/IUriIdentity、ITextModel、IProgress/IFileService）。
     # 纯头契约，只链 ps_minimal + doctest 主干，工作台模式也建。
     add_executable(ps_test_vscode_contracts test_vscode_contracts.cpp)
-    target_link_libraries(ps_test_vscode_contracts PRIVATE ps_minimal ps_test_main Qt6::Core)
+    target_link_libraries(ps_test_vscode_contracts PRIVATE ps_minimal ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_vscode_contracts PROPERTIES AUTOMOC OFF)
     ps_doctest_discover_tests(ps_test_vscode_contracts TEST_PREFIX "contracts.")
 

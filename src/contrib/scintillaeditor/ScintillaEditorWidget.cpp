@@ -3,6 +3,7 @@
 #include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/theme/common/themeService.h"
+#include "platform/files/common/files.h"
 #include "workbench/contrib/debug/common/debugModel.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
@@ -149,13 +150,44 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     updateCursorStatus();
 
     // 文件外部变更监听（对位 VSCode TextFileEditor.onDidFilesChange）：提示用户文件已变更。
-    // 仅在文件存在时监听；保存时写盘会触发变更，markSaved 时无需提示（dirty=false 抑制）。
-    if (!m_ref.resource.isEmpty() && QFileInfo::exists(m_ref.resource))
+    installFileWatch();
+}
+
+void ScintillaEditorWidget::setFileService(files::IFileService *service)
+{
+    if (m_fileService == service)
+        return;
+    m_fileService = service;
+    // 注入服务后重建监听：优先走契约，回退项清掉避免双源重复通知。
+    m_fileWatchHandle.reset();
+    m_fileChangeSubscription.reset();
+    if (m_fileWatcher)
     {
-        m_fileWatcher = new QFileSystemWatcher(this);
-        m_fileWatcher->addPath(m_ref.resource);
-        connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, this, &ScintillaEditorWidget::onFileChanged);
+        m_fileWatcher->deleteLater();
+        m_fileWatcher = nullptr;
     }
+    installFileWatch();
+}
+
+void ScintillaEditorWidget::installFileWatch()
+{
+    if (m_ref.resource.isEmpty() || !QFileInfo::exists(m_ref.resource))
+        return;
+    if (m_fileService)
+    {
+        // 对位 VSCode TextFileEditor：经 IFileService.watch + onDidFilesChange 感知外部变更。
+        m_fileWatchHandle = m_fileService->watch(foundation::URI::file(m_ref.resource), files::IWatchOptions{});
+        m_fileChangeSubscription = m_fileService->onDidFilesChange()([this](const files::FileChangesEvent &event) {
+            for (const files::IFileChange &change : event.changes())
+                if (change.type == files::FileChangeType::Changed && change.resource.path() == m_ref.resource)
+                    onFileChanged(m_ref.resource);
+        });
+        return;
+    }
+    // 无 IFileService：回退自管 QFileSystemWatcher（独立测试构造，老路径保留）。
+    m_fileWatcher = new QFileSystemWatcher(this);
+    m_fileWatcher->addPath(m_ref.resource);
+    connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, this, &ScintillaEditorWidget::onFileChanged);
 }
 
 ScintillaEditorWidget::~ScintillaEditorWidget()
@@ -434,7 +466,26 @@ void ScintillaEditorWidget::onFileChanged(const QString &path)
 
 void ScintillaEditorWidget::rewatchFile(const QString &path, const QString &oldPath)
 {
-    // 另存为换了目标文件：移除旧路径监听，避免旧文件外部变更误报到新视图。
+    if (m_fileService)
+    {
+        // 契约路径：另存为换目标时重建 watch（旧句柄撤销），原子替换也靠重建覆盖。
+        if (oldPath.isEmpty() || oldPath == path)
+        {
+            m_fileWatchHandle.reset();
+            m_fileWatchHandle = m_fileService->watch(foundation::URI::file(path), files::IWatchOptions{});
+        }
+        else
+        {
+            // oldPath 与 path 不同（另存为）：m_ref 已由 saveAs 更新，完整重装监听。
+            files::IFileService *service = m_fileService;
+            m_fileWatchHandle.reset();
+            m_fileChangeSubscription.reset();
+            m_fileService = nullptr;
+            setFileService(service);
+        }
+        return;
+    }
+    // 回退路径：另存为换了目标文件，移除旧路径监听，避免旧文件外部变更误报到新视图。
     if (!oldPath.isEmpty() && m_fileWatcher && m_fileWatcher->files().contains(oldPath))
         m_fileWatcher->removePath(oldPath);
     // 外部原子替换（如编辑器另存覆盖）会让 Qt 停止监听原 inode，须重新挂载。

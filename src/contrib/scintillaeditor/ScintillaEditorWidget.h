@@ -2,6 +2,7 @@
 
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/editor/common/codeEditor.h"
+#include "base/common/lifecycle.h"
 
 #include "ScintillaEditBase.h"
 
@@ -18,6 +19,9 @@ class IThemeService;
 class IStatusbarService;
 class IDebugService;
 class DebugModel;
+}
+namespace nextpilot::plotscope::files {
+class IFileService;
 }
 
 namespace nextpilot::plotscope::scintillaeditor {
@@ -37,6 +41,10 @@ public:
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
                           nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr);
     ~ScintillaEditorWidget() override;
+
+    // 注入 platform IFileService：外部变更监听改走契约 IFileService.watch/onDidFilesChange
+    // （对位 VSCode TextFileEditor）。无 service 时回退自管 QFileSystemWatcher（独立测试构造）。
+    void setFileService(nextpilot::plotscope::files::IFileService *service);
 
     bool save();
     bool saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
@@ -101,6 +109,8 @@ private:
     void onUpdateUi();
     void updateCursorStatus();
     void onFileChanged(const QString &path);
+    // 安装外部变更监听：有 IFileService 走契约 watch + onDidFilesChange，否则自管 QFileSystemWatcher。
+    void installFileWatch();
     // 重挂文件监听：oldPath 非空时先移除旧路径（另存为换目标），再加新路径。
     void rewatchFile(const QString &path, const QString &oldPath = QString());
     void markDirty(bool dirty);
@@ -114,6 +124,11 @@ private:
     std::function<void(bool)> m_dirtyCallback;
     QPointer<ScintillaFindWidget> m_findWidget;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
+    // 契约 watch 句柄：watch(path) 的撤销句柄 + onDidFilesChange 的订阅句柄。
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_fileWatchHandle;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_fileChangeSubscription;
+    // 无 IFileService 时回退的自管 watcher（独立测试构造）。
     QPointer<QFileSystemWatcher> m_fileWatcher;
     // 自保存写盘也会触发 fileChanged（异步）。Windows 上多次写盘常被 QFileSystemWatcher
     // 合并成一次通知，纯时间窗会把随后的真实外部变更一并吞掉（CI 实测 flaky）。

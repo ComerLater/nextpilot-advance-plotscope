@@ -16,7 +16,11 @@
 #include "platform/uriIdentity/common/uriIdentity.h"
 
 #include <QHash>
+#include <QApplication>
+#include <QDir>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QTime>
 
 #include <memory>
 #include <string>
@@ -478,4 +482,64 @@ TEST_CASE("contracts: 借条 Promise 两条终态路径（resolve/reject/dispose
     lateSub->dispose();
     cancelSub->dispose();
     failSub->dispose();
+}
+
+TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报")
+{
+    using namespace nextpilot::plotscope;
+    // QFileSystemWatcher 需主线程 QApplication 事件循环（共享 doctest main 不建）。
+    // 显式设 offscreen，不依赖 ctest 注入（headless CI 无 DISPLAY）。
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int argc = 1;
+    static char arg0[] = "file_watch_test";
+    static char *argv[] = {arg0};
+    QApplication app(argc, argv);
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("watched.txt"));
+    {
+        QFile f(path);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("v1\n");
+    }
+
+    files::FileService svc;
+    int changes = 0;
+    files::FileChangeType lastType = files::FileChangeType::Changed;
+    auto sub = svc.onDidFilesChange()([&](const files::FileChangesEvent &e) {
+        for (const files::IFileChange &c : e.changes())
+            if (c.resource.path() == path)
+            {
+                ++changes;
+                lastType = c.type;
+            }
+    });
+
+    auto watcher = svc.watch(foundation::URI::file(path), files::IWatchOptions{false, {}});
+    REQUIRE(watcher != nullptr);
+
+    // 外部改写：写盘后 pumping 事件循环让 QFileSystemWatcher 发出 fileChanged。
+    {
+        QFile f(path);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("v2\n");
+    }
+    for (int i = 0; i < 30 && changes == 0; ++i)
+        QApplication::processEvents();
+    CHECK(changes >= 1);
+    CHECK(lastType == files::FileChangeType::Changed);
+
+    // dispose 后不再上报。
+    watcher->dispose();
+    const int before = changes;
+    {
+        QFile f(path);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("v3\n");
+    }
+    for (int i = 0; i < 30; ++i)
+        QApplication::processEvents();
+    CHECK(changes == before);
+
+    sub->dispose();
 }

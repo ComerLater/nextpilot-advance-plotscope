@@ -4,6 +4,7 @@
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "platform/commands/common/commands.h"
+#include "platform/files/common/files.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
@@ -500,6 +501,44 @@ int main(int argc, char **argv)
             QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         CHECK(sb.m_flashCount >= 1);
         CHECK(sb.m_flashText.contains(QStringLiteral("watch.lua")));
+    }
+
+    // 外部变更经 IFileService 契约消费（对位 VSCode TextFileEditor.onDidFilesChange）：
+    // 注入 FileService 后，widget 走 watch/onDidFilesChange 而非自管 QFileSystemWatcher。
+    {
+        QTemporaryDir watchDir;
+        CHECK(watchDir.isValid());
+        const QString watchPath = watchDir.path() + QStringLiteral("/contract_watch.lua");
+        {
+            QFile f(watchPath);
+            CHECK(f.open(QIODevice::WriteOnly));
+            CHECK(f.write("local x = 1\n") > 0);
+        }
+        files::FileService fileService;
+        int serviceChanges = 0;
+        auto svcSub = fileService.onDidFilesChange()([&](const files::FileChangesEvent &) { ++serviceChanges; });
+
+        FakeStatusbarService sb;
+        FakeThemeService watchTheme;
+        workbench::IResourceEditorInput watchRef{watchPath, QStringLiteral("text/plain"),
+                                                 QStringLiteral("contract_watch.lua")};
+        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb);
+        editor.setFileService(&fileService);
+
+        // 外部改写：IFileService.watch 感知 → onDidFilesChange → widget flash。
+        {
+            QFile f(watchPath);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            CHECK(f.write("local x = 777\n") > 0);
+        }
+        QElapsedTimer flashWait;
+        flashWait.start();
+        while (flashWait.elapsed() < 2000 && (sb.m_flashCount < 1 || serviceChanges < 1))
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        CHECK(serviceChanges >= 1);  // 契约事件面真实发出
+        CHECK(sb.m_flashCount >= 1); // widget 经契约消费并提示
+        CHECK(sb.m_flashText.contains(QStringLiteral("contract_watch.lua")));
+        svcSub->dispose();
     }
 
     std::printf("[scintilla-editor] all checks passed\n");
