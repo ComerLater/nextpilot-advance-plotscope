@@ -20,6 +20,7 @@
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/environment/common/environment.h"
 #include "platform/log/common/logService.h"
+#include "workbench/services/output/common/output.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
 #include "platform/progress/common/progress.h"
@@ -115,6 +116,19 @@ void registerWorkbenchServices()
 
     registerSingleton(Extensions::LogService,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));
+
+    // 对位基准 workbench.common.main.ts 注册 IOutputService；默认 main 通道承载全局消息流。
+    registerSingleton(Extensions::OutputService, SyncDescriptor<IOutputService>([](const ServicesAccessor &) {
+                          auto *service = new OutputService();
+                          IOutputChannelDescriptor main;
+                          main.id = QStringLiteral("main");
+                          main.label = QStringLiteral("输出");
+                          service->registry().registerChannel(main);
+                          // 基准：输出面板存在时默认展示 main 通道（对位 OutputService 构造后
+                          // 首个 descriptor 注册即 showChannel）。
+                          service->showChannel(main.id);
+                          return service;
+                      }));
 
     registerSingleton(Extensions::CommandService,
                       SyncDescriptor<commands::ICommandService>([](const ServicesAccessor &accessor) {

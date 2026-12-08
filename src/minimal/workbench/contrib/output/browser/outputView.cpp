@@ -2,6 +2,7 @@
 
 #include "workbench.h"
 #include "log/common/logService.h"
+#include "workbench/services/output/common/output.h"
 #include "workbenchThemeService.h"
 
 #include <QDateTime>
@@ -81,13 +82,58 @@ OutputViewPane::OutputViewPane(Workbench &workbench, QWidget *parent) : QWidget(
     m_view->setFont(mono);
     layout->addWidget(m_view, 1);
 
-    // 增量渲染：谁 append 都走同一条信号，面板不轮询、不持有别人的 widget。
-    connect(&m_workbench, &Workbench::messageAppended, this,
-            [this](const QString &level, const QString &source, const QString &text, const QString &locator) {
-                appendMessage(level, source, text, locator);
-            });
+    // 对位基准 OutputViewPane：数据源走 IOutputService 的 active channel（经
+    // IOutputChannel.onDidChangeContent 刷新），而非直接读 LogService。服务缺失（bare）
+    // 时回退到共享 messageAppended 信号——保持兼容，不造第二套数据源。
+    if (auto *outputService = m_workbench.outputService())
+    {
+        m_outputService = outputService;
+        const auto refresh = [this]() { reloadFromChannel(); };
+        m_contentSub = outputService->onDidChangeContent(outputService->getActiveChannel())(refresh);
+        m_activeSub = outputService->onActiveOutputChannel()([this, refresh](const QString &id) {
+            if (m_contentSub)
+                m_contentSub->dispose();
+            m_contentSub = m_outputService->onDidChangeContent(id)(refresh);
+            refresh();
+        });
+    }
+    else
+    {
+        connect(&m_workbench, &Workbench::messageAppended, this,
+                [this](const QString &level, const QString &source, const QString &text, const QString &locator) {
+                    appendMessage(level, source, text, locator);
+                });
+        reloadFromLog();
+    }
+}
 
-    reloadFromLog();
+void OutputViewPane::reloadFromChannel()
+{
+    if (!m_outputService)
+        return;
+    const QString active = m_outputService->getActiveChannel();
+    const auto content = m_outputService->getChannel(active);
+    const WorkbenchThemeService *theme = m_workbench.themeManager();
+    if (!theme || !content)
+        return;
+    m_view->clear();
+    // 通道行格式 "[level] text"（OutputService.appendToChannel 写入）；解析 level 着色。
+    for (const QString &line : content->split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+    {
+        int close = line.indexOf(QStringLiteral("] "));
+        if (close > 0 && line.startsWith(QLatin1Char('[')))
+        {
+            const QString level = line.mid(1, close - 1);
+            const QString text = line.mid(close + 2);
+            m_view->appendHtml(
+                renderLine(*theme, level, QString(), text, QString(), QDateTime::currentMSecsSinceEpoch()));
+        }
+        else
+        {
+            m_view->appendHtml(renderLine(*theme, QStringLiteral("info"), QString(), line, QString(),
+                                          QDateTime::currentMSecsSinceEpoch()));
+        }
+    }
 }
 
 void OutputViewPane::reloadFromLog()
@@ -114,6 +160,8 @@ void OutputViewPane::clearLog()
     // 清的是**共享消息流**，不是本视图的副本：问题/调试控制台看到的是同一份数据，
     // 各自留一份副本就会出现"输出清空了、问题里还挂着旧错误"的错位。
     m_workbench.log().clear();
+    if (m_outputService)
+        m_outputService->clearChannel(m_outputService->getActiveChannel());
     m_view->clear();
 }
 

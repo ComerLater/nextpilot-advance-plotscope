@@ -269,6 +269,7 @@ void Workbench::startup()
     // `Extensions::StatusbarService` 取接口声明状态栏项，不能再摸外壳实现类型 StatusbarService。
     m_serviceCollection->set(Extensions::StatusbarService, static_cast<IStatusbarService *>(m_statusbar));
     m_log = accessor.get(Extensions::LogService);
+    m_outputService = accessor.get(Extensions::OutputService);
     m_theme = accessor.get(Extensions::ThemeManager);
     // 接口读回面（VSCode `themeService`）：同一实例再登记一份，容器不拥有、不析构。
     m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
@@ -2318,6 +2319,14 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
 void Workbench::appendMessage(const QString &level, const QString &source, const QString &text, const QString &locator)
 {
     m_log->append(level, source, text, locator);
+
+    // 输出通道桥（对位 VSCode 各进程输出到 IOutputChannel.append）：同一条消息流同时
+    // 落入默认 "main" 通道，让 OutputViewPane 经 IOutputService 消费（非第二套数据源）。
+    if (m_outputService)
+    {
+        const log::LogLevel levelEnum = log::levelFromName(level);
+        m_outputService->appendToChannel(QStringLiteral("main"), text, levelEnum);
+    }
 
     // 诊断桥（对位 VSCode：诊断生产经 IMarkerService.changeOne，Problems 视图从 marker 读）。
     // 本仓 error/warn 级日志即诊断源：同步写入 MarkerService，使 MarkersView 走基准数据源，

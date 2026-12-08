@@ -1,6 +1,6 @@
 // VSCode 1:1 契约验收：Event/Emitter、IReference/ReferenceCollection、
 // CancellationToken、URI/IExtUri/IUriIdentityService、ITextModel 接口形状、
-// IProgressService、IFileService。纯契约测试，无业务依赖，工作台模式也建。
+// IProgressService、IFileService、IOutputService。纯契约测试，无业务依赖，工作台模式也建。
 #include "doctest/doctest.h"
 
 #include "base/common/asyncReference.h"
@@ -14,6 +14,7 @@
 #include "platform/files/common/files.h"
 #include "platform/progress/common/progress.h"
 #include "platform/uriIdentity/common/uriIdentity.h"
+#include "workbench/services/output/common/output.h"
 
 #include <QHash>
 #include <QApplication>
@@ -542,4 +543,87 @@ TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报
     CHECK(changes == before);
 
     sub->dispose();
+}
+
+TEST_CASE("contracts: IOutputService 通道注册/激活/追加/清空 + 事件")
+{
+    using namespace nextpilot::plotscope::workbench;
+    using namespace nextpilot::plotscope::log;
+
+    OutputService service;
+    CHECK(service.getActiveChannel().isEmpty());
+
+    // 注册通道（对位 OutputChannelRegistry.registerChannel）+ 事件。
+    int registerCount = 0;
+    auto registerSub = service.registry().onDidRegisterChannel()([&](const QString &id) { ++registerCount; });
+    IOutputChannelDescriptor descriptor;
+    descriptor.id = QStringLiteral("main");
+    descriptor.label = QStringLiteral("输出");
+    service.registry().registerChannel(descriptor);
+    CHECK(registerCount == 1);
+    CHECK(service.getChannelDescriptors().size() == 1);
+    CHECK(service.getChannelDescriptor(QStringLiteral("main")).has_value());
+    CHECK_FALSE(service.getChannelDescriptor(QStringLiteral("missing")).has_value());
+
+    // active channel 切换 + 事件（对位 showChannel / onActiveOutputChannel）。
+    int activeCount = 0;
+    QString lastActive;
+    auto activeSub = service.onActiveOutputChannel()([&](const QString &id) {
+        ++activeCount;
+        lastActive = id;
+    });
+    service.showChannel(QStringLiteral("main"));
+    CHECK(service.getActiveChannel() == QStringLiteral("main"));
+    CHECK(activeCount == 1);
+    CHECK(lastActive == QStringLiteral("main"));
+    service.showChannel(QStringLiteral("missing")); // 未注册通道不激活
+    CHECK(activeCount == 1);
+
+    // 内容变更事件（对位 OutputChannelModel.onDidChangeContent）。
+    int contentCount = 0;
+    auto contentSub = service.onDidChangeContent(QStringLiteral("main"))([&]() { ++contentCount; });
+    service.appendToChannel(QStringLiteral("main"), QStringLiteral("hello"), LogLevel::Info);
+    CHECK(contentCount == 1);
+    auto content = service.getChannel(QStringLiteral("main"));
+    REQUIRE(content.has_value());
+    CHECK(content->contains(QStringLiteral("[info] hello")));
+
+    service.appendToChannel(QStringLiteral("main"), QStringLiteral("boom"), LogLevel::Error);
+    CHECK(contentCount == 2);
+    content = service.getChannel(QStringLiteral("main"));
+    CHECK(content->contains(QStringLiteral("[error] boom")));
+
+    // clear（对位 IOutputChannel.clear）。
+    service.clearChannel(QStringLiteral("main"));
+    CHECK(contentCount == 3);
+    content = service.getChannel(QStringLiteral("main"));
+    CHECK(content->isEmpty());
+
+    // filters（对位 IOutputViewFilters）。
+    auto &filters = service.filters();
+    CHECK(filters.accepts(LogLevel::Info));
+    int filterChange = 0;
+    auto filterSub = filters.onDidChange()([&]() { ++filterChange; });
+    filters.setLevelEnabled(LogLevel::Info, false);
+    CHECK_FALSE(filters.accepts(LogLevel::Info));
+    CHECK(filterChange == 1);
+    filters.setText(QStringLiteral("abc"));
+    CHECK(filters.text() == QStringLiteral("abc"));
+    CHECK(filterChange == 2);
+    filters.toggleCategory(QStringLiteral("script"));
+    CHECK(filters.hasCategory(QStringLiteral("script")));
+    CHECK(filterChange == 3);
+
+    // 撤销登记（对位 removeChannel / onDidRemoveChannel）。
+    int removeCount = 0;
+    auto removeSub = service.registry().onDidRemoveChannel()([&](const IOutputChannelDescriptor &) { ++removeCount; });
+    service.registry().removeChannel(QStringLiteral("main"));
+    CHECK(removeCount == 1);
+    CHECK(service.getChannelDescriptors().isEmpty());
+
+    registerSub->dispose();
+    activeSub->dispose();
+    contentSub->dispose();
+    filterSub->dispose();
+    removeSub->dispose();
 }

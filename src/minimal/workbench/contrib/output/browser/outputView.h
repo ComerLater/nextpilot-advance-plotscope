@@ -2,11 +2,15 @@
 
 #include <QWidget>
 #include "platform/commands/common/commands.h"
+#include "base/common/lifecycle.h"
+
+#include <memory>
 
 class QPlainTextEdit;
 
 namespace nextpilot::plotscope::workbench {
 class Workbench;
+class IOutputService;
 }
 
 namespace nextpilot::plotscope::workbench {
@@ -30,9 +34,13 @@ public:
 
 private:
     void reloadFromLog();
+    void reloadFromChannel();
 
     workbench::Workbench &m_workbench;
     QPlainTextEdit *m_view = nullptr;
+    IOutputService *m_outputService = nullptr;
+    std::unique_ptr<base::IDisposable> m_contentSub;
+    std::unique_ptr<base::IDisposable> m_activeSub;
 };
 
 // 视图工厂（导出）：工作台装配经它把本视图的 provider 注册进 ViewProviderService

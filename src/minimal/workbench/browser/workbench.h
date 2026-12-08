@@ -12,6 +12,7 @@
 #include "platform/quickinput/common/quickAccess.h"
 #include "platform/configuration/common/configuration.h"
 #include "log/common/logService.h"
+#include "workbench/services/output/common/output.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "product.h"
 #include "parts/statusbar/statusbarPart.h"
@@ -178,6 +179,8 @@ public:
     const nextpilot::plotscope::statusbar::StatusbarService &statusbarService() const { return *m_statusbar; }
     nextpilot::plotscope::log::LogService &log() { return *m_log; }
     const nextpilot::plotscope::log::LogService &log() const { return *m_log; }
+    // 输出通道服务（对位基准 IOutputService；未装配时为 nullptr）。
+    nextpilot::plotscope::workbench::IOutputService *outputService() const { return m_outputService; }
     // 组合根登记的服务容器；build() 之前为空。
     nextpilot::plotscope::instantiation::InstantiationService *services() const { return m_services; }
     nextpilot::plotscope::workbench::IExtensionService *extensionService() const { return m_extensionService; }
@@ -404,6 +407,7 @@ private:
     nextpilot::plotscope::configuration::ConfigurationService *m_configuration = nullptr;
     nextpilot::plotscope::statusbar::StatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::log::LogService *m_log = nullptr;
+    nextpilot::plotscope::workbench::IOutputService *m_outputService = nullptr;
     std::function<bool(const QString &, QString *)> m_invokeCommand;
     std::function<bool(const QString &, const QHash<QString, QVariant> &)> m_evalWhen; // 系统级主题管理，生命周期归宿主
     // Ribbon 页/组读回服务（裁定 52442006 Step 4）：未装配（bare 工作台）为 nullptr。
