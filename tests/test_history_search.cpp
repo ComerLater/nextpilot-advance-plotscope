@@ -268,3 +268,47 @@ TEST_CASE("search: 缓存键覆盖大小写开关，include/exclude glob 生效"
     const ISearchComplete excluded = svc.textSearch(q);
     CHECK(excluded.results.size() == 1);
 }
+
+TEST_CASE("history: GoScope 分栈导航（EditorGroup 只跨本组 / Default 全局）")
+{
+    auto &svc = HistoryService::instance();
+    svc.clear();
+    FakeEditorService editor;
+    svc.setEditorService(&editor);
+
+    // 模拟两个编辑器组：入栈时按 currentGroup 记录 groupKey。
+    QString currentGroup = QStringLiteral("g1");
+    svc.setScopeKeyProvider([&currentGroup]() { return currentGroup; });
+
+    // g1 三条：/a /b /c；g2 一条：/x（在 g2 时入栈）。
+    svc.notifyOpened("v", ref("/g1/a"));
+    svc.notifyOpened("v", ref("/g1/b"));
+    svc.notifyOpened("v", ref("/g1/c"));
+    currentGroup = QStringLiteral("g2");
+    svc.notifyOpened("v", ref("/g2/x")); // 游标现在在 /g2/x（index 3）
+
+    // Default：全局栈 —— goBack 命中紧邻的 /g1/c（跨组）。
+    CHECK(svc.goBack(GoFilter::None, GoScope::Default));
+    CHECK(editor.opened.last().ref.resource == QStringLiteral("/g1/c"));
+
+    // 回到 g2 栈顶，切到 EditorGroup scope —— goBack 应跳过 g1 条目，找不到本组更早项。
+    CHECK(svc.goLast(GoFilter::None, GoScope::Default)); // 游标回 /g2/x
+    currentGroup = QStringLiteral("g2");
+    editor.opened.clear();
+    CHECK_FALSE(svc.goBack(GoFilter::None, GoScope::EditorGroup)); // g2 只有一条，无更早同组项
+    CHECK(editor.opened.isEmpty());
+
+    // g1 内 EditorGroup scope：从 /g1/c goBack 命中 /g1/b（同组）。
+    currentGroup = QStringLiteral("g1");
+    CHECK(svc.goLast(GoFilter::None, GoScope::Default)); // 游标到 /g2/x（全局栈尾）
+    // 先把游标移到 /g1/c（Default goBack 一步）
+    CHECK(svc.goBack(GoFilter::None, GoScope::Default)); // → /g1/c
+    currentGroup = QStringLiteral("g1");
+    editor.opened.clear();
+    CHECK(svc.goBack(GoFilter::None, GoScope::EditorGroup)); // → /g1/b（同组更早）
+    CHECK(editor.opened.last().ref.resource == QStringLiteral("/g1/b"));
+
+    // 恢复默认（无 scope key provider），避免跨测试残留。
+    svc.setScopeKeyProvider({});
+    svc.clear();
+}

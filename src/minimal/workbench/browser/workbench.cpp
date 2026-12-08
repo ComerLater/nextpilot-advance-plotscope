@@ -610,6 +610,11 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // 对位基准 HistoryService 构造注入 IEditorService + workspace context。
             HistoryService::instance().setEditorService(m_editor);
             HistoryService::instance().setWorkspaceFolderProvider([this]() { return workspaceFolder(); });
+            // 对位基准 getStack 取 activeGroup：groupKey = 当前激活编辑器组索引。
+            HistoryService::instance().setScopeKeyProvider([this]() {
+                EditorPart *part = editorPart();
+                return part ? QString::number(part->activeGroupIndex()) : QString();
+            });
             // 对位基准 WorkingCopyBackupTracker 构造注入 IWorkingCopyService + IEditorService：
             // tracker 订阅脏态/内容变化落备份，恢复时打开编辑器并 resolve 回填。
             WorkingCopyBackupTracker::instance().setWorkingCopyService(&WorkingCopyService::instance());

@@ -39,10 +39,14 @@ enum class GoScope
 };
 
 // 一条导航历史：viewType + 资源输入（对位基准 EditorInput | IResourceEditorInput）。
+// groupKey/editorKey 对位基准 EditorNavigationStacks 按 scope 分栈的键：
+// EditorGroup 栈以 group.id 为键、Editor 栈再以 editor 为键（browser/historyService.ts:416/431）。
 struct HistoryEntry
 {
     QString viewType;
     IResourceEditorInput ref;
+    QString groupKey;  // 对位 group.id；空表示全局（无 group 上下文）
+    QString editorKey; // 对位 editor 身份；空表示未细到单编辑器
 };
 
 // 对位基准 IHistoryService（history.ts:62）：进程级单例 instance()（同 search/debug 惯例），
@@ -56,12 +60,17 @@ public:
     // 装配期注入依赖（对位基准构造注入 IEditorService / IWorkspaceContextService）。
     void setEditorService(IEditorService *editor);
     void setWorkspaceFolderProvider(std::function<QString()> provider);
+    // 注入当前导航作用域键（对位基准 getStack 取 activeGroup/activeEditor）：
+    // 回调给出当前 groupKey；editorKey 由各 entry 的 viewType+resource 组合（对位 editor 身份）。
+    // 未注入则视为全局（Default）。
+    void setScopeKeyProvider(std::function<QString()> provider);
 
     // 对位基准 IHistoryService.goForward/goBack/goPrevious/goLast（history.ts:69/74/82/87）。
-    bool goForward(GoFilter filter = GoFilter::None);
-    bool goBack(GoFilter filter = GoFilter::None);
-    bool goPrevious(GoFilter filter = GoFilter::None);
-    bool goLast(GoFilter filter = GoFilter::None);
+    // scope 对位基准 getStack（browser/historyService.ts:395）：按 EditorGroup/Editor 过滤候选栈。
+    bool goForward(GoFilter filter = GoFilter::None, GoScope scope = GoScope::Default);
+    bool goBack(GoFilter filter = GoFilter::None, GoScope scope = GoScope::Default);
+    bool goPrevious(GoFilter filter = GoFilter::None, GoScope scope = GoScope::Default);
+    bool goLast(GoFilter filter = GoFilter::None, GoScope scope = GoScope::Default);
 
     // 对位基准 reopenLastClosedEditor（history.ts:92）。
     bool reopenLastClosedEditor();
@@ -98,9 +107,14 @@ private:
     HistoryService() = default;
     bool navigateTo(int index);
     int findEntry(const IResourceEditorInput &ref) const;
+    // 对位基准 getStack 按 scope 选栈：返回是否命中当前导航作用域。
+    bool inScope(const HistoryEntry &entry, GoScope scope, const QString &groupKey, const QString &editorKey) const;
+    // 在 scope 过滤后的候选中找上/下一个可导航索引；-1 表示无。
+    int nextInScope(int from, int step, GoScope scope) const;
 
     IEditorService *m_editor = nullptr;
     std::function<QString()> m_workspaceFolder;
+    std::function<QString()> m_scopeKeys;
     QVector<HistoryEntry> m_history;
     int m_index = -1;               // 当前游标；-1 表示栈空
     int m_previousIndex = -1;       // 对位基准 previousIndex：goPrevious 在两点间 toggle 用
