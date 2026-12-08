@@ -31,8 +31,12 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
 add_library(ps_workbench_theme OBJECT
     ../services/themes/browser/workbenchThemeService.cpp
     ../services/themes/browser/workbenchThemeService.h
+    ../services/themes/common/themeExtensionPoints.cpp
+    ../services/themes/common/themeExtensionPoints.h
 )
-target_include_directories(ps_workbench_theme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser)
+target_include_directories(ps_workbench_theme PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser
+    ${CMAKE_SOURCE_DIR}/src/minimal)
 target_link_libraries(ps_workbench_theme PUBLIC ps_base_browser)
 # ps_theme：纯 token 色表 / 取色函数在 platform/theme/common（theme），本库只留
 # 状态、QSS/palette 生成与图标/缩略图渲染。

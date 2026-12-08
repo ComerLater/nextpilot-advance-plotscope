@@ -253,17 +253,21 @@ IKZX9P 按基准 `1.148.0` 完成 `src/minimal` 的 1:1 落位后，`workbench/c
 > 原例外 `IThemeTokensService.h`（Gitee 评论 52584268 登记保留）已在轮15按铁律删除：
 > `platform/theme/common/themeService.ts` 只有 `IThemeService`，无 `ThemeTokens` 服务类型；
 > 本仓已改为照抄基准 `ColorRegistry` / `IColorTheme.getColor` 的色表机制，扩展主题 token
-> 读回面随之移除。
+> 读回面随之移除。被删除的只是自创的 `IThemeTokensService` 这个类型，不是主题服务本身：
+> `platform/theme/common/themeService.h` 有完整 `IThemeService`（`currentTheme`/`color`/`onDidChangeTheme`）
 >
-> 更正（2026-12 审查）：此处原文称「`themeService.h` 仅留一行删除说明注释，无 active
-> 实现/注册」，与源码不符，属文档漂移。实际 `platform/theme/common/themeService.h:19-47`
-> 有完整 `IThemeService`（`currentTheme`/`color`/`onDidChangeTheme`）+ 服务标识
-> `Extensions::ThemeService{"themeService"}`；active 实现为
-> `workbench/services/themes/browser/workbenchThemeService.{h,cpp}`（`setTheme`/`toggle`/
-> QSS/palette/扩展 token 注入），在 `workbench.common.main.cpp:134` 注册、`workbench.cpp:617`
-> 注入，消费端遍布 ribbon/ADS/Scintilla/Plot/Protocol/syntaxHighlighter。被删除的只是自创的
-> `IThemeTokensService` 这个类型，不是主题服务本身。主题契约仍待补的深度项（主题包注册表、
-> IColorTheme token 面、colorCustomizations、icon theme）见 §3.1 与后续细分清单。
+> - 服务标识 `Extensions::ThemeService`；active 实现是
+>   `workbench/services/themes/browser/workbenchThemeService.{h,cpp}`（`setTheme`/`toggle`/QSS/palette/
+>   扩展 token 注入），在 `workbench.common.main.cpp` 注册、`workbench.cpp` 注入，消费端遍布
+>   ribbon/ADS/Scintilla/Plot/Protocol/syntaxHighlighter。此前"仅留注释、无 active 实现"系文档漂移，已更正。
+>
+> 主题深度项（2026-12 补齐，对位 1.148.0）：`IColorTheme` token 面本就由
+> `platform/theme/common/colorUtils.h` 的 `IColorTheme` + `ColorRegistry` + `WorkbenchThemeService::getColor/defines`
+> 完整实现（非缺口）；本轮补齐另三项——主题包注册表 `IThemeExtensionPoint` + `ThemeExtensionRegistry`
+> （`workbench/services/themes/common/themeExtensionPoints.{h,cpp}`）、`colorCustomizations`/`tokenColorCustomizations`
+> （`IColorCustomizations`/`ITokenColorCustomizations`，接进 `WorkbenchThemeService::getColor` 覆盖链，
+> 优先级高于扩展色与注册表默认）、`IFileIconTheme`/`IProductIconTheme`（`platform/theme/common/themeService.ts`
+> 同形，与已有 `IconRegistry` 贡献点分工）。JSON schema / marketplace 下载无消费者，按内容可裁剪不引入。
 
 其余自创契约在 9P 已按基准锚点归并或删除：
 

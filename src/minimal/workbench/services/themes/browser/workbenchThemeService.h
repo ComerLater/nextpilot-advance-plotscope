@@ -5,6 +5,7 @@
 #include "platform/theme/common/theme.h"
 #include "platform/theme/common/colorUtils.h"
 #include "workbench/services/themes/common/workbenchThemeService.h"
+#include "workbench/services/themes/common/themeExtensionPoints.h"
 #include "base/common/errors.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
@@ -83,6 +84,12 @@ public:
     void setTheme(Theme theme);
     void toggle();
 
+    // --- 主题深度项：colorCustomizations（对位 IWorkbenchThemeService 设置应用）---
+    // 用户自定义 token 覆盖色（workbench.colorCustomizations）；优先级高于扩展色与注册表默认。
+    // 设置后重算并应用（对位基准主题变更触发 onDidChangeTheme）。
+    void setColorCustomizations(const IColorCustomizations &customizations);
+    const IColorCustomizations &colorCustomizations() const { return m_colorCustomizations; }
+
     // 把当前主题完整应用一遍（全局 QSS + 发 themeChanged 让 ribbon 跟上）。
     // 启动时调用：把 settings 里读到的初始值真正落到界面上。
     void applyCurrent();
@@ -134,6 +141,7 @@ private:
     QMap<QString, QList<nextpilot::plotscope::workbench::ThemeTokenSpec>> m_ownerExtTokens;
     QMap<QString, QList<nextpilot::plotscope::workbench::IColor>> m_ownerExtColors;
     QHash<QString, QPair<QColor, QColor>> m_extColors; // id -> {light, dark}
+    IColorCustomizations m_colorCustomizations;        // workbench.colorCustomizations（用户覆盖）
 };
 
 } // namespace nextpilot::plotscope::workbench

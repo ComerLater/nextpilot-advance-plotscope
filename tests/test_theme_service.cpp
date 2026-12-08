@@ -2,6 +2,7 @@
 // 全局 QSS 不再生成 SARibbon/ADS 选择器。
 
 #include "workbenchThemeService.h"
+#include "workbench/services/themes/common/themeExtensionPoints.h"
 #include "platform/theme/common/themeService.h"
 #include "platform/theme/common/colorUtils.h"
 #include "platform/configuration/common/configuration.h"
@@ -95,5 +96,60 @@ int main(int argc, char **argv)
     QObject::disconnect(connection);
     theme.setTheme(QStringLiteral("light"));
     check(theme.currentTheme() == QStringLiteral("light"), "setTheme light");
+
+    // --- 主题深度项：colorCustomizations 覆盖链（对位 workbench.colorCustomizations）---
+    using namespace nextpilot::plotscope::workbench;
+    const QString token = QStringLiteral("editor.background");
+    const QColor before = theme.color(token);
+    IColorCustomizations customizations;
+    customizations.insert(token, QStringLiteral("#123456"));
+    theme.setColorCustomizations(customizations);
+    check(theme.color(token) == QColor(QStringLiteral("#123456")), "colorCustomizations overrides token");
+    check(theme.defines(token), "defines true for customized token");
+    check(theme.colorCustomizations().value(token) == QStringLiteral("#123456"), "colorCustomizations readback");
+    // 清除覆盖后回落原默认色。
+    theme.setColorCustomizations(IColorCustomizations{});
+    check(theme.color(token) == before, "colorCustomizations cleared falls back to default");
+
+    // --- 主题包注册表（对位 IThemeExtensionPoint + ThemeExtensionRegistry）---
+    auto &registry = ThemeExtensionRegistry::instance();
+    const QString themeId = QStringLiteral("test.theme.deep");
+    registry.deregisterTheme(themeId); // 清残留（进程级单例）
+    int registered = 0;
+    auto regSub = registry.onDidRegisterTheme()([&](const QString &) { ++registered; });
+    IThemeExtensionPoint point;
+    point.id = themeId;
+    point.label = QStringLiteral("Deep Test");
+    point.path = QStringLiteral("themes/deep.json");
+    point.uiTheme = nextpilot::plotscope::theme::ThemeTypeSelector::VS_DARK;
+    registry.registerTheme(point);
+    check(registered == 1, "ThemeExtensionRegistry onDidRegisterTheme");
+    check(registry.getThemes().size() >= 1, "ThemeExtensionRegistry getThemes");
+    check(registry.getTheme(themeId).has_value(), "ThemeExtensionRegistry getTheme");
+    check(registry.getTheme(themeId)->path == QStringLiteral("themes/deep.json"), "theme extension path");
+    // 先到者为准：重复注册不覆盖、不发事件。
+    IThemeExtensionPoint dup = point;
+    dup.path = QStringLiteral("other.json");
+    registry.registerTheme(dup);
+    check(registered == 1, "duplicate theme register no event");
+    check(registry.getTheme(themeId)->path == QStringLiteral("themes/deep.json"), "first registration wins");
+    int deregistered = 0;
+    auto deregSub = registry.onDidDeregisterTheme()([&](const QString &) { ++deregistered; });
+    registry.deregisterTheme(themeId);
+    check(deregistered == 1, "ThemeExtensionRegistry onDidDeregisterTheme");
+    check(!registry.getTheme(themeId).has_value(), "theme deregistered");
+    regSub->dispose();
+    deregSub->dispose();
+
+    // --- icon theme 契约结构（对位 IFileIconTheme / IProductIconTheme）---
+    IFileIconTheme fileIcons;
+    fileIcons.id = QStringLiteral("file-icons.test");
+    fileIcons.hasFileIcons = true;
+    fileIcons.hasFolderIcons = true;
+    check(fileIcons.hasFileIcons && fileIcons.hasFolderIcons, "IFileIconTheme fields");
+    IProductIconTheme productIcons;
+    productIcons.id = QStringLiteral("product-icons.test");
+    check(productIcons.id == QStringLiteral("product-icons.test"), "IProductIconTheme id");
+
     return g_failures == 0 ? 0 : 1;
 }

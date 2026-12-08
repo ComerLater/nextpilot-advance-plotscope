@@ -276,18 +276,24 @@ themeApi::ColorScheme WorkbenchThemeService::type() const { return m_current; }
 
 bool WorkbenchThemeService::defines(const themeApi::ColorIdentifier &id) const
 {
-    // 基准 defines：主题是否显式给出该色（覆盖注册表默认）。本仓：扩展 contributes 命中即定义。
-    return m_extTokens.contains(id) || m_extColors.contains(id);
+    // 基准 defines：主题是否显式给出该色（覆盖注册表默认）。
+    // 本仓：用户 customizations / 扩展 contributes 命中即定义。
+    return m_colorCustomizations.contains(id) || m_extTokens.contains(id) || m_extColors.contains(id);
 }
 
 std::optional<QColor> WorkbenchThemeService::getColor(const themeApi::ColorIdentifier &id, bool useDefault) const
 {
     // 对位基准 IColorTheme.getColor：主题覆盖优先；未命中且 useDefault 则回退 registry defaults。
-    // 主题覆盖 1：扩展语义 token（兜底色）
+    // 优先级（对位 themeConfiguration 的 colorCustomizations 覆盖规则）：
+    //   0) 用户 workbench.colorCustomizations（最高，用户意图）
+    //   1) 扩展语义 token（兜底色）
+    //   2) 扩展 contributes.colors（dark/light 双值）
+    auto customIt = m_colorCustomizations.constFind(id);
+    if (customIt != m_colorCustomizations.constEnd())
+        return QColor(customIt.value());
     auto tokenIt = m_extTokens.constFind(id);
     if (tokenIt != m_extTokens.constEnd())
         return tokenIt.value();
-    // 主题覆盖 2：扩展 contributes.colors（dark/light 双值）
     auto colorIt = m_extColors.constFind(id);
     if (colorIt != m_extColors.constEnd())
         return m_current == themeApi::ColorScheme::DARK ? colorIt.value().second : colorIt.value().first;
@@ -295,6 +301,15 @@ std::optional<QColor> WorkbenchThemeService::getColor(const themeApi::ColorIdent
         return std::nullopt;
     // 回退：ColorRegistry 默认色（基准 resolveDefaultColor）。
     return themeApi::getColorRegistry().resolveDefaultColor(id, *this);
+}
+
+void WorkbenchThemeService::setColorCustomizations(const IColorCustomizations &customizations)
+{
+    if (m_colorCustomizations == customizations)
+        return;
+    m_colorCustomizations = customizations;
+    // 对位基准：设置变更触发主题重应用（onDidChangeTheme），让所有消费方刷新取色。
+    applyCurrent();
 }
 
 QColor WorkbenchThemeService::color(const QString &token) const
