@@ -59,6 +59,9 @@ public:
     // 混进同一个 dock area。历史坏快照会把编辑器 tab 塞进底部面板组，恢复后
     // 表现为"编辑器跑到下半部、上半部是空占位"——保存前拦下它，避免固化错乱。
     bool isDockLayoutHealthy() const;
+    // 区域页签归位：按声明把左栏/底部/辅助栏的页签放回各自那一侧（贴编辑器区）。
+    // 只用于"坏快照已把区域页签还原到中央列"的修复路径；返回是否真的动过布局。
+    bool rehomeRegionDocks();
     QJsonObject geometrySnapshot(QMainWindow *window, EditorPart *editor, StatusbarPart *statusbar) const;
     // 把某个 dock 的内容真正切到前台（绕开 ADS setCurrentIndex 的早退路径）。
     static void activateDock(ads::CDockWidget *dock);

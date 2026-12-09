@@ -26,6 +26,8 @@
 #include <QTimer>
 #include <QStackedWidget>
 
+#include <algorithm>
+
 namespace nextpilot::plotscope::workbench {
 
 namespace {
@@ -263,7 +265,7 @@ bool Layout::isDockLayoutHealthy() const
     const QMap<QString, ads::CDockWidget *> docks = m_dock->dockWidgetsMap();
     // area -> 是否见过中央页签 / 是否见过区域面板。
     QHash<const ads::CDockAreaWidget *, bool> areaHasCentral;
-    QHash<const ads::CDockAreaWidget *, bool> areaHasRegion;
+    QHash<const ads::CDockAreaWidget *, QString> areaRegion;
     for (ads::CDockWidget *dock : docks)
     {
         if (!dock)
@@ -274,17 +276,135 @@ bool Layout::isDockLayoutHealthy() const
         const QString name = dock->objectName();
         if (isCentralTab(name))
             areaHasCentral.insert(area, true);
-        else if (!regionOf(name).isEmpty())
-            areaHasRegion.insert(area, true);
+        else
+        {
+            const QString region = regionOf(name);
+            if (!region.isEmpty())
+                areaRegion.insert(area, region);
+        }
     }
     // 一个中央页签都没有 = 中央编辑器区已经丢了（整区关闭或关掉最后一个页签后，
     // ADS 会把空 area 从容器摘走）。这种快照同样不能落盘，否则每次启动中央都是空的。
     if (areaHasCentral.isEmpty())
         return false;
     for (auto it = areaHasCentral.constBegin(); it != areaHasCentral.constEnd(); ++it)
-        if (areaHasRegion.value(it.key(), false))
+        if (areaRegion.contains(it.key()))
             return false;
+
+    // 方位校验：区域页签必须落在编辑器区的对应侧（左栏贴左、底部贴下、辅助栏贴右）。
+    // 历史坏快照里有"中央区被关掉、区域页签被 ADS 撑满整个容器"的形态，restoreState
+    // 会把它如实还原成"区域页签占着中央列、编辑器挤成一条缝"，只能靠方位拦住。
+    // 几何尚未成型（窗口没显示、面积为 0）时跳过：那时候所有 area 都是大零矩形，
+    // 判了只会误伤正常快照；结构判定不受影响，仍然生效。
+    ads::CDockWidget *editorDock = m_editor ? m_editor->editorDock() : nullptr;
+    ads::CDockAreaWidget *editorArea = editorDock ? editorDock->dockAreaWidget() : nullptr;
+    if (!editorArea || !editorArea->isVisible())
+        return true;
+    const QRect editorRect(editorArea->mapToGlobal(QPoint(0, 0)), editorArea->size());
+    if (editorRect.isEmpty())
+        return true;
+    const QPoint editorCenter = editorRect.center();
+    for (auto it = areaRegion.constBegin(); it != areaRegion.constEnd(); ++it)
+    {
+        ads::CDockAreaWidget *area = const_cast<ads::CDockAreaWidget *>(it.key());
+        if (!area)
+            continue;
+        const QRect rect(area->mapToGlobal(QPoint(0, 0)), area->size());
+        // 收窄到 0 的隐藏区不算错位：它只是被用户收起了（显隐由命令承载）。
+        if (rect.isEmpty())
+            continue;
+        const QPoint center = rect.center();
+        if (it.value() == QLatin1String("ps.dock.sidebar.") && center.x() >= editorCenter.x())
+            return false;
+        if (it.value() == QLatin1String("ps.dock.auxiliaryBar.") && center.x() <= editorCenter.x())
+            return false;
+        if (it.value() == QLatin1String("ps.dock.panel.") && center.y() <= editorCenter.y())
+            return false;
+    }
     return true;
+}
+
+bool Layout::rehomeRegionDocks()
+{
+    using nextpilot::plotscope::workbench::ViewContainerLocation;
+    if (!m_dock || !m_editor)
+        return false;
+    ads::CDockWidget *editorDock = m_editor->editorDock();
+    ads::CDockAreaWidget *editorArea = editorDock ? editorDock->dockAreaWidget() : nullptr;
+    if (!editorArea)
+        return false;
+
+    // 区域页签的身份只看 objectName 前缀，不看缓存的 area：坏快照恢复时整棵 area
+    // 树已被 ADS 重建，m_lastArea 里的 QPointer 会悬空/改指向别的区。
+    const auto regionKeyOf = [](ads::CDockWidget *dock) -> QString {
+        const QString name = dock ? dock->objectName() : QString();
+        for (const char *prefix : {"ps.dock.sidebar.", "ps.dock.panel.", "ps.dock.auxiliaryBar."})
+            if (name.startsWith(QLatin1String(prefix)))
+                return QString::fromLatin1(prefix);
+        return QString();
+    };
+
+    bool moved = false;
+    for (const ViewContainerLocation location :
+         {ViewContainerLocation::Sidebar, ViewContainerLocation::Panel, ViewContainerLocation::AuxiliaryBar})
+    {
+        QList<ads::CDockWidget *> docks = m_docksByArea.value(location);
+        docks.erase(std::remove(docks.begin(), docks.end(), nullptr), docks.end());
+        if (docks.isEmpty())
+            continue;
+        const QString regionKey = regionKeyOf(docks.first());
+        // 该区当前那条 area 是否"干净"（只装本区页签）：干净就原地不动，只把它需要
+        // 的参照区换掉；脏（与中央页签或别的区混在一起）则整条重建。
+        ads::CDockAreaWidget *area = nullptr;
+        if (ads::CDockAreaWidget *current = docks.first()->dockAreaWidget())
+        {
+            bool clean = true;
+            for (ads::CDockWidget *member : current->dockWidgets())
+                if (!member || regionKeyOf(member) != regionKey)
+                {
+                    clean = false;
+                    break;
+                }
+            if (clean)
+                area = current;
+        }
+        for (ads::CDockWidget *dock : docks)
+        {
+            if (!dock)
+                continue;
+            ads::CDockAreaWidget *current = dock->dockAreaWidget();
+            if (area && current == area)
+                continue;
+            // 首个页签按方位新建一条 area（参照编辑器区，才有"贴边"语义）；
+            // 其余页签并进这条 area 成页签。
+            ads::CDockAreaWidget *target = area ? m_dock->addDockWidgetTabToArea(dock, area)
+                                                : m_dock->addDockWidget(adsAreaFor(location), dock, editorArea);
+            if (!target)
+                continue;
+            area = target;
+            moved = true;
+        }
+        if (!area)
+            continue;
+        m_lastArea.insert(location, area);
+        if (!m_panels.contains(location))
+            m_panels.insert(location, docks.first());
+        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
+        area->setAllowedAreas(ads::LeftDockWidgetArea | ads::RightDockWidgetArea | ads::BottomDockWidgetArea);
+        if (location == ViewContainerLocation::Sidebar)
+        {
+            area->setMinimumWidth(170);
+            area->setMaximumWidth(360);
+        }
+    }
+    if (moved)
+    {
+        // 归位后比例要重算：坏快照留下的分割器尺寸会让编辑器还是被挤成一条。
+        applyProportions(m_editor);
+        if (ads::CDockWidget *central = m_editor->editorDock())
+            activateDock(central);
+    }
+    return moved;
 }
 
 void Layout::activateDock(ads::CDockWidget *dock)

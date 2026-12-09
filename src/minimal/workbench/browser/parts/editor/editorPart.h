@@ -95,6 +95,12 @@ public:
     // 一并清空（ADS 把空 area 从容器摘走），这里补回不可关闭的"欢迎"占位页签。
     void ensureCentralArea();
 
+    // 布局恢复后的对位：ADS 的 restoreState 会删掉并重建整棵 area/容器树，
+    // 这里缓存的 area 是 QPointer，恢复后必然悬空。必须按活树重新绑回，
+    // 否则后继 setContent 会误判"页签栏没了"而在中央再建一条 area
+    // （用户看到的是第二个"设置"页签栏，且原中央区被 ADS 收起）。
+    void reconcileAfterLayoutRestore();
+
 protected:
     QWidget *createContent(QWidget *parent) override;
 

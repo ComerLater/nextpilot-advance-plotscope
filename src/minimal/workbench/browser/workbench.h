@@ -416,8 +416,9 @@ private:
     nextpilot::plotscope::workbench::IViewsService *m_viewsService = nullptr;
     nextpilot::plotscope::workbench::IEditorService *m_editorService = nullptr;
     // 会话恢复 / Ribbon 布局的惰性标志；随窗口存亡。
-    bool m_sessionRestored = false; // 会话恢复只跑一次（首次显示后）
-    bool m_ribbonLaidOut = false;   // 是否已按真实宽度重建过 ribbon
+    bool m_sessionRestored = false;   // 会话恢复只跑一次（首次显示后）
+    bool m_ribbonLaidOut = false;     // 是否已按真实宽度重建过 ribbon
+    bool m_layoutNeedsRepair = false; // 恢复出了坏快照：窗口显示后按声明把区域页签归位
 
     // ---- 4/4 组合根宿主：Workbench 拥有根容器与全部壳服务实例 ----
     // 对位 VSCode `Workbench.initServices()` 建立的 service collection；本仓
