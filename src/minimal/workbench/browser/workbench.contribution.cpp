@@ -32,12 +32,15 @@ void applyWorkbenchContributions(PageFn page, GroupFn group, ActivityFn activity
           2);
     group(QStringLiteral("ribbon.group.file.help"), QStringLiteral("帮助"), QStringLiteral("ribbon.page.file"), 3);
 
-    // 视图页（order 8）：面板开关 + 外观。
+    // 视图页（order 8）：区域显隐 + 面板视图开关 + 外观 + 编辑器。
+    // 两类别混在一组会撞 order：区域开关（toggleSidebar/Panel/AuxiliaryBar）是固定
+    // 三条，视图开关按 IViewsService 声明动态生成，故各占一组。
     page(QStringLiteral("ribbon.page.view"), QStringLiteral("视图"), 8);
     group(QStringLiteral("ribbon.group.view.panels"), QStringLiteral("面板"), QStringLiteral("ribbon.page.view"), 0);
+    group(QStringLiteral("ribbon.group.view.views"), QStringLiteral("面板视图"), QStringLiteral("ribbon.page.view"), 1);
     group(QStringLiteral("ribbon.group.view.appearance"), QStringLiteral("外观"), QStringLiteral("ribbon.page.view"),
-          1);
-    group(QStringLiteral("ribbon.group.view.editor"), QStringLiteral("编辑器"), QStringLiteral("ribbon.page.view"), 2);
+          2);
+    group(QStringLiteral("ribbon.group.view.editor"), QStringLiteral("编辑器"), QStringLiteral("ribbon.page.view"), 3);
 
     // Problems 只挂底部 panel；Activity Bar 不再追加诊断容器。
 }
@@ -54,8 +57,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     } kGroupPage[] = {
         {"ribbon.group.file.document", "ribbon.page.file"},   {"ribbon.group.file.export", "ribbon.page.file"},
         {"ribbon.group.file.screenshot", "ribbon.page.file"}, {"ribbon.group.file.help", "ribbon.page.file"},
-        {"ribbon.group.view.panels", "ribbon.page.view"},     {"ribbon.group.view.appearance", "ribbon.page.view"},
-        {"ribbon.group.view.editor", "ribbon.page.view"},     {"ribbon.group.home.data", "ribbon.page.home"},
+        {"ribbon.group.view.panels", "ribbon.page.view"},     {"ribbon.group.view.views", "ribbon.page.view"},
+        {"ribbon.group.view.appearance", "ribbon.page.view"}, {"ribbon.group.view.editor", "ribbon.page.view"},
+        {"ribbon.group.home.data", "ribbon.page.home"},
     };
     auto pageOf = [](const QString &group) -> QString {
         for (const auto &entry : kGroupPage)

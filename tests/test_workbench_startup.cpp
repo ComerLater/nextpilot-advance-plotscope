@@ -136,6 +136,17 @@ TEST_CASE("test workbench startup")
                 fprintf(stderr, "[FAIL] Ribbon 视图页缺少命令展示项: %s\n", qPrintable(actionId));
             CHECK(shown);
         }
+
+        // 视图开关（view.toggleDock.<viewId>，声明面动态生成）必须与区域显隐
+        // （固定三条）分属不同组：混在一组时两边 order 都从 0 起递增，会撞号串行。
+        bool mixed = false;
+        for (const auto &item : viewItems)
+            if (item.group == QStringLiteral("ribbon.group.view.panels") &&
+                item.command.startsWith(QStringLiteral("view.toggleDock.")))
+                mixed = true;
+        if (mixed)
+            fprintf(stderr, "[FAIL] view.toggleDock. 命令挂到了区域显隐组 ribbon.group.view.panels\n");
+        CHECK(!mixed);
     }
 
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");

@@ -439,7 +439,7 @@ void Workbench::declareViewToggleCommands()
                 nextpilot::plotscope::workbench::UiAction a;
                 a.id = QStringLiteral("view.toggleDock.") + view.id;
                 a.label = view.name.isEmpty() ? view.id : view.name;
-                a.slotId = QStringLiteral("ribbon.group.view.panels");
+                a.slotId = QStringLiteral("ribbon.group.view.views");
                 a.icon = view.icon;
                 a.order = order++;
                 // 命令面：id 是工作台自己的命名空间，handler 归工作台（runShellAction）。

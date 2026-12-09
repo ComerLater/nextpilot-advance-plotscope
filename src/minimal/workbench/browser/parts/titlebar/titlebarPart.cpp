@@ -235,6 +235,23 @@ void BrowserTitlebarPart::rebuild()
             // 没有 action 时若仍建 panel，会在页上留下几个只有竖排标题的空工作台，很难看。
             if (actions.isEmpty())
                 continue;
+            // 再按 when 判一次：无编辑器时 nextEditor(editor.multiTab)/closeActiveEditor(editor.closable)
+            // 全被过滤，"编辑器"组会剩一个只有竖排组名的空工作台。先滤后判空。
+            bool anyVisible = false;
+            for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
+            {
+                const auto *meta = m_commands->getCommandPresentation(item.command);
+                if (!meta)
+                    continue;
+                const QString when = item.when.isEmpty() ? meta->when : item.when;
+                if (whenVisible(when))
+                {
+                    anyVisible = true;
+                    break;
+                }
+            }
+            if (!anyVisible)
+                continue;
             SARibbonPanel *panel = category->addPanel(group.label);
             if (!panel)
                 continue;
