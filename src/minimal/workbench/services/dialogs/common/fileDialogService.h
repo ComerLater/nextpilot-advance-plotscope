@@ -1,16 +1,7 @@
 #pragma once
 
-// VSCode `IFileDialogService` 契约的 C++ 实现（对位 workbench/services/dialogs/common/
-// fileDialogService.ts + electron-main/dialogMainService.ts，tag 1.148.0）。
-//
-// 承载模式与 DialogService 一致：common 层 headless 可测、无 Widgets 依赖；GUI 组合根
-// （Workbench）注入原生渲染委托后弹 QFileDialog；无委托走安全默认。
-// 完整 12 方法按基准逐字对位（详见 platform/dialogs/common/dialogs.h 契约族）：
-//   - show*Dialog / pick* / default*Path / preferredHome 全部有实现或安全默认；
-//   - 原生渲染委托覆盖用户可见的选择动作（showOpenDialog/showSaveDialog/showSaveConfirm），
-//     default*/preferredHome 用 QStandardPaths 给真实默认值；
-//   - pick*AndOpen 的"打开"动作在本仓归命令层：注入 openHandler 后选完调用它，
-//     未注入则只选择不打开（headless 安全）。
+// IFileDialogService 实现：common 层无 Widgets、headless 可测；GUI 由组合根注入原生渲染委托，
+// 未注入走安全默认（取消）。pick*AndOpen 的打开动作由 openHandler 承担。
 
 #include "platform/dialogs/common/dialogs.h"
 

@@ -18,7 +18,7 @@
 
 namespace nextpilot::plotscope::workbench {
 
-// 对位基准 IDialogHandle.result（Promise）+ IDialogViewItem.args，C++ 用共享状态承载同步结果。
+// 一次对话框的同步状态：模态对话框天然同步，用共享状态替代基准的 Promise。
 struct DialogState
 {
     dialogs::IDialogArgs args;
@@ -27,16 +27,15 @@ struct DialogState
 };
 using DialogStatePtr = std::shared_ptr<DialogState>;
 
-// 对位基准 dialogs.ts:11 IDialogViewItem。
+// 队列项：参数 + 共享结果 + close 兑现。
 struct IDialogViewItem
 {
-    dialogs::IDialogArgs args; // 对位基准 readonly args
+    dialogs::IDialogArgs args;
     DialogStatePtr state;
-    // 对位基准 close(result?)：兑现结果、出队、触发 onDidShow。
     std::function<void(const dialogs::IDialogResult &)> close;
 };
 
-// 对位基准 dialogs.ts:17 IDialogHandle。
+// show() 返回的句柄。
 struct IDialogHandle
 {
     DialogStatePtr state;
@@ -45,20 +44,17 @@ struct IDialogHandle
     bool isClosed() const { return state && state->closed; }
 };
 
-// 对位基准 dialogs.ts:32 DialogsModel。
+// 对话框队列 + willShow/didShow 事件（Event<void> → 回调 + 撤销句柄）。
 class DialogsModel
 {
 public:
     using DialogListener = std::function<void()>;
 
-    // 对位基准 onWillShowDialog / onDidShowDialog（Event<void> → 回调+撤销句柄）。
     std::unique_ptr<base::IDisposable> onWillShowDialog(DialogListener listener);
     std::unique_ptr<base::IDisposable> onDidShowDialog(DialogListener listener);
 
-    // 对位基准 dialogs：当前排队/展示的对话框。
     const QList<IDialogViewItem> &dialogs() const { return m_dialogs; }
 
-    // 对位基准 show(dialog): IDialogHandle。
     IDialogHandle show(const dialogs::IDialogArgs &args);
 
 private:

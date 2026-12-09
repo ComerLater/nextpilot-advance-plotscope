@@ -307,9 +307,7 @@ void Workbench::startup()
     if (auto *concreteDialogService = dynamic_cast<dialogs::DialogService *>(m_dialogService))
         m_dialogHandler = std::make_unique<QtDialogHandler>(concreteDialogService, this);
 
-    // 注入文件对话框原生渲染器（VSCode electron-main dialogMainService 的 C++ 承载）：
-    // IFileDialogService 只给契约，真实 QFileDialog 由本组合根注入；QPointer 捕获宿主窗口，
-    // 宿主销毁后自动置 null，委托无裸 this 捕获故无悬垂风险。
+    // 注入文件对话框原生渲染器：契约与 Qt 弹窗解耦，QPointer 捕获宿主窗口避免悬垂。
     if (auto *fileDialogs = dynamic_cast<dialogs::FileDialogService *>(m_fileDialogService))
     {
         const QPointer<QWidget> host = this;

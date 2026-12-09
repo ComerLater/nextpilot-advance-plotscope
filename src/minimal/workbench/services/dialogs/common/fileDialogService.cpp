@@ -6,8 +6,7 @@
 namespace nextpilot::plotscope::dialogs {
 
 namespace {
-// 基准 defaultFilePath 等回落用户主目录；schemeFilter 本仓只有 file: scheme，
-// 非 file 过滤也回落到 home（登记为语言差异：本仓无远程文件系统 scheme）。
+// 默认路径回落用户主目录（本仓只有 file: scheme）。
 URI homeUri()
 {
     const QString home = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);

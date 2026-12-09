@@ -435,7 +435,7 @@ private:
     workspace::IWorkspaceContextService *m_workspaceService = nullptr;
     notification::INotificationService *m_notificationService = nullptr;
     dialogs::IDialogService *m_dialogService = nullptr;
-    // 文件/文件夹选择对话框（对位基准 IFileDialogService）：原生渲染委托由本组合根注入。
+    // 文件对话框服务，原生渲染委托由本组合根注入。
     dialogs::IFileDialogService *m_fileDialogService = nullptr;
     // 关闭生命周期服务（对位基准 @ILifecycleService）：onWillShutdown 订阅落盘。
     ILifecycleService *m_lifecycleService = nullptr;

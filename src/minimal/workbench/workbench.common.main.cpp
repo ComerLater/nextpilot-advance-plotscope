@@ -104,8 +104,7 @@ void registerWorkbenchServices()
                           return new dialogs::DialogService();
                       }));
 
-    // 对位基准 `IFileDialogService`：文件/文件夹选择对话框，与 IDialogService 同族。
-    // 原生弹窗由 Workbench 组合根注入渲染委托；headless 不注入走安全默认。
+    // 文件/文件夹选择对话框；原生弹窗由 Workbench 注入，headless 走安全默认。
     registerSingleton(Extensions::FileDialogService,
                       SyncDescriptor<dialogs::IFileDialogService>(
                           [](const ServicesAccessor &) { return new dialogs::FileDialogService(); }));
