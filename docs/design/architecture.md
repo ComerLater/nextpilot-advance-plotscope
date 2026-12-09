@@ -761,7 +761,6 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 | **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDataService` 独占持有   |
 |                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                      |
 |                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                  |
-|                        | `SinkRegistry`（**未实现**，仅设计裁决）               | `QMap<int,SinkSession>`                     | 流录制会话：id 分配、start/stop、样本计数                        |
 
 > 已退役：`ToolboxHub`（七张包表）、`ModuleFactory`、`StaticRegistry<T>`、`TypedRegistry<T,Key>`、
 > `IndexedByKind` / `ContributionKind`、`RegistryNode` / `RegistryTree` / `registryTree()`，
@@ -803,15 +802,10 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 **词汇表纪律**：`Repository` 一词已消灭——会话实例容器一律 `XxxRegistry`，
 内部委托泛型表；看到类名即知"运行态实例"还是"进程级能力"。
 
-**Sink 裁决（流数据录制，非 job 录制）**——**本裁决尚未实装**，代码中无 SinkRegistry 与 `data.sink.*`：
-
-- Sink 是**流数据的出口会话**：实时源样本流入 → 落盘/转发，与 Source（入口）
-  对称。`JobRecorder`（意图录制回放，automation 用）不是 Sink，两者无关系。
-- 录制**格式**（csv 增量追加 / NDF 落盘）是能力，作为 `exporter` 贡献登记进
-  `RecordingFormatRegistry`（与 parser"怎么读"对称的"怎么写"）；
-- 录制**会话**（"正在录制到 xxx.ndf，已写 N 样本"）是运行态实例，进
-  `SinkRegistry`（委托 `QMap`），工作台保留 start/stop/计数语义。
-- 意图面：`data.sink.start / data.sink.stop / data.sink.list`。
+> 已退役的自造契约：`SinkRegistry` / `data.sink.*`（流录制会话）——按用户裁定
+> "自造的契约不要"，未实装的设计裁决整段撤销，不留待办。录制能力由既有
+> `RecordingFormatRegistry` / `RecordingBackendRegistry`（`ps_recording`）承担，
+> 录制会话走现有 `data.record.*` + `RecordSessionManager`，不另起 Sink 概念。
 
 ## 6. GUI：外壳 + 功能视图（两层）
 
