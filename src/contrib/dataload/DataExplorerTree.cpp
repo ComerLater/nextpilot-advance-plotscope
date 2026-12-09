@@ -14,6 +14,7 @@
 #include "ParserProviders.h"
 #include "Source.h"
 #include "platform/commands/common/commands.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/common/views.h"
@@ -32,7 +33,6 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QDrag>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
@@ -305,9 +305,10 @@ class DataSourceTreeWidget : public QWidget
 {
 public:
     DataSourceTreeWidget(workbench::IEditorService *editors, ::nextpilot::plotscope::data::IDataService *service,
-                         notification::INotificationService *notify, QWidget *parent)
-        : QWidget(parent), m_editors(editors), m_service(service), m_notify(notify), m_tree(nullptr), m_filter(nullptr),
-          m_srcCount(nullptr), m_empty(nullptr)
+                         notification::INotificationService *notify, dialogs::IFileDialogService *fileDialogs,
+                         QWidget *parent)
+        : QWidget(parent), m_editors(editors), m_service(service), m_notify(notify), m_fileDialogs(fileDialogs),
+          m_tree(nullptr), m_filter(nullptr), m_srcCount(nullptr), m_empty(nullptr)
     {
         auto *lay = new QVBoxLayout(this);
         lay->setContentsMargins(0, 0, 0, 0);
@@ -941,19 +942,30 @@ private:
                 {
                     const bool xlsx = chosen == exportXlsxAct;
                     QString target;
-                    if (xlsx)
+                    if (m_fileDialogs)
                     {
-                        target = QFileDialog::getSaveFileName(this, QStringLiteral("导出全部表到 Excel"),
-                                                              QFileInfo(info->name).completeBaseName() +
-                                                                  QStringLiteral(".xlsx"),
-                                                              QStringLiteral("Excel 工作簿 (*.xlsx)"));
-                        if (!target.isEmpty() && !target.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive))
-                            target += QStringLiteral(".xlsx");
-                    }
-                    else
-                    {
-                        target = QFileDialog::getExistingDirectory(this, QStringLiteral("导出全部表"),
-                                                                   QFileInfo(info->name).completeBaseName());
+                        if (xlsx)
+                        {
+                            dialogs::ISaveDialogOptions options;
+                            options.title = QStringLiteral("导出全部表到 Excel");
+                            options.filters = QList<dialogs::FileFilter>{
+                                {{QStringLiteral("*.xlsx")}, QStringLiteral("Excel 工作簿")}};
+                            const std::optional<foundation::URI> picked = m_fileDialogs->showSaveDialog(options);
+                            if (picked)
+                                target = picked->path();
+                            if (!target.isEmpty() && !target.endsWith(QStringLiteral(".xlsx"), Qt::CaseInsensitive))
+                                target += QStringLiteral(".xlsx");
+                        }
+                        else
+                        {
+                            dialogs::IOpenDialogOptions options;
+                            options.title = QStringLiteral("导出全部表");
+                            options.canSelectFiles = false;
+                            options.canSelectFolders = true;
+                            const QList<foundation::URI> picked = m_fileDialogs->showOpenDialog(options);
+                            if (!picked.isEmpty())
+                                target = picked.first().path();
+                        }
                     }
                     if (!target.isEmpty())
                     {
@@ -1278,6 +1290,7 @@ private:
     workbench::IEditorService *m_editors = nullptr;
     ::nextpilot::plotscope::data::IDataService *m_service = nullptr;
     notification::INotificationService *m_notify = nullptr;
+    dialogs::IFileDialogService *m_fileDialogs = nullptr;
     ChannelTreeWidget *m_tree = nullptr;
     QLineEdit *m_filter = nullptr;
     QLabel *m_srcCount = nullptr;
@@ -1339,9 +1352,10 @@ nextpilot::plotscope::workbench::IExtensionContributions declaredViews()
 }
 
 QWidget *createDataSourceTree(workbench::IEditorService *editors, ::nextpilot::plotscope::data::IDataService *service,
-                              notification::INotificationService *notify, QWidget *parent)
+                              notification::INotificationService *notify, dialogs::IFileDialogService *fileDialogs,
+                              QWidget *parent)
 {
-    return new DataSourceTreeWidget(editors, service, notify, parent);
+    return new DataSourceTreeWidget(editors, service, notify, fileDialogs, parent);
 }
 
 } // namespace nextpilot::plotscope::contrib::data

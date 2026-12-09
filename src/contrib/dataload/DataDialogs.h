@@ -13,6 +13,10 @@
 
 class QWidget;
 
+namespace nextpilot::plotscope::dialogs {
+class IFileDialogService;
+}
+
 namespace nextpilot::plotscope::contrib::data {
 
 // ── 导入对话框：格式探测 + schema 字段 + 文件信息预览 ─────────────────────
@@ -26,7 +30,9 @@ struct ImportDialogResult
 
 // drivers：当前注册的解析器 id 列表（调用方从 ParserCatalog/parserProviders 取）。
 // initialPath：可选，给定后按后缀自动选格式并预览。
-ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &initialPath, QWidget *parent);
+// fileDialogs 可为 nullptr（headless）：文件选择回退为空，对话框其余交互不变。
+ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &initialPath, QWidget *parent,
+                                   nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs = nullptr);
 
 // ── 实时连接对话框：UDP / TCP / 串口 ──────────────────────────────────────
 struct LiveConnectDialogResult
@@ -38,7 +44,8 @@ struct LiveConnectDialogResult
 };
 
 // parserIds：当前注册的解析器 id（空则给默认 custom-protocol）。
-LiveConnectDialogResult runLiveConnectDialog(const QStringList &parserIds, QWidget *parent);
+LiveConnectDialogResult runLiveConnectDialog(const QStringList &parserIds, QWidget *parent,
+                                             nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs = nullptr);
 
 // ── 过滤器/派生编辑器：算子选择 + 参数编辑 ────────────────────────────────
 struct FilterEditorDialogResult

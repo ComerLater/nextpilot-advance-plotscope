@@ -7,13 +7,13 @@
 #include "ParserProviders.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QFileDialog>
 #include <QUrl>
 #include <QVariant>
 #include <QVariantMap>
@@ -170,7 +170,8 @@ void DataLoadContribution::registerCommands()
     auto pickHandler = [this](const QVariantMap &) -> QVariant {
         QWidget *parent = QApplication::activeWindow();
         const QStringList parserIds = parser::parserProviders::ids();
-        const auto picked = contrib::data::runImportDialog(parserIds, QString(), parent);
+        const auto picked = contrib::data::runImportDialog(parserIds, QString(), parent,
+                                                           m_accessor.get(workbench::Extensions::FileDialogService));
         if (!picked.accepted)
             return QVariant(false);
         QVariantMap args;

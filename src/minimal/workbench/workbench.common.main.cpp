@@ -18,6 +18,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/services/dialogs/common/dialogService.h"
+#include "workbench/services/dialogs/common/fileDialogService.h"
 #include "platform/environment/common/environment.h"
 #include "platform/log/common/logService.h"
 #include "platform/files/common/files.h"
@@ -102,6 +103,12 @@ void registerWorkbenchServices()
     registerSingleton(Extensions::DialogService, SyncDescriptor<dialogs::IDialogService>([](const ServicesAccessor &) {
                           return new dialogs::DialogService();
                       }));
+
+    // 对位基准 `IFileDialogService`：文件/文件夹选择对话框，与 IDialogService 同族。
+    // 原生弹窗由 Workbench 组合根注入渲染委托；headless 不注入走安全默认。
+    registerSingleton(Extensions::FileDialogService,
+                      SyncDescriptor<dialogs::IFileDialogService>(
+                          [](const ServicesAccessor &) { return new dialogs::FileDialogService(); }));
 
     // 对位基准 `registerSingleton(ITextModelService, TextModelResolverService, Delayed)`
     // （textModelResolverService.ts:275）：通用 resolver 归 minimal；领域 contrib 只经

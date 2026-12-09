@@ -16,6 +16,7 @@
 #include "workbench/browser/dialogs/qtDialogHandler.h"
 #include "workbench/browser/parts/notifications/notificationsCenter.h"
 #include "workbench/services/dialogs/common/dialogService.h"
+#include "workbench/services/dialogs/common/fileDialogService.h"
 // 工作台在装配期构造 ViewsService/EditorService：accessor 取三个视图注册表需要完整类型。
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -90,6 +91,7 @@
 #include <QDirIterator>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QPointer>
 #include <QMimeDatabase>
 #include <QRegularExpression>
 #include <QTextBlock>
@@ -107,6 +109,7 @@
 #include <QJsonValue>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStyle>
 #include <QResource>
 #include <QSaveFile>
@@ -278,6 +281,7 @@ void Workbench::startup()
     m_workspaceService = accessor.get(Extensions::WorkspaceService);
     m_notificationService = accessor.get(Extensions::NotificationService);
     m_dialogService = accessor.get(Extensions::DialogService);
+    m_fileDialogService = accessor.get(Extensions::FileDialogService);
     // 关闭生命周期：取服务并订阅 onWillShutdown → saveState（对位基准
     // onWillShutdown 里 flush storage/settings）。closeEvent 统一经 shutdown() 触发。
     m_lifecycleService = accessor.get(instantiation::kLifecycleService);
@@ -302,6 +306,95 @@ void Workbench::startup()
     // 订阅 DialogService.onWillShowDialog，把 model 的对话框弹成 QMessageBox/QInputDialog。
     if (auto *concreteDialogService = dynamic_cast<dialogs::DialogService *>(m_dialogService))
         m_dialogHandler = std::make_unique<QtDialogHandler>(concreteDialogService, this);
+
+    // 注入文件对话框原生渲染器（VSCode electron-main dialogMainService 的 C++ 承载）：
+    // IFileDialogService 只给契约，真实 QFileDialog 由本组合根注入；QPointer 捕获宿主窗口，
+    // 宿主销毁后自动置 null，委托无裸 this 捕获故无悬垂风险。
+    if (auto *fileDialogs = dynamic_cast<dialogs::FileDialogService *>(m_fileDialogService))
+    {
+        const QPointer<QWidget> host = this;
+        // Qt filter 串："名称 (*.ext1 *.ext2);;名称2 (*.ext3)"。
+        const auto qtFilterString = [](const std::optional<QList<dialogs::FileFilter>> &filters) {
+            QStringList out;
+            if (!filters)
+                return QString();
+            for (const auto &f : *filters)
+            {
+                QStringList patterns;
+                for (const auto &ext : f.extensions)
+                    patterns << (ext.startsWith(QStringLiteral("*")) ? ext : QStringLiteral("*") + ext);
+                out << (f.name + QStringLiteral(" (") + patterns.join(QLatin1Char(' ')) + QStringLiteral(")"));
+            }
+            return out.join(QStringLiteral(";;"));
+        };
+        const auto uriPath = [](const std::optional<foundation::URI> &uri) { return uri ? uri->path() : QString(); };
+
+        fileDialogs->setOpenHandler(
+            [host, qtFilterString, uriPath](const dialogs::IOpenDialogOptions &options) -> QList<foundation::URI> {
+                const QString title = options.title.value_or(options.canSelectFolders && !options.canSelectFiles
+                                                                 ? QStringLiteral("选择文件夹")
+                                                                 : QStringLiteral("选择文件"));
+                const QString startPath = uriPath(options.defaultUri);
+                const QString filter = qtFilterString(options.filters);
+                QList<foundation::URI> result;
+
+                if (options.canSelectFolders && !options.canSelectFiles)
+                {
+                    const QString dir = QFileDialog::getExistingDirectory(host.data(), title, startPath);
+                    if (!dir.isEmpty())
+                        result << foundation::URI::file(dir);
+                }
+                else if (options.canSelectMany)
+                {
+                    for (const auto &file : QFileDialog::getOpenFileNames(host.data(), title, startPath, filter))
+                        result << foundation::URI::file(file);
+                }
+                else
+                {
+                    const QString file = QFileDialog::getOpenFileName(host.data(), title, startPath, filter);
+                    if (!file.isEmpty())
+                        result << foundation::URI::file(file);
+                }
+                return result;
+            });
+
+        fileDialogs->setSaveHandler([host, qtFilterString, uriPath](
+                                        const dialogs::ISaveDialogOptions &options) -> std::optional<foundation::URI> {
+            const QString file =
+                QFileDialog::getSaveFileName(host.data(), options.title.value_or(QStringLiteral("保存文件")),
+                                             uriPath(options.defaultUri), qtFilterString(options.filters));
+            if (file.isEmpty())
+                return std::nullopt;
+            return foundation::URI::file(file);
+        });
+
+        fileDialogs->setSaveConfirmHandler(
+            [host](const QList<std::variant<QString, foundation::URI>> &names) -> dialogs::ConfirmResult {
+                QStringList lines;
+                for (const auto &n : names)
+                {
+                    if (std::holds_alternative<QString>(n))
+                        lines << std::get<QString>(n);
+                    else
+                        lines << std::get<foundation::URI>(n).path();
+                }
+                QMessageBox box(host.data());
+                box.setIcon(QMessageBox::Question);
+                box.setWindowTitle(QStringLiteral("保存更改"));
+                box.setText(QStringLiteral("以下文件有未保存的更改：\n%1").arg(lines.join(QLatin1Char('\n'))));
+                QPushButton *save = box.addButton(QStringLiteral("保存"), QMessageBox::AcceptRole);
+                box.addButton(QStringLiteral("不保存"), QMessageBox::DestructiveRole);
+                box.addButton(QStringLiteral("取消"), QMessageBox::RejectRole);
+                box.exec();
+                QAbstractButton *clicked = box.clickedButton();
+                if (clicked == save)
+                    return dialogs::ConfirmResult::SAVE;
+                // 取消按钮（RejectRole）→ CANCEL；不保存 → DONT_SAVE。
+                return clicked && box.buttonRole(clicked) == QMessageBox::RejectRole
+                           ? dialogs::ConfirmResult::CANCEL
+                           : dialogs::ConfirmResult::DONT_SAVE;
+            });
+    }
     // 命令服务先取：容器按创建逆序 dispose，扩展析构会 dispose 自己注册命令的 IDisposable
     // （HelloExtension::dispose -> m_commandRegistration->dispose()），必须早于命令服务销毁。
     m_commandService = dynamic_cast<commands::CommandService *>(accessor.get(Extensions::CommandService));

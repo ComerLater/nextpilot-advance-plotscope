@@ -25,12 +25,17 @@
 #include "platform/instantiation/common/instantiation.h"
 #include "base/common/lifecycle.h" // base::IDisposable（事件撤销句柄）
 #include "base/common/severity.h"
+#include "base/common/uri.h" // foundation::URI（IFileDialogService 契约族用）
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
+#include <variant>
+#include <QVariantMap>
 
 namespace nextpilot::plotscope::dialogs {
 
@@ -245,12 +250,111 @@ private:
     }
 };
 
+// ---- VSCode `IFileDialogService` 契约族（platform/dialogs/common/dialogs.ts，tag 1.148.0）----
+// 逐字对位基准 dialogs.ts 的 FileFilter / IPickAndOpenOptions / ISaveDialogOptions /
+// IOpenDialogOptions / IFileDialogService / ConfirmResult。基准把它与 IDialogService 放同一文件，
+// 由 electron-main 的 dialogMainService 提供原生弹窗；本仓同族归 dialogs 契约，
+// browser 组合根注入原生渲染器后弹 QFileDialog，headless 走安全默认。
+//
+// C++ 承载差异（合法例外；登记见 vscode-alignment.md §3.1）：
+//   - Promise<T> → 同步返回 T（模态对话框天然同步）；Promise<URI|undefined> → std::optional<URI>。
+//   - _serviceBrand: undefined → C++ 契约无此标记（本仓全部契约一致省略）。
+//   - ITelemetryData → QVariantMap（本仓无 telemetry 契约，仅 IPickAndOpenOptions 携带）。
+//   - ThemeIcon/ICustomDialogOptions 等本文件既有类型未因本契约新增；saveLabel/openLabel 的
+//     {withMnemonic,withoutMnemonic} 联合用 IDialogLabel 结构 + QString 二选一（variant 承载）。
+//   - URI 用本仓 1:1 的 foundation::URI（base/common/uri.h），非裸 QString。
+
+using foundation::URI;
+
+// 对位基准 dialogs.ts:210 FileFilter（原文字段顺序 extensions/name）。
+struct FileFilter
+{
+    QStringList extensions;
+    QString name;
+};
+
+// 对位基准 dialogs.ts:202 IPickAndOpenOptions。
+struct IPickAndOpenOptions
+{
+    bool forceNewWindow = false;
+    std::optional<URI> defaultUri;
+    QVariantMap telemetryExtraData; // 基准 ITelemetryData
+    QStringList availableFileSystems;
+    std::optional<QString> remoteAuthority; // 基准 string | null
+};
+
+// saveLabel/openLabel 的 {withMnemonic, withoutMnemonic} 形态（基准内联对象类型）。
+struct IDialogLabel
+{
+    QString withMnemonic;
+    QString withoutMnemonic;
+};
+
+// 对位基准 dialogs.ts:215 ISaveDialogOptions。
+struct ISaveDialogOptions
+{
+    std::optional<QString> title;
+    std::optional<URI> defaultUri;
+    std::optional<QList<FileFilter>> filters;
+    std::variant<QString, IDialogLabel> saveLabel;
+    QStringList availableFileSystems;
+};
+
+// 对位基准 dialogs.ts:245 IOpenDialogOptions。
+struct IOpenDialogOptions
+{
+    std::optional<QString> title;
+    std::optional<URI> defaultUri;
+    std::variant<QString, IDialogLabel> openLabel;
+    bool canSelectFiles = true;    // 基准 defaults to true
+    bool canSelectFolders = false; // 基准 defaults to false
+    bool canSelectMany = false;
+    std::optional<QList<FileFilter>> filters;
+    QStringList availableFileSystems;
+};
+
+// 对位基准 dialogs.ts:619 ConfirmResult（const enum → enum class，SAVE=0/DONT_SAVE=1/CANCEL=2）。
+enum class ConfirmResult
+{
+    SAVE,
+    DONT_SAVE,
+    CANCEL,
+};
+
+// 对位基准 dialogs.ts:544 IFileDialogService（完整 12 方法，Promise→同步返回）。
+class IFileDialogService
+{
+public:
+    virtual ~IFileDialogService() = default;
+
+    virtual URI defaultFilePath(const std::optional<QString> &schemeFilter = std::nullopt) = 0;
+    virtual URI defaultFolderPath(const std::optional<QString> &schemeFilter = std::nullopt) = 0;
+    virtual URI defaultWorkspacePath(const std::optional<QString> &schemeFilter = std::nullopt) = 0;
+
+    virtual void pickFileFolderAndOpen(const IPickAndOpenOptions &options) = 0;
+    virtual void pickFileAndOpen(const IPickAndOpenOptions &options) = 0;
+    virtual void pickFolderAndOpen(const IPickAndOpenOptions &options) = 0;
+    virtual void pickWorkspaceAndOpen(const IPickAndOpenOptions &options) = 0;
+
+    virtual std::optional<URI> pickFileToSave(const URI &defaultUri, const QStringList &availableFileSystems = {}) = 0;
+
+    virtual URI preferredHome(const std::optional<QString> &schemeFilter = std::nullopt) = 0;
+
+    virtual std::optional<URI> showSaveDialog(const ISaveDialogOptions &options) = 0;
+    virtual ConfirmResult showSaveConfirm(const QList<std::variant<QString, URI>> &fileNamesOrResources) = 0;
+    virtual QList<URI> showOpenDialog(const IOpenDialogOptions &options) = 0;
+};
+
 } // namespace nextpilot::plotscope::dialogs
 
 namespace nextpilot::plotscope::instantiation {
 template <> struct ServiceTypeTag<dialogs::IDialogService>
 {
     static QString value() { return QStringLiteral("dialogService"); }
+};
+template <> struct ServiceTypeTag<dialogs::IFileDialogService>
+{
+    static QString value() { return QStringLiteral("fileDialogService"); }
 };
 } // namespace nextpilot::plotscope::instantiation
 
@@ -259,5 +363,8 @@ namespace nextpilot::plotscope::workbench {
 namespace Extensions {
 constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::dialogs::IDialogService>
     DialogService{"dialogService"};
+// 对位基准 `export const IFileDialogService = createDecorator('fileDialogService')`。
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<::nextpilot::plotscope::dialogs::IFileDialogService>
+    FileDialogService{"fileDialogService"};
 } // namespace Extensions
 } // namespace nextpilot::plotscope::workbench

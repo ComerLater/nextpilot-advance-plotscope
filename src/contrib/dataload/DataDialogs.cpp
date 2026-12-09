@@ -1,12 +1,12 @@
 #include "DataDialogs.h"
 
 #include "ParserProviders.h"
+#include "platform/dialogs/common/dialogs.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -155,7 +155,8 @@ QJsonObject readSchemaFields(QWidget *host)
 
 } // namespace
 
-ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &initialPath, QWidget *parent)
+ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &initialPath, QWidget *parent,
+                                   dialogs::IFileDialogService *fileDialogs)
 {
     ImportDialogResult result;
     QDialog dlg(parent);
@@ -248,13 +249,24 @@ ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &
     };
 
     QObject::connect(browse, &QPushButton::clicked, &dlg, [&]() {
-        QString filter = QStringLiteral("数据文件 (");
-        QStringList pats;
-        for (const QString &id : parserIds)
-            for (const QString &ext : extensionsOf(id))
-                pats << QStringLiteral("*") + ext;
-        filter += pats.join(QLatin1Char(' ')) + QStringLiteral(");;所有文件 (*)");
-        const QString path = QFileDialog::getOpenFileName(&dlg, QStringLiteral("选择数据文件"), QString(), filter);
+        // 文件选择统一走 VSCode IFileDialogService 契约；原生 QFileDialog 渲染由组合根注入，
+        // headless 未注入时契约返回空（用户取消），dataload 不直接依赖 Qt 对话框。
+        QString path;
+        if (fileDialogs)
+        {
+            dialogs::IOpenDialogOptions options;
+            options.title = QStringLiteral("选择数据文件");
+            dialogs::FileFilter dataFilter;
+            for (const QString &id : parserIds)
+                for (const QString &ext : extensionsOf(id))
+                    dataFilter.extensions << ext;
+            dataFilter.name = QStringLiteral("数据文件");
+            dialogs::FileFilter allFilter{{QStringLiteral("*")}, QStringLiteral("所有文件")};
+            options.filters = QList<dialogs::FileFilter>{dataFilter, allFilter};
+            const QList<foundation::URI> picked = fileDialogs->showOpenDialog(options);
+            if (!picked.isEmpty())
+                path = picked.first().path();
+        }
         if (!path.isEmpty())
             setPath(path);
     });
@@ -277,7 +289,8 @@ ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &
     return result;
 }
 
-LiveConnectDialogResult runLiveConnectDialog(const QStringList &parserIds, QWidget *parent)
+LiveConnectDialogResult runLiveConnectDialog(const QStringList &parserIds, QWidget *parent,
+                                             dialogs::IFileDialogService *fileDialogs)
 {
     LiveConnectDialogResult result;
     QDialog dlg(parent);
@@ -390,15 +403,24 @@ LiveConnectDialogResult runLiveConnectDialog(const QStringList &parserIds, QWidg
     QObject::connect(device, &QLineEdit::textChanged, &dlg, refresh);
     QObject::connect(baud, &QComboBox::currentTextChanged, &dlg, refresh);
     QObject::connect(browseDev, &QPushButton::clicked, &dlg, [&]() {
-        const QString f = QFileDialog::getOpenFileName(&dlg, QStringLiteral("选择串口设备"));
-        if (!f.isEmpty())
-            device->setText(f);
+        if (!fileDialogs)
+            return;
+        dialogs::IOpenDialogOptions options;
+        options.title = QStringLiteral("选择串口设备");
+        const QList<foundation::URI> picked = fileDialogs->showOpenDialog(options);
+        if (!picked.isEmpty())
+            device->setText(picked.first().path());
     });
     QObject::connect(browseTpl, &QPushButton::clicked, &dlg, [&]() {
-        const QString f = QFileDialog::getOpenFileName(&dlg, QStringLiteral("选择协议模板"), QString(),
-                                                       QStringLiteral("协议模板 (*.json);;所有文件 (*)"));
-        if (!f.isEmpty())
-            tpl->setText(f);
+        if (!fileDialogs)
+            return;
+        dialogs::IOpenDialogOptions options;
+        options.title = QStringLiteral("选择协议模板");
+        options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.json")}, QStringLiteral("协议模板")},
+                                                     {{QStringLiteral("*")}, QStringLiteral("所有文件")}};
+        const QList<foundation::URI> picked = fileDialogs->showOpenDialog(options);
+        if (!picked.isEmpty())
+            tpl->setText(picked.first().path());
     });
 
     auto *btnRow = new QHBoxLayout();

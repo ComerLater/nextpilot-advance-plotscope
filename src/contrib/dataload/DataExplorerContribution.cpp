@@ -18,6 +18,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/storage/common/storage.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views.h"
@@ -37,7 +38,6 @@
 #include <QDrag>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QHeaderView>
@@ -140,6 +140,13 @@ IStorageService &workspaceStorage(const instantiation::ServicesAccessor &accesso
 notification::INotificationService *notifierFrom(const instantiation::ServicesAccessor &accessor)
 {
     return accessor.get(workbench::Extensions::NotificationService);
+}
+
+// 文件对话框走官方 IFileDialogService（VSCode IFileDialogService 对位）；未注册时返回 nullptr，
+// 视图/对话框内跳过文件选择（headless 安全默认，与 NoOp 通知同构）。
+dialogs::IFileDialogService *fileDialogsFrom(const instantiation::ServicesAccessor &accessor)
+{
+    return accessor.get(workbench::Extensions::FileDialogService);
 }
 
 QStringList readRecentFiles(IStorageService &storage)
@@ -927,7 +934,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
     {
         const QStringList parserIds =
             context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : parser::parserProviders::ids();
-        const auto picked = runLiveConnectDialog(parserIds, nullptr);
+        const auto picked = runLiveConnectDialog(parserIds, nullptr, fileDialogsFrom(accessor));
         if (!picked.accepted)
             return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
         url = picked.url;
@@ -1887,10 +1894,11 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     auto *editors = m_editors;
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     auto *notify = notifierFrom(accessor);
+    auto *fileDialogs = fileDialogsFrom(accessor);
     m_viewRegistration = m_providers->registerProvider(
         QString::fromLatin1(kViewId),
-        [editors, service, notify](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
-            return createDataSourceTree(editors, service, notify, parent);
+        [editors, service, notify, fileDialogs](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
+            return createDataSourceTree(editors, service, notify, fileDialogs, parent);
         },
         QString::fromLatin1(kOwner));
     if (!m_viewRegistration)
