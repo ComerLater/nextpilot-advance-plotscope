@@ -12,6 +12,13 @@
 //
 // 注册只发生在进程启动期（静态自注册；插件 dlopen 路径走 addPlugin），
 // 此后只读。进程一份的 provider 表是插件机制的必需形态（VSCode 亦如此）。
+//
+// 贡献契约（三条硬约束，新增 parser 不得违反）：
+//   1. 加新 parser 只新增自己的 TU + 末尾一行 PS_REGISTER_PARSER，不改任何现有代码；
+//   2. 任何模块/工具箱都能贡献 parser，无需向中心装配点登记；
+//   3. 宿主/装配层禁止 include 任何具体 parser 的头，只经本公共契约头按 id/后缀/首行取用。
+// 因此本注册点刻意保持"公共头 + 模块自注册宏"形态：改回 Service/Registry 契约类、
+// 或改成集中装配函数逐个 include 具体 parser，都会同时破坏上述三条。
 
 #include "ps_parser_spi.h"
 
