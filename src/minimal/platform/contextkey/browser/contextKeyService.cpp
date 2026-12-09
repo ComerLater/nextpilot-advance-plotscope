@@ -70,10 +70,19 @@ ContextKeyExpr ContextKeyService::compileCached(const QString &source, QString *
 {
     const auto it = m_whenCache.constFind(source);
     if (it != m_whenCache.constEnd())
-        return it.value();
-    const ContextKeyExpr compiled = ContextKeyExpr::compile(source, error);
-    m_whenCache.insert(source, compiled);
+    {
+        // 缓存命中也要回填诊断：非法 when 串首次编译后 diagnostics 只能拿一次，
+        // 若第二次求值时调用方传了 error，必须拿到同一份错误文本。
+        if (error)
+            *error = it.value().error;
+        return it.value().expr;
+    }
+    QString compileError;
+    const ContextKeyExpr compiled = ContextKeyExpr::compile(source, &compileError);
+    m_whenCache.insert(source, WhenEntry{compiled, compileError});
     ++m_parseCount;
+    if (error)
+        *error = compileError;
     return compiled;
 }
 

@@ -195,6 +195,20 @@ static void testCache()
     QString error;
     CHECK(keys.whenExpr(QStringLiteral("document.kind == \"script\""), &error).isValid());
     CHECK(keys.whenParseCount() == before + 1);
+
+    // 诊断可追溯性：非法 when 串缓存命中时 error 仍须回填，且只解析一次。
+    const QString broken = QStringLiteral("selection.kind ==");
+    QString firstError;
+    const ContextKeyExpr bad1 = keys.whenExpr(broken, &firstError);
+    CHECK(!bad1.isValid());
+    CHECK(!firstError.isEmpty());
+    const quint64 brokenParsed = keys.whenParseCount();
+    QString secondError;
+    const ContextKeyExpr bad2 = keys.whenExpr(broken, &secondError);
+    CHECK(!bad2.isValid());
+    CHECK(secondError == firstError); // 命中缓存仍拿到同一份诊断
+    CHECK(!secondError.isEmpty());
+    CHECK(keys.whenParseCount() == brokenParsed); // 未重复解析
 }
 
 static void testKeybindings()

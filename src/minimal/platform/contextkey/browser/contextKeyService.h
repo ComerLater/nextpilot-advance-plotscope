@@ -53,10 +53,18 @@ public:
 private:
     ContextKeyExpr compileCached(const QString &source, QString *error);
 
+    // when 编译记录：表达式 + 首次编译的诊断文本。缓存命中时也要回填 error，
+    // 否则非法 when 串第二次求值会丢失诊断（诊断可追溯性契约）。
+    struct WhenEntry
+    {
+        ContextKeyExpr expr;
+        QString error;
+    };
+
     QHash<QString, QVariant> m_layers[3];
     QHash<QString, QVariant> m_overlay;
     const ContextKeyService *m_parent = nullptr;
-    QHash<QString, ContextKeyExpr> m_whenCache;
+    QHash<QString, WhenEntry> m_whenCache;
     quint64 m_parseCount = 0;
 };
 
