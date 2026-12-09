@@ -1065,8 +1065,7 @@ TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
     QString err;
     const QString path = QDir::tempPath() + QStringLiteral("/ps_rec_scope_test.raw");
     QFile::remove(path);
-    int id =
-        recorders.start(QStringLiteral("raw"), QStringLiteral("file"), path, QStringLiteral("/data"), &err, 42);
+    int id = recorders.start(QStringLiteral("raw"), QStringLiteral("file"), path, QStringLiteral("/data"), &err, 42);
     REQUIRE(id >= 0);
     const auto rows = recorders.list();
     REQUIRE(rows.size() == 1);
@@ -1277,13 +1276,13 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
     // TCP 监听模式：建源成功，mode=listen，连接存在。
     QString err, mode;
     const int sid = service->orchestrator().connectTcp(QStringLiteral("0.0.0.0"), 0, QStringList{QStringLiteral("csv")},
-                                               QString(), &err, &mode);
+                                                       QString(), &err, &mode);
     // 端口 0 被显式拒绝（与老 connectTcp 口径一致：端口必须有效）。
     CHECK(sid < 0);
     CHECK_FALSE(err.isEmpty());
 
-    const int sid2 = service->orchestrator().connectTcp(QStringLiteral("0.0.0.0"), 45678, QStringList{QStringLiteral("csv")},
-                                                QString(), &err, &mode);
+    const int sid2 = service->orchestrator().connectTcp(QStringLiteral("0.0.0.0"), 45678,
+                                                        QStringList{QStringLiteral("csv")}, QString(), &err, &mode);
     CHECK(sid2 >= 0);
     CHECK(mode == QStringLiteral("listen"));
     CHECK(service->orchestrator().connection(sid2) != nullptr);
@@ -1292,7 +1291,7 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
 
     // 串口：非法波特率拒绝（不依赖真实设备）。
     const int sid3 = service->orchestrator().connectSerial(QStringLiteral("/dev/null"), 12345,
-                                                   QStringList{QStringLiteral("csv")}, QString(), &err);
+                                                           QStringList{QStringLiteral("csv")}, QString(), &err);
     CHECK(sid3 < 0);
     CHECK_FALSE(err.isEmpty());
 
