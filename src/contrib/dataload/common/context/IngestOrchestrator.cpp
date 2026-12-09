@@ -754,9 +754,7 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
             *err = QStringLiteral("打开串口失败: %1").arg(device);
         return -1;
     }
-    struct termios tio
-    {
-    };
+    struct termios tio{};
     if (::tcgetattr(fd, &tio) == 0)
     {
         ::cfmakeraw(&tio);
