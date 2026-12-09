@@ -31,7 +31,11 @@ elseif(MSVC)
     if(CMAKE_C_COMPILER_LAUNCHER MATCHES "sccache" OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
         message(STATUS "[reproducible] sccache 启动器下跳过 /pathmap（sccache 不认该参数）")
     else()
+        # /pathmap 与 /experimental:deterministic 是绑定的一对：只给 /pathmap 时 cl 报
+        # warning D9007（"需要 /experimental:deterministic，选项被忽略"），映射实际不
+        # 生效——Windows 本机全量编译会刷出上千条 D9007，且产物里仍是绝对路径。
         add_compile_options(
+            "/experimental:deterministic"
             "/pathmap:${CMAKE_SOURCE_DIR}=."
             "/pathmap:${CMAKE_BINARY_DIR}=build")
     endif()
