@@ -313,7 +313,7 @@ struct IOpenDialogOptions
     QStringList availableFileSystems;
 };
 
-// 对位基准 dialogs.ts:619 ConfirmResult（const enum → enum class，SAVE=0/DONT_SAVE=1/CANCEL=2）。
+// 对位基准 dialogs.ts:617 ConfirmResult（const enum → enum class，SAVE=0/DONT_SAVE=1/CANCEL=2）。
 enum class ConfirmResult
 {
     SAVE,
