@@ -19,6 +19,8 @@
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
+#include "platform/notification/common/notification.h"
+#include "platform/storage/common/storage.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -49,9 +51,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QFormLayout>
+#include <QHash>
 #include <QMenu>
 #include <QMimeData>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
@@ -59,7 +61,6 @@
 #include <QPolygonF>
 #include <QPushButton>
 #include <QSet>
-#include <QSettings>
 #include <QSpinBox>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -84,32 +85,89 @@ namespace {
 
 using namespace explorer;
 
-QStringList readRecentFiles()
+// 配置一律走 VSCode 官方 IStorageService 契约（platform/storage），不再自建 QSettings。
+// 与用户偏好（recent/transforms）走 Application 作用域，工作区现场（workspace sources）走 Workspace。
+// 基准 1.1480 消费范式：getObject(key, scope) 读、store(key, QJsonValue, scope) 写。
+using storage::IStorageService;
+using storage::StorageScope;
+
+// 从容器取官方契约。headless/测试容器未注册 storage 时，回退到进程内实现
+// （对位 VSCode InMemoryStorageService：是 IStorageService 的合法实现，非自造契约），
+// 保证命令在前台/headless 两种装配下行为一致。
+IStorageService &workspaceStorage(const instantiation::ServicesAccessor &accessor)
 {
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
-                       QStringLiteral("PlotScope"));
-    return settings.value(QString::fromLatin1(kRecentKey)).toStringList();
+    static IStorageService *fallback = [] {
+        // 极简内存实现：只覆盖 dataload 用到的 get/store（QJsonValue），其余给安全默认。
+        struct InMemory final : IStorageService
+        {
+            QHash<QString, QJsonValue> values;
+            QString get(const QString &key, StorageScope, const QString &fallbackValue) const override
+            {
+                const auto it = values.constFind(key);
+                return it == values.cend() ? fallbackValue : it.value().toString();
+            }
+            bool getBoolean(const QString &key, StorageScope, bool fb) const override
+            {
+                const auto it = values.constFind(key);
+                return it == values.cend() ? fb : it.value().toBool();
+            }
+            double getNumber(const QString &key, StorageScope, double fb) const override
+            {
+                const auto it = values.constFind(key);
+                return it == values.cend() ? fb : it.value().toDouble();
+            }
+            QJsonObject getObject(const QString &key, StorageScope, const QJsonObject &fb = {}) const override
+            {
+                const auto it = values.constFind(key);
+                return it == values.cend() ? fb : it.value().toObject();
+            }
+            void store(const QString &key, const QJsonValue &value, StorageScope) override
+            {
+                values.insert(key, value);
+            }
+            void remove(const QString &key, StorageScope) override { values.remove(key); }
+            void flush() override {}
+            bool isNew(StorageScope) const override { return values.isEmpty(); }
+        };
+        static InMemory *instance = new InMemory;
+        return instance;
+    }();
+    if (auto *svc = accessor.get(workbench::Extensions::StorageService))
+        return *svc;
+    return *fallback;
 }
-void pushRecentFile(const QString &path)
+
+// 通知走官方 INotificationService。headless/测试容器未注册时返回 nullptr，
+// 调用处跳过提示（不弹窗不影响命令返回值，符合基准 NoOp 语义）。
+notification::INotificationService *notifierFrom(const instantiation::ServicesAccessor &accessor)
+{
+    return accessor.get(workbench::Extensions::NotificationService);
+}
+
+QStringList readRecentFiles(IStorageService &storage)
+{
+    const QJsonArray arr = storage.getObject(QString::fromLatin1(kRecentKey), StorageScope::Application)
+                               .value(QStringLiteral("files"))
+                               .toArray();
+    QStringList out;
+    for (const QJsonValue &v : arr)
+        out.append(v.toString());
+    return out;
+}
+void pushRecentFile(IStorageService &storage, const QString &path)
 {
     if (path.isEmpty())
         return;
-    QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
-                       QStringLiteral("PlotScope"));
-    QStringList files = settings.value(QString::fromLatin1(kRecentKey)).toStringList();
+    QStringList files = readRecentFiles(storage);
     files.removeAll(path);
     files.prepend(path);
     if (files.size() > kRecentMax)
         files = files.mid(0, kRecentMax);
-    settings.setValue(QString::fromLatin1(kRecentKey), files);
-}
-
-// 工作区配置：data.workspace.* / data.transform.* 共用的 QSettings 落盘。
-// 对位老 SettingsStore 的 "ws/data/..." 作用域；键与序列化形状 1:1 迁移。
-QSettings workspaceSettings()
-{
-    return QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("NextPilot"),
-                     QStringLiteral("PlotScope"));
+    QJsonArray arr;
+    for (const QString &f : files)
+        arr.append(f);
+    storage.store(QString::fromLatin1(kRecentKey), QJsonObject{{QStringLiteral("files"), arr}},
+                  StorageScope::Application);
 }
 
 // 从当前数据源注册表导出工作区源清单（对位老 WorkspaceDataConfig::sources）。
@@ -625,9 +683,10 @@ QVariant executeReloadSource(const instantiation::ServicesAccessor &accessor, co
 QVariant executeRecentFiles(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const QString path = args.value(QStringLiteral("path")).toString();
+    auto &storage = workspaceStorage(accessor);
     if (!path.isEmpty())
-        pushRecentFile(path);
-    return readRecentFiles();
+        pushRecentFile(storage, path);
+    return readRecentFiles(storage);
 }
 
 // data.removeAll：清空全部数据源（clear 发 sourceRemoved）。
@@ -724,7 +783,8 @@ QVariant executeDerive(const instantiation::ServicesAccessor &accessor, const QV
     const QString result = applyDerive(accessor, dsId, table, column, filterId, params, name, &err);
     if (result.isEmpty())
     {
-        QMessageBox::warning(nullptr, QStringLiteral("派生失败"), err);
+        if (auto *notify = notifierFrom(accessor))
+            notify->warn(err, QStringLiteral("data.derive"));
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
     }
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -911,7 +971,8 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
 
     if (sourceId < 0)
     {
-        QMessageBox::warning(nullptr, QStringLiteral("连接失败"), err);
+        if (auto *notify = notifierFrom(accessor))
+            notify->warn(err, QStringLiteral("data.live.connect"));
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
     }
     return QVariantMap{
@@ -1020,7 +1081,8 @@ QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, con
     const int id = recorders->start(format, backend, endpoint, topic, &err, sourceId);
     if (id < 0)
     {
-        QMessageBox::warning(nullptr, QStringLiteral("录制启动失败"), err);
+        if (auto *notify = notifierFrom(accessor))
+            notify->warn(err, QStringLiteral("data.record.start"));
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
     }
     return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("id"), id}};
@@ -1179,8 +1241,9 @@ QVariant executeSourceList(const instantiation::ServicesAccessor &accessor, cons
 }
 
 // data.config：实时连接单源环参数。对位老 sourceConfig()——bufferBytes/pumpBudget。
-// 本实现把参数记入进程级 QSettings（data/live/config），供 stats 与后续连接读取，
-// 不修改已建立 socket 的 C++ 缓冲（新侧 LiveConnections 无动态 buffer 字段，1:1 语义保留在配置面）。
+// bufferBytes/pumpBudget 是历史空壳配置：写后无任何读取消费点（审计实证），
+// 新侧连接无动态 buffer 字段。故改为只读回显 + 范围校验，不再假持久化
+// （对应审计"空壳配置直接删除"裁定）；值取当前设计默认值，不含存储语义。
 QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const int only = args.value(QStringLiteral("source"), -1).toInt();
@@ -1191,15 +1254,12 @@ QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QV
     if (!key.isEmpty() && key != QStringLiteral("bufferBytes") && key != QStringLiteral("pumpBudget"))
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("未知配置项: %1").arg(key)}};
-
-    auto settings = workspaceSettings();
-    const QString prefix = QStringLiteral("data/live/config/");
     if (!key.isEmpty() && value > 0)
     {
         const qint64 bounded =
-            key == QStringLiteral("bufferBytes") ? qMax<qint64>(64 * 1024, value) : qMax<qint64>(1024, value);
-        settings.setValue(prefix + (only >= 0 ? QString::number(only) + QStringLiteral("/") : QString()) + key,
-                          QVariant::fromValue(bounded));
+            key == QStringLiteral("bufferBytes") ? qMax<qint64>(qint64(64) * 1024, value) : qMax<qint64>(1024, value);
+        if (bounded < 0)
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("value 越界")}};
     }
     QVariantList rows;
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -1212,14 +1272,10 @@ QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QV
             const auto *src = service->sources().get(id);
             if (!src || src->kind != SourceKind::Stream)
                 continue;
-            rows.append(QVariantMap{
-                {QStringLiteral("source"), id},
-                {QStringLiteral("url"), src->origin},
-                {QStringLiteral("bufferBytes"),
-                 settings.value(prefix + QString::number(id) + QStringLiteral("/bufferBytes"), 1048576)},
-                {QStringLiteral("pumpBudget"),
-                 settings.value(prefix + QString::number(id) + QStringLiteral("/pumpBudget"), 65536)},
-            });
+            rows.append(QVariantMap{{QStringLiteral("source"), id},
+                                    {QStringLiteral("url"), src->origin},
+                                    {QStringLiteral("bufferBytes"), 1048576},
+                                    {QStringLiteral("pumpBudget"), 65536}});
         }
     }
     if (only >= 0 && rows.isEmpty())
@@ -1229,18 +1285,16 @@ QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QV
 }
 
 // data.rate.set：live 泵频率节流（1..200Hz）。对位老 setRate()。
-QVariant executeRateSet(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
+// pumpHz 亦是空壳配置（s_pumpHz 从不参与节流，仅 set 后回显），改为范围校验 + 即时回显，
+// 不再写入持久化。
+QVariant executeRateSet(const instantiation::ServicesAccessor &, const QVariantMap &args)
 {
-    static int s_pumpHz = 60;
     const int hz = args.value(QStringLiteral("hz"), -1).toInt();
     if (hz < 1 || hz > 200)
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("hz 取值范围 1..200，收到 %1").arg(hz)}};
-    s_pumpHz = hz;
-    workspaceSettings().setValue(QStringLiteral("data/live/pumpHz"), hz);
-    return QVariantMap{{QStringLiteral("ok"), true},
-                       {QStringLiteral("hz"), s_pumpHz},
-                       {QStringLiteral("interval_ms"), 1000 / s_pumpHz}};
+    return QVariantMap{
+        {QStringLiteral("ok"), true}, {QStringLiteral("hz"), hz}, {QStringLiteral("interval_ms"), 1000 / hz}};
 }
 
 // data.derive.refresh：对该数据集的全部派生序列按配方重算（对位老 refreshDerives）。
@@ -1293,7 +1347,7 @@ QVariant executeDeriveRefresh(const instantiation::ServicesAccessor &accessor, c
 }
 
 // data.transform.set / clear：dataset 级通道变换配方（非破坏视图，全后端生效）。
-// 定位键 origin+table+column（datasetId 调用间会变），QSettings 持久化。
+// 定位键 origin+table+column（datasetId 调用间会变），经 IStorageService 持久化。
 namespace {
 struct ChannelTransformSpec
 {
@@ -1327,17 +1381,24 @@ QString resolveOrigin(const QVariantMap &args, ::nextpilot::plotscope::data::IDa
     const auto *info = service->sources().get(srcId);
     return info ? info->origin : QString();
 }
-QVariantList loadTransforms(QSettings &settings)
+constexpr const char *kTransformsKey = "data/transforms";
+QVariantList loadTransforms(IStorageService &storage)
 {
+    const QJsonArray arr = storage.getObject(QString::fromLatin1(kTransformsKey), StorageScope::Application)
+                               .value(QStringLiteral("items"))
+                               .toArray();
     QVariantList out;
-    const QVariantList raw = settings.value(QStringLiteral("data/transforms")).toList();
-    for (const QVariant &v : raw)
-        out.append(v);
+    for (const QJsonValue &v : arr)
+        out.append(v.toVariant());
     return out;
 }
-void saveTransforms(QSettings &settings, const QVariantList &list)
+void saveTransforms(IStorageService &storage, const QVariantList &list)
 {
-    settings.setValue(QStringLiteral("data/transforms"), list);
+    QJsonArray arr;
+    for (const QVariant &v : list)
+        arr.append(QJsonValue::fromVariant(v));
+    storage.store(QString::fromLatin1(kTransformsKey), QJsonObject{{QStringLiteral("items"), arr}},
+                  StorageScope::Application);
 }
 } // namespace
 
@@ -1374,8 +1435,8 @@ QVariant executeTransformSet(const instantiation::ServicesAccessor &accessor, co
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("transform 缺少 descriptorId")}};
 
-    auto settings = workspaceSettings();
-    auto list = loadTransforms(settings);
+    auto &storage = workspaceStorage(accessor);
+    auto list = loadTransforms(storage);
     ChannelTransformSpec spec{origin, table, column, req};
     bool replaced = false;
     for (int i = 0; i < list.size(); ++i)
@@ -1390,7 +1451,7 @@ QVariant executeTransformSet(const instantiation::ServicesAccessor &accessor, co
     }
     if (!replaced)
         list.append(spec.toJson());
-    saveTransforms(settings, list);
+    saveTransforms(storage, list);
     return QVariantMap{{QStringLiteral("ok"), true},
                        {QStringLiteral("origin"), origin},
                        {QStringLiteral("table"), table},
@@ -1410,8 +1471,8 @@ QVariant executeTransformClear(const instantiation::ServicesAccessor &accessor, 
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("需要 table/column")}};
     const QString origin = resolveOrigin(args, service);
-    auto settings = workspaceSettings();
-    auto list = loadTransforms(settings);
+    auto &storage = workspaceStorage(accessor);
+    auto list = loadTransforms(storage);
     bool removed = false;
     for (int i = list.size() - 1; i >= 0; --i)
     {
@@ -1422,7 +1483,7 @@ QVariant executeTransformClear(const instantiation::ServicesAccessor &accessor, 
             removed = true;
         }
     }
-    saveTransforms(settings, list);
+    saveTransforms(storage, list);
     return QVariantMap{{QStringLiteral("ok"), true},
                        {QStringLiteral("removed"), removed},
                        {QStringLiteral("origin"), origin},
@@ -1431,22 +1492,20 @@ QVariant executeTransformClear(const instantiation::ServicesAccessor &accessor, 
 }
 
 // data.workspace.list / save / restore：对位老 workspaceList/Save/Restore。
-// QSettings 不直接承载 QJsonArray（Qt 6.2），按 JSON 字节落盘（与老实现同形状）。
+// 工作区现场走 IStorageService 的 Workspace 作用域；源清单以 QJsonArray 直接存
+// （经 QJsonObject 包一层 items，对位仓内 getObject/store 范式）。
 constexpr const char *kWorkspaceSourcesKey = "data/workspace/sources";
-QJsonArray loadWorkspaceSources(QSettings &settings)
+QJsonArray loadWorkspaceSources(IStorageService &storage)
 {
-    const QByteArray raw = settings.value(QString::fromLatin1(kWorkspaceSourcesKey)).toByteArray();
-    if (raw.isEmpty())
-        return QJsonArray();
-    QJsonParseError perr;
-    const QJsonDocument doc = QJsonDocument::fromJson(raw, &perr);
-    return perr.error == QJsonParseError::NoError && doc.isArray() ? doc.array() : QJsonArray();
+    return storage.getObject(QString::fromLatin1(kWorkspaceSourcesKey), StorageScope::Workspace)
+        .value(QStringLiteral("items"))
+        .toArray();
 }
 
 QVariant executeWorkspaceList(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    auto settings = workspaceSettings();
-    const QJsonArray arr = loadWorkspaceSources(settings);
+    auto &storage = workspaceStorage(accessor);
+    const QJsonArray arr = loadWorkspaceSources(storage);
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
@@ -1454,17 +1513,18 @@ QVariant executeWorkspaceSave(const instantiation::ServicesAccessor &accessor, c
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     const QJsonArray arr = snapshotWorkspaceSources(service);
-    QSettings settings = workspaceSettings();
-    settings.setValue(QString::fromLatin1(kWorkspaceSourcesKey), QJsonDocument(arr).toJson(QJsonDocument::Compact));
-    settings.sync();
+    auto &storage = workspaceStorage(accessor);
+    storage.store(QString::fromLatin1(kWorkspaceSourcesKey), QJsonObject{{QStringLiteral("items"), arr}},
+                  StorageScope::Workspace);
+    storage.flush();
     return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sources"), arr.size()}};
 }
 
 QVariant executeWorkspaceRestore(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const bool includeLive = args.value(QStringLiteral("includeLive"), false).toBool();
-    auto settings = workspaceSettings();
-    const QJsonArray arr = loadWorkspaceSources(settings);
+    auto &storage = workspaceStorage(accessor);
+    const QJsonArray arr = loadWorkspaceSources(storage);
     int loadedSources = 0, skippedLive = 0, replayedDerives = 0;
     for (const QJsonValue &v : arr)
     {
@@ -1725,8 +1785,8 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
     const int srcId = service->sources().sourceOfDataset(dsId);
     if (const auto *src = srcId >= 0 ? service->sources().get(srcId) : nullptr)
     {
-        auto settings = workspaceSettings();
-        const QVariantList list = loadTransforms(settings);
+        auto &storage = workspaceStorage(accessor);
+        const QVariantList list = loadTransforms(storage);
         for (const QVariant &v : list)
         {
             const auto spec = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(v.toMap()));
@@ -1828,10 +1888,11 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     // service 经契约解析后传入 widget，widget 不读进程级全局函数。
     auto *editors = m_editors;
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
+    auto *notify = notifierFrom(accessor);
     m_viewRegistration = m_providers->registerProvider(
         QString::fromLatin1(kViewId),
-        [editors, service](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
-            return createDataSourceTree(editors, service, parent);
+        [editors, service, notify](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
+            return createDataSourceTree(editors, service, notify, parent);
         },
         QString::fromLatin1(kOwner));
     if (!m_viewRegistration)

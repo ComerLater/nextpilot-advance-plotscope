@@ -19,6 +19,9 @@ class ICommandService;
 namespace data {
 class IDataService;
 }
+namespace notification {
+class INotificationService;
+}
 namespace workbench {
 class ViewsRegistry;
 class ViewProviderService;
@@ -33,7 +36,8 @@ namespace nextpilot::plotscope::contrib::data {
 // editors 可为 nullptr（仅双击降级开表时用到）；parent 为停靠宿主。
 // service 由调用方经契约解析后传入 widgets，widget 不读进程级全局函数。
 QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors,
-                              nextpilot::plotscope::data::IDataService *service, QWidget *parent);
+                              nextpilot::plotscope::data::IDataService *service,
+                              nextpilot::plotscope::notification::INotificationService *notify, QWidget *parent);
 
 class DataExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                        public nextpilot::plotscope::base::IDisposable

@@ -16,6 +16,7 @@
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
+#include "platform/notification/common/notification.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/extensions/common/extensionContributions.h"
@@ -48,7 +49,6 @@
 #include <QList>
 #include <QMenu>
 #include <QMimeData>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QObject>
 #include <QPainter>
@@ -306,8 +306,8 @@ class DataSourceTreeWidget : public QWidget
 {
 public:
     DataSourceTreeWidget(workbench::IEditorService *editors, ::nextpilot::plotscope::data::IDataService *service,
-                         QWidget *parent)
-        : QWidget(parent), m_editors(editors), m_service(service), m_tree(nullptr), m_filter(nullptr),
+                         notification::INotificationService *notify, QWidget *parent)
+        : QWidget(parent), m_editors(editors), m_service(service), m_notify(notify), m_tree(nullptr), m_filter(nullptr),
           m_srcCount(nullptr), m_empty(nullptr)
     {
         auto *lay = new QVBoxLayout(this);
@@ -822,7 +822,8 @@ private:
         const QStringList files = executeCommandValue(kCmdRecent).toStringList();
         if (files.isEmpty())
         {
-            QMessageBox::information(this, QStringLiteral("最近文件"), QStringLiteral("暂无最近文件"));
+            if (m_notify)
+                m_notify->info(QStringLiteral("暂无最近文件"), QStringLiteral("data.recent"));
             return;
         }
         QMenu menu(this);
@@ -907,7 +908,7 @@ private:
             }
             else if (chosen == infoAct)
             {
-                // 1:1 复刻老属性面板 Source provider：完整属性表对话框（对位原 QMessageBox 简版）。
+                // 1:1 复刻老属性面板 Source provider：完整属性表对话框（替换原模态简版提示）。
                 QVariantMap propArgs = args;
                 propArgs.insert(QStringLiteral("nodeKind"), QStringLiteral("source"));
                 propArgs.insert(QStringLiteral("interactive"), true);
@@ -962,15 +963,18 @@ private:
                         expArgs.insert(QStringLiteral("format"), xlsx ? QStringLiteral("xlsx") : QStringLiteral("csv"));
                         expArgs.insert(QStringLiteral("path"), target);
                         const QVariantMap result = executeCommandValue(kCmdExportSnapshot, expArgs).toMap();
-                        if (!result.value(QStringLiteral("ok"), false).toBool())
-                            QMessageBox::warning(this, QStringLiteral("导出失败"),
-                                                 result.value(QStringLiteral("error")).toString());
-                        else
-                            QMessageBox::information(this, QStringLiteral("导出完成"),
-                                                     QStringLiteral("%1 张表 · %2 行 → %3")
-                                                         .arg(result.value(QStringLiteral("table_count")).toInt())
-                                                         .arg(result.value(QStringLiteral("rows")).toLongLong())
-                                                         .arg(target));
+                        if (m_notify)
+                        {
+                            if (!result.value(QStringLiteral("ok"), false).toBool())
+                                m_notify->warn(result.value(QStringLiteral("error")).toString(),
+                                               QStringLiteral("data.export"));
+                            else
+                                m_notify->info(QStringLiteral("%1 张表 · %2 行 → %3")
+                                                   .arg(result.value(QStringLiteral("table_count")).toInt())
+                                                   .arg(result.value(QStringLiteral("rows")).toLongLong())
+                                                   .arg(target),
+                                               QStringLiteral("data.export"));
+                        }
                     }
                 }
             }
@@ -1000,9 +1004,8 @@ private:
                     alignArgs.insert(QStringLiteral("mode"), QStringLiteral("reset"));
                 alignArgs.insert(QStringLiteral("source"), sid.toInt());
                 const QVariantMap r = executeCommandValue(kCmdTimeAlign, alignArgs).toMap();
-                if (!r.value(QStringLiteral("ok"), false).toBool())
-                    QMessageBox::information(this, QStringLiteral("时间对齐"),
-                                             r.value(QStringLiteral("error")).toString());
+                if (m_notify && !r.value(QStringLiteral("ok"), false).toBool())
+                    m_notify->info(r.value(QStringLiteral("error")).toString(), QStringLiteral("data.timeAlign"));
             }
             else if (chosen == recordStart)
             {
@@ -1034,9 +1037,9 @@ private:
                 args.insert(QStringLiteral("dataset"), item->data(0, kRoleDatasetId));
                 args.insert(QStringLiteral("table"), item->data(0, kRoleTable));
                 const QVariant r = executeCommandValue(kCmdExpandColumns, args);
-                if (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool())
-                    QMessageBox::information(this, QStringLiteral("展开数据列"),
-                                             QStringLiteral("画布未就绪或该表没有可画的数值列。"));
+                if (m_notify && (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool()))
+                    m_notify->info(QStringLiteral("画布未就绪或该表没有可画的数值列。"),
+                                   QStringLiteral("data.expandColumns"));
             }
             return;
         }
@@ -1111,9 +1114,9 @@ private:
                 QVariantMap args = baseArgs();
                 const char *cmd = chosen == overlayAct ? kCmdOverlaySame : kCmdCompareSame;
                 const QVariant r = executeCommandValue(cmd, args);
-                if (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool())
-                    QMessageBox::information(this, QStringLiteral("同名通道"),
-                                             QStringLiteral("画布未就绪，或没有其它源的同名通道可比。"));
+                if (m_notify && (r.isNull() || !r.toMap().value(QStringLiteral("ok"), true).toBool()))
+                    m_notify->info(QStringLiteral("画布未就绪，或没有其它源的同名通道可比。"),
+                                   QStringLiteral("data.compareSame"));
                 return;
             }
             // 内置配方：直接带默认参数下发 data.derive。
@@ -1275,6 +1278,7 @@ private:
 
     workbench::IEditorService *m_editors = nullptr;
     ::nextpilot::plotscope::data::IDataService *m_service = nullptr;
+    notification::INotificationService *m_notify = nullptr;
     ChannelTreeWidget *m_tree = nullptr;
     QLineEdit *m_filter = nullptr;
     QLabel *m_srcCount = nullptr;
@@ -1336,9 +1340,9 @@ nextpilot::plotscope::workbench::IExtensionContributions declaredViews()
 }
 
 QWidget *createDataSourceTree(workbench::IEditorService *editors, ::nextpilot::plotscope::data::IDataService *service,
-                              QWidget *parent)
+                              notification::INotificationService *notify, QWidget *parent)
 {
-    return new DataSourceTreeWidget(editors, service, parent);
+    return new DataSourceTreeWidget(editors, service, notify, parent);
 }
 
 } // namespace nextpilot::plotscope::contrib::data

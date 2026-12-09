@@ -357,7 +357,7 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
     REQUIRE(sourceId >= 0);
 
     // 真实构造数据源树（editors 可空：本用例不双击开表）。
-    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr));
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr, nullptr));
     REQUIRE(tree != nullptr);
     auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
     REQUIRE(view != nullptr);
@@ -402,7 +402,7 @@ TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
     data::DataService service;
     data::setDataService(&service);
 
-    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr));
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr, nullptr));
     REQUIRE(tree != nullptr);
     auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
     auto *empty = tree->findChild<QWidget *>(QStringLiteral("dataEmptyState"));

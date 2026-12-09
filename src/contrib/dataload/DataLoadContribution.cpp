@@ -149,7 +149,7 @@ void DataLoadContribution::registerCommands()
         const int id = progressService->withProgress<int>(progressOpts, task);
         if (id != dataset::kInvalidDataset && m_commands)
         {
-            // 加载成功记入最近文件（data.recent 命令读写同一处，不复制 QSettings key）。
+            // 加载成功记入最近文件（data.recent 命令读写同一处，不复制 storage key）。
             QVariantMap recentArgs;
             recentArgs.insert(QStringLiteral("path"), path);
             m_commands->executeCommand(QString::fromLatin1(kCmdRecent), recentArgs);
