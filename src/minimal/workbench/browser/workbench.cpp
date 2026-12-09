@@ -991,8 +991,9 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
                             : part == Parts::AuxiliaryBar ? "辅助栏"
                                                           : nullptr;
         if (label)
+            // label 是 UTF-8 中文字面量：fromLatin1 会出乱码，必须 fromUtf8。
             m_parts.statusbar->showMessage(QStringLiteral("%1已%2").arg(
-                QString::fromLatin1(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
+                QString::fromUtf8(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
     }
     return isVisible(part) != before;
 }
@@ -1555,7 +1556,9 @@ QList<CommandPalette::Item> Workbench::buildQuickItems() const
             CommandPalette::Item item;
             item.id = QStringLiteral("quick.panel.%1.%2").arg(regionKey, QString::number(i));
             item.title = titles.at(i);
-            item.category = QString::fromLatin1(entry.category);
+            // category 是 UTF-8 中文字面量（"左栏面板"等）：必须 fromUtf8。
+            // fromLatin1 会逐字节当 ISO-8859-1 解释，中文变 å·¦æ... 乱码。
+            item.category = QString::fromUtf8(entry.category);
             item.keywords = regionKey;
             QWidget *panel = panels.at(i);
             item.action = [this, panel]() { m_layout->focusPanel(panel); };

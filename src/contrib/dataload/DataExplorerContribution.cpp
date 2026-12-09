@@ -2174,7 +2174,8 @@ public:
             auto *chip = new QToolButton(chipHost);
             chip->setCheckable(true);
             chip->setChecked(i == 0);
-            chip->setText(QString::fromLatin1(chipLabels[i]));
+            // chipLabels 是 UTF-8 中文字面量：fromLatin1 会出乱码，必须 fromUtf8。
+            chip->setText(QString::fromUtf8(chipLabels[i]));
             chip->setObjectName(QStringLiteral("sourceChip"));
             chip->setStyleSheet(chipQss);
             chip->setProperty("chipIndex", i);
