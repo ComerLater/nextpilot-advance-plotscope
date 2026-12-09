@@ -203,10 +203,19 @@ QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::IDataService *
         item.insert(QStringLiteral("origin"), info->origin);
         item.insert(QStringLiteral("kind"), static_cast<int>(info->kind));
         QJsonArray parsers;
+        // 解析参数：主解析器的 options JSON 一并落盘，工作区重放时经 data.load 透传，
+        // 让导入对话框收集的解析选项（如分隔符/列映射）在恢复后仍生效。
+        QByteArray parserOptions;
         for (const auto &b : info->parsers)
             if (b.active)
+            {
                 parsers.append(b.parserId);
+                if (parserOptions.isEmpty())
+                    parserOptions = b.options;
+            }
         item.insert(QStringLiteral("parserIds"), parsers);
+        if (!parserOptions.isEmpty())
+            item.insert(QStringLiteral("parserOptions"), QString::fromUtf8(parserOptions));
         // 该源产出的每个数据集上的派生配方（origin+table+column+filter+params）。
         QJsonArray recipes;
         for (int dsId : info->datasetIds)
@@ -1618,7 +1627,11 @@ QVariant executeWorkspaceRestore(const instantiation::ServicesAccessor &accessor
         loadArgs.insert(QStringLiteral("record"), false);
         const QJsonArray parsers = s.value(QStringLiteral("parserIds")).toArray();
         if (!parsers.isEmpty())
-            loadArgs.insert(QStringLiteral("parsers"), QVariantList{parsers.first().toString()});
+            loadArgs.insert(QStringLiteral("format"), parsers.first().toString());
+        // 工作区重放带回导入对话框收集的解析参数，避免恢复后退回解析器默认。
+        const QString parserOptions = s.value(QStringLiteral("parserOptions")).toString();
+        if (!parserOptions.isEmpty())
+            loadArgs.insert(QStringLiteral("options"), parserOptions.toUtf8());
         const QVariant r = executeCommandValue(QStringLiteral("data.load"), loadArgs);
         const qlonglong dsId = r.toLongLong();
         if (dsId < 0)

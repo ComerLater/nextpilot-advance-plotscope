@@ -45,8 +45,10 @@ QString dataTableRef(int datasetId, const QString &table)
 }
 
 // 载入主数据集并打开数据表格页。返回 dataset id（失败返回 kInvalidDataset）。
+// optionsJson：导入对话框收集的解析参数（JSON），经 IngestOptions.parserOptions 透传给
+// 每个解析器实例的 configure(ctx, json)；空 = 解析器内置默认（老调用不变）。
 int loadAndOpen(IDataService *service, nextpilot::plotscope::workbench::IEditorService *editors, const QString &path,
-                const QString &format)
+                const QString &format, const QByteArray &optionsJson = {})
 {
     if (!service || path.isEmpty())
         return nextpilot::plotscope::dataset::kInvalidDataset;
@@ -54,7 +56,9 @@ int loadAndOpen(IDataService *service, nextpilot::plotscope::workbench::IEditorS
     QStringList parsers;
     if (!format.isEmpty())
         parsers << format;
-    const Result<int> loaded = service->orchestrator().openFile(path, parsers);
+    nextpilot::plotscope::context::IngestOptions options;
+    options.parserOptions = optionsJson;
+    const Result<int> loaded = service->orchestrator().openFile(path, parsers, QString(), options);
     if (!loaded.ok())
         return nextpilot::plotscope::dataset::kInvalidDataset;
 
@@ -118,6 +122,8 @@ void DataLoadContribution::registerCommands()
         const QString format = args.value(QStringLiteral("format")).toString().isEmpty()
                                    ? args.value(QStringLiteral("data")).toString()
                                    : args.value(QStringLiteral("format")).toString();
+        // 解析参数：data.load.pick 从导入对话框收集的 JSON；脚本/CLI 可直接传。
+        const QByteArray optionsJson = args.value(QStringLiteral("options")).toByteArray();
         if (m_statusbar)
         {
             m_statusbar->updateEntry(QStringLiteral("data.load.progress"), QStringLiteral("加载中…"));
@@ -132,7 +138,7 @@ void DataLoadContribution::registerCommands()
         progressOpts.total = 2;
         auto task = [&](progress::IProgress<> &p) -> int {
             p.report(progress::IProgressStep{1, 2});
-            const int loaded = loadAndOpen(serviceFrom(m_accessor), m_editors, path, format);
+            const int loaded = loadAndOpen(serviceFrom(m_accessor), m_editors, path, format, optionsJson);
             p.report(progress::IProgressStep{1, 2});
             return loaded;
         };

@@ -1407,6 +1407,42 @@ TEST_CASE("dataset: data.series/export/marker 脚本数据出口（迁移核对�
     delete service;
 }
 
+// P0-2：解析参数（parserOptions）经 IngestOptions 透传到解析器 configure。
+// 用分号分隔的 CSV：默认按逗号解析时每列都不是合法数值（无有效表），传 delimiter=";"
+// 后 configure 生效 → 正确解析出数值列。借此证明 options 没在编排层被丢弃。
+TEST_CASE("dataset: parserOptions 透传 configure 改变解析结果")
+{
+    using namespace nextpilot::plotscope;
+    using namespace nextpilot::plotscope::data;
+    using namespace nextpilot::plotscope::context;
+    using nextpilot::plotscope::dataset::Dataset;
+    using nextpilot::plotscope::dataset::Table;
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString csv = dir.path() + QStringLiteral("/semicolon.csv");
+    {
+        QFile f(csv);
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write("time;roll;pitch\n0;1.0;2.0\n1;3.0;4.0\n");
+    }
+
+    DataService configured;
+    IngestOptions opt;
+    opt.parserOptions = R"({"delimiter":";"})";
+    const auto configuredResult =
+        configured.orchestrator().openFile(csv, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(configuredResult.ok());
+    const Dataset *configuredDs = configured.datasets().get(configuredResult.value());
+    REQUIRE(configuredDs != nullptr);
+    REQUIRE_FALSE(configuredDs->tableNames().isEmpty());
+    const Table *configuredTable = configuredDs->table(configuredDs->tableNames().first());
+    REQUIRE(configuredTable != nullptr);
+    // 首列 time 作时间轴，余下两列（roll/pitch）为数据列；默认逗号解析时整行非数值、无有效表。
+    CHECK(configuredTable->columns.size() == 2);
+    CHECK(configuredTable->rows == 2);
+}
+
 // 内容寻址指纹（身份与句柄分离）：DatasetId 仍是会话内 int 句柄，内容指纹才是跨会话身份。
 // 验证：与文件名无关、内容敏感、大文件采样头部敏感；端到端相同内容（不同文件名）复用 id。
 TEST_CASE("dataset: 内容指纹与去重（文件名无关/内容敏感/相同内容复用 id）")

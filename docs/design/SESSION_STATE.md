@@ -82,6 +82,16 @@
 - **验证（全绿）**：全量 Release **34/34**、工作台 Debug **127/127**（删 3 个过期测试由 130→127）、零编译错误；smoke 连续 3 次 rc=0；format develop 阶段零改动；push 门禁 8/8 全绿。
 - **文档同步**：`architecture.md` §5.4 全景表 + 选型纪律 + 目录归属表 + L1 库清单全部重写为新口径；`SESSION_STATE.md` 本条。
 
+### 阶段 P0（2026-12-09，分支 `feat/p0-data-plane`）
+
+用户授权"动手开工 P0"，并附带三问（dataload 混乱 / DerivedSeriesStore 要不要 / StorageService 是什么）。架构师核查后的裁定与改动：
+
+- **死代码清理**：`context::StorageService` 与 `WorkspacePreset` 全仓零消费端（除自身 .cpp 与 CMake 登记），是死代码岛——物理删除 4 文件 + CMake 登记。真实的 `data.workspace.save` 走 `DataExplorerContribution` 的 QSettings，与这俩类无关。注意与 `src/minimal/platform/storage/` 的 VSCode `IStorageService` 对位实现区分——后者有真实消费端与测试，保留。
+- **DerivedSeriesStore 保留**：有 30+ 真实消费端（`data.derive.*` 只读结果宿主、数据树穿透读取、`test_dataset_contribution` 断言），不是死代码。
+- **P0-1 文本值读取槽——核查后无需改代码**：Rust FFI `ps_dataset_text_at` + C++ `Dataset::textAt/readTextRows` + `executeParams` 全链路早已实装，`data.params` 回传真实 name→value。`architecture.md` 旧注释"文本值暂留占位"是过期文档，已纠正。
+- **P0-2 解析参数端到端——已修**：`data.load.pick` 早已把 `options` 放进 args，但 `data.load` handler 与 `loadAndOpen` 忽略了它。补齐 `args["options"]` → `loadAndOpen` → `IngestOptions.parserOptions` → 解析器 `configure` 透传；工作区快照落盘 `parserOptions`、restore 读回重放。顺带修 restore 用错键（`parsers`→`format`，`data.load` 只认 `format`/`data`）。新增守卫测试（分号 CSV + delimiter 参数改变列数，证明 options 未被丢弃）。
+- **文档纠偏**：`architecture.md` 澄清录制格式×后端（写入侧，非摄取）、时间缩放/平移（派生 filter 参数，走 data.derive）不属于 `data.load`。
+
 ## 5. 角色与决策权限
 
 - **用户是需求方，只管需求；agent 是架构师，架构决策自行裁定，不回抛给用户选。**

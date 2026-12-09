@@ -396,9 +396,14 @@ GUI 点一下通道，脚本随后 query 得到同一答案。
   （带 `record=false`，避免把恢复出来的源又当新打开重复记录），对每条配方发
   `data.derive` 重算。数据本体始终在 Rust，settings 全程只有"怎么做"。
 - `data.load` 成功即增量记一条申请单；`data.workspace.save` 负责 flush 到磁盘。
-- **当前边界（如实标注）**：来源、解析器 id、派生配方的存取与重放已闭环；
-  解析器参数、录制格式×后端、时间平移的**字段已进配置结构**，但 `data.load`/
-  摄取管道尚未接收这些参数，故重放时暂不生效——待后端接入，不在这里造空按钮。
+- **解析参数已端到端闭环**（P0-2）：导入对话框收集的 `options` JSON 由
+  `data.load.pick` → `data.load` 的 `options` 参数 → `loadAndOpen` → `IngestOptions.parserOptions`
+  → `IngestPipeline` 调解析器 `configure(ctx, json)` 全链路透传；工作区快照把主解析器的
+  `parserOptions` 一并落盘，`data.workspace.restore` 读回并随 `data.load` 重放。
+  解析器用内置默认的旧调用不受影响（options 空 = 不 configure）。
+- **不进摄取的两类参数**（原文档误列入，澄清）：录制格式×后端属写入侧，归
+  `ps_recording` 与 `RecordSessionManager`，不在读路径 `data.load`；时间缩放/平移
+  （`value_scale`/`value_offset`）属派生 filter 参数，走 `data.derive` 的 params 与配方重放，不在摄取。
 
 ---
 
@@ -1077,11 +1082,12 @@ QWidget *p = ui.openView("automotive.canBrowser");
 | 面板数据来源 | 订阅 `AppContext` + `DataSourceRepository` 信号 | 面板只读元数据，不持有业务状态 |
 | 数据源访问   | 只用 `DataSourceRepository` / `DataRepository`  | 不引入面板私有数据类型         |
 
-**只读展示骨架的边界**：参数/消息 tab 当前展示真实的**表清单 / 列结构 / 行数 / 首时刻**；
-文本键值（`params`/`facts` 的 name→value）的真实值暂留占位——因为 `Dataset::readWindow`
-经 C ABI 只返回 `double`，读不出 `PS_VALUE_TEXT` 的字符串。要显示真实文本值需给 Rust
-侧加一个文本读取槽（下一轮，不伪造数据糊弄）。数据源卡片的文件加载完成态显示"已加载"
-而非"已停止"——加载完成是文件的自然终态，不是人为停止。
+**只读展示骨架的边界**：参数/消息 tab 展示真实的**表清单 / 列结构 / 行数 / 首时刻**，
+`params`/`facts` 的 name→value 文本键值也已显示真实值——走 `Dataset::textAt` /
+`readTextRows` → Rust FFI `ps_dataset_text_at`（`PS_VALUE_TEXT` 列随机读，NUL 结尾写入
+调用方缓冲），`data.params` 命令回传真实键值项（旧文档"文本值暂留占位"的注释已过时，
+该能力已实装）。数据源卡片的文件加载完成态显示"已加载"而非"已停止"——加载完成是
+文件的自然终态，不是人为停止。
 
 **未实装**（无底层支撑，不造空按钮）：设备调试。协议检查不内嵌在本面板——
 它是独立对话框（`modules/protocol/gui/ProtocolInspectorDialog`，消费 IMessageParser，见 §3.2），
