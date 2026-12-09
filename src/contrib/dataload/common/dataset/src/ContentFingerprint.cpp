@@ -7,9 +7,9 @@
 namespace nextpilot::plotscope::dataset {
 namespace {
 
-constexpr qint64 kHeadBytes = 8 * 1024;
-constexpr qint64 kTailBytes = 8 * 1024;
-constexpr qint64 kWindowBytes = 4 * 1024;
+constexpr qint64 kHeadBytes = qint64(8) * 1024;
+constexpr qint64 kTailBytes = qint64(8) * 1024;
+constexpr qint64 kWindowBytes = qint64(4) * 1024;
 constexpr int kMiddleWindows = 4;
 // 小文件阈值 = 头 + 尾 + 中间窗口总读取量：不超过此值直接全量读。
 constexpr qint64 kSmallFileLimit = kHeadBytes + kTailBytes + kWindowBytes * kMiddleWindows;
@@ -44,7 +44,7 @@ QString contentFingerprint(const QString &filePath, QString *err)
         // 小文件：全量读，内容变化最敏感。
         while (!file.atEnd())
         {
-            const QByteArray chunk = file.read(64 * 1024);
+            const QByteArray chunk = file.read(qint64(64) * 1024);
             if (chunk.isEmpty())
                 break;
             hash.addData(chunk);

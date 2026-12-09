@@ -30,21 +30,32 @@ namespace {
 // 工厂与进程级访问器 dataService() 共享同一份实例：命令 handler 经 serviceFrom(accessor)
 // 优先从容器取（生产路径真实消费契约）；UI widget 与单测栈式实例经访问器取。
 // 两条路径恒为同一实例，不存在双份 DataService。
-const bool g_dataServiceRegistered = [] {
-    using instantiation::registerSingleton;
-    using instantiation::ServicesAccessor;
-    // 实例所有权在 DataContribution / 单测装配点，容器只经契约暴露它（对位 VSCode
-    // ServiceCollection.set(id, instance) 的借出语义），故用 ExternalDescriptor 不 delete。
-    std::shared_ptr<const instantiation::IDescriptor> descriptor =
-        std::make_shared<instantiation::ExternalDescriptor<IDataService>>(
-            [](const ServicesAccessor &) -> IDataService * {
-                if (!g_dataService)
-                    g_dataService = new DataService();
-                return g_dataService;
-            });
-    registerSingleton(kDataServiceId, descriptor);
-    return true;
-}();
+//
+// 自注册 TU：静态对象在加载期把服务塞进容器（对位 VSCode 的模块副作用导入）。
+// 构造函数标 noexcept——registerSingleton 只是往 registry 塞 descriptor，不抛异常；
+// 同时满足 clang-tidy 23 的 bugprone-throwing-static-initialization（静态初始化不可抛）。
+struct DataServiceRegistrar
+{
+    DataServiceRegistrar() noexcept
+    {
+        using instantiation::registerSingleton;
+        using instantiation::ServicesAccessor;
+        // 实例所有权在 DataContribution / 单测装配点，容器只经契约暴露它（对位 VSCode
+        // ServiceCollection.set(id, instance) 的借出语义），故用 ExternalDescriptor 不 delete。
+        std::shared_ptr<const instantiation::IDescriptor> descriptor =
+            std::make_shared<instantiation::ExternalDescriptor<IDataService>>(
+                [](const ServicesAccessor &) -> IDataService * {
+                    // make_unique().release()：构造失败以异常上报（不用裸 new，满足
+                    // clang-tidy 23 的 bugprone-unhandled-exception-at-new）；所有权照旧
+                    // 在线程安全的进程级访问器 g_dataService，容器只借出不 delete。
+                    if (!g_dataService)
+                        g_dataService = std::make_unique<DataService>().release();
+                    return g_dataService;
+                });
+        registerSingleton(kDataServiceId, descriptor);
+    }
+};
+[[maybe_unused]] const DataServiceRegistrar g_dataServiceRegistered;
 
 } // namespace
 
