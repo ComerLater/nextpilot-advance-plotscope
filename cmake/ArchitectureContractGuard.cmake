@@ -140,7 +140,10 @@ function(_ps_contract_check_links)
                         endif()
                     endforeach()
                 elseif(_cat MATCHES "^(contrib|toolbox|plugin)$")
-                    if(_l MATCHES "^ps_")
+                    # 第三方/vendored 库（ps_zlib/ps_sqlite3/ps_nanoarrow 等虽带 ps_ 前缀，
+                    # 但由顶层 Dependencies 包装，不是骨架内部库）先放行，不参与 L4 规则。
+                    list(FIND PS_CONTRACT_UNMAPPED_OK "${_l}" _third_party)
+                    if(_l MATCHES "^ps_" AND _third_party EQUAL -1)
                         list(FIND PS_CONTRACT_L4_ALLOWED_INTERNAL_LINKS "${_l}" _allowed)
                         if(_allowed EQUAL -1)
                             message(FATAL_ERROR

@@ -11,30 +11,28 @@
 // MIMO（如 quat_to_rpy）一次派生产出多条序列，每条独立登记。
 
 #include <QByteArray>
-#include "orderedTable.h"
-#include "registryNode.h"
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 #include <QVector>
 
 #include <limits>
 
 namespace nextpilot::plotscope::context {
 
-// 本表在树上的身份（id 字符串，新增表只加自己的常量）。
+// 本表的身份常量（诊断/日志用；不再作为全局注册树上的门牌）。
 inline constexpr char kDerivedSeriesRegistryId[] = "derived-series";
 
-class DerivedSeriesStore final : public nextpilot::plotscope::workbench::RegistryNode
+class DerivedSeriesStore final : public QObject
 {
     Q_OBJECT
 public:
-    // 统一取条目出口：与下面的强类型取用并存，显式引入基类模板。
-    using nextpilot::plotscope::workbench::RegistryNode::get;
-    // 构造即上树（kind=DerivedSeries，name=派生序列；M2.8 遗留5：推迟池收口）。
     explicit DerivedSeriesStore(QObject *parent = nullptr);
-    struct Entry : nextpilot::plotscope::workbench::EntryBase
+
+    struct Entry
     {
         QString name;       // 展示名/访问名（如 "demo_flight.att.roll[rpy]"）
         int datasetId = -1; // 来源数据集（重放用）
@@ -72,22 +70,21 @@ public:
 
     QStringList names() const;
     QVector<Entry> all() const;
-    int count() const override { return m_entries.count(); }
-    // keys = 派生名（读数穿透访问名，diag.registries 可枚举）。
-    QStringList keysAsStrings() const override { return names(); }
+    int count() const { return m_entries.count(); }
+    // keys = 派生名（读数穿透访问名，诊断可枚举）。
+    QStringList keysAsStrings() const { return names(); }
 
 Q_SIGNALS:
     // 任何登记/删除后发出（数据树/图例刷新用）。
     void changed();
-
-protected:
-    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &key) const override;
+    // 统一节点信号（诊断可观测）：登记/删除各发一条，带 key。
+    void objectAdded(QVariant key);
+    void objectRemoved(QVariant key);
 
 private:
-    // 容器本体委托泛型注册表（保序：登记顺序即 derive.list 展示顺序）；
-    // 本工作台只保留领域语义：同名覆盖刷新缓存、追加缓存推进水位、按 dataset 级联清理。
-    nextpilot::plotscope::workbench::OrderedTable<Entry, QString> m_entries;
-    int indexOf(const QString &name) const;
+    // 自有 Qt 容器（name → entry）；本工作台只保留领域语义：
+    // 同名覆盖刷新缓存、追加缓存推进水位、按 dataset 级联清理。
+    QMap<QString, Entry> m_entries;
 };
 
 } // namespace nextpilot::plotscope::context

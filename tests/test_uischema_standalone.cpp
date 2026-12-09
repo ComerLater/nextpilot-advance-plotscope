@@ -8,20 +8,9 @@
 
 #include <iostream>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::uischema;
-
-namespace
-{
-int failures = 0;
-
-void check(bool ok, const char *what)
-{
-    if (!ok)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures;
-    }
-}
 
 QJsonObject option(const QString &value, const QString &label)
 {
@@ -40,9 +29,8 @@ const FieldSpec *find(const QVector<FieldSpec> &fields, const QString &key)
     }
     return nullptr;
 }
-} // namespace
 
-int main()
+TEST_CASE("test uischema standalone")
 {
     // === 1. 结构化入口：ParamSpec 树 ===
     QVector<ParamSpec> specs;
@@ -198,12 +186,4 @@ int main()
     check(paramTypeFromName(QStringLiteral("Select")) == ParamType::Select, "Select 大写归一");
     check(paramTypeFromName(QStringLiteral("NUMBER")) == ParamType::Number, "NUMBER 大写归一");
     check(isLayoutType(ParamType::Horizontal), "布局类型判定");
-
-    if (failures)
-    {
-        std::cerr << failures << " check(s) failed\n";
-        return 1;
-    }
-    std::cout << "uischema standalone: all checks passed\n";
-    return 0;
 }

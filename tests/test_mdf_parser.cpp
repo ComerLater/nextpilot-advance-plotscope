@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "doctest_compat.h"
+
 /*
  * T6.1 MDF 4.x 解析器验收（SPI 视图，headless）：
  *   - 元数据：id=mdf4 / streaming=0 / can_sniff=1
@@ -18,18 +20,6 @@
  *   - ##DZ 压缩块（含转置还原）能出数据，行数与 ##DT 原文一致
  */
 
-static int g_fail = 0;
-#define OK(cond, msg)                                                              \
-    do                                                                             \
-    {                                                                              \
-        if (cond)                                                                  \
-            std::printf("[ok] %s\n", msg);                                         \
-        else                                                                       \
-        {                                                                          \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);           \
-            ++g_fail;                                                              \
-        }                                                                          \
-    } while (0)
 
 namespace
 {
@@ -81,6 +71,8 @@ int32_t onBatch(void *ctx, const PsFrameBatch *batch)
     }
     c->totalRows += batch->rows;
     c->batches.push_back(v);
+    // PsFrameBatch 回调契约返回 int32_t（0=继续）；缺 return 是 UB，finish 收集批时
+    // 读这个返回值触发 SIGILL，全量模式才跑本测试，此前未暴露。
     return 0;
 }
 
@@ -100,7 +92,7 @@ QByteArray readFixture(const QString &name)
 }
 } // namespace
 
-int main()
+TEST_CASE("test mdf parser")
 {
     // ① 元数据
     const PsParserInfo &info = nextpilot::plotscope::ext::mdf::parserInfo();
@@ -197,7 +189,4 @@ int main()
     std::printf("[mdf] 非法文件错误=%s\n", err2.message);
     vt->destroy(ctx2);
 
-    if (g_fail == 0)
-        std::printf("MDF 解析器测试全部通过\n");
-    return g_fail == 0 ? 0 : 1;
 }

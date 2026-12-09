@@ -1,14 +1,10 @@
 #pragma once
 
-#include "staticTable.h"
-
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 namespace nextpilot::plotscope::rec {
-
-using nextpilot::plotscope::workbench::StaticTable;
 
 // 录制格式描述。
 //
@@ -49,26 +45,30 @@ struct RecordingFormat
 // 注意它**不是**贡献点注册表（extension 体系）：录制格式不含领域知识，
 // 官方内置的两种随 app 一起发布，插件扩展走独立钩子。
 //
-// 实现薄壳：存储/查重/先到者为准全部委托 StaticTable<RecordingFormat>（机制唯一），
-// 本工作台只保留领域方法（formatByExtension 后缀匹配、installBuiltinFormats 官方内置）。
-class RecordingFormatRegistry : public StaticTable<RecordingFormat>
+// 进程内唯一的能力选项表：函数内 static 列表（免疫跨 TU 初始化顺序），
+// 全静态 API、重复 id 先到者为准；本模块自带存储，不依赖通用容器层。
+class RecordingFormatRegistry
 {
 public:
     // 登记一个格式（重复 id 先到者为准）。
-    static bool registerFormat(const RecordingFormat &format) { return insert(format.id, format); }
+    static bool registerFormat(const RecordingFormat &format);
 
     // 撤销。
-    static bool unregisterFormat(const QString &id) { return remove(id); }
+    static bool unregisterFormat(const QString &id);
 
     // 查询。
-    static const RecordingFormat *format(const QString &id) { return find(id); }
+    static const RecordingFormat *format(const QString &id);
     static const RecordingFormat *formatByExtension(const QString &suffix);
-    static QStringList ids() { return keys(); }
+    static QStringList ids();
 
     // 官方内置格式（raw / mcap）。由 app 启动期调用一次。
     static void installBuiltinFormats();
 
-    // 清空（仅测试用）——继承自 StaticTable::reset()。
+    // 清空（仅测试用：同进程重复装配）。
+    static void reset();
+
+private:
+    static QList<RecordingFormat> &table();
 };
 
 // 注册宏：录制格式实现 TU 末尾一行。

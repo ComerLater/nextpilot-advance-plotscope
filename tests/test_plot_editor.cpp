@@ -24,15 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                     \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 namespace {
 
@@ -67,9 +59,12 @@ IExtensionContributions plotDoc()
 
 } // namespace
 
-int main(int argc, char *argv[])
+TEST_CASE("test plot editor")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
     EditorResolverService registry;
     PlotEditorProvider provider(nullptr);
 
@@ -566,5 +561,4 @@ int main(int argc, char *argv[])
     }
 
     std::printf("test_plot_editor: ALL PASS\n");
-    return 0;
 }

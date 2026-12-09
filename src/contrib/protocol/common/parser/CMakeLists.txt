@@ -12,7 +12,7 @@ add_library(ps_parser_core STATIC
     include/ps_message_parser_spi.h
 )
 target_include_directories(ps_parser_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(ps_parser_core PUBLIC Qt6::Core ps_foundation ps_business_registry)
+target_link_libraries(ps_parser_core PUBLIC Qt6::Core ps_foundation)
 
 # ps_parser：完整消息解析契约（含 IMessageParser → ParamSpec/uischema）。
 # IMessageParser 依赖 ps_uischema（L1，但经 MenuIcons 连带 L3 theme）。

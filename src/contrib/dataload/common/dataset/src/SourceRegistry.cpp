@@ -7,15 +7,9 @@
 namespace nextpilot::plotscope::dataset {
 using nextpilot::plotscope::foundation::fail;
 using nextpilot::plotscope::foundation::Result;
-using nextpilot::plotscope::workbench::EntryBase;
-using nextpilot::plotscope::workbench::kDefaultRegistryArea;
-using nextpilot::plotscope::workbench::RegistryNode;
 namespace err = nextpilot::plotscope::foundation::err;
 
-SourceRegistry::SourceRegistry(QObject *parent)
-    : RegistryNode(kSourceRegistryId, QStringLiteral("数据源"), QString::fromLatin1(kDefaultRegistryArea), parent)
-{
-}
+SourceRegistry::SourceRegistry(QObject *parent) : QObject(parent) {}
 
 int SourceRegistry::add(DataSourceInfo info)
 {
@@ -42,30 +36,24 @@ Result<int> SourceRegistry::addWithStableId(DataSourceInfo info, int id)
     return id;
 }
 
-const nextpilot::plotscope::workbench::EntryBase *SourceRegistry::getRaw(const QString &key) const
-{
-    bool ok = false;
-    const int id = key.toInt(&ok);
-    return ok ? m_sources.find(id) : nullptr;
-}
-
 QStringList SourceRegistry::keysAsStrings() const
 {
     QStringList out;
     out.reserve(m_sources.count());
-    for (int id : m_sources.keys())
+    for (auto it = m_sources.constBegin(); it != m_sources.constEnd(); ++it)
     {
-        const DataSourceInfo *info = m_sources.find(id);
-        out.append(info && !info->name.isEmpty() ? info->name : QString::number(id));
+        const DataSourceInfo &info = it.value();
+        out.append(!info.name.isEmpty() ? info.name : QString::number(it.key()));
     }
     return out;
 }
 
 bool SourceRegistry::update(int id, const DataSourceInfo &info)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     DataSourceInfo updated = info;
     updated.id = id; // id 不可变
     *cur = updated;
@@ -75,9 +63,10 @@ bool SourceRegistry::update(int id, const DataSourceInfo &info)
 
 bool SourceRegistry::setState(int id, SourceState state, const QString &error)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     cur->state = state;
     cur->error = error;
     Q_EMIT sourceChanged(id);
@@ -86,9 +75,10 @@ bool SourceRegistry::setState(int id, SourceState state, const QString &error)
 
 bool SourceRegistry::bindParser(int id, const ParserBinding &binding)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     auto &list = cur->parsers;
     // 同解析器覆盖旧绑定（改配置，不新增一路）
     for (ParserBinding &b : list)
@@ -108,9 +98,10 @@ bool SourceRegistry::bindParser(int id, const ParserBinding &binding)
 
 bool SourceRegistry::unbindParser(int id, const QString &parserId)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     auto &list = cur->parsers;
     const auto before = list.size();
     list.erase(std::remove_if(list.begin(), list.end(),
@@ -124,9 +115,10 @@ bool SourceRegistry::unbindParser(int id, const QString &parserId)
 
 const ParserBinding *SourceRegistry::parserFor(int id, const QString &parserId) const
 {
-    const DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.constFind(id);
+    if (it == m_sources.constEnd())
         return nullptr;
+    const DataSourceInfo *cur = &it.value();
     for (const ParserBinding &b : cur->parsers)
         if (b.parserId == parserId)
             return &b;
@@ -135,17 +127,18 @@ const ParserBinding *SourceRegistry::parserFor(int id, const QString &parserId) 
 
 QVector<ParserBinding> SourceRegistry::parsersOf(int id) const
 {
-    const DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.constFind(id);
+    if (it == m_sources.constEnd())
         return {};
-    return cur->parsers;
+    return it.value().parsers;
 }
 
 bool SourceRegistry::addDataset(int id, int datasetId)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     if (!cur->datasetIds.contains(datasetId))
         cur->datasetIds.append(datasetId);
     Q_EMIT sourceChanged(id);
@@ -154,9 +147,10 @@ bool SourceRegistry::addDataset(int id, int datasetId)
 
 bool SourceRegistry::removeDataset(int id, int datasetId)
 {
-    DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
         return false;
+    DataSourceInfo *cur = &it.value();
     const bool removed = cur->datasetIds.removeAll(datasetId) > 0;
     if (removed)
         Q_EMIT sourceChanged(id);
@@ -165,18 +159,22 @@ bool SourceRegistry::removeDataset(int id, int datasetId)
 
 bool SourceRegistry::remove(int id, QVector<int> *datasetIds)
 {
-    const DataSourceInfo *cur = m_sources.find(id);
-    if (!cur)
+    auto it = m_sources.constFind(id);
+    if (it == m_sources.constEnd())
         return false;
     if (datasetIds)
-        *datasetIds = cur->datasetIds;
+        *datasetIds = it.value().datasetIds;
     m_sources.remove(id);
     Q_EMIT sourceRemoved(id);
     Q_EMIT objectRemoved(id); // M2.8：统一节点信号（带 key）
     return true;
 }
 
-const DataSourceInfo *SourceRegistry::get(int id) const { return m_sources.find(id); }
+const DataSourceInfo *SourceRegistry::get(int id) const
+{
+    auto it = m_sources.constFind(id);
+    return it == m_sources.constEnd() ? nullptr : &it.value();
+}
 
 int SourceRegistry::sourceOfDataset(int datasetId) const
 {

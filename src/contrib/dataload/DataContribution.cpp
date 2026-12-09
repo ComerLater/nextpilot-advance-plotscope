@@ -42,9 +42,9 @@ QVector<DataService *> &ownerStack()
     return stack;
 }
 
-QVariant executeDatasetAdd(const QVariantMap &args)
+QVariant executeDatasetAdd(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
-    auto *service = dataService();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QVariant(false);
     const QString name = args.value(QStringLiteral("name")).toString();
@@ -53,18 +53,18 @@ QVariant executeDatasetAdd(const QVariantMap &args)
     return QVariant(static_cast<qlonglong>(id));
 }
 
-QVariant executeDatasetClear(const QVariantMap &)
+QVariant executeDatasetClear(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    auto *service = dataService();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QVariant(false);
     service->datasets().clear();
     return QVariant(true);
 }
 
-QVariant executeDatasetList(const QVariantMap &)
+QVariant executeDatasetList(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    auto *service = dataService();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QStringList();
     QStringList lines;
@@ -81,6 +81,7 @@ QVariant executeDatasetList(const QVariantMap &)
 DataContribution::DataContribution(const instantiation::ServicesAccessor &accessor)
 {
     using namespace nextpilot::plotscope;
+    m_accessor = accessor;
     m_commands = accessor.get(workbench::Extensions::CommandService);
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
 
@@ -136,7 +137,7 @@ void DataContribution::unregister()
 void DataContribution::registerCommands()
 {
     using namespace nextpilot::plotscope;
-    auto reg = [this](const char *id, commands::CommandHandler handler) {
+    auto reg = [this](const char *id, commands::AccessorCommandHandler handler) {
         auto token = commands::commandsRegistry().registerCommand(QString::fromLatin1(id), std::move(handler));
         if (token)
             m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(token)));
@@ -196,7 +197,7 @@ void DataContribution::registerStatusbar()
     using namespace nextpilot::plotscope;
     if (!m_statusbar)
         return;
-    auto *service = dataService();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(m_accessor);
     if (!service)
         return;
 
@@ -218,7 +219,7 @@ void DataContribution::registerStatusbar()
 
 void DataContribution::updateDatasetCount()
 {
-    auto *service = dataService();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(m_accessor);
     if (!m_datasetCountEntry || !service)
         return;
     workbench::IStatusbarEntry entry;

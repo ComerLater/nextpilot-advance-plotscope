@@ -4,6 +4,8 @@
 
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 /*
  * ParserCatalog 验收（M4 前置修的门面，被 modules 与 CLI 共用）：
  *   - 后缀 → 解析器 id 来自注册表，未登记返回空串（不猜默认格式）
@@ -11,22 +13,10 @@
  *   - suffixes()/patterns() 同源：pattern 恰为 "*" + 后缀，且无重复
  *   - 每次查询反映当前注册表（不缓存旧快照）
  */
-static int g_fail = 0;
-#define OK(cond, msg)                                                                                                  \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (cond)                                                                                                      \
-            std::printf("[ok] %s\n", msg);                                                                             \
-        else                                                                                                           \
-        {                                                                                                              \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);                                               \
-            ++g_fail;                                                                                                  \
-        }                                                                                                              \
-    } while (0)
 
 namespace ParserCatalog = nextpilot::plotscope::context::ParserCatalog;
 
-int main()
+TEST_CASE("test parser catalog")
 {
     // 已登记后缀必须能在注册表里映射到非空 id；大小写不敏感。
     const QStringList suffixes = ParserCatalog::suffixes();
@@ -62,6 +52,4 @@ int main()
     dedup.removeDuplicates();
     OK(dedup.size() == suffixes.size(), "后缀无重复");
 
-    std::printf(g_fail == 0 ? "全部通过\n" : "失败 %d 项\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

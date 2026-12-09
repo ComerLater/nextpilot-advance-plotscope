@@ -5,7 +5,6 @@
 // 这里会直接链接失败——这就是抽库的硬承诺，不是口头声明。
 #include "Dataset.h"          // 来自 ps_dataset（不是 ps_core）
 #include "DatasetRegistry.h"
-#include "registryTree.h"
 #include "base/common/errors.h" // 来自 ps_foundation
 
 #include <QCoreApplication>
@@ -15,20 +14,17 @@
 #include <cmath>
 #include <cstdio>
 
-#define CHECK(cond)                                                            \
-    do {                                                                       \
-        if (!(cond)) {                                                         \
-            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);    \
-            return 1;                                                          \
-        }                                                                      \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::dataset;
 
-int main(int argc, char **argv)
+TEST_CASE("test dataset standalone")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     // 1. Dataset 门面：建表 → 追加列 → schema 投影 → 窗口读取，全走 Rust kernel。
     Dataset ds = Dataset::create(QStringLiteral("standalone"), QStringLiteral("csv"));
@@ -131,5 +127,4 @@ int main(int argc, char **argv)
     }
 
     fprintf(stdout, "[ok] ps_dataset 独立链接验收通过（未链接 ps_core）\n");
-    return 0;
 }

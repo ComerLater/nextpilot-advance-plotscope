@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "doctest_compat.h"
+
 /*
  * T6.3 ArduPilot DataFlash（apbin）解析器验收（SPI 直连，headless）：
  *   - 元数据：id=apbin / streaming=0 / can_sniff=1（A3 95 头）
@@ -17,18 +19,6 @@
  *   - 出口口径：按 FMT 出表，TimeUS 当时间轴（微秒，相对首帧），字符串字段跳过
  *   - 无 TimeUS 的消息（FMTU / UNIT）不成表
  */
-static int g_fail = 0;
-#define OK(cond, msg)                                                              \
-    do                                                                             \
-    {                                                                              \
-        if (cond)                                                                  \
-            std::printf("[ok] %s\n", msg);                                          \
-        else                                                                       \
-        {                                                                          \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);           \
-            ++g_fail;                                                              \
-        }                                                                          \
-    } while (0)
 
 namespace
 {
@@ -106,7 +96,7 @@ const BatchView *find(const Collector &c, const std::string &table)
 }
 } // namespace
 
-int main()
+TEST_CASE("test apbin parser")
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     using namespace nextpilot::plotscope::ext::apbin;
@@ -206,7 +196,4 @@ int main()
        "只有 FMT 定义时不出表（不造空表）");
     vt->destroy(ctx3);
 
-    if (g_fail == 0)
-        std::printf("DataFlash（apbin）解析器测试全部通过\n");
-    return g_fail == 0 ? 0 : 1;
 }

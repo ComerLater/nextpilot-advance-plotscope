@@ -40,20 +40,15 @@
 #include <cstdlib>
 #include <memory>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                          \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
-int main(int argc, char *argv[])
+TEST_CASE("test minimal workbench")
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     using namespace nextpilot::plotscope;
     using namespace nextpilot::plotscope::workbench;
@@ -539,5 +534,4 @@ int main(int argc, char *argv[])
     }
 
     fprintf(stdout, "[ok] minimal 壳服务、设置页签与 settings 落盘恢复均就位\n");
-    return 0;
 }

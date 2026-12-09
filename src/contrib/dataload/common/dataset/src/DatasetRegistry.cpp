@@ -7,14 +7,9 @@
 namespace nextpilot::plotscope::dataset {
 using nextpilot::plotscope::foundation::fail;
 using nextpilot::plotscope::foundation::Result;
-using nextpilot::plotscope::workbench::EntryBase;
-using nextpilot::plotscope::workbench::kDefaultRegistryArea;
 namespace err = nextpilot::plotscope::foundation::err;
 
-DatasetRegistry::DatasetRegistry(QObject *parent)
-    : RegistryNode(kDatasetRegistryId, QStringLiteral("数据集"), QString::fromLatin1(kDefaultRegistryArea), parent)
-{
-}
+DatasetRegistry::DatasetRegistry(QObject *parent) : QObject(parent) {}
 
 DatasetId DatasetRegistry::add(Dataset dataset)
 {
@@ -48,16 +43,40 @@ Result<DatasetId> DatasetRegistry::addWithStableId(Dataset dataset, DatasetId id
 
 bool DatasetRegistry::remove(DatasetId id)
 {
-    if (!m_table.remove(id))
+    if (m_table.remove(id) == 0)
         return false;
     Q_EMIT objectRemoved(QVariant::fromValue(id));
     Q_EMIT datasetRemoved(id);
     return true;
 }
 
-const Dataset *DatasetRegistry::get(DatasetId id) const { return m_table.find(id); }
+DatasetId DatasetRegistry::findByContentSha256(const QString &sha256, const QString &parserId) const
+{
+    if (sha256.isEmpty())
+        return kInvalidDataset;
+    for (DatasetId id : ids())
+    {
+        const Dataset *ds = get(id);
+        if (!ds || ds->contentSha256().isEmpty() || ds->contentSha256() != sha256)
+            continue;
+        if (!parserId.isEmpty() && ds->format() != parserId)
+            continue;
+        return id;
+    }
+    return kInvalidDataset;
+}
 
-Dataset *DatasetRegistry::getMutable(DatasetId id) { return m_table.find(id); }
+const Dataset *DatasetRegistry::get(DatasetId id) const
+{
+    auto it = m_table.constFind(id);
+    return it == m_table.constEnd() ? nullptr : &it.value();
+}
+
+Dataset *DatasetRegistry::getMutable(DatasetId id)
+{
+    auto it = m_table.find(id);
+    return it == m_table.end() ? nullptr : &it.value();
+}
 
 QVector<DatasetId> DatasetRegistry::ids() const
 {
@@ -76,16 +95,9 @@ QStringList DatasetRegistry::keysAsStrings() const
     return out;
 }
 
-const EntryBase *DatasetRegistry::getRaw(const QString &key) const
-{
-    bool ok = false;
-    const DatasetId id = key.toInt(&ok);
-    return ok ? m_table.find(id) : nullptr;
-}
-
 void DatasetRegistry::clear()
 {
-    const QList<DatasetId> all = m_table.keys(); // 插入序（旧口径）
+    const QList<DatasetId> all = m_table.keys(); // key 序（QMap 口径）
     m_table.clear();
     for (DatasetId id : all)
     {

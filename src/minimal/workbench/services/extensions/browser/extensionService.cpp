@@ -299,6 +299,7 @@ bool ExtensionService::unregisterExtension(const QString &extensionId)
     m_order.removeAll(extensionId);
     m_activatedOrder.removeAll(extensionId);
     m_boundSurfaces.remove(extensionId);
+    rebuildFormatCatalog(); // 撤销该扩展的格式声明，避免残留悬空 suffix→id
     return true;
 }
 
@@ -311,6 +312,43 @@ void ExtensionService::bindContributedSurfaces(const IExtensionDescription &desc
     registerContributedColors(m_services, description);
     registerContributedConfigurations(m_services, description);
     registerContributedStatuses(m_services, description);
+    // 格式声明进数据面（对位 VSCode LanguagesRegistry 汇总 contributes.languages）。
+    // 先声明者优先，与 FormatCatalog::declare 的 id 去重口径一致。
+    m_formatCatalog.declare(description.contributes);
+}
+
+void ExtensionService::rebuildFormatCatalog()
+{
+    m_formatCatalog.clear();
+    for (const QString &id : m_order)
+    {
+        auto it = m_entries.find(id);
+        if (it != m_entries.end())
+            m_formatCatalog.declare(it->second.description.contributes);
+    }
+    for (auto it = m_runtimeLanguages.constBegin(); it != m_runtimeLanguages.constEnd(); ++it)
+    {
+        IExtensionContributions c;
+        c.owner = it.key();
+        c.languages = it.value();
+        m_formatCatalog.declare(c);
+    }
+}
+
+void ExtensionService::declareLanguages(const QString &owner, const QList<ILanguageContribution> &languages)
+{
+    m_runtimeLanguages.insert(owner, languages);
+    IExtensionContributions c;
+    c.owner = owner;
+    c.languages = languages;
+    m_formatCatalog.declare(c);
+}
+
+void ExtensionService::undeclareLanguages(const QString &owner)
+{
+    if (!m_runtimeLanguages.remove(owner))
+        return;
+    rebuildFormatCatalog(); // 该 owner 可能与其他声明共用 id，重建保证去留干净
 }
 
 bool ExtensionService::matchesActivationEvent(const IExtensionDescription &description, const QString &event) const

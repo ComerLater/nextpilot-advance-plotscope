@@ -32,15 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                     \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 using nextpilot::plotscope::instantiation::InstantiationService;
 using nextpilot::plotscope::instantiation::ServiceCollection;
@@ -471,9 +463,12 @@ static void testAccessorIntegration()
     CHECK(a.get(kTelemetry) == static_cast<telemetry::ITelemetryService *>(&tm));
 }
 
-int main(int argc, char *argv[])
+TEST_CASE("test platform services")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
     testWorkspace();
     testEnvironment();
     testNotification();
@@ -482,5 +477,4 @@ int main(int argc, char *argv[])
     testTelemetry();
     testAccessorIntegration();
     std::printf("[platform-services] all checks passed\n");
-    return 0;
 }

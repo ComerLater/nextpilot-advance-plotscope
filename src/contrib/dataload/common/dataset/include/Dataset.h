@@ -1,7 +1,5 @@
 #pragma once
 
-#include "entryBase.h"
-
 // Dataset 是 Rust kernel PsDataset 的薄 C++ 门面。
 //
 // 设计铁律（面向百万级数据，内存/速度要求高）：
@@ -130,7 +128,7 @@ struct FrameColumn
 
 // Dataset = Rust PsDataset 的共享所有权句柄 + C++ schema 元数据投影。
 // 填充在构造期以流式 appendFrame 完成；填充后视为只读快照。
-class Dataset : public nextpilot::plotscope::workbench::EntryBase
+class Dataset
 {
 public:
     Dataset();
@@ -151,6 +149,12 @@ public:
     QString name() const;
     QString format() const;
     void setFormat(const QString &format);
+
+    // 内容指纹（内容寻址身份）：与文件名/路径/mtime 无关，只看字节内容。
+    // 由采样 SHA256 计算（见 ContentFingerprint.h），空串 = 尚未计算（流/切片等无稳定源文件）。
+    // 身份与会话句柄分离：DatasetId 仍是会话内 int 句柄，本字段才是跨会话可识别的内容身份。
+    QString contentSha256() const;
+    void setContentSha256(const QString &sha256);
 
     // 改数据集显示名。
     //
@@ -270,6 +274,15 @@ public:
     int previewFilter(const QString &qualifiedName, const QString &filterId, const QByteArray &paramsJson, int cap,
                       QVector<double> &outT, QVector<double> &outV, int *total = nullptr, QString *err = nullptr) const;
 
+    // 派生（D1 铁律）：委托 Rust ps_dataset_derive——运行时计算并缓存在 Rust 派生区，
+    // 结果绝不写回本数据集的 typed 表、绝不进 schema（表/列/行数零污染）。
+    // outName 是访问名；登记成功后，门面按普通列读（channel/readWindow/lodMinMax/
+    // readColumnRows/value_at）即可无感命中派生结果——C++ 侧不持有 t/v。
+    // 缓存键 = 配方(filterId+params+input) + 数据代际，同名同配方同代际命中不重算。
+    // 返回 0 成功；非 0 失败（err 带原因）。
+    int derive(const QString &table, const QString &column, const QString &filterId, const QJsonObject &params,
+               const QString &outName, QString *err = nullptr) const;
+
     int decimate(quint32 factor, const QVector<double> &t, const QVector<double> &v, QVector<double> &outT,
                  QVector<double> &outV, QString *err = nullptr) const;
     std::optional<ColumnStats> stats(const QVector<double> &v, bool withMedian = false, QString *err = nullptr) const;
@@ -279,11 +292,11 @@ public:
     std::optional<QVector<double>> quantiles(const QVector<double> &v, const QVector<double> &probs,
                                              QString *err = nullptr) const;
 
-    // 缓存（委托 Rust ps-cache，按源文件 size/mtime 指纹校验）：
-    bool saveCache(const QString &path, qint64 sourceSize, qint64 sourceMtime, QString *err = nullptr) const;
-    // 命中返回已还原的数据集句柄；未命中/过期返回空 optional。
-    static std::optional<Dataset> loadCache(const QString &path, qint64 sourceSize, qint64 sourceMtime,
-                                            QString *err = nullptr);
+    // 缓存（委托 Rust ps-cache，按内容指纹校验，与 dataset 身份同一把指纹）：
+    // sha256 为空时拒绝写缓存（调用方宁可直接解析，不退回不可靠的 size/mtime）。
+    bool saveCache(const QString &path, const QString &contentSha256, QString *err = nullptr) const;
+    // 命中返回已还原的数据集句柄；未命中/过期/指纹为空返回空 optional。
+    static std::optional<Dataset> loadCache(const QString &path, const QString &contentSha256, QString *err = nullptr);
 
 private:
     class Data;

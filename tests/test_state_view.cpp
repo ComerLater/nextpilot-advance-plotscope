@@ -16,19 +16,16 @@
 #include <cstdio>
 #include <cstdlib>
 
-#define CHECK(cond)                                                                      \
-    do {                                                                                 \
-        if (!(cond)) {                                                                   \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);            \
-            std::exit(1);                                                                \
-        }                                                                                \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::fastplot;
 
-int main(int argc, char **argv)
+TEST_CASE("test state view")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     // ---- 1) FNV-1a 64 位标准向量 ----
     CHECK(fnv1a64("") == 0xcbf29ce484222325ULL);        // 空串 = offset basis
@@ -127,5 +124,4 @@ int main(int argc, char **argv)
     }
 
     fprintf(stderr, "[OK] state view golden: FNV-1a vectors + PJ4 palette/index + Axes bands\n");
-    return 0;
 }

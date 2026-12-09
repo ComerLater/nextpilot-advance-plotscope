@@ -4,7 +4,7 @@
 >
 > **现行实现基线**：VSCode `1.148.0`（tag `1.148.0`，commit `661626d0e72f97806550790a98fb87116c9db825`，2026-11-25）。
 > 宿主是 Qt/C++，不引入 Node / Electron，不实现 JS extension host。`src/minimal` 是可独立发布、可复用于其他应用的通用最小工作台，不认识 PlotScope 业务。
-> 工作台壳在 `src/minimal`；Workbench Contribution 在 `src/contrib`；官方内置 Extension 在 `src/toolbox`（legacy）；第三方 Extension 规划在 `src/plugin`。
+> 工作台壳在 `src/minimal`；Workbench Contribution 在 `src/contrib`；官方内置 Extension 在 `src/toolbox`（默认全量编译编入，`PS_WORKBENCH_ONLY=ON` 时跳过）；第三方 Extension 规划在 `src/plugin`。
 > ADS 承载 docking、SARibbon 承载顶部 ribbon，保持现有实现，不按 VSCode 的 grid/titlebar 替换。
 >
 > **文档状态**：§5、§8、§9 描述现行机制；§2 是立项需求推导记录，§3–§4、§6–§7 保留业务设计意图，当前构建尚未包含其中的模块，接回时按 `src/contrib` / `src/toolbox` 契约重写，不能把存档当现状。
@@ -26,8 +26,8 @@ src/
 │   ├── platform/      平台服务（commands/configuration/instantiation/workspace/…）
 │   ├── workbench/     Workbench、Parts、Layout、工作台服务与内置贡献
 │   └── code/          GUI 与 CLI 入口
-├── contrib/           Workbench Contribution；当前编 scripting、protocol、plot 与 examples/hello
-├── toolbox/           官方内置 Extension（legacy，当前不进构建）
+├── contrib/           Workbench Contribution；全量编译编入全部业务包，工作台模式编 scripting/protocol/plot/dataload 等
+├── toolbox/           官方内置 Extension（默认全量编译编入，工作台模式跳过）
 ├── plugin/            第三方 Extension（规划，尚未建立）
 └── 3rdparty/          vendored 第三方源码
 ```
@@ -349,7 +349,8 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 > **现状更正（Workbench Contribution 迁移后）**：`AppContext` 已物理删除，本节是历史决策记录，
 > 不再描述当前持有者。进程级状态现由 `Workbench` 组合根装配、`DataContribution` 持有
-> `DataService`；`SettingsStore` 走工作台 settings 服务；注册表目录走 `registryTree()`。
+> `DataService`；`SettingsStore` 走工作台 settings 服务；数据访问走 `IDataService` 契约
+> （旧 `registryTree()` 全局注册树已退役）。
 > 旧的 `ctx.data()` / `ctx.host().settings()` 调用面已退役，不得按本节恢复 AppContext。
 
 于是状态分三层，各归其位：
@@ -358,7 +359,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
 | **进程级运行态** | `DataService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveSessionManager / RecordSessionManager） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
 | 会话级           | （暂不建）多窗口/多工作区                                                                                                           | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
-| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry` / `registryTree()`                                         | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
+| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                                            | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
 | GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                                       | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
 
 装配顺序严格单向：
@@ -448,7 +449,7 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 | 层           | 归属                           | 具体                                                       | 为什么不在别处                           |
 | ------------ | ------------------------------ | ---------------------------------------------------------- | ---------------------------------------- |
 | **格式知识** | 解析器（SPI）                  | 协议怎么解、哪些列是数值、时间单位是秒还是微秒、列名从哪来 | 只有格式本身知道                         |
-| **宿主策略** | 编排器（`IngestOrchestrator`） | 缓存（源文件指纹）、stable id（录制/回放）、表名改写       | 与"这次怎么加载"有关，与"格式是什么"无关 |
+| **宿主策略** | 编排器（`IngestOrchestrator`） | 缓存（内容指纹）、stable id（录制/回放）、表名改写         | 与"这次怎么加载"有关，与"格式是什么"无关 |
 | **机制**     | 管道（`IngestPipeline`）       | 扇出、实例隔离、批次缓冲、schema 刷新时机                  | 与内容和策略都无关                       |
 
 三者的接口边界：
@@ -460,8 +461,22 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 - **缓存**：粒度是 **(源文件, 解析器)**——因为管道下每个解析器一个数据集，
   缓存的正是"某一路解析出来的数据集"。路径 `<源文件绝对路径>.<解析器id>.psc`。
   命中时**跳过解析**直接还原数据集，省掉的是解析开销。
+  **缓存失效与 dataset 身份用同一把内容指纹**：`saveCache/loadCache` 的入参只有
+  `contentSha256`，size/mtime 不参与——同长度改写且 mtime 回拨也能识别为内容变化。
+  指纹算不出来（流/录制/reload）时宁可重解析，不写也不读缓存。
 - **stable id**：`IngestPipeline::bindParser(..., preferredDatasetId)` 在**入仓那一刻**
   就用指定 id，录制/回放时数据集 id 因此不随会话漂移。
+- **内容寻址身份（身份与句柄分离）**：`DatasetId`（int）是会话内句柄，
+  `Dataset::contentSha256()` 才是跨会话可识别的内容身份。指纹由采样 SHA256 得到
+  （`ContentFingerprint.h`：头 8KB + 尾 8KB + 中间 4 个 4KB 窗 + size，读取量恒定 ≤32KB，
+  与文件大小无关）——**与文件名/路径/mtime 无关**，只看字节内容。
+  `IngestOrchestrator::ingest()` 在缓存检查前按 `(sha, parserId)` 查 `DatasetRegistry::findByContentSha256()`：
+  命中即复用同一 id（"换个文件名/复制一份再打开"不再新分配 id），未命中才解析并写入指纹。
+  **这把指纹同时是 `.psc` 缓存的失效判据**（见上"缓存"条），身份与新鲜度不再各算一套。
+  两个边界须登记：① 采样是"是不是同一份数据"的身份判定，非内容一致性校验——
+  内容只在未采样中段改动且 size 不变时指纹不变（严格校验只能全量读，与加载期零大 IO 目标冲突）；
+  ② 流来源无稳定字节内容、不计算指纹；`data.reload`（强制重新解析）经
+  `IngestOptions::bypassContentDedup` 绕过去重，避免复用旧数据集后被旧源移除删成悬空。
 
 这条分工的价值：**新增一种格式只需写一个解析器**，不必再写一份"读文件 + 缓存 + 入库"的外壳。
 外工作台只有一份，在宿主里，天然覆盖所有格式——包括将来从插件进来的格式。
@@ -724,50 +739,43 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - 文本编辑器可编辑、修改即脏、Ctrl+S 保存同一文件；文件不可读或超过 5 MiB 时
   页面切只读并显示原因，正常文本不做只读特例。
 
-### 5.4 注册表全景：一张表说清谁是什么
+### 5.4 状态表全景：一张表说清谁是什么
 
-**架构裁决：容器 / 门牌 / 静态表三分，业务只写领域语义**
-（`src/contrib/common/registry/`：`OrderedTable<T,Key>` 只管保序存储，
-`RegistryNode` 只管身份与可观测，`StaticTable<T,Key>` 只管进程级只读自注册；
-`RegistryTree` 把活对象门牌挂成一棵可枚举目录）。三者互不替代：
-值条目进表不进树（地址不稳），活对象进树且自带门牌，启动期填满的表用静态门面。
-看名字就知道层次：
+**架构裁决：通用容器零自研，业务只写领域语义，模块之间不互相认识**
+（早期 `src/contrib/common/registry/` 的 `OrderedTable` / `StaticTable` / `EntryBase`
+三个通用容器已物理删除，不再有"机制库"这层抽象）：
 
-| 层                                  | 注册表                                                 | 容器本体                                            | 工作台保留的领域语义                                                   |
-| ----------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------- |
-| **机制**（contrib/common/registry） | `OrderedTable<T,Key>`                                  | —— 自身                                             | 纯存储：保序 / 拒重名 / 可冻结；无身份、不上树                         |
-|                                     | `StaticTable<T,Key>`                                   | 函数内 static 的 `OrderedTable`                     | 进程一份、启动期填满后只读；`valid()` 校验、重名先到者为准             |
-|                                     | `RegistryNode` / `RegistryTree`                        | 门牌 + 弱引用目录                                   | 构造即上树、析构自动摘；`(id,area)` 唯一，只读查询（`registryTree()`） |
-| **进程级静态表**                    | `ParserService`                                        | 函数内 static `QHash<QString,ParserEntry>`          | C ABI 解析器资产（进程一份）；插件句柄同 id 存放                       |
-|                                     | `RecordingBackendRegistry` / `RecordingFormatRegistry` | `StaticTable`                                       | 录制后端/格式自注册，空 id 与无效条目拒收                              |
-| **工作台声明**                      | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`                       | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）        |
-|                                     | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记                       | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单             |
-|                                     | `TransformRegistry`                                    | `OrderedTable<TransformDescriptor>`                 | 实例归 Workbench 持有（libs 不藏静态全局）；保序=all() 顺序            |
-|                                     | `ViewActionService`                                    | `RegistryNode` + 行为回调表                         | viewAction / property / transform 路由；本节点不存值条目               |
-| **运行态**（会话实例）              | `DatasetRegistry`                                      | `OrderedTable<Dataset,DatasetId>` + `RegistryNode`  | id 分配、datasetAdded/Removed 信号                                     |
-|                                     | `SourceRegistry`                                       | `OrderedTable<DataSourceInfo,int>` + `RegistryNode` | id 分配、信号、解析器绑定关系、dataset 反查                            |
-|                                     | `DerivedSeriesStore`                                   | `OrderedTable<Entry,QString>` + `RegistryNode`      | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                        |
-|                                     | `SinkRegistry`（**未实现**，仅设计裁决）               | `OrderedTable<SinkSession,int>`                     | 流录制会话：id 分配、start/stop、样本计数                              |
+- 需要键值存储，一律用 Qt 容器 `QMap<Key, T>` / `QList<T>`——标准、够用、无自研维护成本。
+- 值条目是纯 struct，不继承任何虚基类（`EntryBase` 已删）；身份是字段，不是虚函数。
+- 旧的"门牌 + 全局注册树"（`RegistryNode` / `RegistryTree`）与通用容器同批退役：
+  活对象不进全局树，跨模块读数据走 `IDataService` 契约 + `ServicesAccessor` 注入，
+  模块之间不再通过全局树互相认识。
+
+| 层                     | 表                                                     | 容器本体                                    | 工作台保留的领域语义                                             |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
+| **进程级静态表**       | `ParserService`                                        | 函数内 static `QMap<QString,ParserEntry>`   | C ABI 解析器资产（进程一份）；插件句柄单独 `QMap` 同 id 存放     |
+|                        | `RecordingBackendRegistry` / `RecordingFormatRegistry` | 函数内 static `QList` + register/unregister | 录制后端/格式自注册，空 id 与无效条目拒收；**归 `ps_recording`** |
+| **工作台声明**         | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）  |
+|                        | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单       |
+|                        | `TransformRegistry`                                    | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                      |
+| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDataService` 独占持有   |
+|                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                      |
+|                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                  |
+|                        | `SinkRegistry`（**未实现**，仅设计裁决）               | `QMap<int,SinkSession>`                     | 流录制会话：id 分配、start/stop、样本计数                        |
 
 > 已退役：`ToolboxHub`（七张包表）、`ModuleFactory`、`StaticRegistry<T>`、`TypedRegistry<T,Key>`、
-> `IndexedByKind` / `ContributionKind`。旧文档中的 `DatasetHub` / `SourceHub` 即现在的
-> `DatasetRegistry` / `SourceRegistry`，不是两个东西。
+> `IndexedByKind` / `ContributionKind`、`RegistryNode` / `RegistryTree` / `registryTree()`，
+> 以及通用容器 `OrderedTable` / `StaticTable` / `EntryBase`（`src/contrib/common/registry/` 整个目录删除）。
+> 旧文档中的 `DatasetHub` / `SourceHub` 即现在的 `DatasetRegistry` / `SourceRegistry`，不是两个东西。
 
-**三层选型纪律**：
+**选型纪律**：
 
-| 层     | 类                              | 用途                               | 谁允许直接用                                            |
-| ------ | ------------------------------- | ---------------------------------- | ------------------------------------------------------- |
-| 活对象 | `RegistryNode` / `RegistryTree` | 继承即注册，挂树，`(id,area)` 发现 | 模块/扩展/面板宿主等有生命周期的对象                    |
-| 登记表 | `OrderedTable<T,Key>`           | 需要保序 / 拒重 / 冻结的值登记表   | Dataset/Source/DerivedSeries 等运行态表（由组合根持有） |
-| 静态表 | `StaticTable<T,Key>`            | 进程一份、启动期填满后只读         | 录制后端/格式、内置算子等无生命周期的自注册通道         |
-
-纪律线：**业务登记表禁止裸用 `OrderedTable` 充当门牌**——有生命周期的业务表继承
-`RegistryNode` 并内含 `OrderedTable`（三行转发 count/keysAsStrings/getRaw）；无生命周期的
-进程级自注册表用 `StaticTable`。全系统注册树是 contrib 层公共设施，实例由
-`registryTree()` 持有（函数局部 static、进程一份、只读出口，例外登记见
-`vscode-alignment.md` §3），不再挂在已删除的 `AppContext` 上；`diag.registries`
-view action 输出全景（id/name/area/count/keys）。值条目不上树（地址不稳定），
-经节点间接可枚举。
+- **键值存储用 `QMap`，序列用 `QList`**：不引入自研容器层；`find` 用 iterator，
+  `remove` 用返回 count 判断是否命中。值条目是普通 struct，无虚基类。
+- **业务表是纯 `QObject` + 自有 `QMap`**，由 `IDataService` 独占持有并经契约显式传递；
+  无生命周期的进程级能力表用函数内 static `QList` + register/unregister/find/ids。
+- 模块之间不互相认识：跨模块读数据走服务契约，不 include 别的实现头、不挂全局树、
+  不继承已删除的 `AppContext`。
 
 **贡献体系纪律（无虚基类、无包装类、无 kind 字符串索引）**：
 
@@ -780,18 +788,15 @@ view action 输出全景（id/name/area/count/keys）。值条目不上树（地
 - 查询 = 按类型读表：`toolbox.uiActions.find(id)` / `panels.values()`，类型即
   身份，无转型、无 `(kind,domain)` 二维索引（领域过滤就是对条目 domain 字段过滤）。
 - 解析器是唯一有行为的贡献（真有 parse），走注册表内的解析器通道，与数据表并列。
-- **静态自注册纪律**：进程级静态表一律 `StaticTable<T,Key>`（函数内 static 持有
-  `OrderedTable`），禁止手写 `static QHash` + 自造 register/get/all。历史遗留的
-  `ParserService` C ABI 表仍用函数内 static `QHash`，是已登记的迁移欠账，
-  新增静态表不得照此写。
+- **自注册纪律**：进程级能力表用函数内 static `QList` + `register/unregister/find/ids`
+  （录制格式/后端即此形态），不依赖跨 TU 静态对象初始化顺序；不手写全局裸容器。
+  `ParserService` 的 C ABI 表已迁到函数内 static `QMap`，插件句柄单独 `QMap` 存放。
 - **libs 静态对象纪律**：libs 是库——只提供机制与类型，真实对象的实例化必须严谨：
   实例归组合根持有，构造期注入（`TransformRegistry` 由 `Workbench` 实例化、
   `DataService` 由 `DataContribution` 持有，旧文档里的 `AppContext` 已删除）。
   libs 里允许的静态真实对象仅限一种形态：**进程一份、无生命周期、自注册表**
-  （`ParserService` 的 C ABI 表、`registryTree()` 的弱引用目录），必须挂
-  `[静态纪律·合法]` 注释；有运行时生命周期的状态禁止放静态存储。
-  `registryTree()` 因无 VSCode 对位另在 `vscode-alignment.md` §3 登记例外，
-  对外只读、attach/detach 仅节点可达。
+  （`ParserService` 的 C ABI 表、录制格式/后端表），必须挂 `[静态纪律·合法]` 注释；
+  有运行时生命周期的状态禁止放静态存储，一律由服务持有。
 - 历史遗留已清除：`IToolContribution` / 6 个 `I*Contribution` / `IToolPack` /
   `ToolPack` 六个 add 方法 / `IndexedByKind` / `ContributionKind`（kind 字符串）全部删除。
 
@@ -805,7 +810,7 @@ view action 输出全景（id/name/area/count/keys）。值条目不上树（地
 - 录制**格式**（csv 增量追加 / NDF 落盘）是能力，作为 `exporter` 贡献登记进
   `RecordingFormatRegistry`（与 parser"怎么读"对称的"怎么写"）；
 - 录制**会话**（"正在录制到 xxx.ndf，已写 N 样本"）是运行态实例，进
-  `SinkRegistry`（委托 `OrderedTable`），工作台保留 start/stop/计数语义。
+  `SinkRegistry`（委托 `QMap`），工作台保留 start/stop/计数语义。
 - 意图面：`data.sink.start / data.sink.stop / data.sink.list`。
 
 ## 6. GUI：外壳 + 功能视图（两层）
@@ -1374,40 +1379,40 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 
 **层号按 target 名判定，不按物理目录**：`minimal/base/` 下同时有 L0 与 L1；`contrib/<包>/common/` 里放的是 L1 机制库，包本体才是 L4。目录只决定"东西放在哪个单元里"，层号由 target 名与依赖决定。
 
-| 物理目录                                                                                     | 层  | target                                                                                                                                                                              | 内容                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------------------------------------------------------------------------- | :-: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/minimal/base/common/`                                                                   | L0  | `ps_foundation`                                                                                                                                                                     | 事件 / 公共常量，无状态 INTERFACE（Result 已迁 contrib）                                                                                                                                                                                                                                                                             |
-| `src/minimal/base/browser/`                                                                  | L1  | `ps_base_browser`                                                                                                                                                                   | 通用控件库 `base/browser/ui`（actionbar / compositebar / grid / iconRegistry），可给第三方复用，零业务                                                                                                                                                                                                                               |
-| `src/minimal/platform/instantiation/`                                                        | L1  | `ps_instantiation`                                                                                                                                                                  | 服务实例化注册（VSCode `platform/instantiation` 对位）                                                                                                                                                                                                                                                                               |
-| `src/minimal/platform/commands/`                                                             | L1  | `ps_commands`                                                                                                                                                                       | 命令注册表、键位绑定、`when` 表达式求值                                                                                                                                                                                                                                                                                              |
-| `src/minimal/platform/theme/`                                                                | L1  | `ps_theme`                                                                                                                                                                          | 主题 token 与取色契约                                                                                                                                                                                                                                                                                                                |
-| `src/minimal/platform/configuration/`                                                        | L1  | `ps_configuration`                                                                                                                                                                  | 配置服务（扁平 `scope/key`，无 default 层）                                                                                                                                                                                                                                                                                          |
-| `src/minimal/platform/log/`                                                                  | L1  | `ps_log`                                                                                                                                                                            | 日志通道                                                                                                                                                                                                                                                                                                                             |
-| `src/minimal/platform/product/common/`                                                       | L1  | `ps_product`                                                                                                                                                                        | 产品 spec（`ProductConfiguration`），窗口标题/关于页等身份来源                                                                                                                                                                                                                                                                       |
-| `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace` · `ps_environment` · `ps_notification` · `ps_dialogs` · `ps_telemetry`                                                                                               | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                                                                                                                                                                                                               |
-| `src/minimal/workbench/common/`                                                              | L3  | `ps_workbench_common` · `ps_views` · `ps_actions` · `ps_contributions`                                                                                                              | 工作台契约：access 接口 + `vscode.*` 服务接口 + `IWorkbenchContribution`                                                                                                                                                                                                                                                             |
-| `src/minimal/workbench/contrib/debug/common/`                                                | L3  | `ps_debug`                                                                                                                                                                          | 调试契约（对位 VSCode `debug/common`）：State / Breakpoint / DebugModel / IDebugService；断点状态唯一源，L4 scripting/scintillaeditor 经 `ps_minimal` 公开面消费                                                                                                                                                                     |
-| `src/minimal/workbench/common/`                                                              | L3  | 同上                                                                                                                                                                                | 工作台契约与接口（无 `include/` 容器，已平铺）                                                                                                                                                                                                                                                                                       |
-| `src/minimal/workbench/common/contributions/`                                                | L3  | `ps_contributions`                                                                                                                                                                  | `Contribution` / `IWorkbenchContribution` / `LifecyclePhase` / `WorkbenchContributionsRegistry` / `parseManifestContributes`（声明层归位 `services/extensions/common/extensionContributions.h`）                                                                                                                                     |
-| `src/minimal/workbench/browser/actions/`                                                     | L3  | `ps_workbench_actions`                                                                                                                                                              | 工作台动作注册面                                                                                                                                                                                                                                                                                                                     |
-| `src/minimal/workbench/services/statusbar/browser/`                                          | L3  | `ps_statusbar`                                                                                                                                                                      | 状态栏服务                                                                                                                                                                                                                                                                                                                           |
-| `src/minimal/workbench/services/{extensions,editor,themes}/`                                 | L3  | 编入 `ps_workbench_browser` / `ps_workbench_theme`                                                                                                                                  | 扩展服务（`ExtensionService` / `ExtensionScanner` / `NativeExtensionLoader` / `ExtensionDescription` / `ps_native_abi.h`）、编辑器服务、主题服务                                                                                                                                                                                     |
-| `src/minimal/editor/common/languages/supports/`                                              | L3  | 编入 `ps_workbench_browser`                                                                                                                                                         | 语言支持：`tokenization`（token 类型 → 主题键映射）、`syntaxHighlighter`（`QSyntaxHighlighter` 规则表）                                                                                                                                                                                                                              |
-| `src/minimal/workbench/browser/`                                                             | L5  | `ps_workbench_browser` · `ps_workbench_theme`                                                                                                                                       | 外壳：Parts（titlebar / activitybar / sidebar / panel / editor / statusbar / views）、Layout、`Workbench`                                                                                                                                                                                                                            |
-| `src/minimal/workbench/contrib/{files,settings,output,quickaccess,keybindings,diagnostics}/` | L5  | 编入 `ps_workbench_browser`                                                                                                                                                         | 内置贡献（VSCode `workbench/contrib/*` 对位），随外壳库编译、不单独成 target                                                                                                                                                                                                                                                         |
-| `src/minimal/code/electron-browser/workbench/`                                               | L6  | `plotscope-minimal` · `plotscope`                                                                                                                                                   | GUI 入口 `workbench.cpp`；`plotscope` 复用同一入口，额外链 scripting / protocol / plot / scintillaeditor / dataload 五个 contribution                                                                                                                                                                                                |
-| `src/minimal/code/node/`                                                                     | L6  | `plotscope-minimal-cli`                                                                                                                                                             | headless CLI 入口与参数解析                                                                                                                                                                                                                                                                                                          |
-| `src/contrib/<包>/`                                                                          | L4  | `ps_contrib_dataload` · `ps_contrib_plot` · `ps_contrib_protocol` · `ps_contrib_analysis` · `ps_contrib_workspace` · `ps_contrib_report` · `ps_contrib_examples_hello` 及各 `*_gui` | Workbench Contribution 包；ON 时编 `scripting` / `examples/hello` / `protocol` / `plot` / `scintillaeditor` / `dataload`，其余 legacy 包跳过                                                                                                                                                                                         |
-| `src/contrib/scripting/`                                                                     | L4  | `ps_contrib_scripting`                                                                                                                                                              | 普通 Workbench Contribution：Lua 编辑器 + `LuaEngine`；工作台模式也编，只链产品目标，不进 minimal 闭包                                                                                                                                                                                                                               |
-| `src/contrib/scintillaeditor/`                                                               | L4  | `ps_contrib_scintillaeditor`                                                                                                                                                        | 普通 Workbench Contribution：Scintilla 文本编辑器（Python 高亮/折叠/缩进，priority 5 只接 `.py`，`.lua` 留 Lua 编辑器）；链 vendored `scintilla`/`lexilla`，只链产品目标，不进 minimal 闭包                                                                                                                                          |
-| `src/contrib/dataload/`                                                                      | L4  | `ps_contrib_dataload`                                                                                                                                                               | 普通 Workbench Contribution：进程级数据中枢 + 四个贡献（core.data/dataTable/dataLoad/dataExplorer）——数据命令与 Ribbon、状态栏、数据表格 customEditor、`data.load` 来源画廊、数据集树 view；工作台模式编，只链产品目标，不进 minimal 闭包。老 `DataModule`/`host`/`Events`/`common/context` 死符号类与 `common/recording` 已物理删除 |
-| `src/toolbox/<领域>/`                                                                        | L4  | 无现行 target                                                                                                                                                                       | 官方内置 Extension legacy 源码（`common` / `autopilot` / `automotive` / `robotics` / `gnss`）；当前不进构建，禁止新增代码                                                                                                                                                                                                            |
-| `src/plugin/<id>/`                                                                           | L4  | 规划中                                                                                                                                                                              | 第三方 Extension；运行时扫描 / 加载，数据走 C ABI，UI 走 uischema；目录尚未建立                                                                                                                                                                                                                                                      |
-| `src/contrib/common/{intent,registry,uischema}/`                                             | L1  | `ps_intent` · `ps_business_registry` · `ps_uischema` · `ps_uischema_widgets`                                                                                                        | 跨包共用的机制库（机制先行落在 contrib 公共区的过渡存放点，层号仍按 L1 判）                                                                                                                                                                                                                                                          |
-| `src/contrib/<包>/common/<机制库>/`                                                          | L1  | `ps_dataset` · `ps_context` · `ps_parser` · `ps_parser_core` · `ps_parsers_builtin` · `ps_protocol` · `fastplot` · `ps_arrow` · `ps_data_tablemodel`                                | 单包引擎（数据集 / 摄取编排 / 解析契约 / 内置解析器 / 协议 / 绘图 / 表格模型），物理寄居包内；`ps_dataset`/`ps_context`/`ps_parser_core`/`ps_parsers_builtin`/`ps_data_tablemodel` 在工作台模式也编，供 data.load 摄取与表格贡献使用。`ps_recording` 依赖已删的 AppContext 录制接缝，源码已删                                        |
-| `src/contrib/dataload/common/dataset/kernel/`                                                |  —  | Rust crate                                                                                                                                                                          | 数据平面（`ps-abi` / `ps-cache` / `ps-dag` / `ps-ndf` / `ps-ops`），只经 `ps_kernel.h` 一个 C ABI 头进入                                                                                                                                                                                                                             |
-| `src/contrib/tools/bench/`                                                                   | L6  | `plotscope-gui-bench`                                                                                                                                                               | 装配层基准（OFF 模式）                                                                                                                                                                                                                                                                                                               |
-| `src/3rdparty/`                                                                              |  —  | —                                                                                                                                                                                   | vendored 第三方（lua / saribbon / ads / nanoarrow / scintilla+lexilla），不改其内部实现                                                                                                                                                                                                                                              |
+| 物理目录                                                                                     | 层  | target                                                                                                                                                                              | 内容                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------- | :-: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/minimal/base/common/`                                                                   | L0  | `ps_foundation`                                                                                                                                                                     | 事件 / 公共常量，无状态 INTERFACE（Result 已迁 contrib）                                                                                                                                                                                                                                                                                                    |
+| `src/minimal/base/browser/`                                                                  | L1  | `ps_base_browser`                                                                                                                                                                   | 通用控件库 `base/browser/ui`（actionbar / compositebar / grid / iconRegistry），可给第三方复用，零业务                                                                                                                                                                                                                                                      |
+| `src/minimal/platform/instantiation/`                                                        | L1  | `ps_instantiation`                                                                                                                                                                  | 服务实例化注册（VSCode `platform/instantiation` 对位）                                                                                                                                                                                                                                                                                                      |
+| `src/minimal/platform/commands/`                                                             | L1  | `ps_commands`                                                                                                                                                                       | 命令注册表、键位绑定、`when` 表达式求值                                                                                                                                                                                                                                                                                                                     |
+| `src/minimal/platform/theme/`                                                                | L1  | `ps_theme`                                                                                                                                                                          | 主题 token 与取色契约                                                                                                                                                                                                                                                                                                                                       |
+| `src/minimal/platform/configuration/`                                                        | L1  | `ps_configuration`                                                                                                                                                                  | 配置服务（扁平 `scope/key`，无 default 层）                                                                                                                                                                                                                                                                                                                 |
+| `src/minimal/platform/log/`                                                                  | L1  | `ps_log`                                                                                                                                                                            | 日志通道                                                                                                                                                                                                                                                                                                                                                    |
+| `src/minimal/platform/product/common/`                                                       | L1  | `ps_product`                                                                                                                                                                        | 产品 spec（`ProductConfiguration`），窗口标题/关于页等身份来源                                                                                                                                                                                                                                                                                              |
+| `src/minimal/platform/{workspace,environment,notification,dialogs,telemetry}/`               | L3  | `ps_workspace` · `ps_environment` · `ps_notification` · `ps_dialogs` · `ps_telemetry`                                                                                               | platform 服务实现（默认 headless 实现，UI 由上层注入）                                                                                                                                                                                                                                                                                                      |
+| `src/minimal/workbench/common/`                                                              | L3  | `ps_workbench_common` · `ps_views` · `ps_actions` · `ps_contributions`                                                                                                              | 工作台契约：access 接口 + `vscode.*` 服务接口 + `IWorkbenchContribution`                                                                                                                                                                                                                                                                                    |
+| `src/minimal/workbench/contrib/debug/common/`                                                | L3  | `ps_debug`                                                                                                                                                                          | 调试契约（对位 VSCode `debug/common`）：State / Breakpoint / DebugModel / IDebugService；断点状态唯一源，L4 scripting/scintillaeditor 经 `ps_minimal` 公开面消费                                                                                                                                                                                            |
+| `src/minimal/workbench/common/`                                                              | L3  | 同上                                                                                                                                                                                | 工作台契约与接口（无 `include/` 容器，已平铺）                                                                                                                                                                                                                                                                                                              |
+| `src/minimal/workbench/common/contributions/`                                                | L3  | `ps_contributions`                                                                                                                                                                  | `Contribution` / `IWorkbenchContribution` / `LifecyclePhase` / `WorkbenchContributionsRegistry` / `parseManifestContributes`（声明层归位 `services/extensions/common/extensionContributions.h`）                                                                                                                                                            |
+| `src/minimal/workbench/browser/actions/`                                                     | L3  | `ps_workbench_actions`                                                                                                                                                              | 工作台动作注册面                                                                                                                                                                                                                                                                                                                                            |
+| `src/minimal/workbench/services/statusbar/browser/`                                          | L3  | `ps_statusbar`                                                                                                                                                                      | 状态栏服务                                                                                                                                                                                                                                                                                                                                                  |
+| `src/minimal/workbench/services/{extensions,editor,themes}/`                                 | L3  | 编入 `ps_workbench_browser` / `ps_workbench_theme`                                                                                                                                  | 扩展服务（`ExtensionService` / `ExtensionScanner` / `NativeExtensionLoader` / `ExtensionDescription` / `ps_native_abi.h`）、编辑器服务、主题服务                                                                                                                                                                                                            |
+| `src/minimal/editor/common/languages/supports/`                                              | L3  | 编入 `ps_workbench_browser`                                                                                                                                                         | 语言支持：`tokenization`（token 类型 → 主题键映射）、`syntaxHighlighter`（`QSyntaxHighlighter` 规则表）                                                                                                                                                                                                                                                     |
+| `src/minimal/workbench/browser/`                                                             | L5  | `ps_workbench_browser` · `ps_workbench_theme`                                                                                                                                       | 外壳：Parts（titlebar / activitybar / sidebar / panel / editor / statusbar / views）、Layout、`Workbench`                                                                                                                                                                                                                                                   |
+| `src/minimal/workbench/contrib/{files,settings,output,quickaccess,keybindings,diagnostics}/` | L5  | 编入 `ps_workbench_browser`                                                                                                                                                         | 内置贡献（VSCode `workbench/contrib/*` 对位），随外壳库编译、不单独成 target                                                                                                                                                                                                                                                                                |
+| `src/minimal/code/electron-browser/workbench/`                                               | L6  | `plotscope-minimal` · `plotscope`                                                                                                                                                   | GUI 入口 `workbench.cpp`；`plotscope` 复用同一入口，额外链 scripting / protocol / plot / scintillaeditor / dataload 五个 contribution                                                                                                                                                                                                                       |
+| `src/minimal/code/node/`                                                                     | L6  | `plotscope-minimal-cli`                                                                                                                                                             | headless CLI 入口与参数解析                                                                                                                                                                                                                                                                                                                                 |
+| `src/contrib/<包>/`                                                                          | L4  | `ps_contrib_dataload` · `ps_contrib_plot` · `ps_contrib_protocol` · `ps_contrib_analysis` · `ps_contrib_workspace` · `ps_contrib_report` · `ps_contrib_examples_hello` 及各 `*_gui` | Workbench Contribution 包；默认全量编译全部编入，`PS_WORKBENCH_ONLY=ON` 时只编 `scripting` / `examples/hello` / `protocol` / `plot` / `scintillaeditor` / `dataload` / `mcp`                                                                                                                                                                                |
+| `src/contrib/scripting/`                                                                     | L4  | `ps_contrib_scripting`                                                                                                                                                              | 普通 Workbench Contribution：Lua 编辑器 + `LuaEngine`；工作台模式也编，只链产品目标，不进 minimal 闭包                                                                                                                                                                                                                                                      |
+| `src/contrib/scintillaeditor/`                                                               | L4  | `ps_contrib_scintillaeditor`                                                                                                                                                        | 普通 Workbench Contribution：Scintilla 文本编辑器（Python 高亮/折叠/缩进，priority 5 只接 `.py`，`.lua` 留 Lua 编辑器）；链 vendored `scintilla`/`lexilla`，只链产品目标，不进 minimal 闭包                                                                                                                                                                 |
+| `src/contrib/dataload/`                                                                      | L4  | `ps_contrib_dataload`                                                                                                                                                               | 普通 Workbench Contribution：进程级数据中枢 + 四个贡献（core.data/dataTable/dataLoad/dataExplorer）——数据命令与 Ribbon、状态栏、数据表格 customEditor、`data.load` 来源画廊、数据集树 view；工作台模式编，只链产品目标，不进 minimal 闭包。老 `DataModule`/`host`/`Events`/`common/context` 死符号类已物理删除；录制已拆为独立模块 `src/contrib/recording/` |
+| `src/toolbox/<领域>/`                                                                        | L4  | `ps_toolbox_common` · `ps_toolbox_autopilot` · `ps_toolbox_automotive` · `ps_toolbox_robotics` · `ps_toolbox_gnss`                                                                  | 官方内置 Extension（`common` / `autopilot` / `automotive` / `robotics` / `gnss`）；保留格式声明层（FormatParser）与 SPI 解析器，默认全量编译编入，`PS_WORKBENCH_ONLY=ON` 时跳过；旧 `Pack` 机制（依赖已删的 `PS_REGISTER_PACK`）已删除                                                                                                                      |
+| `src/plugin/<id>/`                                                                           | L4  | 规划中                                                                                                                                                                              | 第三方 Extension；运行时扫描 / 加载，数据走 C ABI，UI 走 uischema；目录尚未建立                                                                                                                                                                                                                                                                             |
+| `src/contrib/common/{intent,uischema}/`                                                      | L1  | `ps_intent` · `ps_uischema` · `ps_uischema_widgets`                                                                                                                                 | 跨包共用的机制库；`common/registry/`（通用容器 `OrderedTable`/`StaticTable`/`EntryBase`）已物理删除，业务表改用 Qt 容器 `QMap`/`QList`                                                                                                                                                                                                                      |
+| `src/contrib/<包>/common/<机制库>/`                                                          | L1  | `ps_dataset` · `ps_context` · `ps_parser` · `ps_parser_core` · `ps_parsers_builtin` · `ps_protocol` · `fastplot` · `ps_arrow` · `ps_data_tablemodel`                                | 单包引擎（数据集 / 摄取编排 / 解析契约 / 内置解析器 / 协议 / 绘图 / 表格模型），物理寄居包内；`ps_dataset`/`ps_context`/`ps_parser_core`/`ps_parsers_builtin`/`ps_data_tablemodel` 在工作台模式也编，供 data.load 摄取与表格贡献使用                                                                                                                        |
+| `src/contrib/recording/`                                                                     | L1  | `ps_recording`                                                                                                                                                                      | 录制（sink）独立模块：格式(raw/mcap) × 后端(file/udp) 正交组合，进程级能力表 + 录制会话；从 `dataload/recording/` 物理迁出，L4 数据贡献经契约链接，不反向依赖业务包                                                                                                                                                                                         |
+| `src/contrib/dataload/common/dataset/kernel/`                                                |  —  | Rust crate                                                                                                                                                                          | 数据平面（`ps-abi` / `ps-cache` / `ps-dag` / `ps-ndf` / `ps-ops`），只经 `ps_kernel.h` 一个 C ABI 头进入                                                                                                                                                                                                                                                    |
+| `src/3rdparty/`                                                                              |  —  | —                                                                                                                                                                                   | vendored 第三方（lua / saribbon / ads / nanoarrow / scintilla+lexilla），不改其内部实现                                                                                                                                                                                                                                                                     |
 
 跨层 include 一律写相对 `src/` 的完整路径（`ps_minimal` 已把 `src/` 导出为 include 根），如 `#include "workbench/services/views/common/viewsService.h"`。
 
@@ -1442,7 +1447,7 @@ L3  工作台契约与服务                workbench/common 契约（workbench 
                                     workbench_actions · statusbar · platform/*_service
      ↑
 L4  功能单元层                      contrib/<包>（Workbench Contribution）
-                                    toolbox/<领域>（官方内置 Extension，legacy）
+                                    toolbox/<领域>（官方内置 Extension，默认全量编译编入）
                                     plugin/<id>（第三方 Extension，规划）
      ↑
 L5  外壳                            ps_workbench_browser / ps_workbench_theme（Parts · Layout · Workbench · 内置贡献）
@@ -1491,7 +1496,7 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 | `ps_parser_core` / `ps_parsers_builtin` | 解析器契约底座（ParserService/IByteSource/SPI）与内置解析器自注册实现                     |
 | `ps_protocol` / `ps_parser`             | psproto 文档模型/编译/编解码；消息解析契约（`IMessageParser` / `ParserService` / SPI 头） |
 | `ps_intent`                             | 意向类型与执行契约                                                                        |
-| `ps_business_registry`                  | 业务侧最小注册核 + 自注册助手                                                             |
+| `ps_recording`                          | 录制（sink）独立模块：格式×后端能力表 + 录制会话；通用容器已删，改用 `QMap`/`QList`       |
 | `ps_uischema` / `ps_uischema_widgets`   | 字段契约树 + `SchemaEngine`；唯一 Qt 渲染器在 `uischema_widgets`                          |
 | `fastplot` / `ps_arrow`                 | 通用绘图能力库；Arrow 导入导出通道（纯转换，不碰 Qt GUI）                                 |
 
@@ -1530,12 +1535,12 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 
 #### L4 官方内置 Extension（`toolbox/<领域>`）
 
-| 项       | 内容                                                                             |
-| -------- | -------------------------------------------------------------------------------- |
-| 定位     | 随宿主编译 / 链接的官方扩展，按业务领域组织                                      |
-| 登记     | `registerBuiltinExtension(description, factory)`                                 |
-| 清单     | `ExtensionDescription` + `activationEvents` + `contributes`；`isBuiltin=true`    |
-| 当前状态 | legacy 源码，`PS_WORKBENCH_ONLY=ON` 时不进构建；禁止新增代码，接回时按本契约改造 |
+| 项       | 内容                                                                                                             |
+| -------- | ---------------------------------------------------------------------------------------------------------------- |
+| 定位     | 随宿主编译 / 链接的官方扩展，按业务领域组织                                                                      |
+| 登记     | `registerBuiltinExtension(description, factory)`                                                                 |
+| 清单     | `ExtensionDescription` + `activationEvents` + `contributes`；`isBuiltin=true`                                    |
+| 当前状态 | 默认全量编译编入（格式声明层 + SPI 解析器），`PS_WORKBENCH_ONLY=ON` 时跳过；旧 `Pack` 机制已删，改造按本契约进行 |
 
 #### L4 第三方 Extension（`plugin/<id>`，规划）
 
@@ -1612,7 +1617,7 @@ L6  入口                            plotscope-minimal（GUI）· plotscope（�
 
 **遗留与规划**：
 
-- `src/toolbox` 是 L4 的官方内置 Extension 层，当前为 legacy：`PS_WORKBENCH_ONLY=ON` 时不进构建，`OFF` 在 configure 期 `FATAL_ERROR`。禁止新增代码，接回时按 `src/toolbox/AGENTS.md` 的契约逐个改造。
+- `src/toolbox` 是 L4 的官方内置 Extension 层，默认全量编译（`PS_WORKBENCH_ONLY=OFF`）编入格式声明层与 SPI 解析器；`PS_WORKBENCH_ONLY=ON` 时跳过。旧装配层（`Pack` / `PS_REGISTER_PACK` / `App` / `Intent`）已删除，活跃实现按 `src/toolbox/AGENTS.md` 的契约维护。
 - `src/plugin` 是 L4 的第三方 Extension 层，目录尚未建立；建立后按 `package.json` 扫描 + 动态库加载 + C ABI/uischema 契约接入。
 
 **命名撞车的裁定**：`ps_parser`（精确名）是 L1 的协议解析契约库（`contrib/protocol/common/parser`，含 IMessageParser→uischema，工作台模式不编）；`ps_parser_core`（同目录）是其无 uischema 依赖的底座（ParserService/IByteSource/SPI），`ps_parsers_builtin`（`toolbox/common`）是内置解析器的 `PS_REGISTER_PARSER` 自注册 TU，两者均为 L1、工作台模式编，供 data.load 摄取链。`ps_parser_blf` / `ps_parser_mdf` / `ps_parser_rosbag2`（`^ps_parser_` 前缀）是遗留工具箱里的格式解析器，属业务、不属 L1，由精确名 `ps_parser_core`/`ps_parsers_builtin` 单独认领 L1 覆盖前缀规则。层守卫按这个口径归类，链接守卫也把 `^ps_parser_` 留在业务黑名单里——**链接关严于层号判定**：一个 target 即使被认领进某层，只要它在业务前缀集合里，照样不许进工作台闭包（L1 的 `ps_parser_core`/`ps_parsers_builtin` 通过 `L4_ALLOWED_INTERNAL_LINKS` 白名单对数据贡献开放）。
@@ -1647,7 +1652,7 @@ L1 同层依赖按库定位单向（`uischema_widgets` → `uischema`、`ps_cont
 **唯一真源**：`tools/ci/architecture_contract.py`。目录、层号、业务 target 前缀、include 规则、Extension 登记 token 只在这里定义；改规则先改它，CMake 与 Python 检查器同时生效。
 
 1. **契约加载** `cmake/ArchitectureContract.cmake`：configure 时调用上面的 Python 模块生成 `ps-architecture-contract.cmake`，任何失败直接 `FATAL_ERROR`。
-2. **四层守卫** `cmake/ArchitectureContractGuard.cmake`：minimal 不链业务包、不链 Node/Electron、不 include 业务头；contrib/toolbox/plugin 的 L4 target 只许直接链 `ps_minimal`；contrib 生产 target 不出现 Extension 清单/注册；toolbox 非 legacy 时必须 `registerBuiltinExtension`；plugin 必须 `registerExtension`；`ps_minimal` 必须显式导出 ADS + SARibbon。
+2. **四层守卫** `cmake/ArchitectureContractGuard.cmake`：minimal 不链业务包、不链 Node/Electron、不 include 业务头；contrib/toolbox/plugin 的 L4 target 只许直接链 `ps_minimal`；contrib 生产 target 不出现 Extension 清单/注册；toolbox 当前走 SPI 解析器自注册（`PS_REGISTER_PARSER` / `ParserService::registerParser`），契约 `TOOLBOX_LEGACY` 为真时跳过 Extension 清单 token 判定；plugin 必须 `registerExtension`；`ps_minimal` 必须显式导出 ADS + SARibbon。
 3. **链接面守卫** `cmake/WorkbenchLinkGuard.cmake`：`ps_workbench_browser` 与 `plotscope-minimal` 的直接链接面 + 传递闭包不许出现契约前缀定义的业务包。每次 configure 打印链接面项数与闭包结论，不再有"空表通过"。
 4. **层契约守卫** `cmake/LayerContractGuard.cmake`：按契约的 `LAYER_EXACT` / `LAYER_PATTERNS`（精确名 → L4 前缀 → L3 通配）判 target 层号，跨层倒挂与 L4 同层横向一律 `FATAL_ERROR`；判定边数低于下限直接 FATAL；未认领层号的 target 一律 FATAL，必须回契约真源认领。
 5. **架构守卫** `cmake/ArchitectureGuard.cmake`：消费契约里的 `INCLUDE_RULES`，查 `minimal/**` 零业务 include、`base/browser/ui` 零业务 include、`workbench/common/include` 只开接口、`contrib/**` 不许 include 外壳实现；另查业务对话框残留与退役概念。扫描文件数为 0 直接 FATAL。

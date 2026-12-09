@@ -6,6 +6,7 @@
 #include "DatasetRegistry.h"
 #include "IngestPipeline.h"
 #include "ParserService.h"
+#include "ContentFingerprint.h"
 
 #include <QFileInfo>
 
@@ -23,6 +24,7 @@ void resetParseCacheCounters()
     g_cacheCounters.writes = 0;
 }
 namespace err = nextpilot::plotscope::foundation::err;
+namespace dataset = nextpilot::plotscope::dataset;
 using nextpilot::plotscope::dataset::Dataset;
 using nextpilot::plotscope::dataset::SourceKind;
 using nextpilot::plotscope::dataset::SourceState;
@@ -105,6 +107,22 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         return fail(err::Format, QStringLiteral("没有匹配的解析器: %1").arg(origin));
     }
 
+    // --- 1.5) 内容寻址指纹（身份与句柄分离）---
+    // 只对**真实文件**来源计算：流没有稳定字节内容，指纹无意义。
+    // 采样 SHA256（头8K+尾8K+中间4窗+size），读取量恒定，与文件大小无关。
+    // stableId != kInvalidDataset 是录制/回放的显式身份，优先级最高，跳过内容去重。
+    const bool isFileSource = !origin.isEmpty() && QFileInfo(origin).isFile();
+    QString contentSha;
+    if (isFileSource && options.stableId == kInvalidDataset && !options.bypassContentDedup)
+    {
+        QString shaErr;
+        contentSha = dataset::contentFingerprint(origin, &shaErr);
+        // 指纹失败不致命：退化为"不走缓存、直接解析"，同时失去跨文件名去重。
+        // 绝不用 size+mtime 冒充内容指纹——那会在同长度改写时静默返回过期数据。
+        if (contentSha.isEmpty())
+            contentSha.clear();
+    }
+
     // --- 2) 建数据源（运行时实例）---
     DataSourceInfo info;
     // name 是**显示名**（文件名），origin 是完整路径——两者分开存，
@@ -139,24 +157,39 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
     // 缓存命中的一路**不绑定解析器**：那份字节不必再解析，直接还原数据集。
     // 于是"缓存"省掉的是解析开销，不是入仓开销。
     m_datasetIds.clear();
-    QVector<QString> toParse; // 需要真正解析的解析器
+    QVector<QString> toParse;     // 需要真正解析的解析器
+    QVector<DatasetId> parsedIds; // 本次真解析产生的数据集（用于写内容指纹，不靠索引推算）
     for (const QString &pid : ids)
     {
+        // 内容去重（优先于缓存）：同一份字节内容 + 同一解析器，跨文件名/路径复用已有数据集。
+        // 这样"换个文件名/复制一份再打开"不会又分配一个新 id——id 由内容身份决定。
+        if (!contentSha.isEmpty())
+        {
+            const DatasetId existing = m_repo.findByContentSha256(contentSha, pid);
+            if (existing != kInvalidDataset)
+            {
+                m_datasetIds << existing;
+                m_sources.addDataset(sourceId, existing);
+                ++g_cacheCounters.hits;
+                continue; // 整路复用，不缓存、不解析、不读字节
+            }
+        }
+
         // 缓存路径按 (源文件, 解析器) 粒度：每个通道一个数据集，各存各的。
-        // 只对**文件**来源有意义（流没有稳定指纹）。
-        const QString cachePath = options.useCache ? cachePathFor(origin, pid) : QString();
+        // 只对**文件**来源有意义（流没有稳定指纹）；指纹为空（流/录制/reload）时
+        // 不走缓存，宁可重新解析，绝不用不可靠的 size+mtime 冒充内容指纹。
+        const QString cachePath = (options.useCache && !contentSha.isEmpty()) ? cachePathFor(origin, pid) : QString();
         bool fromCache = false;
         if (!cachePath.isEmpty())
         {
-            const QFileInfo fi(origin);
             QString cacheErr;
-            if (auto cached =
-                    Dataset::loadCache(cachePath, fi.size(), fi.lastModified().toMSecsSinceEpoch(), &cacheErr))
+            if (auto cached = Dataset::loadCache(cachePath, contentSha, &cacheErr))
             {
                 // 还原的数据集要与"真解析出来的那份"同名同格式，
                 // 否则同一份数据两次打开显示不同名字。
                 cached->setName(QStringLiteral("src%1_%2").arg(sourceId).arg(pid));
                 cached->setFormat(pid);
+                cached->setContentSha256(contentSha); // 缓存还原也带身份，供下次跨文件名去重命中
                 const DatasetId dsId =
                     (ids.size() == 1 && options.stableId != kInvalidDataset) ? [&] {
                         const Result<DatasetId> a = m_repo.addWithStableId(std::move(*cached), options.stableId);
@@ -192,6 +225,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
             return fail(bound.error().code, QStringLiteral("绑定解析器 %1 失败: %2").arg(pid, bound.error().message));
         }
         m_datasetIds << bound.value();
+        parsedIds << bound.value();
         m_sources.addDataset(sourceId, bound.value());
 
         // 表名改写（宿主策略）：解析器只认字节，给不出"这张表叫什么"。
@@ -277,15 +311,27 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         return fail(err::Data, QStringLiteral("没有解析出任何数据: %1").arg(origin));
     }
 
+    // --- 6.5) 给本次真解析的数据集写入内容指纹（身份）---
+    // 下次同一份内容（哪怕换了文件名/复制一份）即可按 (sha, parserId) 命中复用。
+    // 缓存命中/内容去重复用的数据集此前已带指纹，这里只处理真解析那一段。
+    if (!contentSha.isEmpty())
+    {
+        for (DatasetId id : parsedIds)
+        {
+            Dataset *parsed = m_repo.getMutable(id);
+            if (parsed)
+                parsed->setContentSha256(contentSha);
+        }
+    }
+
     // --- 7) 写缓存：把这次解析的结果存下来，下次同一份文件直接复用 ---
     //
     // 粒度按 (源文件, 解析器)：每个通道一个数据集，各存各的。
-    // 指纹用源文件的 size + mtime，源文件一改缓存自动失效。
-    if (options.useCache)
+    // 指纹与 dataset 身份共用同一个内容 SHA256：内容一改缓存自动失效，
+    // size/mtime 不再参与判断（同长度改写且 mtime 回拨也能被识别）。
+    // 指纹为空（流/录制/reload）时跳过写缓存，避免写出无法校验的缓存。
+    if (options.useCache && !contentSha.isEmpty())
     {
-        const QFileInfo fi(origin);
-        const qint64 size = fi.size();
-        const qint64 mtime = fi.lastModified().toMSecsSinceEpoch();
         for (int i = 0; i < toParse.size(); ++i)
         {
             // m_datasetIds 的顺序：缓存命中的在前、真解析的在后，
@@ -298,7 +344,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
                 continue;
             const QString cachePath = cachePathFor(origin, toParse.at(i));
             QString cacheErr;
-            ds->saveCache(cachePath, size, mtime, &cacheErr);
+            ds->saveCache(cachePath, contentSha, &cacheErr);
             ++g_cacheCounters.writes;
             // 缓存写失败不是致命错误：只是下次要重解析。
         }

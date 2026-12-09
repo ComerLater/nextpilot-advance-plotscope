@@ -89,6 +89,25 @@ pub struct PsDataset {
     /// payload 仍在 `typed.objects()` 池里；与 blob API 正交，互不干扰。
     /// `ObjectReads` 内嵌 `ObjectIndex` 并转发其入口，BJ1/BJ2 的 ABI 调用不变。
     object_reads: ps_ndf::object_read::ObjectReads,
+    /// 派生区：与 `typed`（原始数据）和 `data`（旧通道）物理隔离的独立结果缓存。
+    /// 派生只在 Rust 运行时计算并缓存到这里；绝不写回 typed，绝不进 schema——
+    /// 原始 dataset 的表/列/行数因此零污染。读列 ABI 在 typed 未命中时按
+    /// (table, name) fallback 到这里，C++ 门面按正常列取数即无感命中。
+    derived: Vec<DerivedEntry>,
+}
+
+/// 一条派生序列的运行时结果 + 缓存元数据。
+/// `recipe_fp` = 配方指纹（filter_id + params + input）；`generation` = 计算时的
+/// typed 数据代际。两者一致即命中缓存，不重算——这是 Rust 侧的自动缓存。
+#[derive(Clone)]
+struct DerivedEntry {
+    table: String,
+    name: String,
+    unit: String,
+    t: Vec<f64>,
+    v: Vec<f64>,
+    recipe_fp: String,
+    generation: u64,
 }
 
 /// 读守卫：`typed` 只能是 [`MatRef`]——ps-ndf 已保证「先归并、后发放」，
@@ -115,7 +134,14 @@ impl PsDataset {
             typed_columns: Vec::new(),
             infos_dirty: true,
             object_reads: ps_ndf::object_read::ObjectReads::new(),
+            derived: Vec::new(),
         }
+    }
+
+    /// 按 (table, name) 找派生列。name 支持带表限定前缀（table.name）或裸名。
+    fn find_derived(&self, table: &str, name: &str) -> Option<&DerivedEntry> {
+        let bare = name.strip_prefix(&format!("{}.", table)).unwrap_or(name);
+        self.derived.iter().find(|e| e.table == table && e.name == bare)
     }
 
     /// 表名无法预先确定时（通道名可能是 `T.col`，也可能落在旧 data 通道上）全表物化。
@@ -399,6 +425,87 @@ pub unsafe extern "C" fn ps_dataset_apply_filter(
     }
 }
 
+/// 派生（D1 铁律：结果只进 Rust 派生缓存区，绝不写回 typed/data、绝不进 schema）。
+///
+/// 对 typed 通道 `table.column` 应用算子，结果按 (table, out_name) 存入独立派生区，
+/// 原始 dataset 的表/列/行数因此零污染。缓存键 = 配方指纹(filter_id+params+input)
+/// + typed generation：同名重发且指纹/代际一致 → 命中不重算（Rust 侧自动缓存）。
+/// 读侧经 ps_dataset_lod_minmax / ps_dataset_read_window / ps_dataset_value_at 的
+/// 派生 fallback 按普通列名即可读到，C++ 门面无感。
+///
+/// 返回 0 成功；1 参数错；2 输入通道不存在；3 参数 JSON 非法；4 算子失败。
+#[no_mangle]
+pub unsafe extern "C" fn ps_dataset_derive(
+    ds: *mut PsDataset,
+    table: *const c_char,
+    column: *const c_char,
+    filter_id: *const c_char,
+    params_json: *const c_char,
+    out_name: *const c_char,
+    err: *mut c_char,
+    err_cap: u32,
+) -> i32 {
+    if ds.is_null() {
+        write_err(err, err_cap, "数据集为空");
+        return 1;
+    }
+    let table_s = match require_name(table, "表名") {
+        Ok(s) => s.to_string(), Err(e) => { write_err(err, err_cap, &e); return 1; }
+    };
+    let column_s = match require_name(column, "输入列") {
+        Ok(s) => s.to_string(), Err(e) => { write_err(err, err_cap, &e); return 1; }
+    };
+    let filter_s = match require_name(filter_id, "算子") {
+        Ok(s) => s.to_string(), Err(e) => { write_err(err, err_cap, &e); return 1; }
+    };
+    let out_s = match require_name(out_name, "派生名") {
+        Ok(s) => s.to_string(), Err(e) => { write_err(err, err_cap, &e); return 1; }
+    };
+    let input = format!("{}.{}", table_s, column_s);
+    let params = match parse_params(params_json, err, err_cap) {
+        Ok(p) => p,
+        Err(()) => return 3,
+    };
+    let params_text = serde_json::to_string(&params).unwrap_or_default();
+    let recipe_fp = format!("{}|{}|{}", filter_s, params_text, input);
+    let generation = (*ds).typed.generation();
+    // 缓存命中：同名 + 同配方 + 同数据代际 → 直接复用，不重算。
+    {
+        let d = &*ds;
+        if let Some(e) = d.derived.iter().find(|e| e.table == table_s && e.name == out_s) {
+            if e.recipe_fp == recipe_fp && e.generation == generation {
+                return 0;
+            }
+        }
+    }
+    // 取输入序列（clone 出来，释放 Read 借用后再写派生区）。
+    let (t, v, unit) = {
+        let d = (*ds).read();
+        let Some((t, v, unit, _nulls)) = find_series(&d, &input) else {
+            write_err(err, err_cap, &format!("找不到输入通道：{input}"));
+            return 2;
+        };
+        (t, v, unit)
+    };
+    let (ot, ov) = match ps_ops::filters::apply(&filter_s, &t, &v, &params) {
+        Ok(x) => x,
+        Err(e) => { write_err(err, err_cap, &e); return 4; }
+    };
+    let d = &mut *ds;
+    if let Some(e) = d.derived.iter_mut().find(|e| e.table == table_s && e.name == out_s) {
+        e.unit = unit;
+        e.t = ot;
+        e.v = ov;
+        e.recipe_fp = recipe_fp;
+        e.generation = generation;
+    } else {
+        d.derived.push(DerivedEntry {
+            table: table_s, name: out_s, unit, t: ot, v: ov, recipe_fp, generation,
+        });
+    }
+    0
+}
+
 /// 只读预览：对通道应用过滤器，结果写进调用方缓冲区，不改数据集。
 /// 返回 0 成功；6 缓冲区不足（out_n 仍给出实际长度）；其余同 apply_filter。
 #[no_mangle]
@@ -672,18 +779,21 @@ fn c_name(ptr: *const c_char) -> String {
     unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
 }
 
-/// 把数据集按源文件指纹写入 `path`。0 成功；1 参数错误；2 IO/格式错误。
+/// 把数据集按内容指纹写入 `path`。0 成功；1 参数错误；2 IO/格式错误。
 #[no_mangle]
 pub unsafe extern "C" fn ps_cache_save_dataset(
     ds: *mut PsDataset,
     path: *const c_char,
-    source_size: i64,
-    source_mtime: i64,
+    source_sha256: *const c_char,
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
+        return 1;
+    }
+    if source_sha256.is_null() {
+        write_err(err, err_cap, "内容指纹为空");
         return 1;
     }
     let p = match c_path(path) {
@@ -696,7 +806,7 @@ pub unsafe extern "C" fn ps_cache_save_dataset(
         write_err(err, err_cap, "数据集没有 typed 表，不能写 PSC1");
         return 2;
     }
-    match ps_cache::save_typed_dataset(&p, &d.typed, source_size, source_mtime) {
+    match ps_cache::save_typed_dataset(&p, &d.typed, &c_name(source_sha256)) {
         Ok(()) => 0,
         Err(e) => { write_err(err, err_cap, &e); 2 }
     }
@@ -706,8 +816,7 @@ pub unsafe extern "C" fn ps_cache_save_dataset(
 #[no_mangle]
 pub unsafe extern "C" fn ps_cache_load_dataset(
     path: *const c_char,
-    source_size: i64,
-    source_mtime: i64,
+    source_sha256: *const c_char,
     out: *mut *mut PsDataset,
     err: *mut c_char,
     err_cap: u32,
@@ -716,12 +825,16 @@ pub unsafe extern "C" fn ps_cache_load_dataset(
         write_err(err, err_cap, "输出指针为空");
         return 2;
     }
+    if source_sha256.is_null() {
+        write_err(err, err_cap, "内容指纹为空");
+        return 2;
+    }
     *out = std::ptr::null_mut();
     let p = match c_path(path) {
         Ok(p) => p,
         Err(e) => { write_err(err, err_cap, &e); return 2; }
     };
-    match ps_cache::load_typed_dataset(&p, source_size, source_mtime) {
+    match ps_cache::load_typed_dataset(&p, &c_name(source_sha256)) {
         Ok(Some(typed)) => {
             let mut ds = PsDataset::new();
             ds.typed = typed;
@@ -741,8 +854,7 @@ pub unsafe extern "C" fn ps_cache_load_dataset(
 pub unsafe extern "C" fn ps_cache_save_params(
     path: *const c_char,
     json: *const c_char,
-    source_size: i64,
-    source_mtime: i64,
+    source_sha256: *const c_char,
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
@@ -750,12 +862,16 @@ pub unsafe extern "C" fn ps_cache_save_params(
         write_err(err, err_cap, "参数 JSON 为空");
         return 1;
     }
+    if source_sha256.is_null() {
+        write_err(err, err_cap, "内容指纹为空");
+        return 1;
+    }
     let p = match c_path(path) {
         Ok(p) => p,
         Err(e) => { write_err(err, err_cap, &e); return 1; }
     };
     let text = c_name(json);
-    match ps_cache::save_params(&p, &text, source_size, source_mtime) {
+    match ps_cache::save_params(&p, &text, &c_name(source_sha256)) {
         Ok(()) => 0,
         Err(e) => { write_err(err, err_cap, &e); 2 }
     }
@@ -765,8 +881,7 @@ pub unsafe extern "C" fn ps_cache_save_params(
 #[no_mangle]
 pub unsafe extern "C" fn ps_cache_load_params(
     path: *const c_char,
-    source_size: i64,
-    source_mtime: i64,
+    source_sha256: *const c_char,
     out: *mut c_char,
     cap: u32,
     err: *mut c_char,
@@ -776,11 +891,15 @@ pub unsafe extern "C" fn ps_cache_load_params(
         write_err(err, err_cap, "输出缓冲区为空");
         return 2;
     }
+    if source_sha256.is_null() {
+        write_err(err, err_cap, "内容指纹为空");
+        return 2;
+    }
     let p = match c_path(path) {
         Ok(p) => p,
         Err(e) => { write_err(err, err_cap, &e); return 2; }
     };
-    match ps_cache::load_params(&p, source_size, source_mtime) {
+    match ps_cache::load_params(&p, &c_name(source_sha256)) {
         Ok(None) => 1,
         Ok(Some(text)) => {
             if text.len() >= cap as usize {
@@ -1202,6 +1321,20 @@ pub unsafe extern "C" fn ps_dataset_lod_minmax(
     let (Ok(table_name), Ok(column_name)) = (CStr::from_ptr(table).to_str(), CStr::from_ptr(column).to_str()) else {
         return 0;
     };
+    if cap_triples == 0 {
+        return 0;
+    }
+    // 派生 fallback：在可变借用 typed 之前先以不可变借用查派生区。
+    // 派生区 t/v 是秒单位的 f64 切片，复用 ps_ndf::lod_minmax_into 同语义分桶。
+    // t0_ns/t1_ns 是纳秒 → 转秒；与 typed 表 lod 同一视口口径。
+    let derived_hit = (*ds).find_derived(table_name, column_name).map(|e| (e.t.clone(), e.v.clone()));
+    if let Some((dt, dv)) = derived_hit {
+        let mut tmp = vec![0.0f64; cap_triples as usize * 3];
+        let n = ps_ndf::lod_minmax_into(&dt, &dv, t0_ns as f64 * 1e-9, t1_ns as f64 * 1e-9, px as usize, &mut tmp);
+        let take = n.min(cap_triples as usize);
+        std::ptr::copy_nonoverlapping(tmp.as_ptr(), out, take * 3);
+        return take as u32;
+    }
     // lod_minmax 需要可变引用（惰性建金字塔 + pending 归并）。
     let ds_ref = (*ds).read_table_mut(table_name);
     let Some(tidx) = ds_ref.typed.table_index(table_name) else { return 0; };
@@ -1209,9 +1342,6 @@ pub unsafe extern "C" fn ps_dataset_lod_minmax(
     let Some(col_idx) = t.column_index(column_name) else {
         return 0;
     };
-    if cap_triples == 0 {
-        return 0;
-    }
     let mut tmp = vec![0.0f64; cap_triples as usize * 3];
     let n = t.lod_minmax(col_idx, t0_ns, t1_ns, px as usize, &mut tmp);
     let take = n.min(cap_triples as usize);
@@ -1647,6 +1777,134 @@ mod tests {
     #[test]
     fn selftest_passes() {
         assert_eq!(ps_abi_selftest(), 0);
+    }
+
+    /// D1 铁律：派生只进 Rust 派生缓存区，绝不写回 typed / 绝不进 schema；
+    /// 门面按普通列名读即可命中派生（value_at / read_window）。
+    #[test]
+    fn derive_is_readable_as_normal_column_without_polluting_schema() {
+        unsafe {
+            let ds = ps_dataset_new();
+            let table = CString::new("t").unwrap();
+            let col = CString::new("v").unwrap();
+            let filter = CString::new("absolute").unwrap();
+            let params = CString::new("{}").unwrap();
+            let out = CString::new("v_abs").unwrap();
+            let c = PsFrameColumn {
+                name: col.as_ptr(), unit: std::ptr::null(), value_type: 0,
+                values: [-2.0f64, 3.0].as_ptr() as *const std::ffi::c_void,
+                nulls: std::ptr::null(),
+            };
+            assert_eq!(ps_dataset_append_frame(ds, table.as_ptr(), [1i64, 2].as_ptr(), 2,
+                &c, 1, std::ptr::null_mut(), 0), 0);
+
+            let cols_before = (*ds).read().typed.tables()[0].columns.len();
+            let rows_before = (*ds).read().typed.tables()[0].row_count();
+            let mut err = [0i8; 256];
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filter.as_ptr(),
+                params.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0, "{}", cstr(err.as_ptr()));
+
+            // 原始 schema 零污染：列数/行数不变，typed 里没有 v_abs。
+            assert_eq!((*ds).read().typed.tables()[0].columns.len(), cols_before);
+            assert_eq!((*ds).read().typed.tables()[0].row_count(), rows_before);
+            assert!((*ds).read().typed.tables()[0].column_index("v_abs").is_none());
+
+            // C++ 门面视角：按普通列名读派生值（absolute → 2.0, 3.0）。
+            let mut t = 0.0f64;
+            let mut v = 0.0f64;
+            assert_eq!(ps_dataset_value_at(ds, table.as_ptr(), out.as_ptr(), 0, &mut t, &mut v), 0);
+            assert!((v - 2.0).abs() < 1e-9, "value_at 派生值应为 2.0，实际 {v}");
+            assert_eq!(ps_dataset_value_at(ds, table.as_ptr(), out.as_ptr(), 1, &mut t, &mut v), 0);
+            assert!((v - 3.0).abs() < 1e-9);
+
+            // read_window 也按普通列名命中派生。
+            let mut ot = [0.0f64; 4];
+            let mut ov = [0.0f64; 4];
+            let n = ps_dataset_read_window(ds, table.as_ptr(), out.as_ptr(), 0, 10_000_000_000,
+                ot.as_mut_ptr(), ov.as_mut_ptr(), 4);
+            assert_eq!(n, 2);
+            assert_eq!(ov[..2], [2.0, 3.0]);
+
+            ps_dataset_free(ds);
+        }
+    }
+
+    /// 缓存：同名同配方同代际命中不重算；配方变（scale 系数）→ 失效重算。
+    #[test]
+    fn derive_cache_hits_then_invalidates_on_recipe_change() {
+        unsafe {
+            let ds = ps_dataset_new();
+            let table = CString::new("t").unwrap();
+            let col = CString::new("v").unwrap();
+            let filt = CString::new("scale").unwrap();
+            let p1 = CString::new("{\"value_scale\":2}").unwrap();
+            let p2 = CString::new("{\"value_scale\":10}").unwrap();
+            let out = CString::new("v_scale").unwrap();
+            let c = PsFrameColumn {
+                name: col.as_ptr(), unit: std::ptr::null(), value_type: 0,
+                values: [1.0f64].as_ptr() as *const std::ffi::c_void, nulls: std::ptr::null(),
+            };
+            assert_eq!(ps_dataset_append_frame(ds, table.as_ptr(), [1i64].as_ptr(), 1,
+                &c, 1, std::ptr::null_mut(), 0), 0);
+            let mut err = [0i8; 256];
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filt.as_ptr(),
+                p1.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0);
+            let mut t = 0.0f64; let mut v = 0.0f64;
+            ps_dataset_value_at(ds, table.as_ptr(), out.as_ptr(), 0, &mut t, &mut v);
+            assert!((v - 2.0).abs() < 1e-9, "factor=2 → 2.0，实际 {v}");
+
+            // 同配方重发：命中缓存（条目数不变，值不变）。
+            let fp_before = (&(*ds).derived)[0].recipe_fp.clone();
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filt.as_ptr(),
+                p1.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0);
+            assert_eq!((&(*ds).derived).len(), 1);
+            assert_eq!((&(*ds).derived)[0].recipe_fp, fp_before);
+
+            // 配方变：失效重算 → factor=10 → 10.0。
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filt.as_ptr(),
+                p2.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0);
+            ps_dataset_value_at(ds, table.as_ptr(), out.as_ptr(), 0, &mut t, &mut v);
+            assert!((v - 10.0).abs() < 1e-9, "factor=10 → 10.0，实际 {v}");
+            ps_dataset_free(ds);
+        }
+    }
+
+    /// 缓存随 typed 数据代际失效：追加新行 bump generation → 派生重算包含新行。
+    #[test]
+    fn derive_cache_invalidates_on_data_generation_bump() {
+        unsafe {
+            let ds = ps_dataset_new();
+            let table = CString::new("t").unwrap();
+            let col = CString::new("v").unwrap();
+            let filt = CString::new("absolute").unwrap();
+            let params = CString::new("{}").unwrap();
+            let out = CString::new("v_abs").unwrap();
+            let c = PsFrameColumn {
+                name: col.as_ptr(), unit: std::ptr::null(), value_type: 0,
+                values: [-1.0f64].as_ptr() as *const std::ffi::c_void, nulls: std::ptr::null(),
+            };
+            assert_eq!(ps_dataset_append_frame(ds, table.as_ptr(), [1i64].as_ptr(), 1,
+                &c, 1, std::ptr::null_mut(), 0), 0);
+            let mut err = [0i8; 256];
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filt.as_ptr(),
+                params.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0);
+            assert_eq!((&(*ds).derived)[0].v, vec![1.0]);
+
+            // 追加新行（generation 递增）。
+            let c2 = PsFrameColumn {
+                name: col.as_ptr(), unit: std::ptr::null(), value_type: 0,
+                values: [-5.0f64].as_ptr() as *const std::ffi::c_void, nulls: std::ptr::null(),
+            };
+            assert_eq!(ps_dataset_append_frame(ds, table.as_ptr(), [2i64].as_ptr(), 1,
+                &c2, 1, std::ptr::null_mut(), 0), 0);
+            assert!(ps_dataset_generation(ds) > 0);
+
+            // 同名同配方重发：因代际变化 → 重算，结果含新行。
+            assert_eq!(ps_dataset_derive(ds, table.as_ptr(), col.as_ptr(), filt.as_ptr(),
+                params.as_ptr(), out.as_ptr(), err.as_mut_ptr(), 256), 0);
+            assert_eq!((&(*ds).derived)[0].v, vec![1.0, 5.0]);
+            ps_dataset_free(ds);
+        }
     }
 
     #[test]
@@ -2948,6 +3206,31 @@ mod tests {
 
 
 
+/// 列是否可读：typed 表列或派生区列均返回 1，否则 0。
+/// C++ 门面在 schema 投影未命中时用它放行派生列（派生列不进 schema）。
+#[no_mangle]
+pub unsafe extern "C" fn ps_dataset_column_readable(
+    ds: *mut PsDataset,
+    table: *const c_char,
+    column: *const c_char,
+) -> i32 {
+    if ds.is_null() || table.is_null() || column.is_null() {
+        return 0;
+    }
+    let tname = CStr::from_ptr(table).to_string_lossy();
+    let cname = CStr::from_ptr(column).to_string_lossy();
+    if (*ds).find_derived(tname.as_ref(), cname.as_ref()).is_some() {
+        return 1;
+    }
+    let d = (*ds).read_table(tname.as_ref());
+    if let Some(t) = d.typed.tables().iter().find(|t| t.name == tname) {
+        if t.columns.iter().any(|c| c.name == cname) {
+            return 1;
+        }
+    }
+    0
+}
+
 /// typed 表按行取一个标量值。返回 0 成功，1 越界，2 该行为 null。
 /// 时间输出为秒，值输出为 f64（原类型在表内仍按 typed 存储）。
 #[no_mangle]
@@ -2964,6 +3247,20 @@ pub unsafe extern "C" fn ps_dataset_value_at(
     }
     let tname = CStr::from_ptr(table).to_string_lossy();
     let cname = CStr::from_ptr(column).to_string_lossy();
+    // 派生 fallback：typed 列未命中时按 (table, name) 查派生区，C++ 无感按普通列读。
+    if let Some(e) = (*ds).find_derived(tname.as_ref(), cname.as_ref()) {
+        let idx = row as usize;
+        if idx >= e.t.len() || idx >= e.v.len() {
+            return 1;
+        }
+        if !out_time.is_null() {
+            *out_time = e.t[idx];
+        }
+        if !out_value.is_null() {
+            *out_value = e.v[idx];
+        }
+        return 0;
+    }
     let ds = (*ds).read_table(tname.as_ref());
     let Some(t) = ds.typed.tables().iter().find(|t| t.name == tname) else { return 1; };
     let Some(c) = t.columns.iter().find(|c| c.name == cname) else { return 1; };
@@ -3086,6 +3383,30 @@ pub unsafe extern "C" fn ps_dataset_read_window(
     }
     let tname = CStr::from_ptr(table).to_string_lossy();
     let cname = CStr::from_ptr(column).to_string_lossy();
+    // 派生 fallback：派生区 t 以秒存，按 [t0_ns, t1_ns] 窗口抽稀，语义与 typed 一致。
+    if let Some(e) = (*ds).find_derived(tname.as_ref(), cname.as_ref()) {
+        let n_all = e.t.len().min(e.v.len());
+        let idx: Vec<usize> = (0..n_all)
+            .filter(|&i| {
+                let ns = (e.t[i] * 1e9) as i64;
+                ns >= t0_ns && ns <= t1_ns
+            })
+            .collect();
+        if idx.is_empty() {
+            return 0;
+        }
+        let step = (idx.len() as u64).div_ceil(cap as u64).max(1) as usize;
+        let mut n = 0u32;
+        let mut k = 0usize;
+        while k < idx.len() && n < cap {
+            let i = idx[k];
+            *out_time.add(n as usize) = e.t[i];
+            *out_value.add(n as usize) = e.v[i];
+            n += 1;
+            k += step;
+        }
+        return n;
+    }
     let ds = (*ds).read_table(tname.as_ref());
     let Some(t) = ds.typed.tables().iter().find(|t| t.name == tname) else { return 0; };
     let Some(c) = t.columns.iter().find(|c| c.name == cname) else { return 0; };
@@ -3248,6 +3569,17 @@ pub unsafe extern "C" fn ps_dataset_column_raw(
     }
     let Ok(tname) = CStr::from_ptr(table).to_str() else { return 1 };
     let Ok(cname) = CStr::from_ptr(column).to_str() else { return 1 };
+    // 派生 fallback：派生 v 是连续 f64 Vec，零拷贝借出（F64、无 null）。
+    // 生命周期同派生区条目：后续同名 derive 重算会替换 Vec，裸指针失效（与 typed 同纪律）。
+    if let Some(e) = (*ds).find_derived(tname, cname) {
+        *out_values = e.v.as_ptr() as *const std::ffi::c_void;
+        *out_count = e.v.len() as u64;
+        *out_type = 0; // F64
+        if !out_nulls.is_null() {
+            *out_nulls = std::ptr::null(); // 派生结果无 null
+        }
+        return 0;
+    }
     // 归并会整体替换列的 Vec，因此借出的裸指针在物化后的只读期间有效；
     // 任何后续 append/backfill/加列都会使其失效（头文件已声明）。
     let d = (*ds).read_table(tname);

@@ -9,21 +9,13 @@
 #include <cstdio>
 #include <memory>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::script;
 
 namespace
 {
-int g_fail = 0;
-#define CHECK(cond)                                                                   \
-    do                                                                                \
-    {                                                                                 \
-        if (!(cond))                                                                  \
-        {                                                                             \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);      \
-            ++g_fail;                                                                 \
-        }                                                                             \
-    } while (0)
 
 // 驱动一段样本，返回每个样本的结果（suppress 也保留占位）。
 QVector<FilterSampleResult> drive(FilterInstance &f, const QVector<double> &ts, const QVector<double> &vs)
@@ -50,9 +42,12 @@ std::unique_ptr<FilterInstance> take(Result<std::unique_ptr<FilterInstance>> r)
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test filter catalogue")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     auto cat = makeBundledFilterCatalogue();
     // --- 1. 12 个内置类全部注册 ---
@@ -293,9 +288,4 @@ int main(int argc, char **argv)
         CHECK(static_cast<bool>(r));
     }
 
-    if (g_fail == 0)
-        std::printf("test_filter_catalogue: ALL PASS\n");
-    else
-        std::fprintf(stderr, "test_filter_catalogue: %d FAILED\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

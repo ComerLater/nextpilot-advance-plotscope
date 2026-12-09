@@ -10,6 +10,8 @@
 #include "workbench/common/editor/editorInput.h"
 #include "editor/browser/services/contribution.h"
 
+#include <QByteArray>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
@@ -128,6 +130,23 @@ struct ContributedStatus
     IStatusbarEntry entry;                                   // 基准内容契约
 };
 
+// contributes.languages[] —— VSCode 语言/格式声明（languagesExtensionPoint.ts 的
+// ILanguageExtensionPoint）。这是"某格式由谁提供"的声明层：扩展只声明 id + 后缀 +
+// 首行特征 + 别名，宿主按后缀/首行匹配到 language id，再找该 id 的 provider 执行解析。
+// 本仓用它承载数据格式（ulog/csv/mdf4/...）：FormatParser 的格式声明抬到本结构，
+// dataload 不 include 任何 toolbox、不 dlopen，只按声明发现"谁解析这种字节"。
+// 字段与 VSCode 1:1：id 唯一；extensions 带点小写（".ulg"）；firstLine 为正则串；
+// aliases 为展示别名。configuration 指向 language 配置文件（本仓留空，配置归 parser 契约）。
+struct ILanguageContribution
+{
+    QString id;             // 全局唯一格式 id（如 "ulog" / "mdf4"）
+    QStringList extensions; // 文件后缀，带点小写（".ulg" ".ulog"）
+    QString firstLine;      // 首行正则串，内容嗅探用（空=不嗅探）
+    QStringList aliases;    // 展示别名
+    QString configuration;  // language 配置文件路径（本仓通常为空）
+    QString provider;       // 声明者归属（mount 时 stamp；卸载按 provider 整批撤）
+};
+
 // contributes.customEditors[] —— VSCode 自定义编辑器声明。
 // viewType 全局唯一（先 parser 内去重、跨 owner 由 ExtensionRegistry mount 诊断）；
 // selector 按 mime 或 filenamePattern 匹配资源，工作台据此选编辑器，不解释业务。
@@ -168,6 +187,10 @@ struct IExtensionContributions
     // M3-b 新增（M3-a 恒为空，向后兼容）。
     QList<IConfigurationNode> configurations;
 
+    // languages 声明（对位 VSCode contributes.languages）：格式声明层。
+    // 由 toolbox 扩展交出，ExtensionRegistry mount 后宿主按后缀/首行发现解析器。
+    QList<ILanguageContribution> languages;
+
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
     // manifest 解析的 contributes.statusbar 条目解析后转成 ContributedStatus 收进 statuses，
@@ -183,9 +206,39 @@ struct IExtensionContributions
     {
         return commands.isEmpty() && commandPalette.isEmpty() && viewContainers.isEmpty() && views.isEmpty() &&
                menuItems.isEmpty() && colors.isEmpty() && customEditors.isEmpty() && configurations.isEmpty() &&
-               ribbonPages.isEmpty() && ribbonGroups.isEmpty() && actions.isEmpty() && activities.isEmpty() &&
-               themeTokens.isEmpty() && statuses.isEmpty();
+               languages.isEmpty() && ribbonPages.isEmpty() && ribbonGroups.isEmpty() && actions.isEmpty() &&
+               activities.isEmpty() && themeTokens.isEmpty() && statuses.isEmpty();
     }
+};
+
+// 格式声明目录（对位 VSCode `LanguagesRegistry`）：汇总所有扩展的
+// contributes.languages，按后缀/首行发现格式 id。纯数据、无业务依赖，
+// 宿主据此选解析器、dataload 据此发现"谁解析这种字节"，不再 include 任何 toolbox。
+class FormatCatalog
+{
+public:
+    // 从一份 contributes 声明聚合（owner 由 contributes.owner 携带）。
+    // 多扩展场景由调用方遍历 getExtensions() 逐份 declare（避免 contributes 头反向
+    // 依赖 IExtensionDescription——后者定义于 extensionDescriptionRegistry.h 且 include 本头）。
+    void declare(const IExtensionContributions &contributes);
+
+    // 后缀 → 格式 id；带点/不带点等价，大小写不敏感；未登记返回空串。
+    QString formatForSuffix(const QString &suffix) const;
+    // 路径后缀 → 格式 id。
+    QString formatForPath(const QString &path) const;
+    // 首行字节嗅探 → 格式 id（按声明顺序逐条匹配 firstLine 子串；空=未命中）。
+    QString sniffFormat(const QByteArray &firstLine) const;
+    // 全部已声明格式 id。
+    QStringList formats() const;
+    // 已声明后缀（带点小写、去重）。
+    QStringList suffixes() const;
+    // 按 id 取声明（未找到返回 nullptr）。
+    const ILanguageContribution *entry(const QString &id) const;
+    void clear();
+
+private:
+    QHash<QString, ILanguageContribution> m_byId; // id → 声明
+    QStringList m_order;                          // 声明顺序（嗅探优先级）
 };
 
 // 一条诊断：keyPath 如 "menus.view/title[2]" / "commands[1].command"。

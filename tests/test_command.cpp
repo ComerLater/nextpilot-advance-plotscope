@@ -17,19 +17,9 @@
 #include <cstdio>
 #include <memory>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::commands;
-
-static int g_failed = 0;
-
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                                                \
-            ++g_failed;                                                                                                \
-        }                                                                                                              \
-    } while (false)
 
 static ContextKeyService makeContext()
 {
@@ -346,7 +336,7 @@ static void testCommandRegistryContract()
     CHECK(executed.isValid() && executed.toBool());
 }
 
-int main()
+TEST_CASE("ps_command: when 语法 / 缓存 / 三层作用域 / 键位冲突 / 命令契约")
 {
     testGrammar();
     testScopeOverride();
@@ -355,8 +345,4 @@ int main()
     testCache();
     testKeybindings();
     testCommandRegistryContract();
-
-    if (g_failed == 0)
-        std::printf("ps_command: all checks passed\n");
-    return g_failed == 0 ? 0 : 1;
 }

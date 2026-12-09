@@ -291,6 +291,15 @@ static inline double ps_channel_value_at(const PsChannelInfo *ch, uint32_t i)
  * 返回 0 成功；非 0 见 err。 */
 int32_t ps_dataset_apply_filter(PsDataset *ds, const char *input, const char *filter_id, const char *params_json,
                                 const char *output, char *err, uint32_t err_cap);
+/* 派生（D1 铁律）：结果只进 Rust 派生缓存区，绝不写回 typed/data、绝不进 schema。
+ * table/column 为输入通道，filter_id/params_json 为算子与参数，out_name 为访问名。
+ * 缓存键 = 配方指纹 + typed generation，同名同配方同代际命中不重算。
+ * 读侧按普通列名经 ps_dataset_read_window/lod_minmax/value_at 无感命中。
+ * 返回 0 成功；1 参数错；2 输入通道不存在；3 参数 JSON 非法；4 算子失败。 */
+int32_t ps_dataset_derive(PsDataset *ds, const char *table, const char *column, const char *filter_id,
+                          const char *params_json, const char *out_name, char *err, uint32_t err_cap);
+/* 列可读探测：typed 列或派生列均返回 1。门面在 schema 投影未命中时据此放行派生列。 */
+int32_t ps_dataset_column_readable(PsDataset *ds, const char *table, const char *column);
 /* 只读预览：结果写进 out_t/out_v，不改数据集。cap 不足返回 6，out_n 仍为实际长度。 */
 int32_t ps_preview_filter(PsDataset *ds, const char *input, const char *filter_id, const char *params_json,
                           double *out_t, double *out_v, uint32_t cap, uint32_t *out_n, char *err, uint32_t err_cap);
@@ -351,21 +360,21 @@ uint32_t ps_lod_minmax_many(const double *const *time, const double *const *valu
 
 /* ---- 缓存：机制在 kernel，key/失效策略在 app ---- */
 
-/* 按源文件指纹写数据集缓存；原子写（临时文件 + rename）。
+/* 按内容指纹（采样 SHA256 hex）写数据集缓存；原子写（临时文件 + rename）。
+ * 与 dataset 身份共用同一指纹；size/mtime 不参与，内容变则缓存失效。
  * 返回 0 成功；1 参数错误；2 IO/格式错误。 */
-int32_t ps_cache_save_dataset(PsDataset *ds, const char *path, int64_t source_size, int64_t source_mtime, char *err,
-                              uint32_t err_cap);
+int32_t ps_cache_save_dataset(PsDataset *ds, const char *path, const char *source_sha256, char *err, uint32_t err_cap);
 
 /* 读回缓存：0 命中；1 不存在/指纹过期；2 文件损坏。
  * 命中时 *out 为新数据集，调用方用 ps_dataset_free 释放。 */
-int32_t ps_cache_load_dataset(const char *path, int64_t source_size, int64_t source_mtime, PsDataset **out, char *err,
+int32_t ps_cache_load_dataset(const char *path, const char *source_sha256, PsDataset **out, char *err,
                               uint32_t err_cap);
 
-/* 参数 JSON 缓存：同样按源文件指纹校验；0 成功/命中，1 过期，2 损坏。 */
-int32_t ps_cache_save_params(const char *path, const char *json, int64_t source_size, int64_t source_mtime, char *err,
+/* 参数 JSON 缓存：同样按内容指纹校验；0 成功/命中，1 过期，2 损坏。 */
+int32_t ps_cache_save_params(const char *path, const char *json, const char *source_sha256, char *err,
                              uint32_t err_cap);
-int32_t ps_cache_load_params(const char *path, int64_t source_size, int64_t source_mtime, char *out, uint32_t cap,
-                             char *err, uint32_t err_cap);
+int32_t ps_cache_load_params(const char *path, const char *source_sha256, char *out, uint32_t cap, char *err,
+                             uint32_t err_cap);
 
 /* ---- S7 派生依赖图 IncrementalEngine（opaque handle）---- */
 

@@ -5,7 +5,8 @@ use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
-const VERSION: u32 = 1;
+// v2: 缓存指纹由 (size, mtime) 改为内容 SHA256 字符串；旧 v1 缓存按版本失效重建。
+const VERSION: u32 = 2;
 const PARAMS_MAGIC: u32 = 0x5053_5031; // PSP1
 const MAX_CHANNELS: u32 = 65_536;
 
@@ -39,16 +40,39 @@ fn read_f64s(r: &mut impl Read, n: usize) -> Result<Vec<f64>, String> {
     Ok(out)
 }
 
+// 内容指纹字段：长度前缀 + UTF-8 字节。指纹是 64 位 hex 字符串，
+// 这里按通用字符串编码，避免把 hex 长度写死进缓存格式。
+fn write_fingerprint(w: &mut impl Write, sha256: &str) -> Result<(), String> {
+    let bytes = sha256.as_bytes();
+    if bytes.len() > u32::MAX as usize {
+        return Err("指纹过长".into());
+    }
+    write_u32(w, bytes.len() as u32)?;
+    w.write_all(bytes).map_err(|e| e.to_string())
+}
+
+fn read_fingerprint(r: &mut impl Read) -> Result<String, String> {
+    let len = read_u32(r)? as usize;
+    // 指纹是 SHA256 hex（64 字节）；上限放宽到 128 以便将来换算法，超出即视为损坏。
+    if len > 128 {
+        return Err("指纹长度异常".into());
+    }
+    String::from_utf8(read_bytes(r, len)?).map_err(|e| e.to_string())
+}
+
 fn temp_path(path: &Path) -> PathBuf {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".tmp-{}", std::process::id()));
     PathBuf::from(tmp)
 }
 
-/// 参数 JSON 缓存：与数据集缓存同一套指纹/原子写，避免 app 再维护 QDataStream。
-pub fn save_params(path: &Path, json: &str, source_size: i64, source_mtime: i64) -> Result<(), String> {
+/// 参数 JSON 缓存：与数据集缓存同一套内容指纹/原子写，避免 app 再维护 QDataStream。
+pub fn save_params(path: &Path, json: &str, source_sha256: &str) -> Result<(), String> {
     if json.len() > 4 * 1024 * 1024 {
         return Err("参数 JSON 超过 4 MiB".into());
+    }
+    if source_sha256.is_empty() {
+        return Err("参数缓存缺少内容指纹".into());
     }
     let tmp = temp_path(path);
     {
@@ -56,8 +80,7 @@ pub fn save_params(path: &Path, json: &str, source_size: i64, source_mtime: i64)
         let mut w = BufWriter::new(f);
         write_u32(&mut w, PARAMS_MAGIC)?;
         write_u32(&mut w, VERSION)?;
-        write_i64(&mut w, source_size)?;
-        write_i64(&mut w, source_mtime)?;
+        write_fingerprint(&mut w, source_sha256)?;
         write_u32(&mut w, json.len() as u32)?;
         w.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
@@ -68,7 +91,7 @@ pub fn save_params(path: &Path, json: &str, source_size: i64, source_mtime: i64)
     })
 }
 
-pub fn load_params(path: &Path, expected_size: i64, expected_mtime: i64) -> Result<Option<String>, String> {
+pub fn load_params(path: &Path, expected_sha256: &str) -> Result<Option<String>, String> {
     if !path.is_file() {
         return Ok(None);
     }
@@ -77,7 +100,7 @@ pub fn load_params(path: &Path, expected_size: i64, expected_mtime: i64) -> Resu
     if read_u32(&mut r)? != PARAMS_MAGIC || read_u32(&mut r)? != VERSION {
         return Ok(None);
     }
-    if read_i64(&mut r)? != expected_size || read_i64(&mut r)? != expected_mtime {
+    if read_fingerprint(&mut r)? != expected_sha256 {
         return Ok(None);
     }
     let len = read_u32(&mut r)? as usize;
@@ -95,7 +118,8 @@ use ps_ndf::typed::{Column, ColumnData, Dataset as TypedDataset, MatRef, NullBit
 
 const TYPED_MAGIC: u32 = 0x5053_4332; // PSC2
 // v3: 时间轴由微秒改为纳秒；旧 v2 缓存时间戳单位不符，load 时按版本号失效重建。
-const TYPED_VERSION: u32 = 3;
+// v4: 缓存指纹由 (size, mtime) 改为内容 SHA256；旧 v3 缓存按版本失效重建。
+const TYPED_VERSION: u32 = 4;
 const MAX_COLUMNS: u32 = 4096;
 
 fn write_u64(w: &mut impl Write, v: u64) -> Result<(), String> {
@@ -203,7 +227,10 @@ fn read_column(r: &mut impl Read) -> Result<Column, String> {
 }
 
 /// 存盘入参是 [`MatRef`] 读守卫：类型上保证写入的是已归并的完整视图（BJ4a/D6 契约）。
-pub fn save_typed_dataset(path: &Path, view: &MatRef<'_>, source_size: i64, source_mtime: i64) -> Result<(), String> {
+pub fn save_typed_dataset(path: &Path, view: &MatRef<'_>, source_sha256: &str) -> Result<(), String> {
+    if source_sha256.is_empty() {
+        return Err("数据集缓存缺少内容指纹".into());
+    }
     let tables = view.tables();
     if tables.len() > MAX_CHANNELS as usize {
         return Err("表数超过缓存上限".into());
@@ -219,8 +246,7 @@ pub fn save_typed_dataset(path: &Path, view: &MatRef<'_>, source_size: i64, sour
         let mut w = BufWriter::new(f);
         write_u32(&mut w, TYPED_MAGIC)?;
         write_u32(&mut w, TYPED_VERSION)?;
-        write_i64(&mut w, source_size)?;
-        write_i64(&mut w, source_mtime)?;
+        write_fingerprint(&mut w, source_sha256)?;
         write_u32(&mut w, tables.len() as u32)?;
         for table in tables {
             let name = table.name.as_bytes();
@@ -240,8 +266,11 @@ pub fn save_typed_dataset(path: &Path, view: &MatRef<'_>, source_size: i64, sour
     })
 }
 
-pub fn load_typed_dataset(path: &Path, expected_size: i64, expected_mtime: i64) -> Result<Option<TypedDataset>, String> {
+pub fn load_typed_dataset(path: &Path, expected_sha256: &str) -> Result<Option<TypedDataset>, String> {
     if !path.is_file() {
+        return Ok(None);
+    }
+    if expected_sha256.is_empty() {
         return Ok(None);
     }
     let f = File::open(path).map_err(|e| e.to_string())?;
@@ -252,7 +281,7 @@ pub fn load_typed_dataset(path: &Path, expected_size: i64, expected_mtime: i64) 
     if read_u32(&mut r)? != TYPED_VERSION {
         return Ok(None);
     }
-    if read_i64(&mut r)? != expected_size || read_i64(&mut r)? != expected_mtime {
+    if read_fingerprint(&mut r)? != expected_sha256 {
         return Ok(None);
     }
     let table_count = read_u32(&mut r)?;
@@ -296,8 +325,9 @@ mod typed_tests {
         let mut nulls = NullBits::new(2);
         nulls.set_null(1, true);
         ds.add_column(idx, Column::with_nulls("flag", "", ColumnData::I32(vec![7, 0]), nulls).unwrap()).unwrap();
-        save_typed_dataset(&path, &ds.read(), 12, 34).unwrap();
-        let mut hit = load_typed_dataset(&path, 12, 34).unwrap().unwrap();
+        let sha = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        save_typed_dataset(&path, &ds.read(), sha).unwrap();
+        let mut hit = load_typed_dataset(&path, sha).unwrap().unwrap();
         let view = hit.read();
         assert_eq!(view.tables().len(), 1);
         let t = &view.tables()[0];
@@ -305,7 +335,10 @@ mod typed_tests {
         assert_eq!(t.columns.len(), 2);
         assert_eq!(t.columns[0].value_as_f64(0), Some(1.0));
         assert!(t.columns[1].is_null(1));
-        assert!(load_typed_dataset(&path, 13, 34).unwrap().is_none());
+        // 内容指纹不同（哪怕 size/mtime 完全一致）也必须失效重建。
+        assert!(load_typed_dataset(&path, "0".repeat(64).as_str()).unwrap().is_none());
+        // 空指纹不命中：调用方拿不到指纹时宁可重解析，不退回 size+mtime。
+        assert!(load_typed_dataset(&path, "").unwrap().is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

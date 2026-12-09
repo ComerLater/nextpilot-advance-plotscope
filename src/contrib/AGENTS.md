@@ -28,7 +28,7 @@ Contribution **没有** `ExtensionDescription`、`activationEvents`、`contribut
 ## 目录现状
 
 - `src/contrib/scripting`：已接入的普通 Contribution，target `ps_contrib_scripting`。
-- `src/contrib` 其余业务包：legacy 源码，`PS_WORKBENCH_ONLY=ON` 时跳过构建；接回时按本契约改造，不恢复旧装配层。
+- `src/contrib` 其余业务包（report / analysis / workspace 等）：默认全量编译编入，`PS_WORKBENCH_ONLY=ON` 时跳过；按本契约维护，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）。
 - `src/contrib/examples/hello`：示例库，演示内置 Extension（`ExtensionDescription` + `registerBuiltinExtension`），不是普通 Contribution 模板；它不随 `plotscope-minimal` 链接。
 
 ## 边界

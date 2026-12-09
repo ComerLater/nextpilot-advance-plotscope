@@ -12,9 +12,10 @@
 
 ## 当前现状
 
-- `src/toolbox` 是 legacy 源码：`PS_WORKBENCH_ONLY=ON` 时整段跳过构建；`PS_WORKBENCH_ONLY=OFF` 在 configure 期直接 `FATAL_ERROR`。
-- 当前**禁止新增功能代码**。接回某个领域包时，一次只接一个：先按本契约改造，再移出 `src/CMakeLists.txt` 的跳过段，补测试并跑绿，不恢复旧装配层。
-- 已存在的 `common` / `autopilot` / `automotive` / `robotics` / `gnss` 是历史领域目录，不代表已接入。
+- 默认全量编译（`PS_WORKBENCH_ONLY=OFF`）编入全部领域包；`PS_WORKBENCH_ONLY=ON` 时整段跳过构建（仅供 CI 的 workbench-only 门禁）。
+- 保留有价值的两层：**格式声明层**（`*FormatParser`：`id` / `suffixes` / `schema` / `probe`）与 **SPI 解析执行层**（字节→批）。旧 `Pack` 机制（`workbench::Pack` / `PS_REGISTER_PACK`）依赖已删的旧装配层，已删除，不恢复。
+- 领域包 `common` / `autopilot` / `automotive` / `robotics` / `gnss` 已改造接入；当前解析实现走 SPI 自注册（`PS_REGISTER_PARSER` / `ParserService::registerParser`），尚未迁到 `registerBuiltinExtension` 清单形态，故契约里 `TOOLBOX_LEGACY` 为真、守卫跳过 Extension token 判定。
+- 新增或修改解析器按格式声明层 + SPI 执行层两层写，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）；何时迁到 `registerBuiltinExtension` 是另案，不在本轮。
 
 ## 边界
 

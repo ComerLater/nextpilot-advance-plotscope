@@ -39,12 +39,16 @@ IExtensionDescription ReportModule::description()
     return d;
 }
 
-IWorkbenchContribution *ReportModule::create() { return new ReportModule(); }
-
-void ReportModule::initialize(InstantiationService &services)
+IWorkbenchContribution *ReportModule::create(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-    // headless 没有实现（导出要 Qt Widgets），取不到就跳过：report.export 不出现。
-    m_host = services.accessor().get(kReportExportHostId);
+    return new ReportModule(accessor);
+}
+
+ReportModule::ReportModule(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
+{
+    // 原 initialize 逻辑并入构造：headless 没有实现（导出要 Qt Widgets），取不到就跳过：
+    // report.export 不出现。
+    m_host = accessor.get(kReportExportHostId);
     if (m_host)
         m_host->install();
 }

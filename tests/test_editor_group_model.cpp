@@ -12,15 +12,7 @@
 #include <memory>
 #include <vector>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                     \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::workbench;
 
@@ -62,9 +54,12 @@ bool hasKind(const std::vector<IGroupModelChangeEvent> &events, GroupModelChange
 
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test editor group model")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     // ---- open / preview / pinned ----
     {
@@ -347,5 +342,4 @@ int main(int argc, char **argv)
     }
 
     std::fprintf(stdout, "[PASS] test_editor_group_model\n");
-    return 0;
 }

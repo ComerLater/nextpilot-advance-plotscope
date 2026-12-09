@@ -74,9 +74,15 @@ QString resolveColumnName(const Table *table, const QString &wanted)
     return {};
 }
 
-const Dataset *resolveDataset(const QString &origin)
+// 注入优先、空则回退契约访问器（对位 serviceFrom 的双来源语义）。
+data::IDataService *resolveDataService(data::IDataService *injected)
 {
-    auto *service = data::dataService();
+    return injected ? injected : data::dataService();
+}
+
+const Dataset *resolveDataset(const QString &origin, data::IDataService *injected)
+{
+    auto *service = resolveDataService(injected);
     if (!service)
         return nullptr;
     bool ok = false;
@@ -101,8 +107,9 @@ const Dataset *resolveDataset(const QString &origin)
 } // namespace
 
 DatasetTextModelService::DatasetTextModelService(files::IFileService *fileService,
-                                                 uriIdentity::IUriIdentityService *uriIdentityService)
-    : m_fileService(fileService)
+                                                 uriIdentity::IUriIdentityService *uriIdentityService,
+                                                 data::IDataService *dataService)
+    : m_fileService(fileService), m_dataService(dataService)
 {
     // 生产路径由服务定位器注入；独立构造（workbench 外）时自持一份实现兜底。
     if (uriIdentityService)
@@ -112,7 +119,7 @@ DatasetTextModelService::DatasetTextModelService(files::IFileService *fileServic
         m_ownedUriIdentity = std::make_unique<uriIdentity::UriIdentityService>(fileService);
         m_uriIdentity = m_ownedUriIdentity.get();
     }
-    m_datasetProvider = std::make_unique<DatasetTextModelContentProvider>();
+    m_datasetProvider = std::make_unique<DatasetTextModelContentProvider>(m_dataService);
     m_modelCollection = std::make_unique<DatasetDeferredCollection>(*this);
     m_asyncCollection =
         std::make_unique<base::AsyncReferenceCollection<editor::IResolvedTextEditorModel>>(*m_modelCollection);
@@ -218,7 +225,7 @@ void DatasetTextModelService::ensureWatchingDatasets()
 {
     if (m_watchingDatasets)
         return;
-    auto *service = data::dataService();
+    auto *service = resolveDataService(m_dataService);
     if (!service)
         return;
     m_watchingDatasets = true;
@@ -229,7 +236,7 @@ void DatasetTextModelService::ensureWatchingDatasets()
 
 void DatasetTextModelService::resolvePending(DatasetId id)
 {
-    auto *service = data::dataService();
+    auto *service = resolveDataService(m_dataService);
     if (!service)
         return;
     const Dataset *dataset = service->datasets().get(id);
@@ -244,7 +251,7 @@ void DatasetTextModelService::resolvePending(DatasetId id)
             auto deferred = request.deferred.lock();
             if (!deferred)
                 continue;
-            if (resolveDataset(it.key()) != dataset)
+            if (resolveDataset(it.key(), service) != dataset)
             {
                 remaining.append(request);
                 continue;
@@ -270,7 +277,7 @@ editor::ITextModel *DatasetTextModelContentProvider::provideTextContent(const fo
     const DatasetResource parsed = parseDatasetResource(resource);
     if (!parsed.valid)
         return nullptr;
-    const Dataset *found = resolveDataset(parsed.origin);
+    const Dataset *found = resolveDataset(parsed.origin, m_service);
     if (!found)
         return nullptr;
     const QString table = resolveTableName(found, parsed.table);
@@ -334,7 +341,8 @@ struct TextModelServiceRegistrar
                                              [](const instantiation::ServicesAccessor &accessor) {
                                                  return std::make_unique<dataset::DatasetTextModelService>(
                                                             accessor.get(files::kFileService),
-                                                            accessor.get(uriIdentity::kUriIdentityService))
+                                                            accessor.get(uriIdentity::kUriIdentityService),
+                                                            accessor.get(data::kDataServiceId))
                                                      .release();
                                              },
                                              true));

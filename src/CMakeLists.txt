@@ -28,17 +28,10 @@ endif()
 # Core：所有层都要。Widgets/Svg：仅 GUI 层需要（CLI/headless 不链接）。
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Svg Sql)
 
-# 工作台模式（默认）：只有空工作台，业务地基与扩展一概不进构建。
-option(PS_WORKBENCH_ONLY "只构建工作台（不含数据/绘图/协议/脚本等业务）" ON)
-
-# 旧 product 装配层（App / assembly / 完整产品入口）已删除，业务模块尚未按
-# VSCode 贡献模型重建。OFF 不再产出任何东西，显式拦截，避免 configure 在旧测试
-# 目标上抛出难懂的 add_test 错误。
-if(NOT PS_WORKBENCH_ONLY)
-  message(FATAL_ERROR
-    "PS_WORKBENCH_ONLY=OFF 暂不可用：完整产品入口已删除，等待按 VSCode 贡献模型重建。"
-    " 当前只支持 PS_WORKBENCH_ONLY=ON（plotscope-minimal / plotscope-minimal-cli）。")
-endif()
+# 默认全量编译：工作台壳 + 已按 VSCode 贡献模型重建的全部业务包与工具箱。
+# PS_WORKBENCH_ONLY=ON 退回「只编壳 + libs」，仅供 CI 的 workbench-only 门禁单独验收
+# 壳的独立可构建性；日常开发与发布走默认 OFF（全量）。
+option(PS_WORKBENCH_ONLY "只构建工作台（不含数据/绘图/协议/脚本等业务）" OFF)
 
 # === Rust kernel（数据地基）===
 # Dataset 的数据本体、typed 表、ring、LOD、缓存、滤波全部由 Rust 实现；
@@ -159,8 +152,7 @@ endif()
 # === 注册表最小核（header-only，先于 core 定义）===
 
 # === 数据地基（可独立链接，先于 core 定义）===
-# 业务对象树 registry（L1 机制库）：DatasetRegistry/SourceRegistry 依赖它，工作台模式也要编。
-add_subdirectory(contrib/common/registry)
+# 通用容器层（common/registry）已退役：各业务表改用自有 Qt 容器。
 # Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
 # 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
 add_subdirectory(contrib/dataload/common/dataset)
@@ -227,7 +219,6 @@ add_subdirectory(minimal/workbench/services/notification)
 add_subdirectory(minimal/workbench/services/dialogs)
 
 # B7 core 已消亡：类型全部迁入 libs/*，消费者直接链对应库。
-# recording 依赖已删的 AppContext 录制接缝，源码已物理删除（铁律不支持）。
 
 # 工作台契约（VSCode 对位）：access 接口 + vscode.* 服务接口 + IWorkbenchContribution。
 # 依赖 dataset/intent/recording/instantiation，故在这些地基库之后定义。
@@ -243,11 +234,9 @@ if(PS_WORKBENCH_ONLY)
     message(STATUS "[装配] 工作台模式：跳过 contrib 子目录")
 else()
 add_subdirectory(contrib/common)
-add_subdirectory(contrib/analysis)
-add_subdirectory(contrib/workspace)
 add_subdirectory(contrib/report)
 # 工具箱按业务领域组织：common / autopilot / automotive / robotics / gnss。
-# 每个领域一个包，静态自注册（PS_REGISTER_PACK）。
+# 每个领域一个包，保留格式声明层与 SPI 解析器；旧 Pack 机制（PS_REGISTER_PACK）已删除。
 add_subdirectory(toolbox/common)
 add_subdirectory(toolbox/autopilot)
 add_subdirectory(toolbox/autopilot/apbin)
@@ -310,9 +299,11 @@ add_subdirectory(contrib/plotting)
 # Scintilla 文本编辑器 Contribution：随产品目标链接，不进 minimal 闭包。
 add_subdirectory(contrib/scintillaeditor)
 
+# recording 录制（sink）独立模块：格式 × 后端正交组合，进程级能力选项表。
+add_subdirectory(contrib/recording)
+
 # dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
 # 地基库 ps_dataset / ps_context / ps_parser 已在上方（工作台模式）编入；数据贡献随产品目标链接。
-# recording 依赖已删的 AppContext 录制接缝，属铁律不支持，源码已物理删除。
 add_subdirectory(contrib/dataload)
 
 # MCP stdio 桥 + AI 工具门面 Contribution：随产品目标链接，只在 plotscope 入口的 --mcp 路径启用。
@@ -362,11 +353,6 @@ if(TARGET ps_contrib_scripting)
         PASS_REGULAR_EXPRESSION "cli script ok: dataset id")
 endif()
 # 空工作台独立产物：只链 ps_workbench_browser + libs + Qt，零模块（PS_BUILD_MINIMAL 默认 ON）。
-# 装配层工具 / 基准产物（可链模块与工具箱）——工作台模式下业务模块不存在，bench 无从链接，
-# 同样不进构建；接入扩展时随最后一个模块一起回来。
-if(NOT PS_WORKBENCH_ONLY)
-    add_subdirectory(contrib/tools)
-endif()
 
 # 最小工作台闭包守卫：递归检查 plotscope-minimal，业务 target 一个都不许进。
 include(${CMAKE_SOURCE_DIR}/cmake/WorkbenchLinkGuard.cmake)

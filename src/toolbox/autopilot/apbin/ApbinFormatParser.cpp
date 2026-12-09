@@ -1,6 +1,5 @@
 #include "ApbinFormatParser.h"
 
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString ApbinFormatParser::id() const { return QStringLiteral("apbin"); }

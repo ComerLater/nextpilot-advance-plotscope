@@ -12,19 +12,11 @@
 
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::workbench;
 
 namespace {
-int g_failed = 0;
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                        \
-            ++g_failed;                                                                                                \
-        }                                                                                                              \
-    } while (0)
 
 QJsonObject fromJson(const char *s) { return QJsonDocument::fromJson(QByteArray(s)).object(); }
 
@@ -37,9 +29,12 @@ bool hasIssueContaining(const ParseResult &r, const QString &needle)
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test contribution parser")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     // ===== M1 回归：commands + menus.commandPalette =====
     {
@@ -471,9 +466,64 @@ int main(int argc, char **argv)
         CHECK(r.doc.views.size() + r.doc.viewContainers.size() == 1);
     }
 
-    if (g_failed == 0)
-        std::printf("contribution_parser: ALL PASS\n");
-    else
-        std::printf("contribution_parser: %d FAILED\n", g_failed);
-    return g_failed == 0 ? 0 : 1;
+    // ===== languages（格式声明层，对位 VSCode contributes.languages）正常解析 =====
+    {
+        ParseResult r = parseManifestContributes(fromJson(R"({
+            "languages": [
+                {"id":"ulog","extensions":[".ulg",".ulog"],"firstLine":"^ULog","aliases":["ULog"]},
+                {"id":"mdf4","extensions":[".mf4"],"configuration":"./mdf4-language.json"}
+            ]
+        })"),
+                                                 QStringLiteral("toolbox.formats"));
+        CHECK(r.ok);
+        CHECK(r.issues.isEmpty());
+        CHECK(r.doc.languages.size() == 2);
+        CHECK(r.doc.languages.at(0).id == QLatin1String("ulog"));
+        CHECK(r.doc.languages.at(0).extensions.size() == 2);
+        CHECK(r.doc.languages.at(0).firstLine == QLatin1String("^ULog"));
+        CHECK(r.doc.languages.at(0).aliases.size() == 1);
+        CHECK(r.doc.languages.at(1).configuration == QLatin1String("./mdf4-language.json"));
+    }
+
+    // ===== languages 畸形：非数组整条拒收 =====
+    {
+        ParseResult r = parseManifestContributes(fromJson(R"({"languages":{"id":"bad"}})"), QStringLiteral("bad.lang"));
+        CHECK(!r.ok);
+        CHECK(hasIssueContaining(r, QStringLiteral("languages 必须是数组")));
+        CHECK(r.doc.languages.isEmpty());
+    }
+
+    // ===== languages 畸形：缺 id 拒该条 =====
+    {
+        ParseResult r =
+            parseManifestContributes(fromJson(R"({"languages":[{"extensions":[".x"]}]})"), QStringLiteral("bad.lang2"));
+        CHECK(!r.ok);
+        CHECK(r.doc.languages.isEmpty());
+    }
+
+    // ===== FormatCatalog：contributes.languages 的消费端（谁解析这种字节）=====
+    {
+        ParseResult r = parseManifestContributes(fromJson(R"({
+            "languages": [
+                {"id":"ulog","extensions":[".ulg",".ulog"],"firstLine":"ULog"},
+                {"id":"csv","extensions":[".csv"]}
+            ]
+        })"),
+                                                 QStringLiteral("toolbox.formats"));
+        FormatCatalog catalog;
+        catalog.declare(r.doc);
+        CHECK(catalog.formats().size() == 2);
+        CHECK(catalog.formatForSuffix(QLatin1String("ulg")) == QLatin1String("ulog"));
+        CHECK(catalog.formatForSuffix(QLatin1String(".CSV")) == QLatin1String("csv"));
+        CHECK(catalog.formatForPath(QLatin1String("/data/flight.ULG")) == QLatin1String("ulog"));
+        CHECK(catalog.formatForSuffix(QLatin1String(".bin")).isEmpty());
+        CHECK(catalog.sniffFormat(QByteArray("ULog v2.0 payload")) == QLatin1String("ulog"));
+        CHECK(catalog.sniffFormat(QByteArray("random bytes")) != QLatin1String("ulog"));
+        CHECK(catalog.suffixes().size() == 3);
+        const ILanguageContribution *e = catalog.entry(QLatin1String("ulog"));
+        CHECK(e != nullptr);
+        CHECK(e->provider == QLatin1String("toolbox.formats"));
+        catalog.clear();
+        CHECK(catalog.formats().isEmpty());
+    }
 }

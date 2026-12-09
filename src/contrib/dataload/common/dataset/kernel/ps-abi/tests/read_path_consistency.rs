@@ -402,13 +402,14 @@ fn cache_save_includes_pending_rows() {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("d6.psc");
         let cpath = CString::new(path.to_str().unwrap()).unwrap();
+        let sha = CString::new("d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6").unwrap();
         let mut err = [0i8; 256];
 
-        let rc = ps_cache_save_dataset(f.ds, cpath.as_ptr(), 0, 0, err.as_mut_ptr(), 256);
+        let rc = ps_cache_save_dataset(f.ds, cpath.as_ptr(), sha.as_ptr(), err.as_mut_ptr(), 256);
         assert_eq!(rc, 0, "存盘失败：{}", cstr(&err));
 
         let mut loaded: *mut PsDataset = std::ptr::null_mut();
-        let rc = ps_cache_load_dataset(cpath.as_ptr(), 0, 0, &mut loaded, err.as_mut_ptr(), 256);
+        let rc = ps_cache_load_dataset(cpath.as_ptr(), sha.as_ptr(), &mut loaded, err.as_mut_ptr(), 256);
         assert_eq!(rc, 0, "读回失败：{}", cstr(&err));
 
         let rows = ps_dataset_table_rows(loaded, f.table.as_ptr());

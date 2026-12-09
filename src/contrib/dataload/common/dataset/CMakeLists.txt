@@ -8,6 +8,7 @@ add_library(ps_dataset STATIC
     src/Dataset.cpp
     src/DatasetRegistry.cpp
     src/SourceRegistry.cpp
+    src/ContentFingerprint.cpp
     include/Dataset.h
     include/DatasetRegistry.h
     include/Source.h
@@ -15,12 +16,15 @@ add_library(ps_dataset STATIC
     include/SourceRegistry.h
     include/ChannelMime.h
     include/IngestChannel.h
+    include/ContentFingerprint.h
 )
 
 # src/ 根：DatasetRegistry.h include "contrib/common/result.h" 等跨层头走完整路径。
-target_include_directories(ps_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+# contrib/common/include：ErrorCodes.h（原经 ps_business_registry 间接获得，该库退役后显式声明）。
+target_include_directories(ps_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
+                           ${CMAKE_SOURCE_DIR}/src/contrib/common/include)
 # ps_kernel: Rust ps-abi（Dataset 的 C ABI 门）；ps_foundation: errors.h（DataRepository 返回类型）。
-# ps_business_registry: RegistryTree/TypedRegistry（DatasetRegistry/SourceRegistry 上树）。
+# 三张业务表已改用自有 Qt 容器，不再依赖通用 registry 库。
 # Qt6::Gui：ChannelMime.h 的 QMimeData 属 QtGui 值类型，不是 Widgets，headless 亦可链。
-target_link_libraries(ps_dataset PUBLIC ps_kernel ps_business_registry ps_foundation Qt6::Core Qt6::Gui)
+target_link_libraries(ps_dataset PUBLIC ps_kernel ps_foundation Qt6::Core Qt6::Gui)
 set_target_properties(ps_dataset PROPERTIES AUTOMOC ON)

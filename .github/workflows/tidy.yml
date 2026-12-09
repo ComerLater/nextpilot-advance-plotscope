@@ -167,10 +167,9 @@ jobs:
           # tests 必须 ON：编译数据库是按目标导出的，tests=OFF 时 tests/*.cpp 没有条目，
           # clang-tidy 会用空参数兜底，把正交测试文件报成 "App.h file not found" + 满屏伪
           # "not initialized"。configure 不编译，开 tests 只是多导出几份命令。
-          # PS_WORKBENCH_ONLY 不能关：src/CMakeLists.txt:38 对 OFF 直接 FATAL
-          # （完整产品入口已删除，等待按 VSCode 贡献模型重建）。所以本配置里
-          # tests/CMakeLists.txt 的 `if(NOT PS_WORKBENCH_ONLY)` 那批测试（ps_test_gui /
-          # ps_test_status_hub 等）不会被建、没有编译数据库条目，改为在跑 tidy 时跳过。
+          # 默认全量编译（PS_WORKBENCH_ONLY=OFF），编译数据库覆盖全部生产 TU 与测试 TU，
+          # 比旧的 workbench-only 配置更全；下方"无编译数据库条目则跳过"的兜底仍保留，
+          # 用于脚本/文档等本就不产生 TU 的改动。
           # ccache 显式关：本 job 只生成编译数据库、不产生任何 .o，缓存对它没有意义；
           # 而仓库的 ccache 门禁在 CI 下是硬失败（PS_REQUIRE_CCACHE=ON 且 PATH 上没有
           # ccache 就 FATAL_ERROR）。这里没装 ccache（runner 镜像也不保证有），
@@ -188,10 +187,9 @@ jobs:
           set +e
           LOG="$RUNNER_TEMP/tidy.log"
           : > "$LOG"
-          # 只 tidy 有编译数据库条目的 TU。workbench-only 配置下被 `if(NOT PS_WORKBENCH_ONLY)`
-          # 排除的测试（tests/test_gui.cpp、tests/test_status_hub.cpp）没有条目，clang-tidy
-          # 会用空参数兜底，报 "StatusHub.h file not found" + 满屏伪 "not initialized"，
-          # 把改名、格式化这类改动稳定判红。跳过时在日志里留一行说明，便于排查。
+          # 只 tidy 有编译数据库条目的 TU。非编译产物（脚本、文档、配置文件）没有条目，
+          # clang-tidy 会用空参数兜底报一堆伪错误，把改名、格式化这类改动稳定判红；
+          # 跳过时在日志里留一行说明，便于排查。
           SKIPPED=0
           for f in ${{ steps.changed.outputs.files }}; do
             if ! python3 -c 'import json,sys; cdb=json.load(open("build/compile_commands.json")); sys.exit(0 if any(e["file"]==sys.argv[1] or e["file"].endswith("/"+sys.argv[1]) for e in cdb) else 1)' "$f"; then

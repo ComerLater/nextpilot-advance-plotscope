@@ -43,6 +43,7 @@ private:
     void updateDatasetCount();
     void unregister();
 
+    ServicesAccessor m_accessor;
     nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_datasetCountEntry = nullptr;

@@ -11,22 +11,14 @@
 
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::uischema;
 using namespace nextpilot::plotscope::script;
 
 namespace
 {
-int g_fail = 0;
-#define CHECK(cond)                                                                     \
-    do                                                                                  \
-    {                                                                                   \
-        if (!(cond))                                                                    \
-        {                                                                               \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);        \
-            ++g_fail;                                                                   \
-        }                                                                               \
-    } while (0)
 
 QByteArray scriptWithDescribe()
 {
@@ -50,12 +42,16 @@ end
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test lua script library")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     // 每用例一份实例（构造即含内置算子）；两份库共享同一张注册表。
-    TransformHub transforms;
+    // 接口已由旧 TransformHub 迁到 uischema::TransformRegistry（见 Transform.h）。
+    TransformRegistry transforms;
     transforms.clear();
 
     // --- 1. describe() 元数据解析 ---
@@ -165,10 +161,4 @@ int main(int argc, char **argv)
     const Result<void> badName = fileLib.remove(QStringLiteral("../x"));
     CHECK(!badName.ok());
     CHECK(badName.error().code == QStringLiteral("ebadname"));
-
-    if (g_fail == 0)
-        std::printf("test_lua_script_library: ALL PASS\n");
-    else
-        std::fprintf(stderr, "test_lua_script_library: %d FAILED\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

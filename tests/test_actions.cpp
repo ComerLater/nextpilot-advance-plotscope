@@ -10,6 +10,8 @@
 
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 /*
  * MenuId / MenuRegistry / ActionBar 验收（工作台模式，不依赖业务模块）
  *   - MenuId 值域固定：menubar/<pageId>、view/title、viewContainer/title、view/item/context
@@ -18,18 +20,6 @@
  *   - ActionBar 有状态容器（对位 actionbar.ts）：push/getAction/hasAction/pull/clear/dispose +
  *     willRun/didRun 事件；文本/勾选/快捷键/数据/触发生效，update 就地改，index 插入
  */
-static int g_fail = 0;
-#define OK(cond, msg)                                                                                                  \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (cond)                                                                                                      \
-            std::printf("[ok] %s\n", msg);                                                                             \
-        else                                                                                                           \
-        {                                                                                                              \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);                                               \
-            ++g_fail;                                                                                                  \
-        }                                                                                                              \
-    } while (0)
 
 using nextpilot::plotscope::base::ActionBar;
 using nextpilot::plotscope::base::ActionBarOptions;
@@ -43,9 +33,12 @@ using nextpilot::plotscope::workbench::registerAction2;
 using nextpilot::plotscope::workbench::RibbonActionMenuItem;
 using nextpilot::plotscope::workbench::RibbonMenuItem;
 
-int main(int argc, char **argv)
+TEST_CASE("test actions")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     // MenuId 值域
     OK(MenuId::menubar(QStringLiteral("plot")) == QStringLiteral("menubar/plot"), "menubar/<pageId> 形态");
@@ -223,6 +216,4 @@ int main(int argc, char **argv)
         delete reg;
     }
 
-    std::printf(g_fail == 0 ? "全部通过\n" : "失败 %d 项\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

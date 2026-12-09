@@ -14,8 +14,8 @@ namespace nextpilot::plotscope::uischema {
 using nextpilot::plotscope::foundation::Result;
 
 // 有状态过滤器能力契约。
-// script 模块实现并注入 ViewActionService；host(data.filter)/gui(过滤器编辑) 只用这组 JSON 回调，
-// 从而不反向依赖 script 模块。全部纯 Qt/core 类型，headless 可测。
+// script 模块（FilterCatalogue/FilterEngine）实现并注入；host(data.filter)/gui(过滤器编辑)
+// 只用这组 JSON 回调，从而不反向依赖 script 模块。全部纯 Qt/core 类型，headless 可测。
 //
 // descriptor JSON 形状（供 GUI 生成表单，字段与 ParamSpec 对齐）：
 //   { id, name, description, version, outputKind,

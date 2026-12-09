@@ -28,13 +28,8 @@
 // 硬断言：Release 下 -DNDEBUG 会消除标准 assert，测试就成空跑。
 // 用本宏替代 assert，失败即 exit(1)，Debug/Release 都真正校验。
 #include <cstdlib>
-#define CHECK(cond)                                                                      \
-    do {                                                                                 \
-        if (!(cond)) {                                                                   \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);            \
-            std::exit(1);                                                                \
-        }                                                                                \
-    } while (0)
+
+#include "doctest_compat.h"
 
 namespace
 {
@@ -75,9 +70,12 @@ QImage render(QWidget &w, int width, int height)
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test fastplot instruments")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     // 1) 姿态仪：天空/地面都出现；俯仰改变要改变画面
     {
@@ -301,5 +299,4 @@ int main(int argc, char **argv)
     }
 
     fprintf(stdout, "[ok] fastplot P5 仪表族全部通过\n");
-    return 0;
 }

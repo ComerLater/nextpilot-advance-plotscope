@@ -31,15 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                          \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 namespace {
 
@@ -128,10 +120,13 @@ struct DisposeProbe final : workbench::IWorkbenchContribution, public base::IDis
 
 } // namespace
 
-int main(int argc, char *argv[])
+TEST_CASE("test workbench extensions")
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    QApplication qtApp(argc, argv);
+    static char _arg0[] = "workbench-extensions-test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication qtApp(_argc, _argv);
 
     using namespace nextpilot::plotscope::instantiation;
     using namespace nextpilot::plotscope::workbench;
@@ -569,5 +564,4 @@ int main(int argc, char *argv[])
     }
 
     fprintf(stdout, "[ok] 组合根、贡献阶段、hello 扩展均就位\n");
-    return 0;
 }

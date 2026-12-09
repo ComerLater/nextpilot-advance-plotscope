@@ -32,4 +32,12 @@ template <class T> void registerSingleton(const ServiceIdentifier<T> &id, const 
         SingletonServiceDescriptor{[id, d](ServiceCollection &collection) { collection.set(id, d); }});
 }
 
+// 擦除类型的注册口：供"外部所有权".descriptor（如 ExternalDescriptor）把实例经契约暴露，
+// 而不让容器接管生命周期。对位基准 ServiceCollection.set(id, instance) 的借出语义。
+template <class T> void registerSingleton(const ServiceIdentifier<T> &id, std::shared_ptr<const IDescriptor> descriptor)
+{
+    appendSingletonDescriptor(SingletonServiceDescriptor{
+        [id, descriptor](ServiceCollection &collection) { collection.set(id, descriptor); }});
+}
+
 } // namespace nextpilot::plotscope::instantiation

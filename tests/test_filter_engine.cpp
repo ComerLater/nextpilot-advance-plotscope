@@ -10,21 +10,13 @@
 #include <cstdio>
 #include <memory>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::script;
 
 namespace
 {
-int g_fail = 0;
-#define CHECK(cond)                                                                     \
-    do                                                                                  \
-    {                                                                                   \
-        if (!(cond))                                                                    \
-        {                                                                               \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);        \
-            ++g_fail;                                                                   \
-        }                                                                               \
-    } while (0)
 
 // 一个多类模块：derivative（有状态+抑制）+ scale（参数+显式时间）+ boom（错误）。
 const char *kModule = R"LUA(
@@ -69,9 +61,12 @@ return { Derivative, Scale, Boom, Spin }
 
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test filter engine")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
     auto engine = makeLuaFilterEngine();
 
     // --- 1. inspectModule：读 descriptor，不实例化 ---
@@ -162,9 +157,4 @@ int main(int argc, char **argv)
     CHECK(s2->failed()); // 预算耗尽被中断
     CHECK(s2->error().contains(QStringLiteral("budget")));
 
-    if (g_fail == 0)
-        std::printf("test_filter_engine: ALL PASS\n");
-    else
-        std::fprintf(stderr, "test_filter_engine: %d FAILED\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

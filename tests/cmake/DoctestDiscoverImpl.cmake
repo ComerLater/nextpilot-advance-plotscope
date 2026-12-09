@@ -58,6 +58,10 @@ foreach(_line IN LISTS _lines)
         string(APPEND _content
             "set_tests_properties(\"${TEST_PREFIX}${_line}${TEST_SUFFIX}\" PROPERTIES ENVIRONMENT \"${TEST_ENVIRONMENT}\")\n")
     endif()
+    if(TEST_RUN_SERIAL)
+        string(APPEND _content
+            "set_tests_properties(\"${TEST_PREFIX}${_line}${TEST_SUFFIX}\" PROPERTIES RUN_SERIAL TRUE)\n")
+    endif()
     math(EXPR _count "${_count} + 1")
 endforeach()
 

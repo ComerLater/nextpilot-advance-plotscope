@@ -27,9 +27,10 @@
 #include <cstdio>
 #include <memory>
 
+#include "doctest_compat.h"
+
 namespace {
 
-int g_failed = 0;
 
 // 跨视图同步有 150ms 防抖：断言前把事件循环推到定时器到点。
 void waitForSync(int timeoutMs = 800)
@@ -40,15 +41,6 @@ void waitForSync(int timeoutMs = 800)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::printf("FAIL line %d: %s\n", __LINE__, #cond);                                                        \
-            ++g_failed;                                                                                                \
-        }                                                                                                              \
-    } while (0)
 
 class RejectingProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
@@ -120,9 +112,12 @@ void writeFile(const QString &path, const QByteArray &content)
 
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test file explorer")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     QTemporaryDir dir;
     CHECK(dir.isValid());
@@ -536,5 +531,4 @@ int main(int argc, char **argv)
         }
     }
 
-    return g_failed == 0 ? 0 : 1;
 }

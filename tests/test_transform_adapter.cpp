@@ -5,27 +5,14 @@
 
 #include <iostream>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::uischema;
-using namespace nextpilot::plotscope::uischema;
-
-namespace
-{
-int failures = 0;
-
-void check(bool ok, const char *what)
-{
-    if (!ok)
-    {
-        std::cerr << "FAIL: " << what << "\n";
-        ++failures;
-    }
-}
-} // namespace
 
 // 验证 TransformParam(魔法字符串) -> ParamSpec(metadata) -> FormSchema 的适配链路。
 // 这是 TransformEditorDialog 参数区改用的核心逻辑，headless 可测。
-int main()
+TEST_CASE("test transform adapter")
 {
     TransformDescriptor d;
     d.id = QStringLiteral("builtin.scale");
@@ -71,12 +58,4 @@ int main()
     check(form.fields.at(2).type == FieldType::Text, "Text 字段");
     check(form.fields.at(1).label == QStringLiteral("缩放系数"), "术语表覆盖中文 label");
     check(form.fields.at(0).label == QStringLiteral("启用"), "术语表覆盖 bool label");
-
-    if (failures)
-    {
-        std::cerr << failures << " check(s) failed\n";
-        return 1;
-    }
-    std::cout << "transform adapter: all checks passed\n";
-    return 0;
 }

@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "doctest_compat.h"
+
 /*
  * T6.3 Vector BLF（.blf）解析器验收（SPI 直连，headless）：
  *   - 元数据：id=blf / streaming=0 / can_sniff=1（LOGG 头）
@@ -18,18 +20,6 @@
  *   - 出口口径：每个有变化字节的 CAN ID 一表，表名 CAN<bus>_<IDHEX>
  *   - 全常量 ID（0x4D0，20 帧）按 main 判据跳过，不出表
  */
-static int g_fail = 0;
-#define OK(cond, msg)                                                              \
-    do                                                                             \
-    {                                                                              \
-        if (cond)                                                                  \
-            std::printf("[ok] %s\n", msg);                                         \
-        else                                                                       \
-        {                                                                          \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);           \
-            ++g_fail;                                                              \
-        }                                                                          \
-    } while (0)
 
 namespace
 {
@@ -107,7 +97,7 @@ const BatchView *find(const Collector &c, const std::string &table)
 }
 } // namespace
 
-int main()
+TEST_CASE("test blf parser")
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     using namespace nextpilot::plotscope::ext::blf;
@@ -215,7 +205,4 @@ int main()
     std::printf("[blf] 非法文件错误=%s\n", err2.message);
     vt->destroy(ctx2);
 
-    if (g_fail == 0)
-        std::printf("BLF 解析器测试全部通过\n");
-    return g_fail == 0 ? 0 : 1;
 }

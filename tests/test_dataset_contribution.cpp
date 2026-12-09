@@ -9,15 +9,18 @@
 #include "DataContribution.h"
 #include "DataExplorerContribution.h"
 #include "DataService.h"
+#include "IDataService.h"
 #include "DataTableEditorProvider.h"
 #include "DataTableModel.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
+#include "ContentFingerprint.h"
 #include "DerivedSeriesStore.h"
 #include "SourceRegistry.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
+#include "platform/instantiation/common/extensions.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -26,6 +29,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 #include <QSettings>
 #include <QUdpSocket>
 #include <QTableView>
@@ -350,7 +354,7 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
     REQUIRE(sourceId >= 0);
 
     // 真实构造数据源树（editors 可空：本用例不双击开表）。
-    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, nullptr));
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr));
     REQUIRE(tree != nullptr);
     auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
     REQUIRE(view != nullptr);
@@ -395,7 +399,7 @@ TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
     data::DataService service;
     data::setDataService(&service);
 
-    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, nullptr));
+    std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr));
     REQUIRE(tree != nullptr);
     auto *view = tree->findChild<QTreeWidget *>(QStringLiteral("dataSourceTree"));
     auto *empty = tree->findChild<QWidget *>(QStringLiteral("dataEmptyState"));
@@ -842,10 +846,10 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
 
     // 内置格式/后端齐备：raw/mcap × file/udp。
     using namespace nextpilot::plotscope::rec;
-    CHECK(RecordingFormatRegistry::count() >= 2);
+    CHECK(RecordingFormatRegistry::ids().size() >= 2);
     CHECK(RecordingFormatRegistry::format(QStringLiteral("raw")) != nullptr);
     CHECK(RecordingFormatRegistry::format(QStringLiteral("mcap")) != nullptr);
-    CHECK(RecordingBackendRegistry::count() >= 2);
+    CHECK(RecordingBackendRegistry::ids().size() >= 2);
     CHECK(RecordingBackendRegistry::backend(QStringLiteral("file")) != nullptr);
     CHECK(RecordingBackendRegistry::backend(QStringLiteral("udp")) != nullptr);
 
@@ -1401,4 +1405,222 @@ TEST_CASE("dataset: data.series/export/marker 脚本数据出口（迁移核对�
     contribution->dispose();
     data::setDataService(nullptr);
     delete service;
+}
+
+// 内容寻址指纹（身份与句柄分离）：DatasetId 仍是会话内 int 句柄，内容指纹才是跨会话身份。
+// 验证：与文件名无关、内容敏感、大文件采样头部敏感；端到端相同内容（不同文件名）复用 id。
+TEST_CASE("dataset: 内容指纹与去重（文件名无关/内容敏感/相同内容复用 id）")
+{
+    using namespace nextpilot::plotscope::dataset;
+    using namespace nextpilot::plotscope::context;
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+
+    // 1) 同一文件两次指纹一致；同内容不同文件名 → 同指纹（与文件名无关）。
+    const QString a = dir.path() + QStringLiteral("/a.bin");
+    const QString b = dir.path() + QStringLiteral("/b.bin");
+    {
+        QFile fa(a), fb(b);
+        REQUIRE(fa.open(QIODevice::WriteOnly));
+        REQUIRE(fb.open(QIODevice::WriteOnly));
+        fa.write(QByteArray("same-content"));
+        fb.write(QByteArray("same-content"));
+    }
+    const QString shaA = contentFingerprint(a);
+    CHECK(shaA.size() == 64); // SHA256 hex
+    CHECK(shaA == contentFingerprint(b));
+    CHECK(shaA == contentFingerprint(a));
+
+    // 同名不同内容 → 不同指纹（内容敏感，同长度防止只按 size 判定）。
+    {
+        QFile fb(b);
+        REQUIRE(fb.open(QIODevice::WriteOnly));
+        fb.write(QByteArray("different-cnt"));
+    }
+    CHECK(contentFingerprint(b) != shaA);
+
+    // 2) 大文件采样：头部（采样窗内）改动 → 指纹必变；读取量与文件大小无关。
+    const QString big = dir.path() + QStringLiteral("/big.bin");
+    QByteArray bigData(1024 * 1024, 'x');
+    {
+        QFile f(big);
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write(bigData);
+    }
+    const QString shaBig = contentFingerprint(big);
+    CHECK(shaBig.size() == 64);
+    bigData[0] = 'y';
+    {
+        QFile f(big);
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write(bigData);
+    }
+    CHECK(contentFingerprint(big) != shaBig);
+
+    // 3) 端到端去重：同一 registry，相同内容不同文件名 → 复用同一 DatasetId。
+    nextpilot::plotscope::data::DataService service;
+    IngestOptions opt;
+    opt.useCache = false; // 内容去重不依赖缓存开关
+    const QString csvA = dir.path() + QStringLiteral("/same1.csv");
+    const QString csvB = dir.path() + QStringLiteral("/same2.csv");
+    {
+        QFile ca(csvA), cb(csvB);
+        REQUIRE(ca.open(QIODevice::WriteOnly));
+        REQUIRE(cb.open(QIODevice::WriteOnly));
+        ca.write("time,roll\n0,1.0\n1,2.0\n");
+        cb.write("time,roll\n0,1.0\n1,2.0\n");
+    }
+    const auto r1 = service.orchestrator().openFile(csvA, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(r1);
+    const int id1 = r1.value();
+    const Dataset *d1 = service.datasets().get(id1);
+    REQUIRE(d1 != nullptr);
+    CHECK(!d1->contentSha256().isEmpty()); // 真解析数据集写入了内容身份
+    CHECK(service.datasets().count() == 1);
+
+    const auto r2 = service.orchestrator().openFile(csvB, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(r2);
+    CHECK(r2.value() == id1);               // 相同内容（不同文件名）复用同一 id
+    CHECK(service.datasets().count() == 1); // 未新建数据集
+    CHECK(service.datasets().findByContentSha256(d1->contentSha256(), QStringLiteral("csv")) == id1);
+
+    // 4) 不同内容 → 不同 id（身份不串味）。
+    const QString csvC = dir.path() + QStringLiteral("/other.csv");
+    {
+        QFile cc(csvC);
+        REQUIRE(cc.open(QIODevice::WriteOnly));
+        cc.write("time,roll\n0,9.9\n1,8.8\n");
+    }
+    const auto r3 = service.orchestrator().openFile(csvC, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(r3);
+    CHECK(r3.value() != id1);
+    CHECK(service.datasets().count() == 2);
+}
+
+// psc 缓存与 dataset 身份共用内容指纹：缓存键只有内容指纹，size/mtime 已从
+// saveCache/loadCache 接口移除、根本不参与。内容变了即使字节数相同，缓存也必须失效。
+TEST_CASE("dataset: psc 缓存按内容指纹失效（同长度改写也重解析）")
+{
+    using namespace nextpilot::plotscope;
+    using namespace nextpilot::plotscope::data;
+    using namespace nextpilot::plotscope::context;
+    using namespace nextpilot::plotscope::dataset;
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString csv = dir.path() + QStringLiteral("/cache.csv");
+    const QString psc = csv + QStringLiteral(".csv.psc");
+
+    // 两次内容严格等长：只改数字值，不改行数/列宽，保证 size 恒定。
+    const QByteArray v1 = "time,roll\n0,1.0\n1,2.0\n";
+    const QByteArray v2 = "time,roll\n0,9.0\n1,8.0\n";
+    REQUIRE(v1.size() == v2.size());
+
+    auto writeCsv = [&](const QByteArray &data) {
+        QFile f(csv);
+        REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(data);
+    };
+
+    IngestOptions opt;
+    opt.useCache = true;
+    // 不设 bypassContentDedup：那样会跳过指纹计算、连带跳过缓存。
+    // 两次加载各用全新 registry，内容去重自然不会命中，缓存路径独自承担失效判断。
+
+    // 1) 首次加载：真解析 + 写 .psc，记录 v1 指纹。
+    QFile::remove(psc);
+    writeCsv(v1);
+    const QString sha1 = contentFingerprint(csv);
+    REQUIRE(!sha1.isEmpty());
+
+    DataService first;
+    const auto r1 = first.orchestrator().openFile(csv, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(r1);
+    REQUIRE(QFileInfo::exists(psc)); // 缓存确实落盘
+
+    // 2) 单元级：缓存以内容指纹为键——同指纹命中，异指纹不命中。
+    //    size/mtime 根本不在接口上，天然不可能误命中。
+    const auto hit = Dataset::loadCache(psc, sha1);
+    REQUIRE(hit.has_value());
+    CHECK_FALSE(Dataset::loadCache(psc, QString(64, QLatin1Char('0'))).has_value());
+    CHECK_FALSE(Dataset::loadCache(psc, QString()).has_value()); // 空指纹拒绝命中
+
+    // 3) 改成等长的新内容：size 不变，指纹必变。
+    writeCsv(v2);
+    const QFileInfo fi2(csv);
+    CHECK(fi2.size() == v1.size());
+    const QString sha2 = contentFingerprint(csv);
+    CHECK(sha2 != sha1);
+
+    // 4) 全新 registry 重载：缓存里是 sha1、当前是 sha2 → 失效重解析，读到 v2 的 9.0。
+    DataService second;
+    const auto r2 = second.orchestrator().openFile(csv, QStringList{QStringLiteral("csv")}, QString(), opt);
+    REQUIRE(r2);
+    const Dataset *d2 = second.datasets().get(r2.value());
+    REQUIRE(d2 != nullptr);
+    CHECK(d2->contentSha256() == sha2); // 身份随内容更新
+
+    const auto channels = d2->allChannels(16);
+    const ChannelView *roll = nullptr;
+    for (const auto &c : channels)
+        if (c.column == QStringLiteral("roll"))
+            roll = &c;
+    REQUIRE(roll != nullptr);
+    REQUIRE(roll->size() >= 2);
+    CHECK(roll->value.at(0) == 9.0); // 旧 size+mtime 方案会错误命中缓存 → 这里会是 1.0 而失败
+}
+
+TEST_CASE("dataset: IDataService 契约经 registerSingleton 进容器，与全局访问器共享同一实例")
+{
+    using namespace nextpilot::plotscope;
+
+    // 1) 建一份干净容器，把所有 registerSingleton descriptor 灌进去（对齐 Workbench::startup）。
+    auto collection = std::make_shared<ServiceCollection>();
+    for (const auto &d : instantiation::getSingletonServiceDescriptors())
+        d.insert(*collection);
+    InstantiationService services(collection);
+    const instantiation::ServicesAccessor accessor = services.accessor();
+
+    // 2) 先设一个外部持有的实例，模拟 DataContribution 先建、容器后取的生产时序。
+    //    实例所有权归外部（栈），容器只经 ExternalDescriptor 借出、不 delete。
+    data::DataService service;
+    data::setDataService(&service);
+
+    // 3) 经契约取：必须与全局访问器指向同一份（工厂有 if(!g_dataService) 保护，不另建）。
+    data::IDataService *viaContract = accessor.get(data::kDataServiceId);
+    REQUIRE(viaContract != nullptr);
+    CHECK(static_cast<data::IDataService *>(&service) == viaContract);
+    // 经契约访问真实能力，证明接口不是空壳。
+    CHECK(&viaContract->datasets() == &service.datasets());
+
+    // 4) 清理：先清全局访问器，实例由栈自动释放（容器不拥有外部实例）。
+    data::setDataService(nullptr);
+}
+
+TEST_CASE("dataset: serviceFrom 命令取数口优先消费容器契约服务（生产路径）")
+{
+    using namespace nextpilot::plotscope;
+
+    // 容器内放一个契约服务实例（用栈对象，容器只借不拥有）。
+    data::DataService containerService;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&containerService));
+    InstantiationService services(collection);
+    const instantiation::ServicesAccessor accessor = services.accessor();
+
+    // 全局寄存器放另一个实例：证明 serviceFrom 优先走容器，而非回退全局。
+    data::DataService globalService;
+    data::setDataService(&globalService);
+
+    data::IDataService *viaHelper = data::serviceFrom(accessor);
+    REQUIRE(viaHelper != nullptr);
+    CHECK(viaHelper == static_cast<data::IDataService *>(&containerService));
+    CHECK(viaHelper != static_cast<data::IDataService *>(&globalService));
+
+    // 无服务的空 accessor 回退全局寄存器（测试/未装配场景）。
+    const instantiation::ServicesAccessor empty;
+    CHECK(data::serviceFrom(empty) == static_cast<data::IDataService *>(&globalService));
+
+    data::setDataService(nullptr);
 }

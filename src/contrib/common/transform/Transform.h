@@ -2,11 +2,11 @@
 
 #include "contrib/common/result.h"
 #include "ParamSpec.h"
-#include "orderedTable.h"
 #include "base/common/errors.h"
 
 #include <QByteArray>
 #include <QJsonObject>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -14,8 +14,6 @@
 #include <functional>
 
 namespace nextpilot::plotscope::uischema {
-
-using nextpilot::plotscope::workbench::OrderedTable;
 
 using nextpilot::plotscope::foundation::fail;
 using nextpilot::plotscope::foundation::Result;
@@ -142,8 +140,8 @@ public:
     void clear();
 
 private:
-    // 容器本体委托泛型注册表（机制唯一，保序：登记顺序即 all() 顺序）。
-    OrderedTable<TransformDescriptor> m_entries;
+    // 自有 Qt 容器（id → descriptor）；all() 按 id 序返回稳定顺序。
+    QMap<QString, TransformDescriptor> m_entries;
 };
 
 } // namespace nextpilot::plotscope::uischema

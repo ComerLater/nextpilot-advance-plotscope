@@ -1,17 +1,13 @@
 #include "Transform.h"
 
-#include "orderedTable.h"
-
 #include <QJsonArray>
 #include <QStringList>
 
 namespace nextpilot::plotscope::uischema {
 
-using nextpilot::plotscope::workbench::OrderedTable;
-
 namespace {
 // 内置变换定义：构造时一次性注册。全部带能力位与自描述。
-void registerBuiltins(OrderedTable<TransformDescriptor> &r)
+void registerBuiltins(QMap<QString, TransformDescriptor> &r)
 {
 
     auto add = [&r](const QString &id, const QString &label, TransformKind kind, uint32_t caps, const QString &desc,
@@ -210,10 +206,10 @@ bool TransformRegistry::registerDescriptor(const TransformDescriptor &descriptor
     if (descriptor.id.isEmpty())
         return false;
     // 内置定义不允许被覆盖（用户脚本 id 用 lua.<scriptId> 前缀，不会撞）。
-    const TransformDescriptor *existing = m_entries.find(descriptor.id);
-    if (existing && existing->builtin)
-        return false;
-    return m_entries.insert(descriptor.id, descriptor);
+    if (m_entries.contains(descriptor.id))
+        return false; // 重复 id 先到者为准
+    m_entries.insert(descriptor.id, descriptor);
+    return true;
 }
 
 bool TransformRegistry::contains(const QString &id) const { return m_entries.contains(id); }
@@ -239,7 +235,7 @@ QStringList TransformRegistry::idsByCapability(TransformCapability cap) const
     return ids;
 }
 
-bool TransformRegistry::removeDescriptor(const QString &id) { return m_entries.remove(id); }
+bool TransformRegistry::removeDescriptor(const QString &id) { return m_entries.remove(id) > 0; }
 
 void TransformRegistry::clear()
 {

@@ -1,6 +1,5 @@
 #include "MdfFormatParser.h"
 
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString MdfFormatParser::id() const { return QStringLiteral("mdf4"); }

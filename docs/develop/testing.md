@@ -13,16 +13,20 @@ python3 tools/setup/setup.py install
 
 ```bash
 cmake -S . -B build -G Ninja \
-  -DPS_WORKBENCH_ONLY=ON -DPS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+  -DPS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j"${PS_JOBS:-$(nproc)}"
 QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 ```
+
+默认 `PS_WORKBENCH_ONLY=OFF` 跑全量测试集。只验工作台壳时加 `-DPS_WORKBENCH_ONLY=ON`（与 CI 的 workbench-only 门禁一致）。
+
+````text
 
 只跑一组：
 
 ```bash
 QT_QPA_PLATFORM=offscreen ctest --test-dir build -R 'workbench|settings|instantiation' --output-on-failure
-```
+````
 
 日常迭代可以 `-DPS_BUILD_TESTS=OFF` 只编产品；验收前改回 `ON` 增量重编。
 
@@ -51,7 +55,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build -R 'workbench|settings|instanti
 | 端到端冒烟          | 必跑     | `plotscope-minimal --smoke`                                     |
 | 旧完整产品 GUI 契约 | 暂停     | `tests/test_gui.cpp`、`tests/test_architecture.cpp`             |
 
-暂停项不在 `PS_WORKBENCH_ONLY=ON` 下构建，业务扩展接回后再逐个恢复，不能作为当前必跑用例。
+上表"暂停"项是已删除旧架构的过期用例（依赖 App/AppContext 等），已随死代码一并删除，不再存在于测试集。
 
 ## 新增测试
 

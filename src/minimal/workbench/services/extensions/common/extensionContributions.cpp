@@ -9,13 +9,14 @@ void addIssue(ParseResult &r, const QString &keyPath, const QString &msg)
     r.issues.append(ParseIssue{keyPath, msg});
 }
 
-// 顶层已知键：M1 两键 + M2 五键 + M3-a 的 customEditors + M3-b 的 configuration。
+// 顶层已知键：M1 两键 + M2 五键 + M3-a 的 customEditors + M3-b 的 configuration
+// + languages（格式声明层，对位 VSCode contributes.languages）。
 bool isKnownTopKey(const QString &key)
 {
-    static const QSet<QString> allowed = {QStringLiteral("commands"),        QStringLiteral("menus"),
-                                          QStringLiteral("viewsContainers"), QStringLiteral("views"),
-                                          QStringLiteral("colors"),          QStringLiteral("statusbar"),
-                                          QStringLiteral("customEditors"),   QStringLiteral("configuration")};
+    static const QSet<QString> allowed = {
+        QStringLiteral("commands"),      QStringLiteral("menus"),         QStringLiteral("viewsContainers"),
+        QStringLiteral("views"),         QStringLiteral("colors"),        QStringLiteral("statusbar"),
+        QStringLiteral("customEditors"), QStringLiteral("configuration"), QStringLiteral("languages")};
     return allowed.contains(key);
 }
 
@@ -66,6 +67,15 @@ bool isKnownCustomEditorField(const QString &key)
 bool isKnownSelectorField(const QString &key)
 {
     static const QSet<QString> allowed = {QStringLiteral("mime"), QStringLiteral("filenamePattern")};
+    return allowed.contains(key);
+}
+
+// languages 条目字段（对位 VSCode ILanguageExtensionPoint：id/extensions/firstLine/aliases/configuration）。
+bool isKnownLanguageField(const QString &key)
+{
+    static const QSet<QString> allowed = {QStringLiteral("id"), QStringLiteral("extensions"),
+                                          QStringLiteral("firstLine"), QStringLiteral("aliases"),
+                                          QStringLiteral("configuration")};
     return allowed.contains(key);
 }
 
@@ -133,6 +143,18 @@ int readInt(const QJsonObject &obj, const QString &key)
     if (v.isDouble() || v.isString())
         return v.toVariant().toInt();
     return 0;
+}
+
+QStringList readStringList(const QJsonObject &obj, const QString &key)
+{
+    QStringList out;
+    const QJsonValue v = obj.value(key);
+    if (!v.isArray())
+        return out;
+    for (const QJsonValue &item : v.toArray())
+        if (item.isString())
+            out.append(item.toString());
+    return out;
 }
 } // namespace
 
@@ -426,6 +448,41 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 result.doc.statuses.append(s);
             }
         }
+        // ---------- languages（格式声明层，对位 VSCode contributes.languages）----------
+        else if (key == QLatin1String("languages"))
+        {
+            if (!top.value().isArray())
+            {
+                addIssue(result, key, QStringLiteral("languages 必须是数组，整条拒收"));
+                continue;
+            }
+            const QJsonArray arr = top.value().toArray();
+            for (int i = 0; i < arr.size(); ++i)
+            {
+                const QString path = QStringLiteral("languages[%1]").arg(i);
+                if (!arr.at(i).isObject())
+                {
+                    addIssue(result, path, QStringLiteral("语言条目必须是对象，跳过"));
+                    continue;
+                }
+                const QJsonObject obj = arr.at(i).toObject();
+                for (auto f = obj.constBegin(); f != obj.constEnd(); ++f)
+                    if (!isKnownLanguageField(f.key()))
+                        addIssue(result, path + QLatin1Char('.') + f.key(), QStringLiteral("语言条目未知字段，跳过"));
+                if (!requireId(obj, path, QStringLiteral("id"), result))
+                    continue;
+                const QString id = obj.value(QStringLiteral("id")).toString();
+                if (!claimId(id, path + QStringLiteral(".id")))
+                    continue;
+                ILanguageContribution lang;
+                lang.id = id;
+                lang.extensions = readStringList(obj, QStringLiteral("extensions"));
+                lang.firstLine = obj.value(QStringLiteral("firstLine")).toString();
+                lang.aliases = readStringList(obj, QStringLiteral("aliases"));
+                lang.configuration = obj.value(QStringLiteral("configuration")).toString();
+                result.doc.languages.append(lang);
+            }
+        }
         // ---------- customEditors ----------
         else if (key == QLatin1String("customEditors"))
         {
@@ -674,6 +731,95 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
     }
 
     return result;
+}
+
+// === FormatCatalog：contributes.languages 的消费端（对位 VSCode LanguagesRegistry）===
+namespace {
+QString normalizeSuffix(QString suffix)
+{
+    suffix = suffix.trimmed().toLower();
+    if (!suffix.isEmpty() && !suffix.startsWith(QLatin1Char('.')))
+        suffix.prepend(QLatin1Char('.'));
+    return suffix;
+}
+} // namespace
+
+void FormatCatalog::declare(const IExtensionContributions &contributes)
+{
+    for (const ILanguageContribution &lang : contributes.languages)
+    {
+        ILanguageContribution stamped = lang;
+        if (stamped.provider.isEmpty())
+            stamped.provider = contributes.owner;
+        if (!m_byId.contains(stamped.id))
+            m_order.append(stamped.id); // 先声明者优先（对位 claimId 口径）
+        m_byId.insert(stamped.id, stamped);
+    }
+}
+
+QString FormatCatalog::formatForSuffix(const QString &suffix) const
+{
+    const QString key = normalizeSuffix(suffix);
+    if (key.isEmpty())
+        return QString();
+    for (const QString &id : m_order)
+        if (m_byId.value(id).extensions.contains(key, Qt::CaseInsensitive))
+            return id;
+    return QString();
+}
+
+QString FormatCatalog::formatForPath(const QString &path) const
+{
+    const qsizetype dot = path.lastIndexOf(QLatin1Char('.'));
+    const qsizetype slash = qMax(path.lastIndexOf(QLatin1Char('/')), path.lastIndexOf(QLatin1Char('\\')));
+    if (dot <= slash || dot < 0)
+        return QString();
+    return formatForSuffix(path.mid(dot));
+}
+
+QString FormatCatalog::sniffFormat(const QByteArray &firstLine) const
+{
+    if (firstLine.isEmpty())
+        return QString();
+    const QByteArray head = firstLine.left(256);
+    for (const QString &id : m_order)
+    {
+        const QString pattern = m_byId.value(id).firstLine;
+        if (pattern.isEmpty())
+            continue;
+        // firstLine 是轻量特征串（对位 VSCode languages.firstLine 的正则语义），
+        // 本仓用子串命中，避免引入正则引擎依赖；完整正则匹配留给具体 parser 的 sniff。
+        if (head.contains(pattern.toUtf8()))
+            return id;
+    }
+    return QString();
+}
+
+QStringList FormatCatalog::formats() const { return m_order; }
+
+QStringList FormatCatalog::suffixes() const
+{
+    QStringList out;
+    for (const QString &id : m_order)
+        for (const QString &ext : m_byId.value(id).extensions)
+        {
+            const QString key = normalizeSuffix(ext);
+            if (!key.isEmpty() && !out.contains(key, Qt::CaseInsensitive))
+                out.append(key);
+        }
+    return out;
+}
+
+const ILanguageContribution *FormatCatalog::entry(const QString &id) const
+{
+    auto it = m_byId.constFind(id);
+    return it == m_byId.constEnd() ? nullptr : &it.value();
+}
+
+void FormatCatalog::clear()
+{
+    m_byId.clear();
+    m_order.clear();
 }
 
 } // namespace nextpilot::plotscope::workbench

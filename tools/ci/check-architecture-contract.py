@@ -207,11 +207,13 @@ REGISTRY_CONTENT_NAMES = (
 
 
 def check_registry_purity(root: Path) -> None:
-    """registry/ 只放机制、不放内容：不得出现任何具体表名（注释除外）。
+    """通用容器/注册树机制（common/registry）已退役，各业务表改用自有 Qt 容器。
 
-    机制（树 / 节点 / 容器 / 静态表）改名时不该被内容拖着走，内容（哪张表）也不该反向
-    长进机制。新增一类表 = 业务包里加一个文件，这条规则保证没人图省事把表塞回机制目录。
+    此守卫保留为"防复活"检查：若该目录被重新引入，禁止机制目录出现具体表名。
+    目录不存在时直接跳过（当前正常状态）。
     """
+    if not (root / REGISTRY_DIR).is_dir():
+        return
     files = source_files(root / REGISTRY_DIR)
     if not files:
         fail("registry 源码扫描覆盖为 0")

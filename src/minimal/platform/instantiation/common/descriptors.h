@@ -27,6 +27,33 @@ public:
     virtual QString typeTag() const = 0;
 };
 
+// 对位基准 `ServiceCollection.set(id, instance)`：格子里放的是外部持有的实例，
+// 容器只借不拥有，dispose 时不 delete。用于"实例生命周期由外部装配点管理、但要经
+// ServicesAccessor 暴露给契约消费方"的场景（如 data 领域聚合根由 contribution 持有）。
+// 与 SyncDescriptor 的区别仅在销毁语义：createRaw 相同，destroyRaw 为空操作。
+template <class T> class ExternalDescriptor final : public IDescriptor
+{
+public:
+    using Factory = std::function<T *(const ServicesAccessor &)>;
+
+    explicit ExternalDescriptor(Factory factory) : m_factory(std::move(factory)) {}
+    explicit ExternalDescriptor(std::function<T *()> factory)
+        : m_factory([f = std::move(factory)](const ServicesAccessor &) { return f ? f() : nullptr; })
+    {
+    }
+
+    void *createRaw(const ServicesAccessor &accessor) const override
+    {
+        return m_factory ? m_factory(accessor) : nullptr;
+    }
+    void destroyRaw(void *) const override {} // 外部所有权：容器不 delete。
+    bool supportsDelayedInstantiation() const override { return false; }
+    QString typeTag() const override { return ServiceTypeTag<T>::value(); }
+
+private:
+    Factory m_factory;
+};
+
 template <class T> class SyncDescriptor final : public IDescriptor
 {
 public:

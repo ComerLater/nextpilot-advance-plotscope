@@ -32,17 +32,11 @@
 #include <string>
 #include <vector>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::protocol;
 
-#define CHECK(cond)                                                                      \
-    do {                                                                                 \
-        if (!(cond)) {                                                                   \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);            \
-            std::exit(1);                                                                \
-        }                                                                                \
-    } while (0)
 
-#define OK(msg) fprintf(stdout, "[ok] %s\n", msg)
 
 // 简单顺序协议：sync(u8=0xAA) + a(u16) + b(u16, transform self*0.1)。无 CRC/series。
 static QByteArray makeTemplate()
@@ -71,18 +65,15 @@ static void appendFrame(QByteArray &bytes, quint16 a, quint16 b)
     bytes.append(char((b >> 8) & 0xFF));
 }
 
-int main(int argc, char *argv[])
+TEST_CASE("test protocol")
 {
-    Q_UNUSED(argc);
-    Q_UNUSED(argv);
-
     const QByteArray tplJson = makeTemplate();
 
     // --- 1) validate：合法模板无问题 ---
     const QJsonObject root = QJsonDocument::fromJson(tplJson).object();
     const QStringList issues = validate(root);
     CHECK(issues.isEmpty());
-    OK("协议校验：合法顺序模板通过 validate");
+    DOCTEST_INFO("协议校验：合法顺序模板通过 validate");
 
     // --- 2) parseDocument / toJson round-trip ---
     ProtocolDocument doc;
@@ -95,7 +86,7 @@ int main(int argc, char *argv[])
     CHECK(parseDocument(roundTrip, doc2, err));
     CHECK(doc2.segments.size() == 3);
     CHECK(toJson(doc2) == roundTrip);
-    OK("协议文档：parseDocument/toJson round-trip 稳定");
+    DOCTEST_INFO("协议文档：parseDocument/toJson round-trip 稳定");
 
     // --- 2b) v2 键名：count/emit/expect，validate 通过、回写对称、aux 不出通道 ---
     {
@@ -127,7 +118,7 @@ int main(int argc, char *argv[])
         // b 为 aux，不出通道；只剩 a。
         CHECK(v2Res.channels.size() == 1);
         CHECK(v2Res.channels.at(0).name == "frame.a");
-        OK("v2 键名：count/emit/expect 校验通过、回写对称、aux 段不出通道");
+        DOCTEST_INFO("v2 键名：count/emit/expect 校验通过、回写对称、aux 段不出通道");
     }
 
     // --- 2c) 仓库 fixture：两个顺序方言模板迁移到 v2 键名后仍通过 validate/parse ---
@@ -151,7 +142,7 @@ int main(int argc, char *argv[])
             ProtocolDocument fd;
             CHECK(parseDocument(fr, fd, err));
         }
-        OK("fixture：顺序方言模板 v2 键名通过 validate/parse");
+        DOCTEST_INFO("fixture：顺序方言模板 v2 键名通过 validate/parse");
     }
 #endif
 
@@ -197,7 +188,7 @@ int main(int argc, char *argv[])
         CHECK(!evalExpr(mix, ctx, mv, err));
         CHECK(!err.empty());
     }
-    OK("表达式系统：整型 x+4=7、整型除法整除、整型+浮点未显式转换时明确报错");
+    DOCTEST_INFO("表达式系统：整型 x+4=7、整型除法整除、整型+浮点未显式转换时明确报错");
 
     // --- 4) decodeSequential：两帧 → 两条通道，值正确 ---
     QByteArray frames;
@@ -230,13 +221,13 @@ int main(int argc, char *argv[])
     CHECK(ca.t.size() == 2 && ca.t[0] == 0 && ca.t[1] == 1000000);
     CHECK(ca.unit.empty());
     CHECK(cb.unit == "V");
-    OK("顺序解码：两帧 → a/b 两条通道，值保持原生类型、scale 升 f64、时间为整数 ticks");
+    DOCTEST_INFO("顺序解码：两帧 → a/b 两条通道，值保持原生类型、scale 升 f64、时间为整数 ticks");
 
     // --- 5) decodeSequentialJson：便捷入口也能跑 ---
     ProtocolDecodeResult r2 = decodeSequentialJson(frames, tplJson);
     CHECK(r2.ok);
     CHECK(r2.channels.size() == 2);
-    OK("便捷解码：JSON 模板入口 validate+parse+decode 闭环");
+    DOCTEST_INFO("便捷解码：JSON 模板入口 validate+parse+decode 闭环");
 
     // --- 6) SPI 解析器端到端：模板 + 字节 → PsFrameBatch ---
     {
@@ -285,7 +276,7 @@ int main(int argc, char *argv[])
         CHECK(collector.types.size() == 2);
         CHECK(collector.types.contains(static_cast<int>(PS_VALUE_U16)));
         CHECK(collector.types.contains(static_cast<int>(PS_VALUE_F64)));
-        OK("SPI 解析器：自定义协议吐出带原生类型的 PsFrameBatch（a=u16, b=f64，2 行 2 列）");
+        DOCTEST_INFO("SPI 解析器：自定义协议吐出带原生类型的 PsFrameBatch（a=u16, b=f64，2 行 2 列）");
 
         // 未 configure（缺模板）：明确失败。
         {
@@ -297,7 +288,7 @@ int main(int argc, char *argv[])
                      static_cast<uint32_t>(frames.size()), &s2, &e2);
             CHECK(vt->finish(ctx, &s2, &e2) != 0); // 未 configure → finish 报错
             vt->destroy(ctx);
-            OK("SPI 解析器：未配置模板时 finish 明确失败");
+            DOCTEST_INFO("SPI 解析器：未配置模板时 finish 明确失败");
         }
     }
 
@@ -305,7 +296,7 @@ int main(int argc, char *argv[])
     ProtocolDecodeResult bad = decodeSequentialJson(frames, QByteArray("{}"));
     CHECK(!bad.ok);
     CHECK(!bad.error.isEmpty());
-    OK("非法模板：明确报错，不静默产出");
+    DOCTEST_INFO("非法模板：明确报错，不静默产出");
 
     // --- 7b) 畸形 CRC 参数：非法十六进制不得抛异常终止进程 ---
     {
@@ -321,7 +312,7 @@ int main(int argc, char *argv[])
         std::string eBad;
         CHECK(!parseDocument(QJsonDocument::fromJson(badPoly).object(), dBad, eBad));
         CHECK(!eBad.empty());
-        OK("畸形 CRC 参数：parseDocument 返回错误，进程不崩溃");
+        DOCTEST_INFO("畸形 CRC 参数：parseDocument 返回错误，进程不崩溃");
 
         // 合法 0x 前缀仍能正常解析
         const QByteArray okPoly = R"({
@@ -335,7 +326,7 @@ int main(int argc, char *argv[])
         ProtocolDocument dOk;
         std::string eOk;
         CHECK(parseDocument(QJsonDocument::fromJson(okPoly).object(), dOk, eOk));
-        OK("合法 0x 前缀 CRC 参数：解析通过");
+        DOCTEST_INFO("合法 0x 前缀 CRC 参数：解析通过");
     }
 
     // --- 7c) 端序别名 be/le 被校验接受（解析层归一到 big/little） ---
@@ -343,7 +334,7 @@ int main(int argc, char *argv[])
         const QByteArray beTpl = R"({"name":"e","mode":"bin","layout":"sequential","endian":"be",
           "segments":[{"name":"a","count":1,"type":"u8"}]})";
         CHECK(validate(QJsonDocument::fromJson(beTpl).object()).isEmpty());
-        OK("端序别名 be 通过 validate");
+        DOCTEST_INFO("端序别名 be 通过 validate");
     }
 
     // --- 8) 编译层：段表常量折叠、count 走字节码、一次编译多次解码 ---
@@ -402,7 +393,7 @@ int main(int argc, char *argv[])
         CHECK(vr.channels.at(nCol).v.size() == 2);
         CHECK(vr.channels.at(tailCol).v.size() == 2);
         CHECK(vr.channels.at(body2).v.size() == 1); // 第二帧 n=3 才有 body[2]
-        OK("编译层：常量折叠、表达式 count 走字节码、一次编译多次解码结果稳定");
+        DOCTEST_INFO("编译层：常量折叠、表达式 count 走字节码、一次编译多次解码结果稳定");
     }
 
     // --- 9) 位域：CAN 式 8 字节帧，lsb0/msb0 混用、绝对偏移位窗口、scale ---
@@ -458,7 +449,7 @@ int main(int argc, char *argv[])
         CHECK(qFuzzyCompare(cp->v.at(0).asDouble(), 0x5678 * 0.25));
         // 位域段不推进字节游标：8 字节 body 之后帧长度正好 8
         CHECK(cr.channels.size() == 6);
-        OK("位域：bit/rbit 混用、绝对偏移位窗口、transform 全部按 v3 语义");
+        DOCTEST_INFO("位域：bit/rbit 混用、绝对偏移位窗口、transform 全部按 v3 语义");
     }
 
     // --- 9c) bin 段 on_mismatch 三种裁决 + 诊断留痕 ---
@@ -507,7 +498,7 @@ int main(int argc, char *argv[])
         for (const auto &ch : skipR.channels)
             if (ch.name == "frame.c") hasC = true;
         CHECK(!hasC);
-        OK("bin 段 on_mismatch：默认 reject / warn 写 NaN+明细 / skip 不出通道+明细，明细带帧号");
+        DOCTEST_INFO("bin 段 on_mismatch：默认 reject / warn 写 NaN+明细 / skip 不出通道+明细，明细带帧号");
     }
 
     // --- 9d) text 段 on_mismatch:skip 的明细不许只计数 ---
@@ -528,7 +519,7 @@ int main(int argc, char *argv[])
         for (const auto &ch : tr.channels)
             if (ch.name == "frame.a") hasA = true;
         CHECK(!hasA);
-        OK("text 段 on_mismatch:skip：不出通道且 errors 留存段名/帧号明细");
+        DOCTEST_INFO("text 段 on_mismatch:skip：不出通道且 errors 留存段名/帧号明细");
     }
 
     // --- 9e) bin 段 count:"*" 读到帧尾（v3 用 * 取代 repeat:eos；until 暂不支持） ---
@@ -543,7 +534,7 @@ int main(int argc, char *argv[])
         for (const auto &ch : er.channels)
             if (ch.name.rfind("frame.b", 0) == 0) ++bCount;
         CHECK(bCount == 3);
-        OK("bin 段 count:\"*\"：读到帧末（3 元素）");
+        DOCTEST_INFO("bin 段 count:\"*\"：读到帧末（3 元素）");
     }
 
     {
@@ -568,7 +559,7 @@ int main(int argc, char *argv[])
             if (ch.name == "frame.ts") uts = &ch;
         CHECK(uts && uts->v.type == ValueType::U64);
         CHECK(uts->v.at(0).asU64() == 0xFFFFFFFFFFFFFFFEull);
-        OK("u64 全量程：0xFFFFFFFFFFFFFFFE 原样解出，不经过 double 丢位");
+        DOCTEST_INFO("u64 全量程：0xFFFFFFFFFFFFFFFE 原样解出，不经过 double 丢位");
     }
 
     // --- 10) 条件段 if：不成立不占字节、不出通道；位域负值符号扩展 ---
@@ -613,7 +604,7 @@ int main(int argc, char *argv[])
             if (r0.channels.at(i).name == "frame.b") bi0 = i;
         CHECK(bi0 >= 0);
         CHECK(r0.channels.at(bi0).v.at(0).asU64() == 0xCC);
-        OK("条件段：if 为假时不占字节、不出通道；为真时按序解析");
+        DOCTEST_INFO("条件段：if 为假时不占字节、不出通道；为真时按序解析");
     }
 
     // --- 11) fixture：CAN 式位域模板可直接解码 8 字节裸帧 ---
@@ -645,7 +636,7 @@ int main(int argc, char *argv[])
             CHECK(rpm->v.type == ValueType::F64);
             // 第 4 字节 0x7F，symbol 扩展后为 127
             CHECK(temp->v.at(0).asI64() == 127);
-            OK("fixture：demo_can.psproto 位域模板解码通过");
+            DOCTEST_INFO("fixture：demo_can.psproto 位域模板解码通过");
         }
     }
 #endif // 11) 位域 fixture
@@ -698,7 +689,7 @@ int main(int argc, char *argv[])
         CHECK(bsegs.size() == 3);
         CHECK(bsegs.at(1).toObject().value(QStringLiteral("type")).toString() == QStringLiteral("bit"));
         CHECK(bsegs.at(2).toObject().value(QStringLiteral("type")).toString() == QStringLiteral("rbit"));
-        OK("位序：bit=lsb0 / rbit=msb0，同字节 12 34 分别解出 0x3412 与 0x1234，回写保持");
+        DOCTEST_INFO("位序：bit=lsb0 / rbit=msb0，同字节 12 34 分别解出 0x3412 与 0x1234，回写保持");
     }
 
     // --- 11f) 组重复：块声明 repeater:"*"，整组重复到帧尾 ---
@@ -751,7 +742,7 @@ int main(int argc, char *argv[])
         CHECK(gc("frame.payload[1].a")->v.at(0).asU64() == 0x0504u);
         CHECK(gc("frame.payload[2].a")->v.at(0).asU64() == 0x0807u);
         CHECK(gc("frame.payload[2].b")->v.at(0).asU64() == 0x09u);
-        OK("组重复：块 repeater:* 把 3 字节一组重复到帧尾，通道为 payload[i].a / .b");
+        DOCTEST_INFO("组重复：块 repeater:* 把 3 字节一组重复到帧尾，通道为 payload[i].a / .b");
     }
 
     // --- 11e) 非线性 transform：折不成 self*k+b 的表达式逐帧求值 ---
@@ -782,7 +773,7 @@ int main(int argc, char *argv[])
             if (ch.name == "frame.t") tc = &ch;
         CHECK(tc != nullptr);
         CHECK(tc->v.at(0).asDouble() == 10.0); // (50-32)*5/9
-        OK("非线性 transform：(self-32)*5/9 在 50 上解出 10.0");
+        DOCTEST_INFO("非线性 transform：(self-32)*5/9 在 50 上解出 10.0");
     }
 
     // --- 11d) v3 blocks / derived 能进模型、能回写（编译展开另测） ---
@@ -880,7 +871,7 @@ int main(int argc, char *argv[])
         CHECK(bdr.at(0).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("sum"));
         // 回写产物必须自己过得了校验（round-trip 闭合）
         CHECK(validate(back).isEmpty());
-        OK("v3 blocks/derived：解析进模型、回写保真、回写产物自校验通过");
+        DOCTEST_INFO("v3 blocks/derived：解析进模型、回写保真、回写产物自校验通过");
     }
 
     // --- 11c) 位序负例：rbit 也必须写 宽@偏移，且位域块内同样认 ---
@@ -912,7 +903,7 @@ int main(int argc, char *argv[])
         if (!bend.isEmpty())
             fprintf(stderr, "位域块 rbit 校验失败：%s\n", bend.join(QStringLiteral("; ")).toUtf8().constData());
         CHECK(bend.isEmpty());
-        OK("位序负例：rbit 缺 宽@偏移 被拒，位域块内 bit/rbit 可混用");
+        DOCTEST_INFO("位序负例：rbit 缺 宽@偏移 被拒，位域块内 bit/rbit 可混用");
     }
 
 
@@ -1146,7 +1137,7 @@ int main(int argc, char *argv[])
             CHECK(out.errors.size() == 1);
             CHECK(out.errors.front().code == DecodeError::RecordAborted);
         }
-        OK("text 流式：NMEA GGA 整行/跨包/无 term/校验错/新 $ 重置全部符合预期");
+        DOCTEST_INFO("text 流式：NMEA GGA 整行/跨包/无 term/校验错/新 $ 重置全部符合预期");
 
         // --- 12b) text 空白分隔（无同步字，靠 term 分帧） ---
         QFile cf(fixDir.filePath(QStringLiteral("demo_csv_blank.psproto")));
@@ -1187,7 +1178,7 @@ int main(int argc, char *argv[])
             CHECK(std::fabs(val->v.at(2).asDouble() - 7.25) < 1e-9);
             CHECK(nm->v.at(0).type == ValueType::Text);
         }
-        OK("text 空白分隔：三行三通道，blank 是协议级分隔符类");
+        DOCTEST_INFO("text 空白分隔：三行三通道，blank 是协议级分隔符类");
 
         // --- 12c) text 段的表达式能力：transform 表达式 + count 表达式 ---
         {
@@ -1215,7 +1206,7 @@ int main(int argc, char *argv[])
             CHECK(v0 && v1 && v2); // count:"n" 解出 3，元素按 frame.v[i] 出通道
             CHECK(v0->v.at(0).asDouble() == 1.0 && v1->v.at(0).asDouble() == 2.0 &&
                   v2->v.at(0).asDouble() == 3.0);
-            OK("text 表达式 transform（(self-32)*5/9）与 count 表达式（count:\"n\"）都按运行时求值");
+            DOCTEST_INFO("text 表达式 transform（(self-32)*5/9）与 count 表达式（count:\"n\"）都按运行时求值");
         }
 
         // 便捷入口 decodeSequential 也要能走 text（上层 CustomProtocolParser 用的就是它）
@@ -1230,7 +1221,7 @@ int main(int argc, char *argv[])
             CHECK(lat && lat->v.size() == 2);
             CHECK(lat->t.size() == 2 && lat->t.at(1) > lat->t.at(0));
         }
-        OK("便捷入口：decodeSequential 对 text 模板同样闭环，两行两值");
+        DOCTEST_INFO("便捷入口：decodeSequential 对 text 模板同样闭环，两行两值");
     }
 #endif
 
@@ -1291,14 +1282,14 @@ int main(int argc, char *argv[])
                 CHECK(compileFail(R"({"name":"x","mode":"text","layout":"sequential","maxsize":64,
                   "segments":[{"name":"a","format":"%d"}]})", whyAnch));
             }
-            OK("mode 必填/枚举与 v3 未知键校验");
-            OK("mode 必填/枚举与 bin-text 键黑白名单校验");
+            DOCTEST_INFO("mode 必填/枚举与 v3 未知键校验");
+            DOCTEST_INFO("mode 必填/枚举与 bin-text 键黑白名单校验");
         }
         {
             std::string why;
             CHECK(compileFail(R"({"name":"neg5","mode":"text","segments":[{"name":"a","type":"char","width":70000}]})", why));
         }
-        OK("编译层负例：未定义槽位/位域格式/width 越界/literal+delimiter 混写全部明确失败");
+        DOCTEST_INFO("编译层负例：未定义槽位/位域格式/width 越界/literal+delimiter 混写全部明确失败");
     }
 
     // --- 7d) Fuzz 冒烟：随机模板 + 随机字节，不许崩/不许抛（§9.7 第1条） ---
@@ -1620,7 +1611,7 @@ int main(int argc, char *argv[])
         }
         CHECK(thrown == 0);
         CHECK(accepted == 0);
-        OK("畸形模板批量扫荡：108 份坏模板全链路不抛异常、不崩溃、不被放行");
+        DOCTEST_INFO("畸形模板批量扫荡：108 份坏模板全链路不抛异常、不崩溃、不被放行");
     }
 
     // --- text 变体：按 msgid 选子协议（NMEA 多句） ---
@@ -1660,7 +1651,7 @@ int main(int argc, char *argv[])
         CHECK(lat && lat->v.size() == 1);
         CHECK(std::fabs(lat->v.at(0).asDouble() - 4807.038) < 1e-6);
         CHECK(ns && ns->v.size() == 1 && ns->v.at(0).s == "N");
-        OK("text 变体：顶层段解 selector（msgid）→ 变体段表替换 payload 段重解");
+        DOCTEST_INFO("text 变体：顶层段解 selector（msgid）→ 变体段表替换 payload 段重解");
     }
 
     // --- derive 派生字段 + type:time 文本时间 ---
@@ -1717,7 +1708,7 @@ int main(int argc, char *argv[])
         // 越界时间必须被拒（24h 不存在）
         ProtocolDecodeResult badT = decodeSequentialJson(QByteArray("24:61:00.00,42;\n"), tplTime);
         CHECK(!badT.ok || badT.rejectedFrames > 0);
-        OK("顶层 derived 派生字段（a+b / a*b）出通道；type:time 把 083559.00 解成 30959 秒，越界被拒");
+        DOCTEST_INFO("顶层 derived 派生字段（a+b / a*b）出通道；type:time 把 083559.00 解成 30959 秒，越界被拒");
     }
 
     // --- 15b) 派生走 text 路径 + preview/compiled 双路一致 ---
@@ -1782,7 +1773,7 @@ int main(int argc, char *argv[])
         CHECK(tc && std::fabs(tc->v.at(0).asDouble() - 30959.0) < 1e-6);
         SequentialFramePreview ptv = previewSequentialFrame(tframe, tdoc);
         CHECK(ptv.ok == tr.ok);
-        OK("派生走 text 路径出通道（sum=7 prod=12）；time/派生在 preview 与 compiled 双路结论一致");
+        DOCTEST_INFO("派生走 text 路径出通道（sum=7 prod=12）；time/派生在 preview 与 compiled 双路结论一致");
     }
 
     // --- text checks 生效 + preview/decode 一致性 ---
@@ -1814,7 +1805,7 @@ int main(int argc, char *argv[])
         SequentialFramePreview pv = previewSequentialFrame(one, doc);
         ProtocolDecodeResult dr = decodeSequential(one, doc);
         CHECK(pv.ok == dr.ok);
-        OK("text checks 生效：谓词不符即拒；序列类 checks 被编译期拒；preview 与 decode 结论一致");
+        DOCTEST_INFO("text checks 生效：谓词不符即拒；序列类 checks 被编译期拒；preview 与 decode 结论一致");
     }
 
     // --- repeat:"eos" 必须收尾 ---
@@ -1828,7 +1819,7 @@ int main(int argc, char *argv[])
             ]
         })", &pe).object();
         CHECK(pe.error == QJsonParseError::NoError && !validate(bad).isEmpty());
-        OK("编译层负例：repeat:\"eos\" 之后不能再有读字节的段");
+        DOCTEST_INFO("编译层负例：repeat:\"eos\" 之后不能再有读字节的段");
     }
 
     // --- Lua 脚本后端 ---
@@ -1859,9 +1850,8 @@ int main(int argc, char *argv[])
         // 内存爆炸：单次分配超过预算必须被拒，归内存超限（不是指令超时）。
         CHECK(!computeScriptDigest("return #string.rep(\"x\", 2000000)", in, out, err, &to) && !to);
         CHECK(err.find("内存") != std::string::npos);
-        OK("Lua 脚本后端：可用、ctx 取值、字节码缓存复用、超指令超时/超内存被拒");
+        DOCTEST_INFO("Lua 脚本后端：可用、ctx 取值、字节码缓存复用、超指令超时/超内存被拒");
     }
 
     fprintf(stdout, "\n协议逻辑资产平移测试全部通过\n");
-    return 0;
 }

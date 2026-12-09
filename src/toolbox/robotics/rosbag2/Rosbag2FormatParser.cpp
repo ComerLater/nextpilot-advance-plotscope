@@ -1,6 +1,5 @@
 #include "Rosbag2FormatParser.h"
 
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString Rosbag2FormatParser::id() const { return QStringLiteral("rosbag2"); }

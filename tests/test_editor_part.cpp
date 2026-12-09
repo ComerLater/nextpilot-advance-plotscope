@@ -17,18 +17,9 @@
 #include <cstdio>
 #include <memory>
 
+#include "doctest_compat.h"
+
 namespace {
-
-int g_failures = 0;
-
-void check(bool condition, const char *what)
-{
-    if (!condition)
-    {
-        std::fprintf(stderr, "FAIL: %s\n", what);
-        ++g_failures;
-    }
-}
 
 // 测试用输入：资源身份 = resource。
 class TestInput final : public nextpilot::plotscope::workbench::EditorInput
@@ -46,9 +37,12 @@ private:
 
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test editor part")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     QMainWindow window;
     ads::CDockManager dock(&window);
@@ -162,7 +156,5 @@ int main(int argc, char **argv)
         check(!model0->contains(inputA), "model no longer contains input A");
     }
 
-    if (g_failures == 0)
         std::fprintf(stdout, "editor_part: ALL PASS\n");
-    return g_failures == 0 ? 0 : 1;
 }

@@ -1,15 +1,11 @@
 #include "CsvFormatParser.h"
 #include "CsvImportProbe.h"
-#include "Intent.h"
 
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 
-using namespace nextpilot::plotscope::foundation;
-using namespace nextpilot::plotscope::intent;
 using namespace nextpilot::plotscope::uischema;
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString CsvFormatParser::id() const { return QStringLiteral("csv"); }

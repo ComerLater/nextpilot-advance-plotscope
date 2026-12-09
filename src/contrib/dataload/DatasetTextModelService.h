@@ -21,13 +21,24 @@
 #include <memory>
 #include <string>
 
+namespace nextpilot::plotscope {
+namespace data {
+class IDataService; // 前向声明：避免头文件引入 data 实现头
+}
+} // namespace nextpilot::plotscope
+
 namespace nextpilot::plotscope::dataset {
 
-// dataset scheme 内容提供者：从进程级 DataService 找数据集，产出虚拟文本文档。
+// dataset scheme 内容提供者：从构造注入的数据领域服务找数据集，产出虚拟文本文档。
 class DatasetTextModelContentProvider final : public editor::ITextModelContentProvider
 {
 public:
+    using DataService = nextpilot::plotscope::data::IDataService;
+    explicit DatasetTextModelContentProvider(DataService *service = nullptr) : m_service(service) {}
     editor::ITextModel *provideTextContent(const foundation::URI &resource) override;
+
+private:
+    DataService *m_service = nullptr;
 };
 
 class DatasetTextModelService;
@@ -59,7 +70,8 @@ public:
     // uriIdentityService 对位 TextModelResolverService 注入 @IUriIdentityService；
     // 默认空时自持一份实现，兼容 workbench 外的独立测试构造。
     explicit DatasetTextModelService(files::IFileService *fileService = nullptr,
-                                     uriIdentity::IUriIdentityService *uriIdentityService = nullptr);
+                                     uriIdentity::IUriIdentityService *uriIdentityService = nullptr,
+                                     nextpilot::plotscope::data::IDataService *dataService = nullptr);
     ~DatasetTextModelService() override;
 
     std::unique_ptr<base::IReference<editor::IResolvedTextEditorModel>>
@@ -91,6 +103,8 @@ private:
     };
     QHash<QString, QVector<PendingRequest>> m_pending;
     files::IFileService *m_fileService = nullptr;
+    // 数据领域服务：生产由 accessor 注入，空则回退契约访问器（独立测试兼容）。
+    nextpilot::plotscope::data::IDataService *m_dataService = nullptr;
     std::unique_ptr<QObject> m_signalContext;
     QMetaObject::Connection m_datasetAddedConnection;
     bool m_watchingDatasets = false;

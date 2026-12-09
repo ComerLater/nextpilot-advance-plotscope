@@ -10,12 +10,11 @@ else()
 endif()
 
 # OBJECT 库：保证自注册 TU 一定参与链接（见 common/CMakeLists.txt 的说明）。
+# MdfFormatParser（格式声明）+ MdfParser（SPI 执行）并留；MdfPack 旧机制已删。
 add_library(ps_parser_mdf OBJECT
     MdfParser.cpp
     MdfFormatParser.cpp
-    MdfPack.cpp
-    MdfPack.h
 )
 target_include_directories(ps_parser_mdf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ps_parser_mdf PUBLIC ps_context ${PS_MDF_ZLIB})
+target_link_libraries(ps_parser_mdf PUBLIC ps_context ps_parser ${PS_MDF_ZLIB})
 set_target_properties(ps_parser_mdf PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)

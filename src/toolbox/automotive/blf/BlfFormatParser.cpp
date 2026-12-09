@@ -1,6 +1,5 @@
 #include "BlfFormatParser.h"
 
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString BlfFormatParser::id() const { return QStringLiteral("blf"); }

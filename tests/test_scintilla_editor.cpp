@@ -26,15 +26,7 @@
 #include <cstdlib>
 #include <memory>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                       \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope;
 
@@ -120,9 +112,12 @@ public:
     int m_flashCount = 0;
 };
 
-int main(int argc, char **argv)
+TEST_CASE("test scintilla editor")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     // 语言推断。
     CHECK(scintillaeditor::languageForPath(QStringLiteral("a.lua")) != nullptr);
@@ -542,5 +537,4 @@ int main(int argc, char **argv)
     }
 
     std::printf("[scintilla-editor] all checks passed\n");
-    return 0;
 }

@@ -52,7 +52,9 @@ function(_ps_layer_guard_targets)
       string(REGEX REPLACE "(add_library|add_executable)[ \t]*\\([ \t]*" "" _name "${_h}")
       # 测试/夹具 target 不属任何生产层，不参与层判定，也不占未映射清单
       # （否则每加一个测试都会刷屏，真漏配的生产 target 反而被淹没）。
-      if(_name MATCHES "^ps_test_|^ps_fixture_")
+      # 排除规则：`ps_test_*` / `ps_fixture_*` 前缀，以及 `*_test` 后缀
+      # （fastplot_test / fastplot_api_test / fastplot_instruments_test 是测试，非生产库）。
+      if(_name MATCHES "^ps_test_|^ps_fixture_|_test$")
         continue()
       endif()
       list(APPEND _targets "${_name}")

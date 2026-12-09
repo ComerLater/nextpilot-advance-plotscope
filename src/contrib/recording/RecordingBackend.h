@@ -1,13 +1,10 @@
 #pragma once
 
-#include "staticTable.h"
-
+#include <QList>
 #include <QString>
 #include <QStringList>
 
 namespace nextpilot::plotscope::rec {
-
-using nextpilot::plotscope::workbench::StaticTable;
 
 // 录制后端：字节**送到哪里**。
 //
@@ -43,25 +40,29 @@ struct RecordingBackend
 //   1) 官方内置：file / udp，随 app 发布；
 //   2) 插件扩展：插件定义自己的后端，注册进来即可选。
 //
-// 实现薄壳：存储委托 StaticTable<RecordingBackend>（机制唯一），
-// 本工作台只保留 installBuiltinBackends（官方内置清单）。
-class RecordingBackendRegistry : public StaticTable<RecordingBackend>
+// 进程内唯一的能力选项表：函数内 static 列表（免疫跨 TU 初始化顺序），
+// 全静态 API、重复 id 先到者为准；本模块自带存储，不依赖通用容器层。
+class RecordingBackendRegistry
 {
 public:
     // 登记一个后端（重复 id 先到者为准）。
-    static bool registerBackend(const RecordingBackend &backend) { return insert(backend.id, backend); }
+    static bool registerBackend(const RecordingBackend &backend);
 
     // 撤销。
-    static bool unregisterBackend(const QString &id) { return remove(id); }
+    static bool unregisterBackend(const QString &id);
 
     // 查询。
-    static const RecordingBackend *backend(const QString &id) { return find(id); }
-    static QStringList ids() { return keys(); }
+    static const RecordingBackend *backend(const QString &id);
+    static QStringList ids();
 
     // 官方内置后端（file / udp）。由 app 启动期调用一次。
     static void installBuiltinBackends();
 
-    // 清空（仅测试用）——继承自 StaticTable::reset()。
+    // 清空（仅测试用：同进程重复装配）。
+    static void reset();
+
+private:
+    static QList<RecordingBackend> &table();
 };
 
 namespace BackendId {

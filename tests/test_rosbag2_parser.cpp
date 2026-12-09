@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "doctest_compat.h"
+
 /*
  * T6.2 ROS2 bag（.db3）解析器验收（SPI 直连，headless）：
  *   - 元数据：id=rosbag2 / streaming=0 / can_sniff=1（SQLite 头）
@@ -18,18 +20,6 @@
  *   - configure {"topics":"/speed"} 只出一张表
  */
 
-static int g_fail = 0;
-#define OK(cond, msg)                                                              \
-    do                                                                             \
-    {                                                                              \
-        if (cond)                                                                  \
-            std::printf("[ok] %s\n", msg);                                         \
-        else                                                                       \
-        {                                                                          \
-            std::printf("[FAIL] %s (%s:%d)\n", msg, __FILE__, __LINE__);           \
-            ++g_fail;                                                              \
-        }                                                                          \
-    } while (0)
 
 namespace
 {
@@ -97,7 +87,7 @@ QByteArray readFixture(const QString &name)
 }
 } // namespace
 
-int main()
+TEST_CASE("test rosbag2 parser")
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     using namespace nextpilot::plotscope::ext::rosbag2;
@@ -196,7 +186,4 @@ int main()
     std::printf("[rosbag2] 非法文件错误=%s\n", err3.message);
     vt->destroy(ctx2);
 
-    if (g_fail == 0)
-        std::printf("ROS2 bag 解析器测试全部通过\n");
-    return g_fail == 0 ? 0 : 1;
 }

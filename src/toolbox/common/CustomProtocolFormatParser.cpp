@@ -1,5 +1,4 @@
 #include "CustomProtocolFormatParser.h"
-#include "Intent.h"
 
 #include "protocol/ProtocolSpec.h"
 #include "protocol/SequentialCodec.h"
@@ -10,10 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-using namespace nextpilot::plotscope::foundation;
-using namespace nextpilot::plotscope::intent;
 using namespace nextpilot::plotscope::uischema;
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString CustomProtocolFormatParser::id() const { return QStringLiteral("custom-protocol"); }

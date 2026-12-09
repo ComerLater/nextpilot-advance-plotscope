@@ -2,17 +2,17 @@
 
 #include "contrib/common/result.h"
 #include "DataSource.h"
-#include "orderedTable.h"
-#include "registryNode.h"
 #include "base/common/errors.h"
 
+#include <QMap>
 #include <QObject>
 #include <QStringList>
+#include <QVariant>
 #include <QVector>
 
 namespace nextpilot::plotscope::dataset {
 
-// 本表在树上的身份（id 字符串，不设中心枚举；新增表只加自己的常量）。
+// 本表的身份常量（诊断/日志用；不再作为全局注册树上的门牌）。
 inline constexpr char kSourceRegistryId[] = "source";
 
 using nextpilot::plotscope::foundation::Result;
@@ -30,19 +30,17 @@ using nextpilot::plotscope::foundation::Result;
 //
 // 每个数据源有稳定 id，各有独立状态与推进节奏，互不牵连；
 // 多源打开即多实例，源间无共享可变状态。
-class SourceRegistry : public nextpilot::plotscope::workbench::RegistryNode
+// 旧机制曾继承 RegistryNode 挂到进程级注册树——已退役：源之间、源与其他模块
+// 不通过全局树互相认识，改由 IDataService 契约显式传递。保留领域 API 与信号。
+class SourceRegistry : public QObject
 {
     Q_OBJECT
 public:
-    // 统一取条目出口：基类模板 get<T> 与下面的强类型 get() 并存，必须显式引入。
-    using nextpilot::plotscope::workbench::RegistryNode::get;
-    // 构造即上树（kind=Source，name=数据源；M2.8 遗留5：推迟池收口）。
     explicit SourceRegistry(QObject *parent = nullptr);
 
-    // ---- RegistryNode 可观测（diag.registries 用）----
-    int count() const override { return m_sources.count(); }
-    // keys = 各源的显示名（与树上 dataset 的 id 串口径不同：源以名字给人看）。
-    QStringList keysAsStrings() const override;
+    int count() const { return m_sources.count(); }
+    // keys = 各源的显示名（诊断可枚举）。
+    QStringList keysAsStrings() const;
 
     // 登记一个新数据源（分配 id）。
     int add(DataSourceInfo info);
@@ -118,15 +116,14 @@ Q_SIGNALS:
     void sourceAdded(int id);
     void sourceRemoved(int id);
     void sourceChanged(int id);
-
-protected:
-    // 树上的统一取条目出口（唯一转型点，见 RegistryNode::get<T>）。
-    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &key) const override;
+    // 统一节点信号（诊断可观测）：增删各发一条，带 key。
+    void objectAdded(QVariant key);
+    void objectRemoved(QVariant key);
 
 private:
-    // 容器本体委托泛型注册表（保序：登记顺序即遍历顺序）；本工作台只保留领域语义：
+    // 自有 Qt 容器（id → 数据源实例）；本工作台只保留领域语义：
     // id 分配、变更信号、解析器绑定关系、dataset 反查。
-    nextpilot::plotscope::workbench::OrderedTable<DataSourceInfo, int> m_sources;
+    QMap<int, DataSourceInfo> m_sources;
     // origin → 需求引用计数（demand reference，保序便于诊断输出稳定）。
     // 用 QVector<pair> 而非 QHash：需求集合通常很小，保序比 O(1) 查找重要。
     QVector<QPair<QString, int>> m_demands;

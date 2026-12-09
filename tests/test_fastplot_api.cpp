@@ -29,15 +29,7 @@
 #include <type_traits>
 #include <vector>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                          \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::fastplot;
 
@@ -63,9 +55,12 @@ QImage render(QWidget &w, int width, int height)
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test fastplot api")
 {
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     // 1) 旧名就是新名的别名（编译期契约）。
     static_assert(std::is_same_v<Curve, Line>, "Curve 必须是 Line 的别名");
@@ -204,5 +199,4 @@ int main(int argc, char **argv)
     }
 
     fprintf(stdout, "[ok] fastplot 术语对齐 API 全部通过\n");
-    return 0;
 }

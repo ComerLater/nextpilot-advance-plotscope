@@ -11,21 +11,13 @@
 #include <cmath>
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::script;
 
 namespace
 {
-int g_fail = 0;
-#define CHECK(cond)                                                                   \
-    do                                                                                \
-    {                                                                                 \
-        if (!(cond))                                                                  \
-        {                                                                             \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);      \
-            ++g_fail;                                                                 \
-        }                                                                             \
-    } while (0)
 
 MarkerSeries makeSeries(const QString &name, const QVector<double> &t, const QVector<double> &v)
 {
@@ -47,9 +39,12 @@ MarkerSeriesProvider one(const MarkerSeries &s)
 }
 } // namespace
 
-int main(int argc, char **argv)
+TEST_CASE("test marker engine")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
     MarkerEngine eng;
 
     // --- 1. spike：逐样本 createPointMarker，事件带值 + severity ---
@@ -235,9 +230,4 @@ int main(int argc, char **argv)
         }
     }
 
-    if (g_fail == 0)
-        std::printf("test_marker_engine: ALL PASS\n");
-    else
-        std::fprintf(stderr, "test_marker_engine: %d FAILED\n", g_fail);
-    return g_fail == 0 ? 0 : 1;
 }

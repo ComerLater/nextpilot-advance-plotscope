@@ -1,26 +1,15 @@
 #include "DerivedSeriesStore.h"
 
 namespace nextpilot::plotscope::context {
-using nextpilot::plotscope::workbench::kDefaultRegistryArea;
-using nextpilot::plotscope::workbench::RegistryNode;
 
-DerivedSeriesStore::DerivedSeriesStore(QObject *parent)
-    : RegistryNode(kDerivedSeriesRegistryId, QStringLiteral("派生序列"), QString::fromLatin1(kDefaultRegistryArea),
-                   parent)
-{
-}
-
-const nextpilot::plotscope::workbench::EntryBase *DerivedSeriesStore::getRaw(const QString &key) const
-{
-    return m_entries.find(key);
-}
+DerivedSeriesStore::DerivedSeriesStore(QObject *parent) : QObject(parent) {}
 
 QString DerivedSeriesStore::registerSeries(const Entry &entry)
 {
-    const bool replacing = m_entries.contains(entry.name);
-    Entry *existing = m_entries.find(entry.name);
-    if (existing)
-        *existing = entry; // 同名覆盖 = 刷新缓存（位置不动）
+    auto it = m_entries.find(entry.name);
+    const bool replacing = it != m_entries.end();
+    if (replacing)
+        it.value() = entry; // 同名覆盖 = 刷新缓存（key 位置不动）
     else
         m_entries.insert(entry.name, entry);
     if (!replacing)
@@ -29,14 +18,19 @@ QString DerivedSeriesStore::registerSeries(const Entry &entry)
     return entry.name;
 }
 
-const DerivedSeriesStore::Entry *DerivedSeriesStore::get(const QString &name) const { return m_entries.find(name); }
+const DerivedSeriesStore::Entry *DerivedSeriesStore::get(const QString &name) const
+{
+    auto it = m_entries.constFind(name);
+    return it == m_entries.constEnd() ? nullptr : &it.value();
+}
 
 bool DerivedSeriesStore::appendSeries(const QString &name, const QVector<double> &tNew, const QVector<double> &vNew,
                                       qint64 waterUs)
 {
-    Entry *e = m_entries.find(name);
-    if (!e)
+    auto it = m_entries.find(name);
+    if (it == m_entries.end())
         return false;
+    Entry *e = &it.value();
     e->t += tNew;
     e->v += vNew;
     e->waterUs = waterUs;
@@ -46,7 +40,7 @@ bool DerivedSeriesStore::appendSeries(const QString &name, const QVector<double>
 
 bool DerivedSeriesStore::remove(const QString &name)
 {
-    if (!m_entries.remove(name))
+    if (m_entries.remove(name) == 0)
         return false;
     Q_EMIT objectRemoved(name); // M2.8：统一节点信号（带 key）
     Q_EMIT changed();

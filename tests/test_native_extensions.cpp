@@ -22,6 +22,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "doctest_compat.h"
+
 #ifndef PS_FIXTURE_SAMPLE_LIB
 #error "需要 PS_FIXTURE_SAMPLE_LIB（native parser fixture 库路径）"
 #endif
@@ -35,15 +37,6 @@
 #error "需要 PS_NATIVE_EXT_SAMPLE_DIR（checked-in 示例 manifest 目录）"
 #endif
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                          \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
 
 namespace {
 
@@ -379,8 +372,20 @@ void testNoFactoryActivation()
     cmd.title = QStringLiteral("Acme: Hello");
     desc.contributes.commands.append(cmd);
 
+    // contributes.languages：格式声明进 ExtensionService 数据面（VSCode LanguagesRegistry 对位）。
+    ILanguageContribution lang;
+    lang.id = QStringLiteral("acme-fmt");
+    lang.extensions = {QStringLiteral(".acme")};
+    lang.firstLine = QStringLiteral("ACME");
+    desc.contributes.languages.append(lang);
+
     CHECK(ext.registerExtension(desc, {}));
     CHECK(ext.registeredCount() == 1);
+
+    // 格式声明随登记进目录，按后缀/首行可发现；unregister 后撤销，不留悬空条目。
+    CHECK(ext.formatCatalog().formatForSuffix(QStringLiteral(".acme")) == QStringLiteral("acme-fmt"));
+    CHECK(ext.formatCatalog().sniffFormat(QByteArray("ACME data")) == QStringLiteral("acme-fmt"));
+    CHECK(ext.formatCatalog().entry(QStringLiteral("acme-fmt")) != nullptr);
 
     const QHash<QString, QString> skipped = ext.activateByEvent(QStringLiteral("onStartupFinished"), {});
     CHECK(skipped.isEmpty()); // 无工厂扩展不得记 skipped
@@ -391,6 +396,20 @@ void testNoFactoryActivation()
     const QHash<QString, QString> skipped2 = ext.activateByEvent(QStringLiteral("onStartupFinished"), {});
     CHECK(skipped2.isEmpty());
     CHECK(ext.getActivatedExtensions().count(QStringLiteral("acme.demo")) == 1);
+
+    // unregister 后格式声明撤销，不留悬空 suffix→id。
+    CHECK(ext.unregisterExtension(QStringLiteral("acme.demo")));
+    CHECK(ext.formatCatalog().formatForSuffix(QStringLiteral(".acme")).isEmpty());
+    CHECK(ext.formatCatalog().entry(QStringLiteral("acme-fmt")) == nullptr);
+
+    // 运行期直接声明（dataload 投影 SPI parser 格式声明的路径）：按 owner 整批声明/撤销。
+    ILanguageContribution runtimeLang;
+    runtimeLang.id = QStringLiteral("runtime-fmt");
+    runtimeLang.extensions = {QStringLiteral(".rtf")};
+    ext.declareLanguages(QStringLiteral("data.formats"), {runtimeLang});
+    CHECK(ext.formatCatalog().formatForSuffix(QStringLiteral(".rtf")) == QStringLiteral("runtime-fmt"));
+    ext.undeclareLanguages(QStringLiteral("data.formats"));
+    CHECK(ext.formatCatalog().formatForSuffix(QStringLiteral(".rtf")).isEmpty());
 
     // 反证：空 id 仍拒绝。
     IExtensionDescription bad;
@@ -452,9 +471,12 @@ void testExtensionManagementCLI()
 
 } // namespace
 
-int main(int argc, char *argv[])
+TEST_CASE("test native extensions")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     testEmptyRoots();
     testSampleRoot();
@@ -467,5 +489,4 @@ int main(int argc, char *argv[])
     testExtensionManagementCLI();
 
     std::printf("[native-extensions] all checks passed\n");
-    return 0;
 }

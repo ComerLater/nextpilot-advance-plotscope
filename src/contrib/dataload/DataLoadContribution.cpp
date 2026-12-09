@@ -22,8 +22,8 @@
 
 namespace nextpilot::plotscope::contrib::data {
 
-using nextpilot::plotscope::data::DataService;
-using nextpilot::plotscope::data::dataService;
+using nextpilot::plotscope::data::IDataService;
+using nextpilot::plotscope::data::serviceFrom;
 using nextpilot::plotscope::foundation::Result;
 namespace progress = nextpilot::plotscope::progress;
 
@@ -45,7 +45,7 @@ QString dataTableRef(int datasetId, const QString &table)
 }
 
 // 载入主数据集并打开数据表格页。返回 dataset id（失败返回 kInvalidDataset）。
-int loadAndOpen(DataService *service, nextpilot::plotscope::workbench::IEditorService *editors, const QString &path,
+int loadAndOpen(IDataService *service, nextpilot::plotscope::workbench::IEditorService *editors, const QString &path,
                 const QString &format)
 {
     if (!service || path.isEmpty())
@@ -76,7 +76,7 @@ int loadAndOpen(DataService *service, nextpilot::plotscope::workbench::IEditorSe
 
 } // namespace
 
-DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor)
+DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor) : m_accessor(accessor)
 {
     using namespace nextpilot::plotscope;
     m_commands = accessor.get(workbench::Extensions::CommandService);
@@ -132,7 +132,7 @@ void DataLoadContribution::registerCommands()
         progressOpts.total = 2;
         auto task = [&](progress::IProgress<> &p) -> int {
             p.report(progress::IProgressStep{1, 2});
-            const int loaded = loadAndOpen(dataService(), m_editors, path, format);
+            const int loaded = loadAndOpen(serviceFrom(m_accessor), m_editors, path, format);
             p.report(progress::IProgressStep{1, 2});
             return loaded;
         };

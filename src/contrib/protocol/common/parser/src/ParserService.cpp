@@ -1,6 +1,6 @@
 #include "ParserService.h"
 
-#include "orderedTable.h"
+#include <QMap>
 
 #include <algorithm>
 
@@ -12,11 +12,10 @@ namespace {
 // 插件生命周期=进程，静态存储是自注册机制的必要实现。
 // 容器本体委托泛型注册表（机制唯一，保序：登记顺序即 ids() 顺序，order 列表不再自备）。
 // 插件句柄与条目同 id 存放，unregister/reset 随条目一起释放。
-using nextpilot::plotscope::workbench::OrderedTable;
 struct ParserStore
 {
-    OrderedTable<ParserEntry> entries;
-    OrderedTable<std::shared_ptr<void>> handles;
+    QMap<QString, ParserEntry> entries;
+    QMap<QString, std::shared_ptr<void>> handles;
 };
 
 ParserStore &store()
@@ -41,7 +40,10 @@ bool ParserService::registerParser(const PsParserInfo &info, const PsParserVtabl
     entry.vtable = vtable;
     entry.provider = provider;
     entry.isPlugin = false;
-    return store().entries.insert(id, std::move(entry)); // 重复 id：先到者为准
+    if (store().entries.contains(id)) // 重复 id：先到者为准
+        return false;
+    store().entries.insert(id, std::move(entry));
+    return true;
 }
 
 bool ParserService::addPluginParser(const PsParserInfo &info, const PsParserVtable *vtable,
@@ -60,21 +62,26 @@ bool ParserService::addPluginParser(const PsParserInfo &info, const PsParserVtab
     entry.vtable = vtable;
     entry.provider = provider;
     entry.isPlugin = true;
-    if (!store().entries.insert(id, std::move(entry)))
+    if (store().entries.contains(id)) // 重复 id：先到者为准
         return false;
+    store().entries.insert(id, std::move(entry));
     store().handles.insert(id, std::move(pluginHandle));
     return true;
 }
 
 bool ParserService::unregisterParser(const QString &id)
 {
-    if (!store().entries.remove(id))
+    if (store().entries.remove(id) == 0)
         return false;
     store().handles.remove(id); // 插件句柄随之释放
     return true;
 }
 
-const ParserEntry *ParserService::entry(const QString &id) { return store().entries.find(id); }
+const ParserEntry *ParserService::entry(const QString &id)
+{
+    auto it = store().entries.constFind(id);
+    return it == store().entries.constEnd() ? nullptr : &it.value();
+}
 
 const PsParserVtable *ParserService::vtable(const QString &id)
 {
@@ -94,12 +101,12 @@ const ParserEntry *ParserService::findByExtension(const QString &suffix)
     if (!key.startsWith(QLatin1Char('.')))
         key.prepend(QLatin1Char('.'));
 
-    // 精确匹配优先；同后缀多解析器时取先登记者。
-    // 遍历用 keys()（插入顺序）+ find()（表内地址）：values() 返回副本，返回其元素地址会悬空。
-    for (const QString &id : store().entries.keys())
+    // 精确匹配优先；同后缀多解析器时取 id 序最先者（QMap 按 key 升序稳定遍历）。
+    // 用 constFind 取表内地址：values() 返回副本，返回其元素地址会悬空。
+    for (auto it = store().entries.constBegin(); it != store().entries.constEnd(); ++it)
     {
-        const ParserEntry *e = store().entries.find(id);
-        if (!e || !e->info.extensions || !*e->info.extensions)
+        const ParserEntry *e = &it.value();
+        if (!e->info.extensions || !*e->info.extensions)
             continue;
         const QStringList exts = QString::fromUtf8(e->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (const QString &ext : exts)
@@ -113,11 +120,11 @@ const ParserEntry *ParserService::findBySniff(const QByteArray &head)
 {
     if (head.isEmpty())
         return nullptr;
-    // keys() + find()：与 findByExtension 同源，避免返回副本元素地址。
-    for (const QString &id : store().entries.keys())
+    // 与 findByExtension 同源的 constBegin 遍历，避免返回副本元素地址。
+    for (auto it = store().entries.constBegin(); it != store().entries.constEnd(); ++it)
     {
-        const ParserEntry *e = store().entries.find(id);
-        if (!e || !e->info.can_sniff || !e->vtable->sniff)
+        const ParserEntry *e = &it.value();
+        if (!e->info.can_sniff || !e->vtable->sniff)
             continue;
         // 用一个临时实例做探测：探测不应改变解析器状态。
         void *ctx = e->vtable->create();
@@ -135,10 +142,10 @@ const ParserEntry *ParserService::findBySniff(const QByteArray &head)
 QStringList ParserService::unresolvedExtensions()
 {
     QStringList out;
-    for (const QString &id : store().entries.keys())
+    for (auto it = store().entries.constBegin(); it != store().entries.constEnd(); ++it)
     {
-        const ParserEntry *e = store().entries.find(id);
-        if (!e || !e->info.extensions || !*e->info.extensions)
+        const ParserEntry *e = &it.value();
+        if (!e->info.extensions || !*e->info.extensions)
             continue;
         const QStringList exts = QString::fromUtf8(e->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (const QString &ext : exts)

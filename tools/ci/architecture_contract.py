@@ -36,7 +36,9 @@ LAYER_EXACT = {
     "ps_registry": 1,
     "ps_intent": 1,
     "ps_uischema": 1,
-    "ps_uischema_widgets": 1,
+    # MenuIcons.cpp 用 WorkbenchThemeService::themeColor（ps_workbench_theme, L3）渲染图标，
+    # 实质是 workbench UI 层组件，不是纯 L1 机制库；层号对齐其真实依赖，避免 L1→L3 倒挂。
+    "ps_uischema_widgets": 3,
     "ps_protocol": 1,
     "ps_plot": 1,
     "fastplot": 1,
@@ -57,7 +59,6 @@ LAYER_EXACT = {
     "ps_parser_core": 1,
     # 内置解析器实现（CSV/CustomProtocol/Pspx 的 PS_REGISTER_PARSER 自注册 TU），L1 逻辑库。
     "ps_parsers_builtin": 1,
-    "ps_business_registry": 1,
     "ps_arrow": 1,
     "ps_recording": 1,
     "ps_views": 3,
@@ -104,15 +105,29 @@ LAYER_PATTERNS = (
     ("^plotscope", 6),
 )
 
-UNMAPPED_OK = ("ads", "lua", "scintilla", "lexilla")
+# 第三方/vendored target：不属本仓库任何架构层，层契约守卫不参与判定。
+# ps_ 前缀的 zlib/zstd/lz4/sqlite3/nanoarrow 是顶层 Dependencies.cmake 用 ps_ 名包装的
+# 外部库，不是骨架内部库；L4 contrib/toolbox 链它们是正常的（否则 blf/mdf/rosbag2 解析器
+# 无法用压缩/SQLite）。链接面守卫的 contrib/toolbox/plugin 分支同样放行这批名字。
+UNMAPPED_OK = (
+    "ads",
+    "lua",
+    "scintilla",
+    "lexilla",
+    "ps_zlib",
+    "ps_zstd",
+    "ps_lz4",
+    "ps_sqlite3",
+    "ps_nanoarrow",
+)
 LAYER_MIN_EDGES = 1
 
 SHELL_TARGETS = ("ps_workbench_browser", "plotscope-minimal")
 BUSINESS_TARGET_PREFIXES = ("ps_contrib_", "ps_module_", "ps_toolbox_", "ps_parser_", "ps_plugin_")
 # contrib/<包> 下的 L1/L0 机制库（见 LAYER_EXACT），被活跃 contrib 直接调用：
 # ps_protocol / ps_plot / fastplot 是协议页与绘图页的逻辑库；
-# ps_dataset / ps_business_registry / ps_kernel / ps_foundation 是数据地基库，
-# 数据工作台贡献经它们访问数据集与对象树。
+# ps_dataset / ps_kernel / ps_foundation 是数据地基库，
+# 数据工作台贡献经它们访问数据集。
 # ps_parser（解析契约与格式注册）/ ps_context（摄取编排：读字节→扇出解析器→落库）
 # 是 data.load 的 L1 逻辑库，数据工作台贡献经它们完成"打开文件→数据集"。
 # 按层号由层契约守卫继续检查依赖方向。
@@ -122,13 +137,22 @@ L4_ALLOWED_INTERNAL_LINKS = (
     "ps_plot",
     "fastplot",
     "ps_dataset",
-    "ps_business_registry",
     "ps_kernel",
     "ps_foundation",
+    "ps_recording",  # 录制（sink）独立模块：数据流出口，data 贡献经它开录制路
     "ps_data_tablemodel",
     "ps_parser_core",  # 解析器契约底座（ParserService/IByteSource/SPI），data.load 摄取链
     "ps_parsers_builtin",  # 内置解析器自注册实现（CSV/CustomProtocol/Pspx）
     "ps_context",  # 摄取编排（读字节→扇出解析器→落库 Dataset），data.load 编排层
+    "ps_parser",  # 完整消息解析契约（IMessageParser→ParamSpec），toolbox 格式解析器实现它
+    # uischema 系列是 LAYER_EXACT 登记的 L1 机制库（参数表单/属性面板 metadata + 渲染），
+    # 源码在 contrib/common/uischema，被分类函数按路径判为 contrib；其包内 widgets 库
+    # 链 ps_uischema 属实现拆分，不是 L4 反向依赖骨架。层契约守卫独立校验 L1→L3 方向。
+    "ps_uischema",
+    "ps_uischema_widgets",
+    # 主题取色公共服务：ps_workbench_theme 是"谁需要谁链"的基础设施（见其 CMakeLists），
+    # uischema_widgets 的 MenuIcons 用它渲染菜单图标，属正当消费而非反向依赖外壳。
+    "ps_workbench_theme",
 )
 L4_TARGET_PREFIXES = {
     "contrib": "ps_contrib_",

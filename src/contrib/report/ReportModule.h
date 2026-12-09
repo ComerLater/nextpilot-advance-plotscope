@@ -9,17 +9,23 @@
 
 #include "workbench/common/contributions.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
 
 namespace nextpilot::plotscope::report {
 class IReportExportHost;
 
-class ReportModule final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+// 对位 HelloExtension 的改造后形态：IWorkbenchContribution 已是 marker interface（无
+// initialize/dispose），依赖改为构造期经 ServicesAccessor 注入；清理走 IDisposable::dispose。
+class ReportModule final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                           public nextpilot::plotscope::base::IDisposable
 {
 public:
     static nextpilot::plotscope::workbench::IExtensionDescription description();
-    static nextpilot::plotscope::workbench::IWorkbenchContribution *create();
+    static nextpilot::plotscope::workbench::IWorkbenchContribution *
+    create(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
 
-    void initialize(nextpilot::plotscope::instantiation::InstantiationService &services) override;
+    explicit ReportModule(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor);
     void dispose() override;
 
 private:

@@ -45,6 +45,7 @@ private:
     void registerProgressStatusbar();
     void unregister();
 
+    ServicesAccessor m_accessor;
     nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     nextpilot::plotscope::workbench::IEditorService *m_editors = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;

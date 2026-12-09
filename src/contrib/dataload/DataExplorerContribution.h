@@ -16,6 +16,9 @@ namespace nextpilot::plotscope {
 namespace commands {
 class ICommandService;
 }
+namespace data {
+class IDataService;
+}
 namespace workbench {
 class ViewsRegistry;
 class ViewProviderService;
@@ -26,9 +29,11 @@ class IEditorService;
 namespace nextpilot::plotscope::contrib::data {
 
 // 数据源树视图工厂（视图层 provider 的底层实现，领域扩展的测试/诊断入口）。
-// 对位老机制 createDatasetTreePanel：从进程级 dataService() 读 sources/datasets 建树。
+// 对位老机制 createDatasetTreePanel：从构造注入的数据领域服务读 sources/datasets 建树。
 // editors 可为 nullptr（仅双击降级开表时用到）；parent 为停靠宿主。
-QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors, QWidget *parent);
+// service 由调用方经契约解析后传入 widgets，widget 不读进程级全局函数。
+QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors,
+                              nextpilot::plotscope::data::IDataService *service, QWidget *parent);
 
 class DataExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                        public nextpilot::plotscope::base::IDisposable

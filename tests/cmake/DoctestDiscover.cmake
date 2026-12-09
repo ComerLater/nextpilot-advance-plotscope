@@ -1,15 +1,16 @@
 # ps_doctest_discover_tests(<target>
 #     [TEST_PREFIX <prefix>] [TEST_SUFFIX <suffix>]
-#     [WORKING_DIRECTORY <dir>] [ENVIRONMENT <env>])
+#     [WORKING_DIRECTORY <dir>] [ENVIRONMENT <env>] [RUN_SERIAL])
 #
 # 把 doctest 目标里的每个 TEST_CASE 注册成一条独立 CTest 记录。
 # ENVIRONMENT：透传给每条用例的环境（如 GUI 用例的 QT_QPA_PLATFORM=offscreen）。
+# RUN_SERIAL：给该目标的所有用例设 RUN_SERIAL（含性能断言、独占 CPU 的用例）。
 #
 # 为什么放在 POST_BUILD：配置期目标还没编译出来，拿不到用例清单；只有构建完才能跑
 # `--list-test-cases`。生成的 <target>_tests.cmake 通过 TEST_INCLUDE_FILES 挂到目录上，
 # ctest 每次启动都会读它，所以新增用例不必重新 configure。
 function(ps_doctest_discover_tests TARGET)
-    cmake_parse_arguments(ARG "" "TEST_PREFIX;TEST_SUFFIX;WORKING_DIRECTORY;ENVIRONMENT" "" ${ARGN})
+    cmake_parse_arguments(ARG "RUN_SERIAL" "TEST_PREFIX;TEST_SUFFIX;WORKING_DIRECTORY;ENVIRONMENT" "" ${ARGN})
 
     if(NOT ARG_TEST_PREFIX)
         set(ARG_TEST_PREFIX "")
@@ -47,14 +48,27 @@ function(ps_doctest_discover_tests TARGET)
             -D "TEST_SUFFIX=${ARG_TEST_SUFFIX}"
             -D "TEST_WORKING_DIR=${ARG_WORKING_DIRECTORY}"
             -D "TEST_ENVIRONMENT=${ARG_ENVIRONMENT}"
+            -D "TEST_RUN_SERIAL=${ARG_RUN_SERIAL}"
             -D "SCRIPT_FILE=${_script}"
             -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/DoctestDiscoverImpl.cmake"
         VERBATIM
         COMMENT "Discovering doctest cases for ${TARGET}")
 
-    # 本次会话里已有清单（占位或上一轮构建产物）就先读进来，让 ctest -N 立刻可用。
-    if(EXISTS "${_script}")
-        include("${_script}")
+    # 只挂 TEST_INCLUDE_FILES，绝不在 configure 阶段 include() 同一脚本。
+    # 两个入口都会执行脚本里的 add_test：configure 期 include 把 add_test 写进
+    # CTestTestfile.cmake，ctest 启动又经 TEST_INCLUDE_FILES 再执行一次，
+    # 结果每条用例注册两遍（ctest -N 同名用例出现两次，实测）。
+    # TEST_INCLUDE_FILES 本身就让 ctest 每次启动读最新清单（占位脚本保证未 build 时
+    # ctest 仍能启动），configure 期 include 既多余又是重复注册的根因，故去掉。
+    # 同一 target 若在一次 configure 里被重复调用，TEST_INCLUDE_FILES 会被
+    # APPEND 多次导致 ctest 重复 include，这里按脚本路径去重。
+    get_property(_include_files DIRECTORY PROPERTY TEST_INCLUDE_FILES)
+    if(_include_files)
+        list(FIND _include_files "${_script}" _idx)
+    else()
+        set(_idx -1)
     endif()
-    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_script}")
+    if(_idx EQUAL -1)
+        set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_script}")
+    endif()
 endfunction()

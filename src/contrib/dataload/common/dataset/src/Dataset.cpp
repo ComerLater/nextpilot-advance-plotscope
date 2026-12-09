@@ -18,6 +18,19 @@ std::shared_ptr<PsDataset> ownNative(PsDataset *p)
     return std::shared_ptr<PsDataset>(p, [](PsDataset *q) { ps_dataset_free(q); });
 }
 
+// 列是否可读：schema 投影未命中时再问 kernel（派生列不进 schema，但可读）。
+// 这是 C++ 门面对派生列"按正常列取数"无感的关键：调用方无需知道列来自 typed 还是派生区。
+bool isColumnReadable(PsDataset *native, const Table &t, const QString &columnName)
+{
+    if (t.column(columnName))
+        return true;
+    if (!native)
+        return false;
+    const QByteArray tableUtf8 = t.name.toUtf8();
+    const QByteArray colUtf8 = columnName.toUtf8();
+    return ps_dataset_column_readable(native, tableUtf8.constData(), colUtf8.constData()) != 0;
+}
+
 // 把逐行 bool 标记打包成 (n+7)/8 字节位图（1=null），对齐 kernel NullBits::from_raw。
 QVector<quint8> packNulls(const QVector<bool> *flags, int n)
 {
@@ -173,6 +186,7 @@ class Dataset::Data : public QSharedData
 public:
     QString name;
     QString format;
+    QString contentSha256; // 内容寻址身份（采样 SHA256），空 = 无稳定源文件
     std::shared_ptr<PsDataset> native;
     QVector<Table> schema; // 从 native 投影的纯元数据，非真相源
 };
@@ -213,6 +227,10 @@ QString Dataset::name() const { return d->name; }
 QString Dataset::format() const { return d->format; }
 
 void Dataset::setFormat(const QString &format) { d->format = format; }
+
+QString Dataset::contentSha256() const { return d->contentSha256; }
+
+void Dataset::setContentSha256(const QString &sha256) { d->contentSha256 = sha256; }
 
 void Dataset::setName(const QString &name) { d->name = name; }
 
@@ -420,12 +438,15 @@ std::optional<ChannelView> Dataset::readWindow(const QString &tableName, const Q
     if (!d->native || cap <= 0)
         return std::nullopt;
     const Table *t = table(tableName);
-    if (!t || !t->column(columnName) || t->rows <= 0)
+    // 派生列不在 schema 投影里：schema 未命中时放行到 kernel（typed 或派生区）。
+    if (!t || t->rows <= 0 || !isColumnReadable(d->native.get(), *t, columnName))
         return std::nullopt;
 
     const QByteArray tableUtf8 = tableName.toUtf8();
     const QByteArray colUtf8 = columnName.toUtf8();
-    const int n = qMin(cap, t->rows);
+    // 派生列无 schema 元数据，读取量用 cap 上界（kernel 会按实际行数抽稀）。
+    const Column *schemaCol = t->column(columnName);
+    const int n = schemaCol ? qMin(cap, t->rows) : cap;
     QVector<double> time(n);
     QVector<double> value(n);
     // 有界读：cap 由调用方给定，kernel 在行数超过 cap 时等步长抽稀。
@@ -438,9 +459,9 @@ std::optional<ChannelView> Dataset::readWindow(const QString &tableName, const Q
     view.table = t->name;
     view.column = columnName;
     view.name = QStringLiteral("%1.%2").arg(t->name, columnName);
-    const Column *c = t->column(columnName);
-    view.unit = c->unit;
-    view.type = c->type;
+    // 派生列无 schema 元数据：单位空、类型 F64（派生结果恒为 f64）。
+    view.unit = schemaCol ? schemaCol->unit : QString();
+    view.type = schemaCol ? schemaCol->type : ValueType::F64;
     view.time.reserve(got);
     view.value.reserve(got);
     for (quint32 i = 0; i < got; ++i)
@@ -517,7 +538,8 @@ int Dataset::readColumnRows(const QString &tableName, const QString &columnName,
     const Table *t = table(tableName);
     if (!t || !d->native || maxRows <= 0 || rowStart < 0)
         return (t && d->native && rowStart >= 0 && maxRows > 0) ? 0 : -1;
-    if (!t->column(columnName))
+    // 派生列不在 schema：放行到 kernel（value_at 已支持派生 fallback）。
+    if (!isColumnReadable(d->native.get(), *t, columnName))
         return -1;
     return readColumnRowsImpl(d->native.get(), *t, columnName, rowStart, maxRows, &values, nullptr);
 }
@@ -688,10 +710,11 @@ int Dataset::readColumnF64(const QString &tableName, const QString &columnName, 
     const Table *t = table(tableName);
     if (!t || !d->native)
         return -1;
-    const Column *c = t->column(columnName);
-    if (!c)
+    // 派生列不在 schema：放行到 kernel（column_raw 已支持派生 fallback）。
+    if (!isColumnReadable(d->native.get(), *t, columnName))
         return -1;
-    if (c->type == ValueType::Text || t->rows == 0)
+    const Column *c = t->column(columnName);
+    if (c && c->type == ValueType::Text)
         return 0;
     auto view = columnRaw(tableName, columnName);
     if (!view || !convertRawF64(*view, values))
@@ -834,6 +857,29 @@ int Dataset::applyFilter(const QString &filterId, const QJsonObject &params, con
     return rc;
 }
 
+int Dataset::derive(const QString &tableName, const QString &columnName, const QString &filterId,
+                    const QJsonObject &params, const QString &outName, QString *err) const
+{
+    if (!d->native || tableName.isEmpty() || columnName.isEmpty() || filterId.isEmpty() || outName.isEmpty())
+    {
+        if (err)
+            *err = QStringLiteral("数据集为空或派生参数不足");
+        return 1;
+    }
+    const QByteArray tableUtf8 = tableName.toUtf8();
+    const QByteArray colUtf8 = columnName.toUtf8();
+    const QByteArray filterUtf8 = filterId.toUtf8();
+    const QByteArray nameUtf8 = outName.toUtf8();
+    const QByteArray paramsUtf8 = QJsonDocument(params).toJson(QJsonDocument::Compact);
+    char errBuf[512] = {0};
+    const int rc =
+        ps_dataset_derive(d->native.get(), tableUtf8.constData(), colUtf8.constData(), filterUtf8.constData(),
+                          paramsUtf8.constData(), nameUtf8.constData(), errBuf, sizeof(errBuf));
+    if (rc != 0 && err)
+        *err = QString::fromUtf8(errBuf);
+    return rc;
+}
+
 int Dataset::previewFilter(const QString &qualifiedName, const QString &filterId, const QByteArray &paramsJson, int cap,
                            QVector<double> &outT, QVector<double> &outV, int *total, QString *err) const
 {
@@ -958,26 +1004,29 @@ std::optional<QVector<double>> Dataset::quantiles(const QVector<double> &v, cons
     return out;
 }
 
-bool Dataset::saveCache(const QString &path, qint64 sourceSize, qint64 sourceMtime, QString *err) const
+bool Dataset::saveCache(const QString &path, const QString &contentSha256, QString *err) const
 {
-    if (!d->native)
+    if (!d->native || contentSha256.isEmpty())
         return false;
     const QByteArray pathUtf8 = path.toUtf8();
+    const QByteArray shaUtf8 = contentSha256.toUtf8();
     char errBuf[256] = {0};
     const int rc =
-        ps_cache_save_dataset(d->native.get(), pathUtf8.constData(), sourceSize, sourceMtime, errBuf, sizeof(errBuf));
+        ps_cache_save_dataset(d->native.get(), pathUtf8.constData(), shaUtf8.constData(), errBuf, sizeof(errBuf));
     if (rc != 0 && err)
         *err = QString::fromUtf8(errBuf);
     return rc == 0;
 }
 
-std::optional<Dataset> Dataset::loadCache(const QString &path, qint64 sourceSize, qint64 sourceMtime, QString *err)
+std::optional<Dataset> Dataset::loadCache(const QString &path, const QString &contentSha256, QString *err)
 {
+    if (contentSha256.isEmpty())
+        return std::nullopt;
     const QByteArray pathUtf8 = path.toUtf8();
+    const QByteArray shaUtf8 = contentSha256.toUtf8();
     PsDataset *native = nullptr;
     char errBuf[256] = {0};
-    const int rc =
-        ps_cache_load_dataset(pathUtf8.constData(), sourceSize, sourceMtime, &native, errBuf, sizeof(errBuf));
+    const int rc = ps_cache_load_dataset(pathUtf8.constData(), shaUtf8.constData(), &native, errBuf, sizeof(errBuf));
     if (rc != 0)
     {
         if (err)

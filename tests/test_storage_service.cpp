@@ -19,15 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                     \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::storage;
 using nextpilot::plotscope::instantiation::ServiceTypeTag;
@@ -100,9 +92,12 @@ RowCount readRow(const QString &databasePath, const QString &key)
 
 } // namespace
 
-int main(int argc, char *argv[])
+TEST_CASE("test storage service")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
     CHECK(ServiceTypeTag<IStorageService>::value() == QStringLiteral("storageService"));
 
     QTemporaryDir dir;
@@ -250,5 +245,4 @@ int main(int argc, char *argv[])
     }
 
     std::printf("[storage] ok\n");
-    return 0;
 }

@@ -1,10 +1,8 @@
-// Registry 机制验收（重构后口径，不依赖产品入口 App/AppContext）：
-//   - RegistryNode：字符串 id（无 RegistryKind）、area 缺省 builtin、getRaw/get<T> 取条目出口
-//   - Registry：contrib 层公共注册中心，节点构造即挂载、析构自动摘除、(id, area) 唯一
-//   - 业务表：表是业务类的成员（OrderedTable），节点只当门牌；增删仍发统一信号
-
-#include "registryTree.h"
-#include "registryNode.h"
+// 业务表领域能力验收（注册树与通用容器机制退役后口径，不依赖产品入口 App/AppContext）：
+//   - 三张运行态表是纯 QObject + 自有 Qt 容器，由 DataService 独占持有；
+//   - 旧机制曾让它们继承 RegistryNode 挂到进程级 registryTree()（构造即上树、
+//     全局可查）——已退役，模块之间改由 IDataService 契约显式传递，不再互相认识；
+//   - 领域能力不变：CRUD / 稳定 id / 强类型 get() / 带 key 的增删信号。
 
 #include "Dataset.h"
 #include "DatasetRegistry.h"
@@ -16,103 +14,24 @@
 
 #include <cstdio>
 
+#include "doctest_compat.h"
+
 using nextpilot::plotscope::dataset::Dataset;
 using nextpilot::plotscope::dataset::DatasetRegistry;
 using nextpilot::plotscope::dataset::DataSourceInfo;
 using nextpilot::plotscope::dataset::SourceRegistry;
-using nextpilot::plotscope::workbench::kDefaultRegistryArea;
-using nextpilot::plotscope::workbench::RegistryNode;
-using nextpilot::plotscope::workbench::registryTree;
-using nextpilot::plotscope::workbench::RegistryTree;
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                       \
-            return 1;                                                                                                  \
-        }                                                                                                              \
-    } while (0)
-
-namespace {
-
-// 测试用最小节点：验证机制本身（不挂任何表）。
-class MockNode : public RegistryNode
+TEST_CASE("test registry node")
 {
-public:
-    MockNode(const char *id, const QString &name, const char *area = kDefaultRegistryArea)
-        : RegistryNode(id, name, QString::fromLatin1(area))
-    {
-    }
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
-    int count() const override { return 0; }
-    QStringList keysAsStrings() const override { return {}; }
-
-    void fireAdded(const QString &key) { Q_EMIT objectAdded(QVariant(key)); }
-    void fireRemoved(const QString &key) { Q_EMIT objectRemoved(QVariant(key)); }
-
-protected:
-    const nextpilot::plotscope::workbench::EntryBase *getRaw(const QString &) const override { return nullptr; }
-};
-
-} // namespace
-
-int main(int argc, char **argv)
-{
-    QCoreApplication app(argc, argv);
-
-    // ===== 1. 注册中心机制 =====
-    {
-        registryTree().clear();
-        CHECK(registryTree().nodes().isEmpty());
-        CHECK(registryTree().find("dataset") == nullptr);
-
-        MockNode a("dataset", QStringLiteral("数据集"));
-        MockNode b("dataset", QStringLiteral("数据集B"), "mod.data"); // 同 id、另一 area
-        CHECK(registryTree().nodes().size() == 2);
-        CHECK(registryTree().find("dataset") == &a); // 缺省 area = builtin
-        CHECK(registryTree().find("dataset", "builtin") == &a);
-        CHECK(registryTree().find("dataset", "mod.data") == &b);
-        CHECK(registryTree().find("dataset", "no.such.area") == nullptr);
-        CHECK(registryTree().findAll(QStringLiteral("dataset")).size() == 2);
-        // 显示名不参与定位：两轴是 (id, area)，name 只给人看。
-        CHECK(registryTree().find(QStringLiteral("dataset"), QStringLiteral("数据集B")) == nullptr);
-
-        // 同 (id, area) 撞车：attach 被拒，树上不多出歧义节点。
-        {
-            MockNode dup("dataset", QStringLiteral("重复内置"), "builtin");
-            CHECK(registryTree().nodes().size() == 2);
-            CHECK(registryTree().find("dataset") == &a); // 先到者为准
-        }
-
-        // 析构自动摘除。
-        {
-            MockNode scoped("ui-slot", QStringLiteral("临时"));
-            CHECK(registryTree().nodes().size() == 3);
-            CHECK(registryTree().find("ui-slot") == &scoped);
-        }
-        CHECK(registryTree().nodes().size() == 2);
-        CHECK(registryTree().find("ui-slot") == nullptr);
-
-        // 用例隔离：resetForTests() 摘净，上一段的节点不再可见。
-        registryTree().clear();
-        CHECK(registryTree().nodes().isEmpty());
-    }
-
-    // ===== 2. 真实业务表：节点只是门牌，表在类里 =====
+    // 真实业务表：纯 QObject + 自有表，不再有"门牌上树"。
     {
         DatasetRegistry datasets;
         SourceRegistry sources;
-        CHECK(registryTree().nodes().size() == 2);
-        CHECK(registryTree().as<DatasetRegistry>(nextpilot::plotscope::dataset::kDatasetRegistryId) == &datasets);
-        CHECK(registryTree().as<SourceRegistry>(nextpilot::plotscope::dataset::kSourceRegistryId) == &sources);
-        // 取错类型的强转失败返回 nullptr，不猜。
-        CHECK(registryTree().as<SourceRegistry>(nextpilot::plotscope::dataset::kDatasetRegistryId) == nullptr);
-        // 两表 id 不同，各查各的。
-        CHECK(datasets.id() == QString(nextpilot::plotscope::dataset::kDatasetRegistryId));
-        CHECK(sources.id() == QString(nextpilot::plotscope::dataset::kSourceRegistryId));
-        CHECK(datasets.id() != sources.id());
 
         // --- DatasetRegistry：add / 游标 / addWithStableId 先到者为准 / remove ---
         CHECK(datasets.count() == 0);
@@ -131,28 +50,26 @@ int main(int argc, char **argv)
         CHECK(datasets.remove(42));
         CHECK(datasets.get(42) == nullptr);
 
-        // --- 统一取条目出口：get<T>() 走 getRaw + dynamic_cast，非法 key 不猜 ---
-        const Dataset *ds = datasets.get<Dataset>(QString::number(d1));
+        // --- 强类型查表出口：get(id) 命中真实条目，非法 id 不猜 ---
+        const Dataset *ds = datasets.get(d1);
         CHECK(ds != nullptr);
         CHECK(ds->name() == QStringLiteral("ds-a"));
-        CHECK(datasets.get<Dataset>(QStringLiteral("not-a-number")) == nullptr);
-        CHECK(datasets.get<Dataset>(QString::number(9999)) == nullptr);
+        CHECK(datasets.get(9999) == nullptr);
 
-        // --- SourceRegistry：不同 key 空间（int id）同样经 get<T>() 取 ---
+        // --- SourceRegistry：int id 空间，强类型 get() 取 ---
         CHECK(sources.count() == 0);
         const int s1 = sources.add(DataSourceInfo{});
         CHECK(sources.count() == 1);
-        CHECK(sources.get<DataSourceInfo>(QString::number(s1)) != nullptr);
-        CHECK(sources.get<Dataset>(QString::number(s1)) == nullptr); // 类型不符：不猜
+        CHECK(sources.get(s1) != nullptr);
 
-        // --- 统一信号带 key：增删各自发一条 ---
+        // --- 统一信号带 key：增删各自发一条（信号现在归各表自己）---
         int added = 0, removed = 0;
         QString lastKey;
-        QObject::connect(&datasets, &RegistryNode::objectAdded, [&](QVariant k) {
+        QObject::connect(&datasets, &DatasetRegistry::objectAdded, [&](QVariant k) {
             ++added;
             lastKey = k.toString();
         });
-        QObject::connect(&datasets, &RegistryNode::objectRemoved, [&](QVariant k) {
+        QObject::connect(&datasets, &DatasetRegistry::objectRemoved, [&](QVariant k) {
             ++removed;
             lastKey = k.toString();
         });
@@ -163,12 +80,12 @@ int main(int argc, char **argv)
         CHECK(removed == 1);
         CHECK(lastKey == QString::number(d9));
 
-        // 表清空后节点仍在树上（空表不是空树，诊断要能看到它）。
+        // 表清空后仍是有效对象（空表可继续用，不依赖"节点在树上"）。
         datasets.clear();
         CHECK(datasets.count() == 0);
-        CHECK(registryTree().find(nextpilot::plotscope::dataset::kDatasetRegistryId) == &datasets);
+        const auto dAfter = datasets.add(Dataset::create(QStringLiteral("after-clear"), QStringLiteral("mem")));
+        CHECK(datasets.get(dAfter) != nullptr);
     }
 
     std::printf("OK ps_test_registry_node\n");
-    return 0;
 }

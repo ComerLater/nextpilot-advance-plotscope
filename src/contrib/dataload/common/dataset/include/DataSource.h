@@ -1,7 +1,5 @@
 #pragma once
 
-#include "entryBase.h"
-
 #include "Source.h"
 
 #include <QString>
@@ -34,7 +32,7 @@ namespace nextpilot::plotscope::dataset {
 //   刚打开        → 只有 ①（还不知道是什么格式）
 //   嗅探/选定后   → ① + ②（知道喂给谁了）
 //   解析后        → ① + ② + ④（拿到了数据）
-struct DataSourceInfo : nextpilot::plotscope::workbench::EntryBase
+struct DataSourceInfo
 {
     int id = -1;
     QString name;                       // 显示名

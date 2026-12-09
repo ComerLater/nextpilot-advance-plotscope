@@ -11,12 +11,11 @@ else()
 endif()
 
 # OBJECT 库：保证自注册 TU 一定参与链接（见 common/CMakeLists.txt 的说明）。
+# BlfFormatParser（格式声明）+ BlfParser（SPI 执行）并留；BlfPack 旧机制已删。
 add_library(ps_parser_blf OBJECT
     BlfParser.cpp
     BlfFormatParser.cpp
-    BlfPack.cpp
-    BlfPack.h
 )
 target_include_directories(ps_parser_blf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ps_parser_blf PUBLIC ps_context ${PS_BLF_ZLIB})
+target_link_libraries(ps_parser_blf PUBLIC ps_context ps_parser ${PS_BLF_ZLIB})
 set_target_properties(ps_parser_blf PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)

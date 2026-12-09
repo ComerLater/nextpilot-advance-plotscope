@@ -1,9 +1,5 @@
 #include "UlogFormatParser.h"
-#include "Intent.h"
-using namespace nextpilot::plotscope::foundation;
-using namespace nextpilot::plotscope::intent;
 using namespace nextpilot::plotscope::uischema;
-using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::parser;
 
 QString UlogFormatParser::id() const { return QStringLiteral("ulog"); }

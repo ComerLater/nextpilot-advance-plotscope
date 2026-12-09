@@ -88,7 +88,7 @@ QWidget *DataTableEditorProvider::createEditor(const nextpilot::plotscope::workb
     QString table;
     if (!parseRef(ref, &id, &table))
         return nullptr;
-    auto *service = dataService();
+    auto *service = serviceFrom(m_accessor);
     if (!service)
         return nullptr;
     const dataset::Dataset *ds = service->datasets().get(id);

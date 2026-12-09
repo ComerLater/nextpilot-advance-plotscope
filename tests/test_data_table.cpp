@@ -12,20 +12,17 @@
 #include <cmath>
 #include <cstdio>
 
-#define CHECK(cond)                                                            \
-    do {                                                                       \
-        if (!(cond)) {                                                         \
-            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);    \
-            return 1;                                                          \
-        }                                                                      \
-    } while (0)
+#include "doctest_compat.h"
 
 using namespace nextpilot::plotscope::dataset;
 using nextpilot::plotscope::data::DataTableModel;
 
-int main(int argc, char **argv)
+TEST_CASE("test data table")
 {
-    QCoreApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QCoreApplication app(_argc, _argv);
 
     // 1. 小表：基本行列数/表头/取值正确。
     {
@@ -165,5 +162,4 @@ int main(int argc, char **argv)
     }
 
     fprintf(stdout, "[ok] ps_data_table 全部验收通过\n");
-    return 0;
 }

@@ -40,7 +40,7 @@
 
 内置清单位于 `src/minimal/workbench/browser/workbench/BuiltinExtensions.cpp`。新增内置功能时只改对应清单，不在入口逐 feature 写注册。`core.*` / `app.*` 前缀只给内置扩展。
 
-当前 `src/toolbox` 是 legacy：`PS_WORKBENCH_ONLY=ON` 时跳过构建，禁止新增代码；接回时按 `src/toolbox/AGENTS.md` 逐个改造。
+`src/toolbox` 默认全量编译编入（`PS_WORKBENCH_ONLY=OFF`），提供格式声明层（FormatParser）与 SPI 解析器；`PS_WORKBENCH_ONLY=ON` 时跳过。旧 `Pack` 装配机制已删除，按 `src/toolbox/AGENTS.md` 的契约维护。
 
 ## 3. 第三方 Extension
 
@@ -78,12 +78,12 @@ Workbench Contribution 不使用这张表：它的声明面由 `initialize()` �
 - `src/contrib/examples/hello`：演示官方内置 Extension（`ExtensionDescription` + 工厂 + 命令/状态栏声明），不随 `plotscope-minimal` 链接。
 - `src/contrib/scripting`：演示普通 Workbench Contribution（无清单，`initialize()` 自己声明 customEditor 并注册 provider）。
 
-## 6. 接回一个 legacy 包
+## 6. 新增一个内置扩展包
 
-一次只接一个，接完跑绿再下一个：
+默认全量编译（`PS_WORKBENCH_ONLY=OFF`）会编入 `src/contrib` 与 `src/toolbox` 的全部包，新增包默认随全量构建生效；工作台模式（`PS_WORKBENCH_ONLY=ON`）只编壳 + libs + 少量贡献，新包若不属于该最小闭包，用 `if(NOT PS_WORKBENCH_ONLY)` 包住其 `add_subdirectory`。一次接一个，接完跑绿再下一个：
 
-1. 从 `src/CMakeLists.txt` 的跳过段移出该模块目录。
-2. 把 target 接进产品组合根或扩展清单。
-3. 去掉测试块外层的 `if(NOT PS_WORKBENCH_ONLY)`。
-4. 跑 `tools/ci/preflightcheck.py`、该包测试、工作台测试和 `plotscope-minimal --smoke`。
-5. 旧代码如果依赖已删除的 `src/product` 头，按 `src/contrib/AGENTS.md` / `src/toolbox/AGENTS.md` 改造，不恢复旧装配层。
+1. 在 `src/CMakeLists.txt` 的对应分支加入该模块目录（全量分支必加；工作台分支按最小闭包需要决定）。
+2. 把 target 接进产品组合根或扩展清单，用 `registerBuiltinExtension(description, factory)` 登记。
+3. 若该包有依赖（`ps_uischema` 等只在全量模式编的机制库），确认链依赖只在 `NOT PS_WORKBENCH_ONLY` 分支引入。
+4. 跑 `tools/ci/preflightcheck.py`、该包测试、全量测试和 `plotscope --smoke`。
+5. 代码不要依赖已删除的旧装配层（`Pack` / `Intent` / `ExtensionRegistry` / `src/product`），按 `src/contrib/AGENTS.md` / `src/toolbox/AGENTS.md` 的契约写，不恢复旧装配层。

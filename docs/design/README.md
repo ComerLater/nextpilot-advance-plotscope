@@ -8,3 +8,4 @@
 - [Plot 恢复模型](plot-restore-model.md)：存档语义、恢复链和晚到绑定。
 - [画布 Overlay 契约](plot-overlay-contract.md)：绘制分层、脏标记与性能不变量。
 - [绘图后端对比](plot-backends-benchmark.md)：自绘、QCustomPlot、Qwt 等方案的性能与功能结论。
+- [会话交接状态](SESSION_STATE.md)：跨会话工作快照（当前分支/PR、铁律、架构裁定、已完成与验证、待决分叉）；开工前先读，变动后回填。

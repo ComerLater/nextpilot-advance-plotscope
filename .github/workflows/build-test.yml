@@ -199,12 +199,16 @@ jobs:
         # 真正的失败是段错误（139）、abort（134）或 Qt 报找不到平台插件。
         run: |
           set +e
-          # 当前默认 PS_WORKBENCH_ONLY=ON，只产出 plotscope-minimal；完整装配回来前
-          # 仍要验证「GUI 能起窗、零 warning/critical」，所以优先跑 minimal 的 --smoke。
-          BIN=build/src/minimal/code/plotscope-minimal
+          # 默认全量编译（PS_WORKBENCH_ONLY=OFF），主产品是 build/src/plotscope；
+          # 回退到 minimal —— workbench-only 门禁分支只产出 plotscope-minimal。
+          # 两者都须验证「GUI 能起窗、零 warning/critical」。
+          BIN=build/src/plotscope
+          if [ ! -x "$BIN" ]; then
+            BIN=build/src/minimal/code/plotscope-minimal
+          fi
           ARGS=(--smoke)
           if [ ! -x "$BIN" ]; then
-            echo "::error::no GUI binary built (plotscope-minimal)"
+            echo "::error::no GUI binary built (plotscope / plotscope-minimal)"
             exit 1
           fi
           LOG="$RUNNER_TEMP/gui-smoke.log"
@@ -499,6 +503,12 @@ jobs:
             opts: -DPS_BUILD_TESTS=OFF -DPS_USE_CCACHE=OFF
           - label: tests-on, ccache-off
             opts: -DPS_BUILD_TESTS=ON -DPS_USE_CCACHE=OFF
+          # 默认全量（PS_WORKBENCH_ONLY=OFF）与显式工作台（ON）两条 configure 路径都要覆盖：
+          # 二者 add_subdirectory / 守卫 / 测试集不同，任一模式引入 configure 期回归都要在 CI 暴露。
+          - label: full-build-default
+            opts: -DPS_BUILD_TESTS=ON -DPS_USE_CCACHE=OFF -DPS_WORKBENCH_ONLY=OFF
+          - label: workbench-only
+            opts: -DPS_BUILD_TESTS=ON -DPS_USE_CCACHE=OFF -DPS_WORKBENCH_ONLY=ON
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5

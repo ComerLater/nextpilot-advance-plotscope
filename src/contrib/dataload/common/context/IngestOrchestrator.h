@@ -51,7 +51,7 @@ using nextpilot::plotscope::parser::IByteSource;
 //
 // **宿主策略也在这一层**（不属于解析器）：
 //   - 表名映射：解析器只认字节，给不出"这张表叫什么"；
-//   - 缓存：按源文件指纹复用已解析的数据集（ps-cache）；
+//   - 缓存：按内容指纹复用已解析的数据集（ps-cache，与身份同一把指纹）；
 //   - 稳定 id：录制/回放时数据集 id 不能漂移。
 //
 // 内存纪律：常驻内存 = 一个读取缓冲 + 每个解析器一批，与文件大小无关。
@@ -59,7 +59,7 @@ using nextpilot::plotscope::parser::IByteSource;
 //
 // 这三项都是"读字节 → 落库"这条路上、解析器不该管的事：
 //   · 表名：解析器只认字节，给不出"这张表叫什么"；
-//   · 缓存：按源文件指纹复用已解析的数据集；
+//   · 缓存：按内容指纹复用已解析的数据集（与 dataset 身份同一指纹）；
 //   · 稳定 id：录制/回放时数据集 id 不能随会话漂移。
 struct IngestOptions
 {
@@ -67,9 +67,15 @@ struct IngestOptions
     // 只在**单表格式**上声明（见 IMessageParser::preferredTableName）。
     QString tableName;
 
-    // 缓存：复用按源文件指纹（size+mtime）存下的已解析数据集。
-    // 只对**文件**来源有意义（流没有稳定指纹）。
+    // 缓存：复用按内容指纹（采样 SHA256）存下的已解析数据集。
+    // 与 dataset 身份共用同一指纹；只对**文件**来源有意义（流没有稳定内容）。
+    // 指纹为空时不走缓存（宁可重新解析，不用 size+mtime 兜底）。
     bool useCache = false;
+
+    // 内容去重：相同字节内容 + 同解析器跨文件名复用同一 DatasetId（身份与句柄分离）。
+    // 默认开启；data.reload 这类"强制重新解析"的路径须置 false 绕过去重，
+    // 否则会复用旧数据集、随后旧源移除把它删掉（悬空）。
+    bool bypassContentDedup = false;
 
     // 稳定 id：录制/回放时用它入仓，避免会话内自增 id 漂移。
     // kInvalidDataset = 自动分配。

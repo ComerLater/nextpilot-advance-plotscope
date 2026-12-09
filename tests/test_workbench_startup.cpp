@@ -26,6 +26,8 @@
 #include <cstdlib>
 #include <type_traits>
 
+#include "doctest_compat.h"
+
 // 回归守卫：ADS 在 restoreState()/布局重建时 deleteLater() 整棵 area 树。
 // lastArea() 缓存若用裸指针会悬垂，打开新 sidebar 视图时 qobject_cast 崩溃。
 // 这里编译期锁定缓存值类型必须是 QPointer，防止有人改回裸指针。
@@ -33,20 +35,13 @@ static_assert(
     std::is_same<nextpilot::plotscope::workbench::Layout::AreaMap::value_type, QPointer<ads::CDockAreaWidget>>::value,
     "Layout::AreaMap must cache QPointer<CDockAreaWidget> to survive ADS layout rebuild");
 
-#define CHECK(cond)                                                                                                    \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        if (!(cond))                                                                                                   \
-        {                                                                                                              \
-            fprintf(stderr, "[FAIL] %s:%d  %s\n", __FILE__, __LINE__, #cond);                                          \
-            std::exit(1);                                                                                              \
-        }                                                                                                              \
-    } while (0)
-
-int main(int argc, char *argv[])
+TEST_CASE("test workbench startup")
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    QApplication qtApp(argc, argv);
+    static char _arg0[] = "workbench-startup-test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication qtApp(_argc, _argv);
 
     nextpilot::plotscope::product::IProductConfiguration spec;
     spec.id = QStringLiteral("startup-test");
@@ -144,5 +139,4 @@ int main(int argc, char *argv[])
     }
 
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");
-    return 0;
 }

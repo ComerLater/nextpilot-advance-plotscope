@@ -34,7 +34,7 @@ DataTableEditorContribution::DataTableEditorContribution(
     editor.selector.append(selector);
     editor.priority = 10;
 
-    m_provider = std::make_unique<DataTableEditorProvider>();
+    m_provider = std::make_unique<DataTableEditorProvider>(accessor);
     m_registration = m_registry->registerEditor(editor, m_provider.get());
     if (!m_registration)
     {

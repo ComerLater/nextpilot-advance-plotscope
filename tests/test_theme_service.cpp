@@ -14,24 +14,14 @@
 
 #include <cstdio>
 
-namespace {
+#include "doctest_compat.h"
 
-int g_failures = 0;
-
-void check(bool condition, const char *what)
+TEST_CASE("test theme service")
 {
-    if (!condition)
-    {
-        std::fprintf(stderr, "FAIL: %s\n", what);
-        ++g_failures;
-    }
-}
-
-} // namespace
-
-int main(int argc, char **argv)
-{
-    QApplication app(argc, argv);
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
 
     nextpilot::plotscope::configuration::ConfigurationService settings;
     nextpilot::plotscope::workbench::WorkbenchThemeService theme(settings);
@@ -151,5 +141,4 @@ int main(int argc, char **argv)
     productIcons.id = QStringLiteral("product-icons.test");
     check(productIcons.id == QStringLiteral("product-icons.test"), "IProductIconTheme id");
 
-    return g_failures == 0 ? 0 : 1;
 }

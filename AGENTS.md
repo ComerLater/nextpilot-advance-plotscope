@@ -2,6 +2,8 @@
 
 本文件是仓库级硬约束，不是建议。新增代码、扩展、文档和评审都先按这里判断归属；与历史文档冲突时，以本文件与 `docs/design/architecture.md` 为准。
 
+> **开工前必读**：[`SESSION_STATE.md`](docs/design/SESSION_STATE.md) —— 会话交接快照（当前分支/PR 状态、铁律、已批准架构方案、已完成与验证、待决分叉）。会话中断或新 agent 接手时，先读它再读本文件，避免重复讨论或遗忘裁定。每完成一个阶段 / 每次推送 / 每个架构裁定，回头更新它。
+
 ## 强制工作纪律（最高优先级）
 
 - **未经用户明确同意，禁止写代码**——源码、构建脚本、迁移、脚本一律在内。动手前先给方案（改哪些文件、影响面、验证方式），等用户明确表态（"同意/执行/做吧/拍板"）后才可施工。
@@ -26,7 +28,7 @@
 - 第三方锁版本库：`src/3rdparty`（lua / saribbon / ads / nanoarrow / mavlink）
 - 受管环境根：`~/.ps-deps`（仓库外；工具链 / bin / caches，由 `python3 tools/setup/setup.py install` 生成）
 
-当前构建只支持 `PS_WORKBENCH_ONLY=ON`：`src/minimal` 是工作台壳，`src/contrib` 是 Workbench Contribution，`src/toolbox` 是官方内置 Extension 的 legacy 源码，`src/plugin` 尚未建立。
+默认全量编译：`PS_WORKBENCH_ONLY=OFF`（默认）编 `src/minimal` 工作台壳 + `src/contrib` Workbench Contribution + `src/toolbox` 内置解析器/格式声明；`PS_WORKBENCH_ONLY=ON` 退回只编壳 + libs（CI 的 workbench-only 门禁用，单独验收壳的独立可构建性）。`src/plugin` 尚未建立。依赖已删旧架构（Intent/ExtensionRegistry/Pack/App）的 legacy 死代码已删除，活跃实现按 VSCode 贡献模型接回。
 
 ## 2. 目录级 AGENTS
 
@@ -35,7 +37,7 @@
 - `AGENTS.md`：仓库级纪律（本文件）
 - `src/minimal/AGENTS.md`：工作台壳契约
 - `src/contrib/AGENTS.md`：Workbench Contribution 契约
-- `src/toolbox/AGENTS.md`：官方内置 Extension 契约与 legacy 现状
+- `src/toolbox/AGENTS.md`：官方内置 Extension 契约与当前构建/注册现状（默认全量编译，解析走 SPI 自注册）
 
 不再保留其他目录级副本，也不在 `src/` 根或 `src/minimal/base/` 放同名文件。新增目录级 `AGENTS.md` 前先改本节，不复制粘贴。
 
