@@ -116,6 +116,38 @@
   - 命令 id（`data.live.*`/`data.record.*`）是对外契约，保留不变。
 - **验证（2026-12-09 18:07，全绿）**：工作台/全量编译 rc=0；ctest **128/128** + **34/34**；C++/Markdown format 全过；smoke×3 各 3 次 rc=0、warnings=0 criticals=0。
 
+### 2026-12-09 19:00-19:40　架构整改第二批（审计 IL1OA1 处置 + 用户四裁定，已落地）
+
+**审计处置**：五部分逐条裁定（采纳/部分采纳/不采纳+理由）已回复到 issue IL1OA1（评论 52726751）。
+
+**已完成（commit 7b630b53 + 1aace67e）**：
+
+1. **TextModelResolverService 归 minimal**：IFileService/IUriIdentityService 注册移回 workbench.common.main.cpp；
+   新增 minimal 通用 resolver + `registerTextModelContentProvider(scheme, provider)`（契约本就有，provider 改回
+   VSCode 异步语义 Promise→Deferred）；dataload 退役 DatasetTextModelService 自注册，只留
+   DatasetTextModelContentProvider 经 DataTableEditorContribution 按契约注册 4 个 scheme。`Deferred::takeObject`
+   所有权转移 + 弱桥接（无环无泄漏）。
+2. **3 个 bug**（审计第四部分 P0 全采纳）：unbindParser ctxs 同步 erase；disconnect 先取所有权再释放（含串口
+   notifier 竞态防御）；导出文件名 safeFileName 净化。
+3. **live/file 统一（用户裁定）**：LiveConnections.{h,cpp} 删除，connectUdp/Tcp/Serial 并入 IngestOrchestrator
+   （单一"源+解析绑定+数据集"编排，差别只在字节驱动）；LiveConnectionInfo→SourceConnectionInfo；
+   IDataService 七子系统→五（live() 退役），data.live.* 改调 orchestrator()。
+4. **Recorders 归 recording（用户裁定）**：rec::kRecordersService 标识归 ps_recording（Recorders.h）；
+   DataService 删 m_record、IDataService::record() 退役；data.record.* 改 accessor.get(kRecordersService)；
+   DI 登记在 DataContribution.cpp（ps_recording 不反向依赖骨架装配）；DataService ctor 注入 Recorders*
+   给编排器做字节旁路。
+
+- 验证：工作台 ctest 128/128；全量 Release ctest 34/34。基线 main=bd717437，分支 HEAD=1aace67e，未推送。
+
+**待办（已立任务卡）**：
+
+- #746 DerivedSeriesStore 整体退役（用户裁定：C++ 门面里派生列=普通列；需确认 Rust 侧派生列枚举，
+  必要时加 ps_dataset_list_derived ABI；配方持久化走 workspace 配置）
+- #739 QSettings 自建配置改接 IStorageService/IConfigurationService（4 处 key 分流；live/config 空壳删除）
+- #740 QMessageBox/QFileDialog 改接 INotificationService/IDialogService（14 处）
+- #741 g_dataService/ownerStack 全局旁路退役（handler 已带 accessor，删回退分支）
+- 目录归类/文件名/命名空间收敛（批次 4）
+
 ## 5. 角色与决策权限
 
 - **用户是需求方，只管需求；agent 是架构师，架构决策自行裁定，不回抛给用户选。**
