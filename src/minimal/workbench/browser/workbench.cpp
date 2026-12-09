@@ -2308,12 +2308,18 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
     const QString ads = state.value(QStringLiteral("adsLayout")).toString();
     if (layoutVersion >= kDockLayoutVersion && !ads.isEmpty())
     {
+        // 先留一份"启动默认布局"的快照：坏快照恢复出来后要能回滚。
+        const QByteArray defaultState = m_layout->saveState();
         m_layout->restoreState(QByteArray::fromBase64(ads.toLatin1()));
         // 恢复后再验一次：坏快照（编辑器 tab 与区域面板混进同一 area）已被
         // 还原出来，此时丢弃它并清掉 storage 里的副本，下一拍起就是对的；
         // 否则用户每次启动都会重复看到错乱布局，且无法自行清除。
         if (!m_layout->isDockLayoutHealthy())
         {
+            // 只删存储副本不够：内存里的 area 树已经被坏快照改写了，用户当场看到的
+            // 还是错乱布局（编辑器页签与区域面板挤在同一个组）。回滚到恢复前的默认布局。
+            if (!defaultState.isEmpty())
+                m_layout->restoreState(defaultState);
             if (auto *storageService = storage())
             {
                 storageService->remove(kAdsLayoutKey, StorageScope::Workspace);
@@ -2321,6 +2327,9 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
             }
             qWarning().noquote() << "[workbench] 检测到损坏的 ADS 布局快照，已丢弃并回退默认布局";
         }
+        // 不论快照好坏都兜一道：中央编辑器区不可关闭，恢复后必须存在一个编辑器组
+        // （坏快照会把中央 area 整块清掉，用户看到的就是"中央空了、再也回不来"）。
+        m_parts.editor->ensureCentralArea();
     }
 }
 

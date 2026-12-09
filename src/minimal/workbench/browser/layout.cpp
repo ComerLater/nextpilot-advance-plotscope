@@ -155,8 +155,17 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
 
     // ADS 在构造时按静态 flag 决定行为，必须先行设置。
     ads::CDockManager::setConfigFlag(ads::CDockManager::FocusHighlighting);
+    // 关掉"整组关闭"按钮：ADS 的 DefaultDockAreaButtons 带 DockAreaHasCloseButton，
+    // 每个停靠区右上角因此都有一个 ×，点了走 CDockAreaWidget::closeArea() 关掉整组。
+    // 对位 VSCode：编辑器区不可关闭，侧栏/面板/辅助栏的标题栏也没有整区 ×——显隐由
+    // 命令承载（workbench.action.toggleSidebarVisibility / togglePanel / toggleAuxiliaryBar，
+    // 以及 Ribbon 视图页的勾选项），不靠标题栏按钮。
+    ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaHasCloseButton, false);
+    // 页签关闭按钮的显隐另由 ActiveTabHasCloseButton / AllTabsHaveCloseButton 控制；
+    // 中键关页签给鼠标留一条口子（对位 VSCode 标签页的中键关闭）。
     ads::CDockManager::setConfigFlag(ads::CDockManager::ActiveTabHasCloseButton, false);
     ads::CDockManager::setConfigFlag(ads::CDockManager::AllTabsHaveCloseButton, false);
+    ads::CDockManager::setConfigFlag(ads::CDockManager::MiddleMouseButtonClosesTab);
     ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaDynamicTabsMenuButtonVisibility);
     ads::CDockManager::setConfigFlag(ads::CDockManager::OpaqueSplitterResize);
     ads::CDockManager::setAutoHideConfigFlags(ads::CDockManager::DefaultAutoHideConfig);
@@ -268,6 +277,10 @@ bool Layout::isDockLayoutHealthy() const
         else if (!regionOf(name).isEmpty())
             areaHasRegion.insert(area, true);
     }
+    // 一个中央页签都没有 = 中央编辑器区已经丢了（整区关闭或关掉最后一个页签后，
+    // ADS 会把空 area 从容器摘走）。这种快照同样不能落盘，否则每次启动中央都是空的。
+    if (areaHasCentral.isEmpty())
+        return false;
     for (auto it = areaHasCentral.constBegin(); it != areaHasCentral.constEnd(); ++it)
         if (areaHasRegion.value(it.key(), false))
             return false;
