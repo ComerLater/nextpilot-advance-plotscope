@@ -87,7 +87,7 @@ bool KeybindingsRegistry::setOverride(const QString &commandId, const QString &s
     return true;
 }
 
-bool KeybindingsRegistry::clearOverride(const QString &commandId) { return m_overrides.remove(commandId) > 0; }
+bool KeybindingsRegistry::clearOverride(const QString &commandId) { return m_overrides.remove(commandId); }
 
 bool KeybindingsRegistry::hasOverride(const QString &commandId) const { return m_overrides.contains(commandId); }
 

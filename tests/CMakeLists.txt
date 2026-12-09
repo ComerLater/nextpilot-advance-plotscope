@@ -20,6 +20,14 @@ target_include_directories(ps_test_framework INTERFACE ${PS_DOCTEST_INCLUDE_DIR}
 add_library(ps_test_main STATIC test_main.cpp)
 target_link_libraries(ps_test_main PUBLIC ps_test_framework)
 
+# test_main.cpp 是 UTF-8 源码（注释是中文），但测试目标没有走 ps_set_warnings，
+# 缺 /utf-8 时 MSVC 按当前代码页（936）解码，报 C4819「该文件包含不能在当前代码页
+# 中表示的字符」。这里只补源/执行字符集口径，不动 /W4（doctest 头在 /W4 下的告警
+# 不属于本仓库欠账）。
+if(MSVC)
+  target_compile_options(ps_test_main PRIVATE /utf-8)
+endif()
+
 # case 级 CTest 粒度：构建后跑 --list-test-cases，每个 TEST_CASE 注册一条记录。
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DoctestDiscover.cmake)
 

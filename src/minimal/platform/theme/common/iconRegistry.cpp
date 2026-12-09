@@ -76,7 +76,7 @@ ThemeIcon IconRegistry::registerIcon(const QString &id, const QIcon &defaults, c
 void IconRegistry::deregisterIcon(const QString &id)
 {
     // 对位基准 iconRegistry.ts:223-232：删除并 fire。
-    if (m_icons.remove(id) > 0)
+    if (m_icons.remove(id))
         fireDidChange();
 }
 

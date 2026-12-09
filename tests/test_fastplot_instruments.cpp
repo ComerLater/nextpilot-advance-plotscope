@@ -213,7 +213,7 @@ TEST_CASE("test fastplot instruments")
                 if (img.pixelColor(x, y) != waterfall.background())
                     ++ink;
         CHECK(ink > 3000 || colored > 300);
-        fprintf(stdout, "[ok] 瀑布图：%d 条序列\n", series.size());
+        fprintf(stdout, "[ok] 瀑布图：%lld 条序列\n", static_cast<long long>(series.size()));
     }
 
     // 7) 拼一张总览图：六个部件各自独立，谁也不认识谁
