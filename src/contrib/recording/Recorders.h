@@ -1,6 +1,6 @@
 #pragma once
 
-// 录制会话管理（sink 层）：进程级持有所有录制路，每路 = 格式 × 后端 的一个 Recorder。
+// 录制录制路管理（sink 层）：进程级持有所有录制路，每路 = 格式 × 后端 的一个 Recorder。
 //
 // 架构定位（对齐 PlotScope 数据流 source → parse → dataset → sink）：
 //   sink 是数据流的出口——把已解析数据或原始字节送到文件/UDP 等目的地。
@@ -24,7 +24,7 @@
 namespace nextpilot::plotscope::rec {
 
 // 一路录制的元信息（data.record.list 的一条）。
-struct RecordSessionInfo
+struct RecorderInfo
 {
     int id = -1;
     // 绑定源：-1 = 录制所有源的字节；>=0 = 只录该 sourceId 的流。
@@ -38,17 +38,17 @@ struct RecordSessionInfo
     bool open = false; // 录制器是否仍打开
 };
 
-// 录制会话管理器：进程级单例形态，由 DataService 持有。
+// 录制录制路管理器：进程级单例形态，由 DataService 持有。
 // 命令面 data.record.start/stop/list/write 经此消费。
-class RecordSessionManager final
+class Recorders final
 {
 public:
-    RecordSessionManager();
-    ~RecordSessionManager();
+    Recorders();
+    ~Recorders();
 
     // 开一路录制。formatId/backendId 必须是已注册的格式/后端（内置 raw/mcap × file/udp）。
     // sourceId: -1 录所有源；>=0 只录指定源（老面板「随连接配置」语义）。
-    // 成功返回 session id（>=0），失败返回 -1 并填 err。
+    // 成功返回录制路 id（>=0），失败返回 -1 并填 err。
     int start(const QString &formatId, const QString &backendId, const QString &endpoint,
               const QString &topic = QStringLiteral("/data"), QString *err = nullptr, int sourceId = -1);
 
@@ -72,11 +72,11 @@ public:
     QVariantList list() const;
 
     // 只读元信息。
-    const RecordSessionInfo *session(int id) const;
+    const RecorderInfo *info(int id) const;
 
 private:
-    struct Session;
-    QHash<int, Session *> m_sessions;
+    struct Entry;
+    QHash<int, Entry *> m_entries;
     int m_nextId = 1;
 };
 

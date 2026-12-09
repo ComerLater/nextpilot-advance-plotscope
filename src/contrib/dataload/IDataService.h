@@ -16,8 +16,8 @@
 #include "DerivedSeriesStore.h"
 #include "IngestPipeline.h"
 #include "IngestOrchestrator.h"
-#include "LiveSession.h"
-#include "recording/RecordSessionManager.h"
+#include "LiveConnections.h"
+#include "recording/Recorders.h"
 
 namespace nextpilot::plotscope::data {
 
@@ -32,8 +32,8 @@ public:
     virtual context::IngestPipeline &pipeline() = 0;
     virtual context::IngestOrchestrator &orchestrator() = 0;
     virtual context::DerivedSeriesStore &derived() = 0;
-    virtual dataset::LiveSessionManager &live() = 0;
-    virtual rec::RecordSessionManager &record() = 0;
+    virtual dataset::LiveConnections &live() = 0;
+    virtual rec::Recorders &record() = 0;
 };
 
 constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<IDataService> kDataServiceId{"data.service"};

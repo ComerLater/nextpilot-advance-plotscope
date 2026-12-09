@@ -94,7 +94,6 @@ using namespace explorer;
 
 namespace {
 
-
 // 数据源行卡片底色：比树底色略深，明暗主题自适应（取 base 向 text 混 6%）。
 QColor sourceCardColor(const QPalette &pal)
 {

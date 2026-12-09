@@ -780,7 +780,7 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
     CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.pause")).has_value());
     CHECK(commands::commandsRegistry().getCommand(QStringLiteral("data.live.disconnect")).has_value());
 
-    // 无会话时 stats 为空。
+    // 无连接时 stats 为空。
     CHECK(cmd("data.live.stats", {}).toList().isEmpty());
 
     // 显式参数连接 UDP（不弹对话框）。用一个高位端口避免冲突。
@@ -1047,7 +1047,7 @@ TEST_CASE("dataset: data.exportSnapshot xlsx 真落盘（迁移核对补测）")
     delete service;
 }
 
-TEST_CASE("dataset: 录制会话按源关联（sourceId 落到 list）")
+TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
 {
     using namespace nextpilot::plotscope;
     auto *service = new data::DataService();
@@ -1065,7 +1065,7 @@ TEST_CASE("dataset: 录制会话按源关联（sourceId 落到 list）")
     // 旁路只喂匹配源：源 7 不应写入（bytes 保持 0）；源 42 写入后 bytes > 0。
     CHECK(service->record().writeForSource(7, QByteArray("no"), 0) == 0);
     CHECK(service->record().writeForSource(42, QByteArray("yes"), 0) == 1);
-    CHECK(service->record().session(id)->bytes > 0);
+    CHECK(service->record().info(id)->bytes > 0);
     service->record().stop(id);
     QFile::remove(path);
     data::setDataService(nullptr);
@@ -1265,7 +1265,7 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
     auto *service = new data::DataService();
     data::setDataService(service);
 
-    // TCP 监听模式：建源成功，mode=listen，会话存在。
+    // TCP 监听模式：建源成功，mode=listen，连接存在。
     QString err, mode;
     const int sid = service->live().connectTcp(QStringLiteral("0.0.0.0"), 0, QStringList{QStringLiteral("csv")},
                                                QString(), &err, &mode);
@@ -1277,7 +1277,7 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
                                                 QString(), &err, &mode);
     CHECK(sid2 >= 0);
     CHECK(mode == QStringLiteral("listen"));
-    CHECK(service->live().session(sid2) != nullptr);
+    CHECK(service->live().connection(sid2) != nullptr);
     CHECK(service->sources().get(sid2) != nullptr);
     CHECK(service->live().disconnect(sid2));
 
@@ -1443,7 +1443,7 @@ TEST_CASE("dataset: parserOptions 透传 configure 改变解析结果")
     CHECK(configuredTable->rows == 2);
 }
 
-// 内容寻址指纹（身份与句柄分离）：DatasetId 仍是会话内 int 句柄，内容指纹才是跨会话身份。
+// 内容寻址指纹（身份与句柄分离）：DatasetId 仍是进程内 int 句柄，内容指纹才是跨进程身份。
 // 验证：与文件名无关、内容敏感、大文件采样头部敏感；端到端相同内容（不同文件名）复用 id。
 TEST_CASE("dataset: 内容指纹与去重（文件名无关/内容敏感/相同内容复用 id）")
 {

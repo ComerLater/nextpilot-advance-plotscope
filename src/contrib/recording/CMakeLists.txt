@@ -3,7 +3,7 @@
 # 格式(raw/mcap) × 后端(file/udp) 正交组合，多路互不干扰。
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network)
 #
-# STATIC 库：能力选项表（RecordingFormat/Backend）由 RecordSessionManager
+# STATIC 库：能力选项表（RecordingFormat/Backend）由 Recorders
 # 构造函数显式 installBuiltin*，不依赖静态对象自注册。STATIC 让 PUBLIC 链接
 # 依赖正确传播到最终可执行文件（OBJECT 库的对象文件不会跨 OBJECT 边界传播）。
 add_library(ps_recording STATIC
@@ -13,7 +13,7 @@ add_library(ps_recording STATIC
     McapCodec.cpp McapCodec.h
     RecordingFormat.cpp RecordingFormat.h
     RecordingBackend.cpp RecordingBackend.h
-    RecordSessionManager.cpp RecordSessionManager.h
+    Recorders.cpp Recorders.h
 )
 # PUBLIC include 根设为 contrib/，让消费者以 recording/Xxx.h 引用本模块公共头；
 # src/ 根供 contrib/common/result.h 等跨层头走完整路径。

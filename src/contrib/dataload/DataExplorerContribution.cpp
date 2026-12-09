@@ -10,8 +10,8 @@
 #include "DerivedSeriesStore.h"
 #include "ParserCatalog.h"
 #include "ParserService.h"
-#include "LiveSession.h"
-#include "recording/RecordSessionManager.h"
+#include "LiveConnections.h"
+#include "recording/Recorders.h"
 #include "recording/RecordingBackend.h"
 #include "recording/RecordingFormat.h"
 #include "XlsxWriter.h"
@@ -839,7 +839,7 @@ QVariant executeDeriveRemove(const instantiation::ServicesAccessor &accessor, co
 }
 
 // ---------------------------------------------------------------------------
-// 实时连接：重建老 LiveConnectDialog，走命令面 + LiveSessionManager。
+// 实时连接：重建老 LiveConnectDialog，走命令面 + LiveConnections。
 // ---------------------------------------------------------------------------
 
 // data.live.connect：连接实时源（UDP/TCP/串口）。参数 url/parser/templatePath，
@@ -921,7 +921,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
         {QStringLiteral("ok"), true}, {QStringLiteral("sourceId"), sourceId}, {QStringLiteral("url"), url}};
 }
 
-// data.live.stats：实时会话快照（老面板 updateLiveStatus）。
+// data.live.stats：实时连接快照（老面板 updateLiveStatus）。
 QVariant executeLiveStats(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -938,7 +938,7 @@ QVariant executeLivePause(const instantiation::ServicesAccessor &accessor, const
                                  args.value(QStringLiteral("paused"), true).toBool());
 }
 
-// data.live.disconnect：断开会话。args: sourceId。
+// data.live.disconnect：断开连接。args: sourceId。
 QVariant executeLiveDisconnect(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -1138,7 +1138,7 @@ QVariant executeParams(const instantiation::ServicesAccessor &accessor, const QV
                        {QStringLiteral("items"), items},          {QStringLiteral("truncated"), items.size() < total}};
 }
 
-// data.source.list：源清单（含 live 会话 hz/kb_s）。对位老 sourceList()。
+// data.source.list：源清单（含 live 连接 hz/kb_s）。对位老 sourceList()。
 QVariant executeSourceList(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -1178,9 +1178,9 @@ QVariant executeSourceList(const instantiation::ServicesAccessor &accessor, cons
     return rows;
 }
 
-// data.config：实时会话单源环参数。对位老 sourceConfig()——bufferBytes/pumpBudget。
+// data.config：实时连接单源环参数。对位老 sourceConfig()——bufferBytes/pumpBudget。
 // 本实现把参数记入进程级 QSettings（data/live/config），供 stats 与后续连接读取，
-// 不修改已建立 socket 的 C++ 缓冲（新侧 LiveSession 无动态 buffer 字段，1:1 语义保留在配置面）。
+// 不修改已建立 socket 的 C++ 缓冲（新侧 LiveConnections 无动态 buffer 字段，1:1 语义保留在配置面）。
 QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const int only = args.value(QStringLiteral("source"), -1).toInt();
@@ -1224,7 +1224,7 @@ QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QV
     }
     if (only >= 0 && rows.isEmpty())
         return QVariantMap{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"), QStringLiteral("没有这个 live 会话: %1").arg(only)}};
+                           {QStringLiteral("error"), QStringLiteral("没有这个 live 连接: %1").arg(only)}};
     return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sources"), rows}};
 }
 
@@ -1293,7 +1293,7 @@ QVariant executeDeriveRefresh(const instantiation::ServicesAccessor &accessor, c
 }
 
 // data.transform.set / clear：dataset 级通道变换配方（非破坏视图，全后端生效）。
-// 定位键 origin+table+column（datasetId 会话间会变），QSettings 持久化。
+// 定位键 origin+table+column（datasetId 调用间会变），QSettings 持久化。
 namespace {
 struct ChannelTransformSpec
 {
@@ -1556,16 +1556,16 @@ QVariant executeReconnect(const instantiation::ServicesAccessor &accessor, const
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    const auto *session = service->live().session(sourceId);
-    if (!session)
+    const auto *conn = service->live().connection(sourceId);
+    if (!conn)
         return false;
     QVariantMap args2 = args;
     args2.insert(QStringLiteral("host"),
-                 session->endpoint.split(QLatin1Char('/')).last().split(QLatin1Char(':')).value(0));
-    const int colon = session->endpoint.lastIndexOf(QLatin1Char(':'));
+                 conn->endpoint.split(QLatin1Char('/')).last().split(QLatin1Char(':')).value(0));
+    const int colon = conn->endpoint.lastIndexOf(QLatin1Char(':'));
     if (colon > 0)
-        args2.insert(QStringLiteral("port"), session->endpoint.mid(colon + 1).toInt());
-    args2.insert(QStringLiteral("parser"), session->parsers);
+        args2.insert(QStringLiteral("port"), conn->endpoint.mid(colon + 1).toInt());
+    args2.insert(QStringLiteral("parser"), conn->parsers);
     service->live().disconnect(sourceId);
     return executeCommandValue(QStringLiteral("data.live.connect"), args2);
 }

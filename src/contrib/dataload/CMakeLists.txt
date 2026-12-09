@@ -18,7 +18,7 @@ add_library(ps_contrib_dataload OBJECT
     DataExplorerContribution.cpp DataExplorerContribution.h
     DataExplorerShared.h
     DataExplorerTree.cpp DataExplorerTree.h
-    LiveSession.cpp LiveSession.h
+    LiveConnections.cpp LiveConnections.h
     XlsxWriter.cpp XlsxWriter.h
 )
 target_include_directories(ps_contrib_dataload PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

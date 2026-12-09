@@ -1,6 +1,6 @@
 #pragma once
 
-// 实时字节源会话（UDP 优先，架构预留 TCP/串口）。
+// 实时字节源连接（UDP 优先，架构预留 TCP/串口）。
 //
 // 为什么在这一层：需求原文「一个数据源只有一个字节来源，但可以有多个解析器」。
 // ingest() 的 openSource 是**同步读完**语义，不适合持续流。本类复用同一条
@@ -29,8 +29,8 @@ class DataService;
 
 namespace nextpilot::plotscope::dataset {
 
-// 单个实时会话：一个 UDP 端点 + 绑定的解析器 + 产出的数据集。
-struct LiveSessionInfo
+// 单个实时连接：一个 UDP 端点 + 绑定的解析器 + 产出的数据集。
+struct LiveConnectionInfo
 {
     int sourceId = -1;
     QString name;
@@ -43,14 +43,14 @@ struct LiveSessionInfo
     QString error;
 };
 
-// 会话管理器：进程级持有所有实时会话，DataService 生命周期内有效。
+// 连接管理器：进程级持有所有实时连接，DataService 生命周期内有效。
 // 通过命令面（data.live.connect / data.live.stats / data.live.pause 等）消费。
-class LiveSessionManager final : public QObject
+class LiveConnections final : public QObject
 {
     Q_OBJECT
 public:
-    explicit LiveSessionManager(data::DataService *service, QObject *parent = nullptr);
-    ~LiveSessionManager() override;
+    explicit LiveConnections(data::DataService *service, QObject *parent = nullptr);
+    ~LiveConnections() override;
 
     // 连接一个 UDP 端点。parserIds 为空时按 formatHint 嗅探/选默认解析器。
     // 返回 sourceId（>=0 成功），失败返回 -1 并填 err。
@@ -69,20 +69,20 @@ public:
 
     // 暂停/恢复接收（底层 socket 不关闭，只停 feed）。
     bool pause(int sourceId, bool paused);
-    // 断开并移除会话（数据源与数据集按 removeSource 语义清理）。
+    // 断开并移除连接（数据源与数据集按 removeSource 语义清理）。
     bool disconnect(int sourceId);
 
-    // data.live.stats：会话快照（老面板 updateLiveStatus 的数据源）。
+    // data.live.stats：连接快照（老面板 updateLiveStatus 的数据源）。
     QVariantList stats() const;
 
-    // 按 sourceId 取会话（只读）。
-    const LiveSessionInfo *session(int sourceId) const;
+    // 按 sourceId 取连接（只读）。
+    const LiveConnectionInfo *connection(int sourceId) const;
 
 private:
-    struct Session;
+    struct Connection;
     data::DataService *m_service = nullptr;
     // QHash 值需可拷贝（隐式共享 detach），故存裸指针；所有权归本管理器，析构时清理。
-    QHash<int, Session *> m_sessions;
+    QHash<int, Connection *> m_connections;
 };
 
 } // namespace nextpilot::plotscope::dataset

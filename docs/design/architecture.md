@@ -355,12 +355,12 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 于是状态分三层，各归其位：
 
-| 层               | 内容                                                                                                                                | 归属                                                | 判据                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| **进程级运行态** | `DataService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveSessionManager / RecordSessionManager） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
-| 会话级           | （暂不建）多窗口/多工作区                                                                                                           | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
-| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                                            | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
-| GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                                       | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
+| 层               | 内容                                                                                                                  | 归属                                                | 判据                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| **进程级运行态** | `DataService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
+| 会话级           | （暂不建）多窗口/多工作区                                                                                             | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
+| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                              | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
+| GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                         | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
 
 装配顺序严格单向：
 
@@ -402,7 +402,7 @@ GUI 点一下通道，脚本随后 query 得到同一答案。
   `parserOptions` 一并落盘，`data.workspace.restore` 读回并随 `data.load` 重放。
   解析器用内置默认的旧调用不受影响（options 空 = 不 configure）。
 - **不进摄取的两类参数**（原文档误列入，澄清）：录制格式×后端属写入侧，归
-  `ps_recording` 与 `RecordSessionManager`，不在读路径 `data.load`；时间缩放/平移
+  `ps_recording` 与 `Recorders`，不在读路径 `data.load`；时间缩放/平移
   （`value_scale`/`value_offset`）属派生 filter 参数，走 `data.derive` 的 params 与配方重放，不在摄取。
 
 ---
@@ -810,7 +810,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 > 已退役的自造契约：`SinkRegistry` / `data.sink.*`（流录制会话）——按用户裁定
 > "自造的契约不要"，未实装的设计裁决整段撤销，不留待办。录制能力由既有
 > `RecordingFormatRegistry` / `RecordingBackendRegistry`（`ps_recording`）承担，
-> 录制会话走现有 `data.record.*` + `RecordSessionManager`，不另起 Sink 概念。
+> 录制路走现有 `data.record.*` + `Recorders`，不另起 Sink 概念。
 
 ## 6. GUI：外壳 + 功能视图（两层）
 

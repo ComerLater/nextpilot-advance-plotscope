@@ -77,7 +77,7 @@
   - `ParserService`：`QMap<QString,ParserEntry>` + `QMap<QString,std::shared_ptr<void>> handles`，遍历用 `constFind`。
   - 守卫：`architecture_contract.py` 移除 `ps_business_registry` 层登记与 registry purity；`check-architecture-contract.py` 的 registry purity 守卫改为"目录不存在跳过"（防复活）。
 - **recording 独立模块**：`git mv src/contrib/dataload/recording/* -> src/contrib/recording/`；新建 `CMakeLists.txt`，target `ps_recording`（L1，STATIC），`find_package(Qt6 Core Gui Network)`；`dataload/CMakeLists.txt` 链接 `ps_recording`；`src/CMakeLists.txt` 加 `add_subdirectory(contrib/recording)`。
-  - `RecordingBackend` / `RecordingFormat`：去 `StaticTable`，改函数内 static `QList` + register/unregister/find/ids/reset；内置格式/后端由 `RecordSessionManager` 构造函数显式 `installBuiltin*`，不依赖静态对象自注册。
+  - `RecordingBackend` / `RecordingFormat`：去 `StaticTable`，改函数内 static `QList` + register/unregister/find/ids/reset；内置格式/后端由 `Recorders` 构造函数显式 `installBuiltin*`，不依赖静态对象自注册。
   - **关键坑（已修）**：`ps_recording` 初版作 OBJECT 库，对象文件不跨 OBJECT 边界传播，`plotscope-cli`/`plotscope` 链接报一串 `undefined reference to rec::*`；改 STATIC 后 PUBLIC 链接依赖正确传到最终可执行文件。
   - `ps_dataset` include 补 `${CMAKE_SOURCE_DIR}/src/contrib/common/include` 以解析 `ErrorCodes.h`（registry 删除后传递 include 断了）。
 - **测试同步**：删 `test_registry_standalone.cpp`（通用容器单测），`test_migration_guards.cpp` 删通用容器守卫，`test_registry_node.cpp` 保留领域断言；`test_dataset_contribution.cpp` 两处 `RecordingXxxRegistry::count()` 改 `ids().size()`（count 已随 StaticTable 删除）。
@@ -96,7 +96,7 @@
 
 ### P0 追加：dataload 深度审查（用户要求"分类不清/文件巨大/概念退役"）
 
-- **再删死代码**：`UdpByteSource`（LiveSession 中只定义从不实例化的拉取视图壳，实际走 readyRead 推送）与 `common/dataset/include/IngestChannel.h`（仅 CMake 登记、零引用，注释里的 `IIngest` 概念早退役）——物理删除。
+- **再删死代码**：`UdpByteSource`（LiveConnections 中只定义从不实例化的拉取视图壳，实际走 readyRead 推送）与 `common/dataset/include/IngestChannel.h`（仅 CMake 登记、零引用，注释里的 `IIngest` 概念早退役）——物理删除。
 - **巨型文件拆分**：`DataExplorerContribution.cpp` 原 **3347 行**、塞 55+ 命令 handler + 数据源树 widget，按职责拆三层：
   - `DataExplorerContribution.cpp`（**1964 行**，命令层）：数据命令 handler + 贡献装配；
   - `DataExplorerTree.cpp`（**1345 行**，视图层）：数据源树 widget + viewsContainers/views 声明；
@@ -104,8 +104,17 @@
   - `DataExplorerTree.h`：视图层入口声明。
   - widget 只经命令总线（`executeCommandValue`）调用，不直接 include handler——视图与领域命令解耦，对位 VSCode view/command 分层。
   - 采用**机械切分**（逐行搬家、不重写逻辑）+ 编译/测试双重验证：工作台 128/128 全绿，行为不变。
-- **保留项**（有真实消费者，非死代码）：TextModel 四件套（PlotEditor 真用 createModelReference）、LiveSessionManager（data.live.*）、XlsxWriter（导出切片）、DerivedSeriesStore。`data.recent` 只注册一次（Explorer），DataLoad 仅调用——子审计"双重注册"判断有误，已排除。
+- **保留项**（有真实消费者，非死代码）：TextModel 四件套（PlotEditor 真用 createModelReference）、LiveConnections（data.live.*）、XlsxWriter（导出切片）、DerivedSeriesStore。`data.recent` 只注册一次（Explorer），DataLoad 仅调用——子审计"双重注册"判断有误，已排除。
 - **收尾验证（2026-12-09 17:47，全绿）**：全量 Release 编译 rc=0 / ctest **34/34**；工作台 Debug 重编 rc=0 / ctest **128/128**；C++ format（scope=HEAD）零改动、Markdown prettier 全过；smoke×3（工作台 `plotscope-minimal` + 全量 `plotscope`）各 3 次 rc=0、warnings=0 criticals=0。待提交后跑 `--stage push` 增量门禁并续推 PR !352。
+
+### P0 追加：命名降噪——去 Session/Manager 大概念（用户"为什么要叫 live session、名字叫这么大"）
+
+- **裁定**：用户批评成立。配置面（origin/parserIds/parserOptions + 派生配方）早已统一进 `DataSourceInfo` + workspace 快照，数据面在 Rust kernel；这两个持有者只剩"活跃连接/录制路集合"一个职责，`Session`/`Manager` 名不副实。但职责不能删——socket（QUdpSocket/QTcpServer/fd+notifier）是 Qt C++ 活对象，物理上进不了 Rust、也不可能是静态配置。故**保留职责、降噪命名**。
+- **改名（机械，零行为变更）**：
+  - `LiveSessionManager`→`LiveConnections`、`LiveSessionInfo`→`LiveConnectionInfo`；文件 `LiveSession.h/.cpp`→`LiveConnections.h/.cpp`；内部 `struct Session`→`Connection`、`m_sessions`→`m_connections`、`session()`→`connection()`、注释"会话"→"连接"。
+  - `RecordSessionManager`→`Recorders`、`RecordSessionInfo`→`RecorderInfo`；文件 `RecordSessionManager.h/.cpp`→`Recorders.h/.cpp`；内部 `struct Session`→`Entry`、`m_sessions`→`m_entries`、`session()`→`info()`、注释"会话"→"录制路"。
+  - 命令 id（`data.live.*`/`data.record.*`）是对外契约，保留不变。
+- **验证（2026-12-09 18:07，全绿）**：工作台/全量编译 rc=0；ctest **128/128** + **34/34**；C++/Markdown format 全过；smoke×3 各 3 次 rc=0、warnings=0 criticals=0。
 
 ## 5. 角色与决策权限
 
