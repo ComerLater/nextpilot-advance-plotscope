@@ -133,7 +133,7 @@
    （单一"源+解析绑定+数据集"编排，差别只在字节驱动）；LiveConnectionInfo→SourceConnectionInfo；
    IDataService 七子系统→五（live() 退役），data.live.* 改调 orchestrator()。
 4. **Recorders 归 recording（用户裁定）**：rec::kRecordersService 标识归 ps_recording（Recorders.h）；
-   DataService 删 m_record、IDataService::record() 退役；data.record.* 改 accessor.get(kRecordersService)；
+   DataService 删 m_record、IDataService::record() 退役；`data.record.*` 改 accessor.get(kRecordersService)；
    DI 登记在 DataContribution.cpp（ps_recording 不反向依赖骨架装配）；DataService ctor 注入 Recorders*
    给编排器做字节旁路。
 

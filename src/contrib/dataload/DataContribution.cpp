@@ -45,8 +45,12 @@ struct RecordersServiceRegistrar
     RecordersServiceRegistrar() noexcept
     {
         instantiation::registerSingleton(
-            rec::kRecordersService, instantiation::SyncDescriptor<rec::Recorders>(
-                                        [](const instantiation::ServicesAccessor &) { return new rec::Recorders(); }));
+            rec::kRecordersService,
+            instantiation::SyncDescriptor<rec::Recorders>([](const instantiation::ServicesAccessor &) {
+                // 不用裸 new，满足 clang-tidy 23 的 bugprone-unhandled-exception-at-new；
+                // 与 DataService.cpp 的注册工厂同一范式（容器借出、不 delete）。
+                return std::make_unique<rec::Recorders>().release();
+            }));
     }
 };
 [[maybe_unused]] const RecordersServiceRegistrar g_recordersServiceRegistered;
