@@ -170,7 +170,7 @@ TextModelResolverService::createReferencedObject(const std::string &key)
 
     // 对位基准 _contentProviders 路径（textModelResolverService.ts:260 附近）：
     // 取 scheme 的 provider，await 其 Promise；settle 为空对象 = 无内容 → reject。
-    ITextModelContentProvider *provider = m_providers.value(uri.scheme(), nullptr);
+    ITextModelContentProvider *provider{m_providers.value(uri.scheme(), nullptr)};
     if (!provider)
     {
         deferred->reject(QStringLiteral("no text model content provider for scheme '%1'").arg(uri.scheme()));

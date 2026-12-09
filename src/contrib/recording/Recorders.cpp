@@ -95,7 +95,7 @@ int Recorders::writeForSource(int sourceId, const QByteArray &payload, quint64 t
 
 bool Recorders::writeMessage(int id, const QByteArray &payload, quint64 timeNs, QString *err)
 {
-    Entry *entry = m_entries.value(id, nullptr);
+    Entry *entry{m_entries.value(id, nullptr)};
     if (!entry || !entry->recorder)
     {
         if (err)
@@ -110,7 +110,7 @@ bool Recorders::writeMessage(int id, const QByteArray &payload, quint64 timeNs, 
 
 bool Recorders::writeBytes(int id, const QByteArray &data, QString *err)
 {
-    Entry *entry = m_entries.value(id, nullptr);
+    Entry *entry{m_entries.value(id, nullptr)};
     if (!entry || !entry->recorder)
     {
         if (err)
@@ -125,7 +125,7 @@ bool Recorders::writeBytes(int id, const QByteArray &data, QString *err)
 
 bool Recorders::stop(int id, QString *err)
 {
-    Entry *entry = m_entries.take(id);
+    Entry *entry{m_entries.take(id)};
     if (!entry)
     {
         if (err)
@@ -175,7 +175,7 @@ QVariantList Recorders::list() const
 
 const RecorderInfo *Recorders::info(int id) const
 {
-    const Entry *entry = m_entries.value(id, nullptr);
+    const Entry *entry{m_entries.value(id, nullptr)};
     return entry ? &entry->info : nullptr;
 }
 
