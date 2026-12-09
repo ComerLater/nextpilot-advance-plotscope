@@ -153,7 +153,7 @@ endif()
 
 # === 数据地基（可独立链接，先于 core 定义）===
 # 通用容器层（common/registry）已退役：各业务表改用自有 Qt 容器。
-# Dataset/DatasetRegistry 只依赖 Rust kernel + Qt Core + foundation。
+# Dataset 门面与 DatasetTable 保活容器只依赖 Rust kernel + Qt Core + foundation（find 已下沉 Rust catalog）。
 # 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
 add_subdirectory(contrib/dataload/common/dataset)
 
