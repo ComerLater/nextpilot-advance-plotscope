@@ -4,7 +4,72 @@
 
 use std::ffi::CString;
 use std::os::raw::c_char;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+
+// ===== 3b：内核侧串行化门（完整所有权下沉的地基）=====
+//
+// 背景：读 ABI 表面是 `*mut PsDataset`，内部 `read()` 要归并 pending 段（`&mut self`），
+// 因此同一个 PsDataset 被多持有者（C++ 侧 shared_ptr 拷贝）并发调用时，会产生多个
+// `&mut PsDataset` 别名 = UB。旧契约把"调用方串行化"写在 ps_kernel.h 注释里，靠人自觉。
+//
+// 3b 把这条契约下沉到内核：每个 PsDataset 句柄按地址绑定一把独占锁，所有进入数据面
+// 的 ABI 在函数入口取锁、函数返回时释放（RAII）。锁表按指针地址分片（striped），
+// 不同 dataset 之间不互相阻塞，同一 dataset 的读写严格串行——"kernel 内串行化"。
+//
+// 这不是替换 `&mut self`：内部整理仍是可变的，但 Rust 的 `&mut` 别名现在被锁强制互斥，
+// 调用方无需再自行保证串行。ABI 形状（opaque 指针）不变，C++ 侧零改动。
+mod ds_lock {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    const SHARDS: usize = 64;
+
+    struct Table {
+        shards: Vec<Mutex<HashMap<usize, Arc<Mutex<()>>>>>,
+    }
+
+    fn table() -> &'static Table {
+        static T: OnceLock<Table> = OnceLock::new();
+        T.get_or_init(|| Table {
+            shards: (0..SHARDS).map(|_| Mutex::new(HashMap::new())).collect(),
+        })
+    }
+
+    /// 取该 dataset 句柄对应的独占门。条目标记在首次访问时创建，随进程存活
+    /// （句柄地址可能被复用，但锁对象只用于互斥、不关联数据内容，复用安全）。
+    fn shard_of(key: usize) -> usize {
+        ((key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize) & (SHARDS - 1)
+    }
+
+    pub fn gate<T>(p: *const T) -> Arc<Mutex<()>> {
+        let key = p as usize;
+        let mut map = table().shards[shard_of(key)].lock().unwrap_or_else(|e| e.into_inner());
+        map.entry(key).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
+    }
+
+    /// dataset 释放后移除锁条目，避免锁表随创建/销毁无限增长。
+    /// 调用方仍持有的 Arc（含当前 guard）让锁对象活到所有在途调用结束，安全。
+    pub fn remove<T>(p: *const T) {
+        let key = p as usize;
+        let mut map = table().shards[shard_of(key)].lock().unwrap_or_else(|e| e.into_inner());
+        map.remove(&key);
+    }
+}
+
+/// FFI 入口取锁宏：`let _ds_gate = ds_gate!(ds);` 后整个函数体持有该 dataset 的独占门。
+/// ds 为 opaque 指针（*mut 或 *const 均可）；空指针不取锁（后续函数自有 null 检查）。
+macro_rules! ds_gate {
+    ($p:expr) => {
+        let _ds_gate_arc: Option<Arc<Mutex<()>>> = if $p.is_null() {
+            None
+        } else {
+            Some(ds_lock::gate($p))
+        };
+        let _ds_gate = _ds_gate_arc
+            .as_ref()
+            .map(|g| g.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    };
+}
 
 /// 与 `ps_kernel.h` 的 `PS_ABI_VERSION` 必须一致；CI 有 golden 校验。
 pub const ABI_VERSION: u32 = 2;
@@ -359,6 +424,7 @@ pub unsafe extern "C" fn ps_dataset_apply_filter(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 1;
     }
@@ -445,6 +511,7 @@ pub unsafe extern "C" fn ps_dataset_derive(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -521,6 +588,7 @@ pub unsafe extern "C" fn ps_preview_filter(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || out_t.is_null() || out_v.is_null() || out_n.is_null() {
         return 1;
     }
@@ -639,6 +707,7 @@ pub unsafe extern "C" fn ps_dataset_apply_quat_rpy(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 1;
     }
@@ -705,6 +774,7 @@ pub unsafe extern "C" fn ps_dataset_apply_quat_rpy(
 /// 删除派生通道；原始通道也可删，由 UI 自己约束。
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_remove_channel(ds: *mut PsDataset, name: *const c_char) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 1;
     }
@@ -725,12 +795,14 @@ pub unsafe extern "C" fn ps_dataset_channel_count(ds: *mut PsDataset) -> u32 {
     if ds.is_null() {
         return 0;
     }
+    ds_gate!(ds);
     let d = (*ds).read_infos();
     d.infos.len() as u32
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_channel(ds: *mut PsDataset, index: u32) -> *const PsChannelInfo {
+    ds_gate!(ds);
     if ds.is_null() {
         return std::ptr::null();
     }
@@ -743,6 +815,7 @@ pub unsafe extern "C" fn ps_dataset_channel(ds: *mut PsDataset, index: u32) -> *
 /// 纯标量读，不触碰表数据，因此保持 `*const` 且不物化。
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_generation(ds: *const PsDataset) -> u64 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 0;
     }
@@ -751,8 +824,10 @@ pub unsafe extern "C" fn ps_dataset_generation(ds: *const PsDataset) -> u64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_free(ds: *mut PsDataset) {
+    ds_gate!(ds);
     if !ds.is_null() {
         drop(Box::from_raw(ds));
+        ds_lock::remove(ds); // 对象已释放，回收锁条目（在途 guard 仍持有 Arc，安全）
     }
 }
 
@@ -788,6 +863,7 @@ pub unsafe extern "C" fn ps_cache_save_dataset(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -928,6 +1004,7 @@ pub unsafe extern "C" fn ps_dataset_add_channel(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -978,6 +1055,7 @@ pub unsafe extern "C" fn ps_dataset_add_table(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -1012,6 +1090,7 @@ pub unsafe extern "C" fn ps_dataset_add_table_channel(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -1060,6 +1139,7 @@ pub unsafe extern "C" fn ps_dataset_add_table_typed(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -1183,6 +1263,7 @@ pub unsafe extern "C" fn ps_dataset_add_table_column_typed(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -1269,6 +1350,7 @@ pub unsafe extern "C" fn ps_dataset_set_ring_budget(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -1291,6 +1373,7 @@ pub unsafe extern "C" fn ps_dataset_set_ring_budget(
 
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_table_rows(ds: *mut PsDataset, table: *const c_char) -> u64 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() {
         return 0;
     }
@@ -1315,6 +1398,7 @@ pub unsafe extern "C" fn ps_dataset_lod_minmax(
     out: *mut f64,
     cap_triples: u32,
 ) -> u32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() || out.is_null() {
         return 0;
     }
@@ -1362,6 +1446,7 @@ pub unsafe extern "C" fn ps_dataset_append_frame(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 1;
@@ -3214,6 +3299,7 @@ pub unsafe extern "C" fn ps_dataset_column_readable(
     table: *const c_char,
     column: *const c_char,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return 0;
     }
@@ -3242,6 +3328,7 @@ pub unsafe extern "C" fn ps_dataset_value_at(
     out_time: *mut f64,
     out_value: *mut f64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return 1;
     }
@@ -3295,6 +3382,7 @@ pub unsafe extern "C" fn ps_dataset_text_at(
     cap: u32,
     out_len: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return 1;
     }
@@ -3337,6 +3425,7 @@ pub unsafe extern "C" fn ps_dataset_value_near(
     out_time: *mut f64,
     out_value: *mut f64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return 1;
     }
@@ -3378,6 +3467,7 @@ pub unsafe extern "C" fn ps_dataset_read_window(
     out_value: *mut f64,
     cap: u32,
 ) -> u32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() || out_time.is_null() || out_value.is_null() || cap == 0 {
         return 0;
     }
@@ -3431,6 +3521,7 @@ pub unsafe extern "C" fn ps_dataset_read_window(
 /// 表内 seq；不存在返回 UINT64_MAX。
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_seq_at(ds: *mut PsDataset, table: *const c_char, row: u32) -> u64 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() { return u64::MAX; }
     let name = CStr::from_ptr(table).to_string_lossy();
     let ds = (*ds).read_table(name.as_ref());
@@ -3445,6 +3536,7 @@ pub unsafe extern "C" fn ps_dataset_column_type(
     table: *const c_char,
     column: *const c_char,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return -1;
     }
@@ -3562,6 +3654,7 @@ pub unsafe extern "C" fn ps_dataset_column_raw(
     out_type: *mut u32,
     out_nulls: *mut *const u8,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null()
         || out_values.is_null() || out_count.is_null() || out_type.is_null()
     {
@@ -3633,6 +3726,7 @@ pub unsafe extern "C" fn ps_dataset_column_encode(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() {
         return 1;
     }
@@ -3666,6 +3760,7 @@ pub unsafe extern "C" fn ps_dataset_column_is_encoded(
     table: *const c_char,
     column: *const c_char,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() { return -1; }
     let Ok(tname) = CStr::from_ptr(table).to_str() else { return -1; };
     let Ok(cname) = CStr::from_ptr(column).to_str() else { return -1; };
@@ -3685,6 +3780,7 @@ pub unsafe extern "C" fn ps_dataset_column_decode_f64(
     out: *mut f64,
     cap: u32,
 ) -> u32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || column.is_null() || out.is_null() { return 0; }
     let Ok(tname) = CStr::from_ptr(table).to_str() else { return 0; };
     let Ok(cname) = CStr::from_ptr(column).to_str() else { return 0; };
@@ -3715,6 +3811,7 @@ pub unsafe extern "C" fn ps_dataset_blob_put(
     err: *mut c_char,
     err_cap: u32,
 ) -> u64 {
+    ds_gate!(ds);
     if ds.is_null() {
         write_err(err, err_cap, "数据集为空");
         return 0;
@@ -3742,6 +3839,7 @@ pub unsafe extern "C" fn ps_dataset_blob_get(
     out_len: *mut u32,
     out_type_tag: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || out_len.is_null() {
         return 1;
     }
@@ -3768,6 +3866,7 @@ pub unsafe extern "C" fn ps_dataset_blob_get(
 /// 增加一个外部引用。返回 0 成功；2 句柄无效/已释放。
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_blob_retain(ds: *mut PsDataset, handle: u64) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 1;
     }
@@ -3777,6 +3876,7 @@ pub unsafe extern "C" fn ps_dataset_blob_retain(ds: *mut PsDataset, handle: u64)
 /// 释放一个引用，归零则失效。返回 0 成功；2 句柄无效/引用已尽。
 #[no_mangle]
 pub unsafe extern "C" fn ps_dataset_blob_release(ds: *mut PsDataset, handle: u64) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() {
         return 1;
     }
@@ -3800,6 +3900,7 @@ pub unsafe extern "C" fn ps_object_insert(
     err: *mut c_char,
     err_cap: u32,
 ) -> u64 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || handle == 0 {
         write_err(err, err_cap, "参数为空或句柄为 0");
         return 0;
@@ -3833,6 +3934,7 @@ pub unsafe extern "C" fn ps_object_latest_at(
     out_handle: *mut u64,
     out_uid: *mut u64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_handle.is_null() || out_uid.is_null() {
         return 1;
     }
@@ -3856,6 +3958,7 @@ pub unsafe extern "C" fn ps_object_drain_new_since(
     out_cap: u32,
     out_len: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_len.is_null() {
         return 1;
     }
@@ -3889,6 +3992,7 @@ pub unsafe extern "C" fn ps_object_range_by_time(
     out_cap: u32,
     out_len: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_len.is_null() {
         return 1;
     }
@@ -3917,6 +4021,7 @@ pub unsafe extern "C" fn ps_object_index_stats(
     out_topic_count: *mut u32,
     out_entry_count: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || out_topic_count.is_null() || out_entry_count.is_null() {
         return 1;
     }
@@ -3936,6 +4041,7 @@ pub unsafe extern "C" fn ps_object_set_retention(
     time_window_ns: u64,
     max_entries: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() {
         return 1;
     }
@@ -3956,6 +4062,7 @@ pub unsafe extern "C" fn ps_object_apply_retention(
     out_cap: u32,
     out_len: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_len.is_null() {
         return 1;
     }
@@ -3988,6 +4095,7 @@ pub unsafe extern "C" fn ps_object_evicted_before(
     topic: *const c_char,
     out_ns: *mut u64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_ns.is_null() {
         return 1;
     }
@@ -4012,6 +4120,7 @@ pub unsafe extern "C" fn ps_object_payload_view(
     out_len: *mut u32,
     out_type_tag: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || out_ptr.is_null() || out_len.is_null() {
         return 1;
     }
@@ -4037,6 +4146,7 @@ pub unsafe extern "C" fn ps_object_warm_latest_at(
     out_uid: *mut u64,
     out_hit: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_handle.is_null() || out_uid.is_null() || out_hit.is_null() {
         return 1;
     }
@@ -4057,6 +4167,7 @@ pub unsafe extern "C" fn ps_object_max_uid_at_or_before(
     time_ns: u64,
     out_uid: *mut u64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_uid.is_null() {
         return 1;
     }
@@ -4077,6 +4188,7 @@ pub unsafe extern "C" fn ps_object_oldest_arrival_after(
     out_ts: *mut u64,
     out_found: *mut u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out_ts.is_null() || out_found.is_null() {
         return 1;
     }
@@ -4097,6 +4209,7 @@ pub unsafe extern "C" fn ps_object_content_identity(
     topic: *const c_char,
     out: *mut u64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() || out.is_null() {
         return 1;
     }
@@ -4118,6 +4231,7 @@ pub unsafe extern "C" fn ps_object_set_pool(
     capacity_bytes: u64,
     small_reserve_bytes: u64,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || topic.is_null() {
         return 1;
     }
@@ -4149,6 +4263,7 @@ pub unsafe extern "C" fn ps_dataset_slice(
     err: *mut c_char,
     err_cap: u32,
 ) -> i32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || out.is_null() {
         write_err(err, err_cap, "参数为空");
         return 1;
@@ -4229,6 +4344,7 @@ pub unsafe extern "C" fn ps_dataset_read_window_multi(
     out_values: *const *mut f64,
     cap: u32,
 ) -> u32 {
+    ds_gate!(ds);
     if ds.is_null() || table.is_null() || out_time.is_null() || out_values.is_null() || cap == 0 {
         return 0;
     }

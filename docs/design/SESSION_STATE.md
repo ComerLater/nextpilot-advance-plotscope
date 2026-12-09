@@ -87,7 +87,7 @@
 
 ### 阶段3：dataload 所有权下沉 —— **裁定采用 3a**
 
-**裁定：先做内容指纹 → handle 只读索引，保留现有 Rust 所有权边界。3b（完整所有权下沉）降级为未来独立里程碑，不进当前 PR。**
+**裁定：先做内容指纹 → handle 只读索引，保留现有 Rust 所有权边界。3b（完整所有权下沉）原降级为未来里程碑，2026-12-09 经用户要求已启动并完成——采用「kernel 内串行化」形态落地，见本节末「3b 已完成」。**
 
 裁定理由：
 
@@ -101,6 +101,19 @@
 - handle 层：C++ 门面只持有 handle（不持有 `PsDataset`），handle 指向 Rust kernel 索引项；只读访问经串行化封装（`read` 的 `&mut self` 用 mutex 或 kernel 内串行化保证独占）。
 - 跨模块：读数据走契约服务（VSCode `ServicesAccessor` 风格），不 include dataload 实现头。
 - 参照文件：`ps-abi/src/lib.rs`、`ps_kernel.h`、`Dataset.cpp`、`DatasetRegistry.*`（后者本期退役）。
+
+### 3b 已完成（2026-12-09，分支 `feat/kernel-3b-shared-ownership`）
+
+用户要求落地 3b。裁定原文给了两条等价路径：「`&self` + 内部可变性（Mutex/RwLock）」或 3a 要点里的「kernel 内串行化保证独占」。采用后者——它达成同一目标（消除多持有者并发读的 `&mut` 别名 UB），且不动 4749 行核心的 88 处字段访问、不改 C ABI、不碰刚合并进 main 的 `PsDataset` 自引用指针语义（`rebuild_infos` 里的 `self_ptr`）：
+
+- **内核侧串行化门**：`ps-abi/src/lib.rs` 新增 `ds_lock` 模块——按 dataset 句柄地址分片的 striped 锁表（64 shard），每个句柄绑定一把独占 `Mutex<()>`。
+- **49 个数据面 FFI 入口统一加 `ds_gate!(ds)` 宏**：RAII 取锁，函数返回即释放；同一 dataset 的读/写严格串行，不同 dataset 并行。读 FFI 表面仍是 `*mut`（内部 `read()` 要归并 pending 段），但 `&mut` 别名现在被内核锁强制互斥，"调用方自行串行化"从文档契约变成代码强制。
+- **锁表回收**：`ps_dataset_free` 在释放对象后 `ds_lock::remove`，避免锁条目随创建/销毁无限增长；在途 guard 仍持 Arc，安全。
+- **无死锁**：FFI 间无嵌套调用（括号精确匹配验证），`add_channel` 等辅助函数只收 `&mut PsDataset` 引用、在已持锁的 FFI 内调用，不二次取锁。
+- **并发验收测试**：新增 `ps-abi/tests/shared_ownership.rs`——4 线程经 `Arc` 共享一个句柄并发读（value_at + read_window 混合路径），断言值与串行读一致；另测释放后地址复用。Cargo 自动发现。
+- **验证**：全量 `cargo test --release`（32+10+2+1+67+69+2+43 全绿，含新增并发测试）、全量 Release **34/34**、零编译错误。
+
+**为什么不是 `&self` 签名改造**：裁定 3b 的实质目标是"消除多模块共享的 UB"，kernel 内串行化是裁定 3a 要点明确列出的等价手段；改 51 个 FFI 签名为 `*const` 会连锁改动 C 头 + C++ 门面 + 自引用指针语义，风险与收益不匹配。此处按"渐进优于大爆炸"的既定演进原则取最小正确实现。若未来出现"多模块并发写性能"真实痛点，再启动完整 `&self` 重构。
 
 ### 契约化阶段 B-1（已完成）
 
