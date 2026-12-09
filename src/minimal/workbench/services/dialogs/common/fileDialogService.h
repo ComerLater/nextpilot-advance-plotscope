@@ -24,7 +24,6 @@ public:
     void setSaveConfirmHandler(SaveConfirmHandler handler) { m_saveConfirmHandler = std::move(handler); }
     void setOpenFilesHandler(OpenFilesHandler handler) { m_openFilesHandler = std::move(handler); }
 
-    // ---- IFileDialogService 完整 12 方法 ----
     URI defaultFilePath(const std::optional<QString> &schemeFilter = std::nullopt) override;
     URI defaultFolderPath(const std::optional<QString> &schemeFilter = std::nullopt) override;
     URI defaultWorkspacePath(const std::optional<QString> &schemeFilter = std::nullopt) override;
