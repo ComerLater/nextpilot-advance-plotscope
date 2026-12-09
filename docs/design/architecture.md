@@ -902,7 +902,9 @@ src/contrib/dataload/
   DataContribution.cpp          core.data        数据中枢、命令、Ribbon、状态栏
   DataTableEditorContribution   core.dataTable   workbench.editor.dataTable customEditor
   DataLoadContribution.cpp      core.dataLoad    data.load 摄取链、来源画廊、加载进度
-  DataExplorerContribution.cpp  core.dataExplorer 数据集树 view、data.table.open
+  DataExplorerContribution.cpp  core.dataExplorer 命令层：数据命令 handler + 贡献装配（原 3347 行巨型文件拆出）
+  DataExplorerTree.cpp          （视图层）       数据源树 widget + viewsContainers/views 声明
+  DataExplorerShared.h          （内部头）       命令 id / 树节点角色 / 薄辅助的单一真相源
   common/                       L1 机制库（ps_dataset / ps_context / ps_parser_core 等）
 ```
 

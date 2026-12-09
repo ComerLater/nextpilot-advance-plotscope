@@ -15,7 +15,6 @@ add_library(ps_dataset STATIC
     include/DataSource.h
     include/SourceRegistry.h
     include/ChannelMime.h
-    include/IngestChannel.h
     include/ContentFingerprint.h
 )
 

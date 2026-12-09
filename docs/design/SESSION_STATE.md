@@ -3,14 +3,16 @@
 > **用途**：防止会话中断后丢失上下文。任何接手的 agent/session 开工前先读本文件，再读 [`AGENTS.md`](../../AGENTS.md) 的硬纪律。
 > **更新时机**：每完成一个阶段、每次推送、每个被用户裁定的架构决策，都回头更新本文件。
 > **任务 plan 仍走 gitee issue**，本文件只记录"当前进度 + 待决分叉 + 已定方案"，不替代 issue。
-> 最后同步：**2026-12-09 16:45 GMT+8**
+> 最后同步：**2026-12-09 17:47 GMT+8**
 > 角色定位：**用户=需求方（只管需求），agent=架构师（架构决策自行裁定，不回抛）**。
 
 ---
 
 ## 1. 当前仓库状态（已用 git 核实）
 
-- 分支：`main`（已同步 `origin/main`，工作区干净，ahead/behind = 0/0）。
+- 工作分支：`feat/p0-data-plane`（本地 `HEAD=b4381c01`，与 `origin/feat/p0-data-plane` 一致；相对 `origin/main=bd717437` ahead 1）。
+- **PR !352**（P0 数据平面补全 + dataload 深度整理）open，review/test 已批准；基线 `b4381c01` 已推，本轮 dataload 拆分/死代码删除作为新提交续推（不强推 amend，避开 Gitee hook 的 author≠committer 拒推）。**未经用户明确授权不合并**。
+- `main` 分支已同步 `origin/main`（PR !347/!349/!350/!351 均已合并，见下）。
 - **两个 PR 均已合并到 main**（均经用户明确授权）：
   - **PR !347**（内容寻址身份 + psc 缓存统一指纹，阶段 A/B-1/B-2/B-3 + CI 修复）：`c162826e`，squash 合并；因 main 保护分支不可强推，用户裁定接受 squash 现状。
   - **PR !349**（3b 完整所有权下沉——kernel 内串行化门消除并发别名 UB）：`015ca5fc`，**rebase 合并**（用户明确要求 rebase 模式）。
@@ -91,6 +93,19 @@
 - **P0-1 文本值读取槽——核查后无需改代码**：Rust FFI `ps_dataset_text_at` + C++ `Dataset::textAt/readTextRows` + `executeParams` 全链路早已实装，`data.params` 回传真实 name→value。`architecture.md` 旧注释"文本值暂留占位"是过期文档，已纠正。
 - **P0-2 解析参数端到端——已修**：`data.load.pick` 早已把 `options` 放进 args，但 `data.load` handler 与 `loadAndOpen` 忽略了它。补齐 `args["options"]` → `loadAndOpen` → `IngestOptions.parserOptions` → 解析器 `configure` 透传；工作区快照落盘 `parserOptions`、restore 读回重放。顺带修 restore 用错键（`parsers`→`format`，`data.load` 只认 `format`/`data`）。新增守卫测试（分号 CSV + delimiter 参数改变列数，证明 options 未被丢弃）。
 - **文档纠偏**：`architecture.md` 澄清录制格式×后端（写入侧，非摄取）、时间缩放/平移（派生 filter 参数，走 data.derive）不属于 `data.load`。
+
+### P0 追加：dataload 深度审查（用户要求"分类不清/文件巨大/概念退役"）
+
+- **再删死代码**：`UdpByteSource`（LiveSession 中只定义从不实例化的拉取视图壳，实际走 readyRead 推送）与 `common/dataset/include/IngestChannel.h`（仅 CMake 登记、零引用，注释里的 `IIngest` 概念早退役）——物理删除。
+- **巨型文件拆分**：`DataExplorerContribution.cpp` 原 **3347 行**、塞 55+ 命令 handler + 数据源树 widget，按职责拆三层：
+  - `DataExplorerContribution.cpp`（**1964 行**，命令层）：数据命令 handler + 贡献装配；
+  - `DataExplorerTree.cpp`（**1345 行**，视图层）：数据源树 widget + viewsContainers/views 声明；
+  - `DataExplorerShared.h`（内部头）：命令 id / 树节点角色 / 薄辅助的**单一真相源**（`inline` 避免多 TU 冲突）；
+  - `DataExplorerTree.h`：视图层入口声明。
+  - widget 只经命令总线（`executeCommandValue`）调用，不直接 include handler——视图与领域命令解耦，对位 VSCode view/command 分层。
+  - 采用**机械切分**（逐行搬家、不重写逻辑）+ 编译/测试双重验证：工作台 128/128 全绿，行为不变。
+- **保留项**（有真实消费者，非死代码）：TextModel 四件套（PlotEditor 真用 createModelReference）、LiveSessionManager（data.live.*）、XlsxWriter（导出切片）、DerivedSeriesStore。`data.recent` 只注册一次（Explorer），DataLoad 仅调用——子审计"双重注册"判断有误，已排除。
+- **收尾验证（2026-12-09 17:47，全绿）**：全量 Release 编译 rc=0 / ctest **34/34**；工作台 Debug 重编 rc=0 / ctest **128/128**；C++ format（scope=HEAD）零改动、Markdown prettier 全过；smoke×3（工作台 `plotscope-minimal` + 全量 `plotscope`）各 3 次 rc=0、warnings=0 criticals=0。待提交后跑 `--stage push` 增量门禁并续推 PR !352。
 
 ## 5. 角色与决策权限
 

@@ -11,7 +11,6 @@
 // 1:1 对齐老 LiveConnectDialog + data.live.stats 的语义，但走 VSCode 命令面。
 
 #include "DataSource.h"
-#include "IByteSource.h"
 #include "IngestPipeline.h"
 #include "SourceRegistry.h"
 
@@ -29,27 +28,6 @@ class DataService;
 }
 
 namespace nextpilot::plotscope::dataset {
-
-// UdpByteSource：把 QUdpSocket 适配成 IByteSource（非阻塞语义）。
-// read() 拷贝一个待处理数据报；atEnd() 恒 false（流无末尾）；totalBytes()=0。
-// 注意：这是"拉取"视图；LiveSession 实际走 readyRead 推送，本类主要用于
-// 让实时源与文件源共用 ingest 的类型契约与诊断工具。
-class UdpByteSource final : public parser::IByteSource
-{
-public:
-    explicit UdpByteSource(QUdpSocket *socket, QString origin);
-    ~UdpByteSource() override;
-
-    qint64 read(char *buf, qint64 maxBytes) override;
-    bool atEnd() const override { return false; }
-    qint64 totalBytes() const override { return m_total; }
-    QString origin() const override { return m_origin; }
-
-private:
-    QUdpSocket *m_socket = nullptr;
-    QString m_origin;
-    qint64 m_total = 0;
-};
 
 // 单个实时会话：一个 UDP 端点 + 绑定的解析器 + 产出的数据集。
 struct LiveSessionInfo

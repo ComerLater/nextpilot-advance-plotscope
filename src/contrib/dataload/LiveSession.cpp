@@ -28,23 +28,6 @@ using nextpilot::plotscope::parser::ParserEntry;
 using nextpilot::plotscope::parser::ParserService;
 
 // ---------------------------------------------------------------------------
-// UdpByteSource：IByteSource 的非阻塞拉取视图。
-// ---------------------------------------------------------------------------
-UdpByteSource::UdpByteSource(QUdpSocket *socket, QString origin) : m_socket(socket), m_origin(std::move(origin)) {}
-
-UdpByteSource::~UdpByteSource() = default;
-
-qint64 UdpByteSource::read(char *buf, qint64 maxBytes)
-{
-    if (!m_socket || maxBytes <= 0 || !m_socket->hasPendingDatagrams())
-        return 0;
-    const qint64 n = m_socket->readDatagram(buf, maxBytes);
-    if (n > 0)
-        m_total += n;
-    return n;
-}
-
-// ---------------------------------------------------------------------------
 // LiveSessionManager
 // ---------------------------------------------------------------------------
 struct LiveSessionManager::Session
