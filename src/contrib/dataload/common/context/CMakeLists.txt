@@ -20,5 +20,5 @@ add_library(ps_context STATIC
     DerivedSeriesStore.h
 )
 target_include_directories(ps_context PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ps_context PUBLIC ps_dataset ps_parser_core Qt6::Core)
+target_link_libraries(ps_context PUBLIC ps_dataset ps_parser_core ps_recording Qt6::Core Qt6::Network)
 set_target_properties(ps_context PROPERTIES AUTOMOC ON)

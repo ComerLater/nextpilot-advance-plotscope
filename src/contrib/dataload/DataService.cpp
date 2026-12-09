@@ -8,7 +8,8 @@ namespace {
 DataService *g_dataService = nullptr;
 }
 
-DataService::DataService() : m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline)
+DataService::DataService(nextpilot::plotscope::rec::Recorders *recorders)
+    : m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline, recorders)
 {
     // m_datasets / m_sources / m_derived 是纯 QObject 表，由本服务持有；
     // 旧机制曾构造即挂全局 registryTree()，已退役，改由契约显式传递。

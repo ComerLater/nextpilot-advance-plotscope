@@ -1,7 +1,9 @@
 #pragma once
 
 // 数据中枢：进程级持有 DatasetRegistry（表本体）与 SourceRegistry，以及摄取三件套
-// （IngestPipeline / IngestOrchestrator）与派生/实时/录制宿主。
+// （IngestPipeline / IngestOrchestrator）与派生宿主。实时连接并入编排器
+// （live/file 同一"源+解析绑定+数据集"编排）；录制路归 ps_recording 模块
+// （DI 单例 rec::kRecordersService），本中枢只引用、不持有——dataload 只是引用。
 //
 // 装配形态（A3 契约化）：DataService 实现 IDataService 契约，由 DI 容器经
 // registerSingleton(kDataServiceId, ...) 持有生命周期；调用方统一经
@@ -14,7 +16,8 @@ namespace nextpilot::plotscope::data {
 class DataService final : public IDataService
 {
 public:
-    DataService();
+    // recorders：录制旁路引用（ps_recording DI 单例），可空（独立测试/headless 无录制）。
+    explicit DataService(nextpilot::plotscope::rec::Recorders *recorders = nullptr);
     ~DataService() override;
 
     nextpilot::plotscope::dataset::DatasetRegistry &datasets() override { return m_datasets; }
@@ -25,11 +28,6 @@ public:
     // 派生序列宿主（data.derive/data.filter/data.state 的只读结果）：不写回原始
     // dataset，注册到树上供数据树 data.derive.list 与画布通道名穿透读取。
     nextpilot::plotscope::context::DerivedSeriesStore &derived() override { return m_derived; }
-    // 实时流会话宿主（UDP/TCP 等）：与数据源同生命周期，命令面经此访问。
-    nextpilot::plotscope::dataset::LiveConnections &live() override { return m_live; }
-    // 录制会话宿主（sink 层）：多路录制（raw/mcap × file/udp）进程级持有。
-    nextpilot::plotscope::rec::Recorders &record() override { return m_record; }
-
 private:
     // 声明顺序 = 构造顺序：pipeline 依赖 datasets，orchestrator 依赖前三者。
     nextpilot::plotscope::dataset::DatasetRegistry m_datasets;
@@ -37,8 +35,6 @@ private:
     nextpilot::plotscope::context::DerivedSeriesStore m_derived;
     nextpilot::plotscope::context::IngestPipeline m_pipeline;
     nextpilot::plotscope::context::IngestOrchestrator m_orchestrator;
-    nextpilot::plotscope::dataset::LiveConnections m_live{this};
-    nextpilot::plotscope::rec::Recorders m_record;
 };
 
 // ---- 进程级访问器：对位 VSCode `Registry.as(...)` 模块级服务定位器 ----

@@ -26,7 +26,7 @@ if(NOT DEFINED CMAKE_PREFIX_PATH OR CMAKE_PREFIX_PATH STREQUAL "")
 endif()
 
 # Core：所有层都要。Widgets/Svg：仅 GUI 层需要（CLI/headless 不链接）。
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Svg Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Svg Sql Network)
 
 # 默认全量编译：工作台壳 + 已按 VSCode 贡献模型重建的全部业务包与工具箱。
 # PS_WORKBENCH_ONLY=ON 退回「只编壳 + libs」，仅供 CI 的 workbench-only 门禁单独验收

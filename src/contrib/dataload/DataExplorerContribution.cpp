@@ -10,7 +10,7 @@
 #include "DerivedSeriesStore.h"
 #include "ParserCatalog.h"
 #include "ParserService.h"
-#include "LiveConnections.h"
+#include "IngestOrchestrator.h" 
 #include "recording/Recorders.h"
 #include "recording/RecordingBackend.h"
 #include "recording/RecordingFormat.h"
@@ -892,7 +892,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
         const QString host = colon > 0 ? rest.left(colon) : rest;
         const quint16 port = static_cast<quint16>(colon > 0 ? rest.mid(colon + 1).toInt() : 14550);
         const QString format = args.value(QStringLiteral("format"), QStringLiteral("csv")).toString();
-        sourceId = service->live().connectUdp(host, port, parsers, format, &err);
+        sourceId = service->orchestrator().connectUdp(host, port, parsers, format, &err);
     }
     else if (transport == QStringLiteral("tcp"))
     {
@@ -900,14 +900,14 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
         const QString host = colon > 0 ? rest.left(colon) : rest;
         const quint16 port = static_cast<quint16>(colon > 0 ? rest.mid(colon + 1).toInt() : 0);
         QString mode;
-        sourceId = service->live().connectTcp(host, port, parsers, templatePath, &err, &mode);
+        sourceId = service->orchestrator().connectTcp(host, port, parsers, templatePath, &err, &mode);
     }
     else if (transport == QStringLiteral("serial"))
     {
         const int colon = rest.lastIndexOf(QLatin1Char(':'));
         const QString dev = colon > 0 ? rest.left(colon) : rest;
         const int baud = colon > 0 ? rest.mid(colon + 1).toInt() : 115200;
-        sourceId = service->live().connectSerial(dev, baud, parsers, templatePath, &err);
+        sourceId = service->orchestrator().connectSerial(dev, baud, parsers, templatePath, &err);
     }
     else
         err = QStringLiteral("不支持的传输协议: %1").arg(transport);
@@ -925,7 +925,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
 QVariant executeLiveStats(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
-    return service ? service->live().stats() : QVariantList{};
+    return service ? service->orchestrator().stats() : QVariantList{};
 }
 
 // data.live.pause：暂停/恢复接收。args: sourceId/paused。
@@ -934,7 +934,7 @@ QVariant executeLivePause(const instantiation::ServicesAccessor &accessor, const
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    return service->live().pause(args.value(QStringLiteral("sourceId"), -1).toInt(),
+    return service->orchestrator().pause(args.value(QStringLiteral("sourceId"), -1).toInt(),
                                  args.value(QStringLiteral("paused"), true).toBool());
 }
 
@@ -944,7 +944,7 @@ QVariant executeLiveDisconnect(const instantiation::ServicesAccessor &accessor, 
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    return service->live().disconnect(args.value(QStringLiteral("sourceId"), -1).toInt());
+    return service->orchestrator().disconnect(args.value(QStringLiteral("sourceId"), -1).toInt());
 }
 
 // ---------------------------------------------------------------------------
@@ -957,6 +957,7 @@ QVariant executeLiveDisconnect(const instantiation::ServicesAccessor &accessor, 
 // 缺少时弹对话框收集（老面板录制配置 GUI，minimal 同样可建对话框）。
 QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
+    auto *recorders = accessor.get(rec::kRecordersService);
     using namespace nextpilot::plotscope::rec;
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
@@ -1019,7 +1020,7 @@ QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, con
     }
 
     QString err;
-    const int id = service->record().start(format, backend, endpoint, topic, &err, sourceId);
+    const int id = recorders->start(format, backend, endpoint, topic, &err, sourceId);
     if (id < 0)
     {
         QMessageBox::warning(nullptr, QStringLiteral("录制启动失败"), err);
@@ -1032,6 +1033,7 @@ QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, con
 // 数据旁路入口——source/dataset 侧解析出字节后经此送入 sink。
 QVariant executeRecordWrite(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
+    auto *recorders = accessor.get(rec::kRecordersService);
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
@@ -1043,8 +1045,8 @@ QVariant executeRecordWrite(const instantiation::ServicesAccessor &accessor, con
     else if (args.contains(QStringLiteral("bytes")))
         payload = args.value(QStringLiteral("bytes")).toByteArray();
     QString err;
-    const bool ok = args.contains(QStringLiteral("timeNs")) ? service->record().writeMessage(id, payload, timeNs, &err)
-                                                            : service->record().writeBytes(id, payload, &err);
+    const bool ok = args.contains(QStringLiteral("timeNs")) ? recorders->writeMessage(id, payload, timeNs, &err)
+                                                            : recorders->writeBytes(id, payload, &err);
     if (!ok && !err.isEmpty())
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), err}};
     return ok;
@@ -1053,22 +1055,23 @@ QVariant executeRecordWrite(const instantiation::ServicesAccessor &accessor, con
 // data.record.stop：停止一路录制。args: id（缺省停全部）。
 QVariant executeRecordStop(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
+    auto *recorders = accessor.get(rec::kRecordersService);
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
     if (!args.contains(QStringLiteral("id")))
     {
-        service->record().stopAll();
+        recorders->stopAll();
         return true;
     }
-    return service->record().stop(args.value(QStringLiteral("id"), -1).toInt());
+    return recorders->stop(args.value(QStringLiteral("id"), -1).toInt());
 }
 
 // data.record.list：录制路快照（老面板 updateLiveStatus 的录制段显示源）。
 QVariant executeRecordList(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
-    return service ? service->record().list() : QVariantList{};
+    return service ? accessor.get(rec::kRecordersService)->list() : QVariantList{};
 }
 
 // data.channel.activate：激活通道——对位老面板"画到当前画布"。新架构没有独立
@@ -1144,7 +1147,7 @@ QVariant executeSourceList(const instantiation::ServicesAccessor &accessor, cons
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QVariantList{};
-    const auto liveStats = service->live().stats();
+    const auto liveStats = service->orchestrator().stats();
     QHash<int, QVariantMap> liveById;
     for (const QVariant &v : liveStats)
     {
@@ -1556,7 +1559,7 @@ QVariant executeReconnect(const instantiation::ServicesAccessor &accessor, const
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    const auto *conn = service->live().connection(sourceId);
+    const auto *conn = service->orchestrator().connection(sourceId);
     if (!conn)
         return false;
     QVariantMap args2 = args;
@@ -1566,7 +1569,7 @@ QVariant executeReconnect(const instantiation::ServicesAccessor &accessor, const
     if (colon > 0)
         args2.insert(QStringLiteral("port"), conn->endpoint.mid(colon + 1).toInt());
     args2.insert(QStringLiteral("parser"), conn->parsers);
-    service->live().disconnect(sourceId);
+    service->orchestrator().disconnect(sourceId);
     return executeCommandValue(QStringLiteral("data.live.connect"), args2);
 }
 

@@ -1,10 +1,12 @@
 #include "DataContribution.h"
 
 #include "DataService.h"
+#include "recording/Recorders.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
+#include "platform/instantiation/common/extensions.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
@@ -36,6 +38,20 @@ constexpr const char *kDatasetList = "data.dataset.list";
 using namespace nextpilot::plotscope;
 
 // 存活贡献持有中枢的栈：后构造者持有全局访问器，销毁时回退到上一个存活者。
+// rec::Recorders 服务登记：实现归 ps_recording，登记在数据域装配点（ps_recording
+// 不反向依赖骨架装配面）。对位 VSCode 中领域服务由宿主装配段注册的形态。
+struct RecordersServiceRegistrar
+{
+    RecordersServiceRegistrar() noexcept
+    {
+        instantiation::registerSingleton(
+            rec::kRecordersService,
+            instantiation::SyncDescriptor<rec::Recorders>(
+                [](const instantiation::ServicesAccessor &) { return new rec::Recorders(); }));
+    }
+};
+[[maybe_unused]] const RecordersServiceRegistrar g_recordersServiceRegistered;
+
 QVector<DataService *> &ownerStack()
 {
     static QVector<DataService *> stack;
@@ -86,8 +102,10 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
 
     // 数据中枢：进程级实例，工作台销毁时由本贡献释放。
+    // 录制路的**实现与所有权归 ps_recording 模块**（Recorders.h/.cpp 不依赖骨架装配），
+    // DI 登记由数据域装配点完成；dataload 只是引用——编排器经引用做字节旁路。
     m_registered = true;
-    m_serviceOwner = std::make_unique<DataService>();
+    m_serviceOwner = std::make_unique<DataService>(accessor.get(rec::kRecordersService));
     ownerStack().append(m_serviceOwner.get());
     setDataService(m_serviceOwner.get());
 

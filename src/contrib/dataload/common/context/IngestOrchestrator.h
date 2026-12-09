@@ -6,13 +6,20 @@
 #include "base/common/errors.h"
 
 #include <QByteArray>
+#include <QHash>
+#include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 namespace nextpilot::plotscope::dataset {
 class DatasetRegistry;
 class SourceRegistry;
 } // namespace nextpilot::plotscope::dataset
+
+namespace nextpilot::plotscope::rec {
+class Recorders; // 前向声明：录制旁路（dataload 只是引用，所有权归 ps_recording）
+}
 
 namespace nextpilot::plotscope::context {
 
@@ -98,12 +105,33 @@ struct ParseCacheCounters
 ParseCacheCounters &parseCacheCounters();
 void resetParseCacheCounters();
 
-class IngestOrchestrator
+// 源连接信息：一条**激活态**数据源（UDP/TCP/串口）的运行快照。
+// live 与 file 没有本质区别——都是"源 + 解析绑定 + 数据集"，差别只在字节驱动
+// （同步读 vs readyRead 推送），都由本编排器统一承载，不再有独立的 Live 概念。
+struct SourceConnectionInfo
 {
+    int sourceId = -1;
+    QString name;
+    QString endpoint;
+    QStringList parsers;
+    bool paused = false;
+    qint64 packets = 0;
+    qint64 bytes = 0;
+    qint64 dropped = 0;
+    QString error;
+};
+
+class IngestOrchestrator final : public QObject
+{
+    Q_OBJECT
 public:
     using Options = IngestOptions;
 
-    IngestOrchestrator(DatasetRegistry &repo, SourceRegistry &sources, IngestPipeline &pipeline);
+    // recorders：录制旁路（字节扇出到录制路），可空（独立测试/headless 无录制）。
+    // 所有权归 ps_recording（DI 单例），本编排器只引用。
+    IngestOrchestrator(DatasetRegistry &repo, SourceRegistry &sources, IngestPipeline &pipeline,
+                       rec::Recorders *recorders = nullptr, QObject *parent = nullptr);
+    ~IngestOrchestrator() override;
 
     // 打开一个文件源，按 parserIds 绑定解析器，读完全部字节。
     //
@@ -125,6 +153,34 @@ public:
     // 上一次 open 使用的源 id。
     int sourceId() const { return m_sourceId; }
 
+    // ---- 激活态源（流式字节驱动）：与 openFile/openSource 同一条 sources+pipeline 编排 ----
+
+    // 连接一个 UDP 端点。parserIds 为空时按 formatHint 嗅探/选默认解析器。
+    // 返回 sourceId（>=0 成功），失败返回 -1 并填 err。
+    int connectUdp(const QString &host, quint16 port, const QStringList &parserIds, const QString &formatHint,
+                   QString *err);
+
+    // 连接 TCP 端点。host 为空或 0.0.0.0 = 监听模式（等对方连入）；否则主动连。
+    // 与 UDP 同一出口：字节进 pipeline 扇出。templatePath 读成 parser options JSON。
+    int connectTcp(const QString &host, quint16 port, const QStringList &parserIds, const QString &templatePath,
+                   QString *err, QString *modeOut = nullptr);
+
+    // 连接串口（Linux/Unix termios + QSocketNotifier）。baud 为整数波特率。
+    // 非 Unix 平台返回 -1 并填"不支持"。
+    int connectSerial(const QString &device, int baud, const QStringList &parserIds, const QString &templatePath,
+                      QString *err);
+
+    // 暂停/恢复接收（底层 socket 不关闭，只停 feed）。
+    bool pause(int sourceId, bool paused);
+    // 断开并移除连接（数据源与数据集按 removeSource 语义清理）。
+    bool disconnect(int sourceId);
+
+    // data.live.stats：连接快照。
+    QVariantList stats() const;
+
+    // 按 sourceId 取连接（只读）。
+    const SourceConnectionInfo *connection(int sourceId) const;
+
 private:
     // 打开 + 绑定 + 读取 + 收尾的共同实现。
     Result<int> ingest(IByteSource &source, const QStringList &parserIds, const QString &topicFilter,
@@ -133,8 +189,14 @@ private:
     DatasetRegistry &m_repo;
     SourceRegistry &m_sources;
     IngestPipeline &m_pipeline;
+    rec::Recorders *m_recorders = nullptr; // 录制旁路：字节扇出，可空
     int m_sourceId = -1;
     QVector<int> m_datasetIds;
+
+    // 激活态连接：QHash 值需可拷贝（隐式共享 detach），故存裸指针；
+    // 所有权归本编排器，disconnect/析构时清理。
+    struct Connection;
+    QHash<int, Connection *> m_connections;
 };
 
 } // namespace nextpilot::plotscope::context

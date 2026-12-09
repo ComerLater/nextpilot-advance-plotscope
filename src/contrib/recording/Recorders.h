@@ -15,6 +15,7 @@
 // 生命周期归 DataService（进程级），装卸 contribution 不影响进行中的录制。
 
 #include "Recorder.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
 #include <QString>
@@ -38,8 +39,9 @@ struct RecorderInfo
     bool open = false; // 录制器是否仍打开
 };
 
-// 录制录制路管理器：进程级单例形态，由 DataService 持有。
-// 命令面 data.record.start/stop/list/write 经此消费。
+// 录制录制路管理器：**所有权归 ps_recording 模块**（经 DI 注册 rec::kRecordersService，
+// 对位 VSCode contrib 持有自己的领域服务），dataload 只是引用——命令面
+// data.record.start/stop/list/write 经 accessor.get(kRecordersService) 消费。
 class Recorders final
 {
 public:
@@ -79,5 +81,8 @@ private:
     QHash<int, Entry *> m_entries;
     int m_nextId = 1;
 };
+
+// 对位 VSCode `createDecorator<Recorders>('recorders')`：领域模块自有服务。
+inline constexpr instantiation::ServiceIdentifier<Recorders> kRecordersService{"recorders"};
 
 } // namespace nextpilot::plotscope::rec

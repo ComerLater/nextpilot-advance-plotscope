@@ -25,6 +25,9 @@
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
+#include "recording/Recorders.h"
+#include "recording/RecordingBackend.h"
+#include "recording/RecordingFormat.h"
 
 #include <QApplication>
 #include <QDir>
@@ -761,6 +764,8 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataContribution.cpp）。
+    collection->set(rec::kRecordersService, new rec::Recorders());
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
 
@@ -821,12 +826,15 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
 
 TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合）")
 {
+    rec::Recorders recorders; // 内置格式/后端随构造安装（ps_recording 模块能力）
     using namespace nextpilot::plotscope;
     workbench::ViewProviderService providers;
     StubEditorService editors;
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataContribution.cpp）。
+    collection->set(rec::kRecordersService, new rec::Recorders());
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
 
@@ -1049,6 +1057,7 @@ TEST_CASE("dataset: data.exportSnapshot xlsx 真落盘（迁移核对补测）")
 
 TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
 {
+    rec::Recorders recorders; // 录制路归 ps_recording：本地实例直测模块能力
     using namespace nextpilot::plotscope;
     auto *service = new data::DataService();
     data::setDataService(service);
@@ -1057,16 +1066,16 @@ TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
     const QString path = QDir::tempPath() + QStringLiteral("/ps_rec_scope_test.raw");
     QFile::remove(path);
     int id =
-        service->record().start(QStringLiteral("raw"), QStringLiteral("file"), path, QStringLiteral("/data"), &err, 42);
+        recorders.start(QStringLiteral("raw"), QStringLiteral("file"), path, QStringLiteral("/data"), &err, 42);
     REQUIRE(id >= 0);
-    const auto rows = service->record().list();
+    const auto rows = recorders.list();
     REQUIRE(rows.size() == 1);
     CHECK(rows.first().toMap().value(QStringLiteral("sourceId")).toInt() == 42);
     // 旁路只喂匹配源：源 7 不应写入（bytes 保持 0）；源 42 写入后 bytes > 0。
-    CHECK(service->record().writeForSource(7, QByteArray("no"), 0) == 0);
-    CHECK(service->record().writeForSource(42, QByteArray("yes"), 0) == 1);
-    CHECK(service->record().info(id)->bytes > 0);
-    service->record().stop(id);
+    CHECK(recorders.writeForSource(7, QByteArray("no"), 0) == 0);
+    CHECK(recorders.writeForSource(42, QByteArray("yes"), 0) == 1);
+    CHECK(recorders.info(id)->bytes > 0);
+    recorders.stop(id);
     QFile::remove(path);
     data::setDataService(nullptr);
     delete service;
@@ -1267,22 +1276,22 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
 
     // TCP 监听模式：建源成功，mode=listen，连接存在。
     QString err, mode;
-    const int sid = service->live().connectTcp(QStringLiteral("0.0.0.0"), 0, QStringList{QStringLiteral("csv")},
+    const int sid = service->orchestrator().connectTcp(QStringLiteral("0.0.0.0"), 0, QStringList{QStringLiteral("csv")},
                                                QString(), &err, &mode);
     // 端口 0 被显式拒绝（与老 connectTcp 口径一致：端口必须有效）。
     CHECK(sid < 0);
     CHECK_FALSE(err.isEmpty());
 
-    const int sid2 = service->live().connectTcp(QStringLiteral("0.0.0.0"), 45678, QStringList{QStringLiteral("csv")},
+    const int sid2 = service->orchestrator().connectTcp(QStringLiteral("0.0.0.0"), 45678, QStringList{QStringLiteral("csv")},
                                                 QString(), &err, &mode);
     CHECK(sid2 >= 0);
     CHECK(mode == QStringLiteral("listen"));
-    CHECK(service->live().connection(sid2) != nullptr);
+    CHECK(service->orchestrator().connection(sid2) != nullptr);
     CHECK(service->sources().get(sid2) != nullptr);
-    CHECK(service->live().disconnect(sid2));
+    CHECK(service->orchestrator().disconnect(sid2));
 
     // 串口：非法波特率拒绝（不依赖真实设备）。
-    const int sid3 = service->live().connectSerial(QStringLiteral("/dev/null"), 12345,
+    const int sid3 = service->orchestrator().connectSerial(QStringLiteral("/dev/null"), 12345,
                                                    QStringList{QStringLiteral("csv")}, QString(), &err);
     CHECK(sid3 < 0);
     CHECK_FALSE(err.isEmpty());

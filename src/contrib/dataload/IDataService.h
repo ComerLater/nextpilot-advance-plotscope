@@ -2,7 +2,7 @@
 
 // 数据领域服务契约：对位 VSCode `registerSingleton(IDataService, ...)` +
 // `accessor.get(IDataService)`。DataService 是 data 模块的领域聚合根，聚合
-// datasets/sources/pipeline/orchestrator/derived/live/record 七个相互协作的子系统；
+// datasets/sources/pipeline/orchestrator/derived 五个相互协作的子系统；
 // 由 DI 容器持有生命周期，模块内各方从 ServicesAccessor 取用。
 //
 // 为什么聚合而非拆成七个服务：这七个子系统生命周期一致、相互依赖（pipeline 依赖
@@ -16,8 +16,6 @@
 #include "DerivedSeriesStore.h"
 #include "IngestPipeline.h"
 #include "IngestOrchestrator.h"
-#include "LiveConnections.h"
-#include "recording/Recorders.h"
 
 namespace nextpilot::plotscope::data {
 
@@ -32,8 +30,6 @@ public:
     virtual context::IngestPipeline &pipeline() = 0;
     virtual context::IngestOrchestrator &orchestrator() = 0;
     virtual context::DerivedSeriesStore &derived() = 0;
-    virtual dataset::LiveConnections &live() = 0;
-    virtual rec::Recorders &record() = 0;
 };
 
 constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<IDataService> kDataServiceId{"data.service"};
