@@ -454,18 +454,18 @@ endif()
 # M2.8：RegistryNode/RegistryTree 机制验收（上树/摘树/kind 查找/信号/树隔离）
 # + diag.registries 意图验收（真实执行路径：App 装配 + dispatchViewAction）。
 
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_registry_node）
-add_executable(ps_test_registry_node test_registry_node.cpp)
-target_include_directories(ps_test_registry_node PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
-target_link_libraries(ps_test_registry_node PRIVATE ps_test_main
+if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_dataset_tables）
+add_executable(ps_test_dataset_tables test_dataset_tables.cpp)
+target_include_directories(ps_test_dataset_tables PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
+target_link_libraries(ps_test_dataset_tables PRIVATE ps_test_main
     ps_contrib_dataload ps_contrib_plot ps_contrib_scripting ps_contrib_protocol ps_contrib_report
     ps_toolbox_common ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     # 测试已改造为"不依赖 App/AppContext"，但链接面残留 ps_app/ps_host/ps_recording
     # 三个已删除的旧架构库（全量模式才编本测试，此前未暴露）。去掉它们；
     # ps_contrib_scripting 的 ScriptCliContribution 引用 initHeadlessServices，补 ps_headless_services。
     ps_actions ps_contributions ps_views ps_headless_services ps_context Qt6::Core)
-set_target_properties(ps_test_registry_node PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(ps_test_registry_node TEST_PREFIX "ps_registry_node.")
+set_target_properties(ps_test_dataset_tables PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_dataset_tables TEST_PREFIX "ps_dataset_tables.")
 
 # 状态视图 golden 验收（对齐 PJ4 StateColors/StateSeriesAdapter/StateTransitionsView）。
 
@@ -485,7 +485,7 @@ endif()
 # 纯逻辑测试：只依赖 ps_protocol + Qt Core，headless。
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_protocol）
 add_executable(ps_test_protocol test_protocol.cpp)
-# ps_host/ps_recording 已删除的旧架构库，测试已不依赖（同 registry_node 清理），去掉。
+# ps_host/ps_recording 已删除的旧架构库，测试已不依赖（同 dataset_tables 清理），去掉。
 target_link_libraries(ps_test_protocol PRIVATE ps_test_main
     ps_protocol ps_toolbox_common ps_context Qt6::Core)
 target_compile_definitions(ps_test_protocol PRIVATE

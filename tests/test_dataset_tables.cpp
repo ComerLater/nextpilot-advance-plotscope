@@ -19,7 +19,7 @@
 using nextpilot::plotscope::dataset::Dataset;
 using nextpilot::plotscope::dataset::DatasetTable;
 
-TEST_CASE("test registry node")
+TEST_CASE("dataset tables domain capabilities")
 {
     static char _arg0[] = "test";
     static char *_argv[] = {_arg0};
@@ -78,5 +78,5 @@ TEST_CASE("test registry node")
         CHECK(datasets.get(dAfter) != nullptr);
     }
 
-    std::printf("OK ps_test_registry_node\n");
+    std::printf("OK ps_test_dataset_tables\n");
 }
