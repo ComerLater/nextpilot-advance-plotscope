@@ -4,7 +4,6 @@
 #include "recording/Recorders.h"
 #include "ErrorCodes.h"
 
-#include "SourceTable.h"
 #include "DatasetTable.h"
 #include "IngestPipeline.h"
 #include "ParserProviders.h"
@@ -54,10 +53,111 @@ QString cachePathFor(const QString &origin, const QString &parserId)
 }
 } // namespace
 
-IngestOrchestrator::IngestOrchestrator(DatasetTable &repo, SourceTable &sources, IngestPipeline &pipeline,
-                                       rec::Recorders *recorders, QObject *parent)
-    : QObject(parent), m_repo(repo), m_sources(sources), m_pipeline(pipeline), m_recorders(recorders)
+IngestOrchestrator::IngestOrchestrator(DatasetTable &repo, IngestPipeline &pipeline, rec::Recorders *recorders,
+                                       QObject *parent)
+    : QObject(parent), m_repo(repo), m_pipeline(pipeline), m_recorders(recorders)
 {
+}
+
+// ---- source 运行时数据：内联 map 的普通读写（旧独立 source 契约已删除）----
+
+int IngestOrchestrator::addSource(dataset::DataSourceInfo info)
+{
+    const int id = m_nextSourceId++;
+    info.id = id;
+    m_sources.insert(id, info);
+    Q_EMIT sourceAdded(id);
+    return id;
+}
+
+bool IngestOrchestrator::addSourceDataset(int id, int datasetId)
+{
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
+        return false;
+    if (!it.value().datasetIds.contains(datasetId))
+        it.value().datasetIds.append(datasetId);
+    Q_EMIT sourceChanged(id);
+    return true;
+}
+
+void IngestOrchestrator::bindSourceParser(int id, const dataset::ParserBinding &binding)
+{
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
+        return;
+    auto &list = it.value().parsers;
+    for (dataset::ParserBinding &b : list)
+        if (b.parserId == binding.parserId)
+        {
+            b = binding;
+            Q_EMIT sourceChanged(id);
+            return;
+        }
+    list.append(binding);
+    Q_EMIT sourceChanged(id);
+}
+
+int IngestOrchestrator::sourceCount() const { return m_sources.count(); }
+
+QVector<int> IngestOrchestrator::sourceIds() const { return m_sources.keys().toVector(); }
+
+const dataset::DataSourceInfo *IngestOrchestrator::sourceInfo(int id) const
+{
+    auto it = m_sources.constFind(id);
+    return it == m_sources.constEnd() ? nullptr : &it.value();
+}
+
+int IngestOrchestrator::sourceOfDataset(int datasetId) const
+{
+    if (datasetId < 0)
+        return -1;
+    for (auto it = m_sources.constBegin(); it != m_sources.constEnd(); ++it)
+        if (it.value().datasetIds.contains(datasetId))
+            return it.key();
+    return -1;
+}
+
+bool IngestOrchestrator::removeSource(int id, QVector<int> *datasetIds)
+{
+    auto it = m_sources.constFind(id);
+    if (it == m_sources.constEnd())
+        return false;
+    if (datasetIds)
+        *datasetIds = it.value().datasetIds;
+    m_sources.remove(id);
+    Q_EMIT sourceRemoved(id);
+    return true;
+}
+
+bool IngestOrchestrator::setSourceState(int id, dataset::SourceState state, const QString &error)
+{
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
+        return false;
+    it.value().state = state;
+    it.value().error = error;
+    Q_EMIT sourceChanged(id);
+    return true;
+}
+
+bool IngestOrchestrator::updateSource(int id, const dataset::DataSourceInfo &info)
+{
+    auto it = m_sources.find(id);
+    if (it == m_sources.end())
+        return false;
+    dataset::DataSourceInfo updated = info;
+    updated.id = id;
+    it.value() = updated;
+    Q_EMIT sourceChanged(id);
+    return true;
+}
+
+void IngestOrchestrator::clearSources()
+{
+    const auto all = m_sources.keys();
+    for (int id : all)
+        removeSource(id);
 }
 
 IngestOrchestrator::~IngestOrchestrator()
@@ -158,7 +258,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         info.parsers << b;
     }
 
-    const int sourceId = m_sources.add(info);
+    const int sourceId = addSource(info);
     if (sourceId < 0)
         return fail(err::Io, QStringLiteral("数据源登记失败"));
     m_sourceId = sourceId;
@@ -180,7 +280,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
             if (existing != kInvalidDataset)
             {
                 m_datasetIds << existing;
-                m_sources.addDataset(sourceId, existing);
+                addSourceDataset(sourceId, existing);
                 ++g_cacheCounters.hits;
                 continue; // 整路复用，不缓存、不解析、不读字节
             }
@@ -208,7 +308,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
                     }()
                                                                              : m_repo.add(std::move(*cached));
                 m_datasetIds << dsId;
-                m_sources.addDataset(sourceId, dsId);
+                addSourceDataset(sourceId, dsId);
                 fromCache = true;
                 ++g_cacheCounters.hits;
             }
@@ -232,12 +332,12 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         const Result<int> bound = m_pipeline.bindParser(sourceId, b, preferred);
         if (!bound)
         {
-            m_sources.remove(sourceId);
+            removeSource(sourceId);
             return fail(bound.error().code, QStringLiteral("绑定解析器 %1 失败: %2").arg(pid, bound.error().message));
         }
         m_datasetIds << bound.value();
         parsedIds << bound.value();
-        m_sources.addDataset(sourceId, bound.value());
+        addSourceDataset(sourceId, bound.value());
 
         // 表名改写（宿主策略）：解析器只认字节，给不出"这张表叫什么"。
         // 单表格式由宿主命名，这里声明，管道落库时套用。
@@ -248,27 +348,27 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
     // 全部命中缓存：不必读字节。
     if (toParse.isEmpty())
     {
-        m_sources.setState(sourceId, SourceState::Closed);
+        setSourceState(sourceId, SourceState::Closed);
         // 字节态回写：缓存命中视作整份已读（数据源信息要显示"已读/总量"，
         // 早前 bytesRead 从不赋值，对话框里永远是 0）。
-        if (const DataSourceInfo *cur = m_sources.get(sourceId))
+        if (const DataSourceInfo *cur = sourceInfo(sourceId))
         {
             const QFileInfo fi(origin);
             DataSourceInfo copy = *cur;
             copy.bytesRead = fi.size();
             copy.bytesTotal = fi.size();
-            m_sources.update(sourceId, copy);
+            updateSource(sourceId, copy);
         }
         if (m_datasetIds.isEmpty())
         {
-            m_sources.remove(sourceId);
+            removeSource(sourceId);
             return fail(err::Data, QStringLiteral("没有解析出任何数据: %1").arg(origin));
         }
         return m_datasetIds.first();
     }
 
     // --- 4) 读字节 -> 喂给所有活跃通道（扇出）---
-    m_sources.setState(sourceId, SourceState::Streaming);
+    setSourceState(sourceId, SourceState::Streaming);
     QByteArray buffer;
     qint64 totalRead = 0;
     while (true)
@@ -276,8 +376,8 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         const qint64 n = source.readChunk(buffer, 256 * 1024);
         if (n < 0)
         {
-            m_sources.setState(sourceId, SourceState::Error, QStringLiteral("读取失败"));
-            m_sources.remove(sourceId);
+            setSourceState(sourceId, SourceState::Error, QStringLiteral("读取失败"));
+            removeSource(sourceId);
             return fail(err::Io, QStringLiteral("读取失败: %1").arg(origin));
         }
         if (n == 0)
@@ -286,7 +386,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         totalRead += n;
         m_pipeline.feed(sourceId, reinterpret_cast<const uint8_t *>(buffer.constData()), n);
 
-        if (m_sources.setState(sourceId, SourceState::Streaming))
+        if (setSourceState(sourceId, SourceState::Streaming))
         {
             // 进度不回写（高频路径不做额外工作），但保留 bytesRead 语义。
         }
@@ -306,19 +406,19 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
     m_pipeline.finish(sourceId);
 
     // --- 6) 登记状态 ---
-    m_sources.setState(sourceId, SourceState::Closed);
+    setSourceState(sourceId, SourceState::Closed);
     // 字节态回写：文件源读完一次落定，成本可忽略；流式的高频路径仍然不回写。
-    if (const DataSourceInfo *cur = m_sources.get(sourceId))
+    if (const DataSourceInfo *cur = sourceInfo(sourceId))
     {
         const QFileInfo fi(origin);
         DataSourceInfo copy = *cur;
         copy.bytesRead = totalRead;
         copy.bytesTotal = fi.exists() ? fi.size() : totalRead;
-        m_sources.update(sourceId, copy);
+        updateSource(sourceId, copy);
     }
     if (m_datasetIds.isEmpty())
     {
-        m_sources.remove(sourceId);
+        removeSource(sourceId);
         return fail(err::Data, QStringLiteral("没有解析出任何数据: %1").arg(origin));
     }
 
@@ -484,7 +584,6 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
         return -1;
     }
 
-    auto &sources = m_sources;
     auto &pipeline = m_pipeline;
 
     // 建源：kind=Stream，state=Opening（收到第一个数据报转 Streaming）。
@@ -502,7 +601,7 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
         b.active = true;
         info.parsers << b;
     }
-    const int sourceId = sources.add(info);
+    const int sourceId = addSource(info);
     if (sourceId < 0)
     {
         if (err)
@@ -520,12 +619,12 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
         const auto bound = pipeline.bindParser(sourceId, b);
         if (!bound)
         {
-            sources.remove(sourceId);
+            removeSource(sourceId);
             if (err)
                 *err = bound.error().message;
             return -1;
         }
-        sources.addDataset(sourceId, bound.value());
+        addSourceDataset(sourceId, bound.value());
         datasetIds << bound.value();
     }
 
@@ -541,7 +640,7 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
     auto *socket = new QUdpSocket(this);
     if (!socket->bind(addr, port))
     {
-        sources.remove(sourceId);
+        removeSource(sourceId);
         socket->deleteLater();
         if (err)
             *err = socket->errorString();
@@ -552,7 +651,7 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
     // readyRead：读一个数据报 → 先送 sink 录制旁路 → 再喂该源所有解析器（扇出）。
     // 顺序铁律：录制拿的是**原始字节**（保真、可回放），必须在解析前抄送；
     // 录制失败不阻断解析——sink 是旁路，不是主链路的闸门。
-    QObject::connect(socket, &QUdpSocket::readyRead, this, [this, link, &sources, &pipeline]() {
+    QObject::connect(socket, &QUdpSocket::readyRead, this, [this, link, &pipeline]() {
         if (link->info.paused)
             return;
         while (link->socket->hasPendingDatagrams())
@@ -579,7 +678,7 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
         }
         // 首个数据报后由 Opening 转 Streaming。
         if (link->info.packets > 0)
-            sources.setState(link->info.sourceId, SourceState::Streaming);
+            setSourceState(link->info.sourceId, SourceState::Streaming);
     });
 
     m_connections.insert(sourceId, link);
@@ -610,7 +709,6 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
         return -1;
     }
 
-    auto &sources = m_sources;
     auto &pipeline = m_pipeline;
     const bool listen = host.isEmpty() || host == QLatin1String("0.0.0.0");
     const QString url = QStringLiteral("tcp://%1:%2").arg(host).arg(port);
@@ -629,7 +727,7 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
         b.options = parserOptions;
         info.parsers << b;
     }
-    const int sourceId = sources.add(info);
+    const int sourceId = addSource(info);
     if (sourceId < 0)
     {
         if (err)
@@ -645,12 +743,12 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
         const auto bound = pipeline.bindParser(sourceId, b);
         if (!bound)
         {
-            sources.remove(sourceId);
+            removeSource(sourceId);
             if (err)
                 *err = bound.error().message;
             return -1;
         }
-        sources.addDataset(sourceId, bound.value());
+        addSourceDataset(sourceId, bound.value());
     }
 
     auto *link = new Connection();
@@ -668,21 +766,21 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
             if (err)
                 *err = server->errorString();
             delete server;
-            sources.remove(sourceId);
+            removeSource(sourceId);
             delete link;
             return -1;
         }
         link->tcpServer = server;
-        QObject::connect(server, &QTcpServer::newConnection, this, [this, link, server, &sources, &pipeline]() {
+        QObject::connect(server, &QTcpServer::newConnection, this, [this, link, server, &pipeline]() {
             while (server->hasPendingConnections())
             {
                 QTcpSocket *conn = server->nextPendingConnection();
-                QObject::connect(conn, &QTcpSocket::readyRead, conn, [this, link, conn, &sources, &pipeline]() {
+                QObject::connect(conn, &QTcpSocket::readyRead, conn, [this, link, conn, &pipeline]() {
                     if (link->info.paused)
                         return;
                     dispatchBytes(link->info, m_recorders, pipeline, conn->readAll());
                     if (link->info.packets > 0)
-                        sources.setState(link->info.sourceId, SourceState::Streaming);
+                        setSourceState(link->info.sourceId, SourceState::Streaming);
                 });
             }
         });
@@ -690,12 +788,12 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
     else
     {
         auto *sock = new QTcpSocket(this);
-        QObject::connect(sock, &QTcpSocket::readyRead, sock, [this, link, sock, &sources, &pipeline]() {
+        QObject::connect(sock, &QTcpSocket::readyRead, sock, [this, link, sock, &pipeline]() {
             if (link->info.paused)
                 return;
             dispatchBytes(link->info, m_recorders, pipeline, sock->readAll());
             if (link->info.packets > 0)
-                sources.setState(link->info.sourceId, SourceState::Streaming);
+                setSourceState(link->info.sourceId, SourceState::Streaming);
         });
         sock->connectToHost(host, port);
         link->tcpSocket = sock;
@@ -754,7 +852,9 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
             *err = QStringLiteral("打开串口失败: %1").arg(device);
         return -1;
     }
-    struct termios tio{};
+    struct termios tio
+    {
+    };
     if (::tcgetattr(fd, &tio) == 0)
     {
         ::cfmakeraw(&tio);
@@ -766,7 +866,6 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
         ::tcsetattr(fd, TCSANOW, &tio);
     }
 
-    auto &sources = m_sources;
     auto &pipeline = m_pipeline;
     const QString url = QStringLiteral("serial://%1:%2").arg(device).arg(baud);
     DataSourceInfo info;
@@ -783,7 +882,7 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
         b.options = parserOptions;
         info.parsers << b;
     }
-    const int sourceId = sources.add(info);
+    const int sourceId = addSource(info);
     if (sourceId < 0)
     {
         ::close(fd);
@@ -801,12 +900,12 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
         if (!bound)
         {
             ::close(fd);
-            sources.remove(sourceId);
+            removeSource(sourceId);
             if (err)
                 *err = bound.error().message;
             return -1;
         }
-        sources.addDataset(sourceId, bound.value());
+        addSourceDataset(sourceId, bound.value());
     }
 
     auto *link = new Connection();
@@ -817,7 +916,7 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
     link->fd = fd;
     auto *notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
     link->notifier = notifier;
-    QObject::connect(notifier, &QSocketNotifier::activated, this, [this, link, fd, &sources, &pipeline]() {
+    QObject::connect(notifier, &QSocketNotifier::activated, this, [this, link, fd, &pipeline]() {
         if (link->info.paused)
             return;
         char buf[8192];
@@ -829,7 +928,7 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
             dispatchBytes(link->info, m_recorders, pipeline, QByteArray(buf, static_cast<int>(n)));
         }
         if (link->info.packets > 0)
-            sources.setState(link->info.sourceId, SourceState::Streaming);
+            setSourceState(link->info.sourceId, SourceState::Streaming);
     });
     m_connections.insert(sourceId, link);
     return sourceId;
@@ -842,7 +941,7 @@ bool IngestOrchestrator::pause(int sourceId, bool paused)
     if (it == m_connections.end())
         return false;
     (*it)->info.paused = paused;
-    m_sources.setState(sourceId, paused ? SourceState::Paused : SourceState::Streaming);
+    setSourceState(sourceId, paused ? SourceState::Paused : SourceState::Streaming);
     return true;
 }
 
@@ -873,7 +972,7 @@ bool IngestOrchestrator::disconnect(int sourceId)
 #endif
     for (const QString &pid : conn->info.parsers)
         m_pipeline.unbindParser(sourceId, pid);
-    m_sources.remove(sourceId);
+    removeSource(sourceId);
     delete conn;
     return true;
 }

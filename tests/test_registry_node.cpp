@@ -1,13 +1,13 @@
 // 业务表领域能力验收（注册树与通用容器机制退役后口径，不依赖产品入口 App/AppContext）：
-//   - 三张运行态表是纯 QObject + 自有 Qt 容器，由 DataService 独占持有；
+//   - 数据集表是纯 QObject + 自有 Qt 容器，由 DataService 独占持有；
 //   - 旧机制曾让它们继承 RegistryNode 挂到进程级 registryTree()（构造即上树、
 //     全局可查）——已退役，模块之间改由 IDataService 契约显式传递，不再互相认识；
+//   - source 运行时状态已内联进 IngestOrchestrator，不再有独立容器类；
 //   - 领域能力不变：CRUD / 稳定 id / 强类型 get() / 带 key 的增删信号。
 
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "DataSource.h"
-#include "SourceTable.h"
 
 #include <QCoreApplication>
 #include <QVariant>
@@ -18,8 +18,6 @@
 
 using nextpilot::plotscope::dataset::Dataset;
 using nextpilot::plotscope::dataset::DatasetTable;
-using nextpilot::plotscope::dataset::DataSourceInfo;
-using nextpilot::plotscope::dataset::SourceTable;
 
 TEST_CASE("test registry node")
 {
@@ -31,7 +29,6 @@ TEST_CASE("test registry node")
     // 真实业务表：纯 QObject + 自有表，不再有"门牌上树"。
     {
         DatasetTable datasets;
-        SourceTable sources;
 
         // --- DatasetTable：add / 游标 / addWithStableId 先到者为准 / remove ---
         CHECK(datasets.count() == 0);
@@ -55,12 +52,6 @@ TEST_CASE("test registry node")
         CHECK(ds != nullptr);
         CHECK(ds->name() == QStringLiteral("ds-a"));
         CHECK(datasets.get(9999) == nullptr);
-
-        // --- SourceTable：int id 空间，强类型 get() 取 ---
-        CHECK(sources.count() == 0);
-        const int s1 = sources.add(DataSourceInfo{});
-        CHECK(sources.count() == 1);
-        CHECK(sources.get(s1) != nullptr);
 
         // --- onDidChange 信号带 id：增删各自发一条（对位 VSCode model 事件）---
         int added = 0, removed = 0;

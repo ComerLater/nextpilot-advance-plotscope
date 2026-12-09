@@ -10,7 +10,6 @@
 
 #include "DataService.h"
 #include "DatasetTable.h"
-#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 
 #include <QString>
@@ -24,12 +23,12 @@ TEST_CASE("migration guard: DataService 独占三张运行态表，全局注册�
     // 不再有全局树入口。这里守"服务确实持有三张独立表、彼此不串味"。
     data::DataService service;
     const auto dsId = service.datasets().add(dataset::Dataset::create(QStringLiteral("g"), QStringLiteral("mem")));
-    const int srcId = service.sources().add(dataset::DataSourceInfo{});
+    const int srcId = service.orchestrator().addSource(dataset::DataSourceInfo{});
     service.derived().registerSeries(data::DerivedSeries{});
 
     CHECK(service.datasets().get(dsId) != nullptr);
-    CHECK(service.sources().count() == 1);
-    CHECK(service.sources().get(srcId) != nullptr);
+    CHECK(service.orchestrator().sourceCount() == 1);
+    CHECK(service.orchestrator().sourceInfo(srcId) != nullptr);
     CHECK(service.derived().count() == 1);
     // 三张表各自独立：数据集表里查不到源 id（不同 key 空间，互不串味）。
     CHECK(service.datasets().get(static_cast<dataset::DatasetId>(srcId)) == nullptr);

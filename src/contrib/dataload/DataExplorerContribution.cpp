@@ -15,7 +15,6 @@
 #include "recording/RecordingFormat.h"
 #include "XlsxWriter.h"
 #include "Source.h"
-#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
@@ -176,9 +175,9 @@ QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::IDataService *
     QJsonArray arr;
     if (!service)
         return arr;
-    for (int id : service->sources().ids())
+    for (int id : service->orchestrator().sourceIds())
     {
-        const nextpilot::plotscope::dataset::DataSourceInfo *info = service->sources().get(id);
+        const nextpilot::plotscope::dataset::DataSourceInfo *info = service->orchestrator().sourceInfo(id);
         if (!info || info->origin.isEmpty())
             continue;
         QJsonObject item;
@@ -246,7 +245,7 @@ int openDatasetTable(const instantiation::ServicesAccessor &accessor, int id, co
 }
 
 // ---------------------------------------------------------------------------
-// 数据源操作命令：经 serviceFrom(accessor) 取数据领域服务 + SourceTable/DatasetTable 真实现。
+// 数据源操作命令：经 serviceFrom(accessor) 取数据领域服务 + 编排器/DatasetTable 真实现。
 // 对位老 DataManagerPanel 经 IIntentExecutor 下发的数据命令；按 VSCode 契约
 // 统一走 CommandsRegistry 注册，widget 只按 id 调用，不持有任何老架构对象。
 // ---------------------------------------------------------------------------
@@ -259,7 +258,7 @@ QVariant executeRemoveSource(const instantiation::ServicesAccessor &accessor, co
         return false;
     const int id = args.value(QStringLiteral("id"), -1).toInt();
     QVector<int> datasetIds;
-    if (!service->sources().remove(id, &datasetIds))
+    if (!service->orchestrator().removeSource(id, &datasetIds))
         return false;
     // 源移除后其独占数据集一并清理，避免留下无源孤儿数据集。
     for (int dsId : datasetIds)
@@ -273,7 +272,7 @@ QVariant executePauseSource(const instantiation::ServicesAccessor &accessor, con
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    return service->sources().setState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Paused);
+    return service->orchestrator().setSourceState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Paused);
 }
 
 QVariant executeResumeSource(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
@@ -281,7 +280,7 @@ QVariant executeResumeSource(const instantiation::ServicesAccessor &accessor, co
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    return service->sources().setState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Streaming);
+    return service->orchestrator().setSourceState(args.value(QStringLiteral("id"), -1).toInt(), SourceState::Streaming);
 }
 
 // data.source.rename：改显示名（update 发 sourceChanged）。
@@ -291,7 +290,7 @@ QVariant executeRenameSource(const instantiation::ServicesAccessor &accessor, co
     if (!service)
         return false;
     const int id = args.value(QStringLiteral("id"), -1).toInt();
-    const DataSourceInfo *info = service->sources().get(id);
+    const DataSourceInfo *info = service->orchestrator().sourceInfo(id);
     if (!info)
         return false;
     const QString name = args.value(QStringLiteral("name")).toString();
@@ -299,7 +298,7 @@ QVariant executeRenameSource(const instantiation::ServicesAccessor &accessor, co
         return false;
     DataSourceInfo updated = *info;
     updated.name = name;
-    return service->sources().update(id, updated);
+    return service->orchestrator().updateSource(id, updated);
 }
 
 // data.source.info：返回数据源详情，供"数据源信息…"对话框展示。
@@ -308,7 +307,7 @@ QVariant executeSourceInfo(const instantiation::ServicesAccessor &accessor, cons
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QVariantMap();
-    const DataSourceInfo *info = service->sources().get(args.value(QStringLiteral("id"), -1).toInt());
+    const DataSourceInfo *info = service->orchestrator().sourceInfo(args.value(QStringLiteral("id"), -1).toInt());
     if (!info)
         return QVariantMap();
     QVariantMap out;
@@ -347,17 +346,17 @@ QVariant executeTimeAlign(const instantiation::ServicesAccessor &accessor, const
     int srcId = args.value(QStringLiteral("source"), -1).toInt();
     if (srcId < 0)
     {
-        const QVector<int> ids = service->sources().ids();
+        const QVector<int> ids = service->orchestrator().sourceIds();
         if (!ids.isEmpty())
             srcId = ids.first();
     }
-    const DataSourceInfo *srcInfo = service->sources().get(srcId);
+    const DataSourceInfo *srcInfo = service->orchestrator().sourceInfo(srcId);
     if (!srcInfo || srcInfo->datasetIds.isEmpty())
         return failAlign(QStringLiteral("该数据源没有可对齐的数据集"));
 
     // 原始范围（不含出口偏移）：拿叠加后的范围去算会自我累积。
     const auto rangeOf = [service](int sourceId) -> std::optional<std::pair<dataset::TimeNs, dataset::TimeNs>> {
-        const DataSourceInfo *info = service->sources().get(sourceId);
+        const DataSourceInfo *info = service->orchestrator().sourceInfo(sourceId);
         if (!info)
             return std::nullopt;
         std::optional<dataset::TimeNs> lo;
@@ -396,7 +395,7 @@ QVariant executeTimeAlign(const instantiation::ServicesAccessor &accessor, const
         if (baseId < 0)
         {
             // 未指定基准时自动取另一个源，省得用户先切活动源。
-            for (int id : service->sources().ids())
+            for (int id : service->orchestrator().sourceIds())
             {
                 if (id != srcId)
                 {
@@ -656,7 +655,7 @@ QVariant executeReloadSource(const instantiation::ServicesAccessor &accessor, co
     if (!service)
         return false;
     const int id = args.value(QStringLiteral("id"), -1).toInt();
-    const DataSourceInfo *info = service->sources().get(id);
+    const DataSourceInfo *info = service->orchestrator().sourceInfo(id);
     if (!info || info->origin.isEmpty())
         return false;
     QStringList parserIds;
@@ -672,7 +671,7 @@ QVariant executeReloadSource(const instantiation::ServicesAccessor &accessor, co
         return false;
     // 新源成功后移除旧源（连带其旧数据集），避免重复。
     QVector<int> oldDatasets;
-    service->sources().remove(id, &oldDatasets);
+    service->orchestrator().removeSource(id, &oldDatasets);
     for (int dsId : oldDatasets)
         service->datasets().remove(dsId);
     return QVariant(result.value());
@@ -694,7 +693,7 @@ QVariant executeRemoveAllSources(const instantiation::ServicesAccessor &accessor
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return false;
-    service->sources().clear();
+    service->orchestrator().clearSources();
     return true;
 }
 
@@ -1051,9 +1050,9 @@ QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, con
         // 绑定源：录制随连接配置——选具体源则只抄送该源字节，否则录所有源。
         auto *sourceCombo = new QComboBox(&dlg);
         sourceCombo->addItem(QStringLiteral("所有数据源"), -1);
-        for (int sid : service->sources().ids())
+        for (int sid : service->orchestrator().sourceIds())
         {
-            const auto *si = service->sources().get(sid);
+            const auto *si = service->orchestrator().sourceInfo(sid);
             sourceCombo->addItem(si ? QStringLiteral("#%1 %2").arg(sid).arg(si->name) : QString::number(sid), sid);
         }
         const int srcIdx = sourceCombo->findData(sourceId);
@@ -1213,9 +1212,9 @@ QVariant executeSourceList(const instantiation::ServicesAccessor &accessor, cons
         liveById.insert(m.value(QStringLiteral("id")).toInt(), m);
     }
     QVariantList rows;
-    for (int id : service->sources().ids())
+    for (int id : service->orchestrator().sourceIds())
     {
-        const DataSourceInfo *info = service->sources().get(id);
+        const DataSourceInfo *info = service->orchestrator().sourceInfo(id);
         if (!info)
             continue;
         QVariantMap m{{QStringLiteral("id"), id},
@@ -1264,11 +1263,11 @@ QVariant executeConfig(const instantiation::ServicesAccessor &accessor, const QV
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (service)
     {
-        for (int id : service->sources().ids())
+        for (int id : service->orchestrator().sourceIds())
         {
             if (only >= 0 && id != only)
                 continue;
-            const auto *src = service->sources().get(id);
+            const auto *src = service->orchestrator().sourceInfo(id);
             if (!src || src->kind != SourceKind::Stream)
                 continue;
             rows.append(QVariantMap{{QStringLiteral("source"), id},
@@ -1376,8 +1375,8 @@ QString resolveOrigin(const QVariantMap &args, ::nextpilot::plotscope::data::IDa
     int dsId = args.value(QStringLiteral("dataset"), -1).toInt();
     if (dsId < 0 && service->datasets().ids().size() == 1)
         dsId = service->datasets().ids().first();
-    const int srcId = service->sources().sourceOfDataset(dsId);
-    const auto *info = service->sources().get(srcId);
+    const int srcId = service->orchestrator().sourceOfDataset(dsId);
+    const auto *info = service->orchestrator().sourceInfo(srcId);
     return info ? info->origin : QString();
 }
 constexpr const char *kTransformsKey = "data/transforms";
@@ -1659,7 +1658,7 @@ QVariant executeSourceProperties(const instantiation::ServicesAccessor &accessor
 
     if (kind == QStringLiteral("source") || sourceId >= 0)
     {
-        const DataSourceInfo *info = sourceId >= 0 ? service->sources().get(sourceId) : nullptr;
+        const DataSourceInfo *info = sourceId >= 0 ? service->orchestrator().sourceInfo(sourceId) : nullptr;
         schema.insert(QStringLiteral("title"), info ? info->name : QStringLiteral("数据源"));
         obj.insert(QStringLiteral("label"), QStringLiteral("数据源"));
         rows.append(row(QStringLiteral("name"), QStringLiteral("名称"), info ? info->name : QString()));
@@ -1781,8 +1780,8 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
 
     // dataset 级 transform 配方（非破坏视图）：命中 origin+table+column 时记录 descriptorId。
     QString transformId;
-    const int srcId = service->sources().sourceOfDataset(dsId);
-    if (const auto *src = srcId >= 0 ? service->sources().get(srcId) : nullptr)
+    const int srcId = service->orchestrator().sourceOfDataset(dsId);
+    if (const auto *src = srcId >= 0 ? service->orchestrator().sourceInfo(srcId) : nullptr)
     {
         auto &storage = workspaceStorage(accessor);
         const QVariantList list = loadTransforms(storage);

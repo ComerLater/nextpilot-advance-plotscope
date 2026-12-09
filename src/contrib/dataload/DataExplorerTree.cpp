@@ -13,7 +13,6 @@
 #include "ParserCatalog.h"
 #include "ParserProviders.h"
 #include "Source.h"
-#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
@@ -423,10 +422,10 @@ public:
         // 数据在运行期增删，树随数据中枢变化重建；context 用本 widget，销毁自动断连。
         if (auto *service = m_service)
         {
-            auto *sources = &service->sources();
-            connect(sources, &dataset::SourceTable::sourceAdded, this, [this](int) { rebuildTree(); });
-            connect(sources, &dataset::SourceTable::sourceRemoved, this, [this](int) { rebuildTree(); });
-            connect(sources, &dataset::SourceTable::sourceChanged, this, [this](int) { rebuildTree(); });
+            auto *sources = &service->orchestrator();
+            connect(sources, &context::IngestOrchestrator::sourceAdded, this, [this](int) { rebuildTree(); });
+            connect(sources, &context::IngestOrchestrator::sourceRemoved, this, [this](int) { rebuildTree(); });
+            connect(sources, &context::IngestOrchestrator::sourceChanged, this, [this](int) { rebuildTree(); });
             auto *datasets = &service->datasets();
             connect(datasets, &dataset::DatasetTable::datasetAdded, this, [this](DatasetId) { rebuildTree(); });
             connect(datasets, &dataset::DatasetTable::datasetRemoved, this, [this](DatasetId) { rebuildTree(); });
@@ -499,21 +498,21 @@ private:
             updateEmptyState();
             return;
         }
-        auto &sources = service->sources();
+        auto &sources = service->orchestrator();
         auto &datasets = service->datasets();
 
         int connected = 0;
-        for (int sid : sources.ids())
+        for (int sid : sources.sourceIds())
         {
-            const DataSourceInfo *ci = sources.get(sid);
+            const DataSourceInfo *ci = sources.sourceInfo(sid);
             if (ci && ci->state != SourceState::Opening && ci->state != SourceState::Error)
                 ++connected;
         }
-        m_srcCount->setText(QStringLiteral("%1 源 · %2 已连接").arg(sources.count()).arg(connected));
+        m_srcCount->setText(QStringLiteral("%1 源 · %2 已连接").arg(sources.sourceCount()).arg(connected));
 
-        for (int sid : sources.ids())
+        for (int sid : sources.sourceIds())
         {
-            const DataSourceInfo *info = sources.get(sid);
+            const DataSourceInfo *info = sources.sourceInfo(sid);
             if (!info)
                 continue;
 
@@ -691,11 +690,11 @@ private:
         auto *service = m_service;
         if (service)
         {
-            auto &sources = service->sources();
+            auto &sources = service->orchestrator();
             auto &datasets = service->datasets();
-            for (int sid : sources.ids())
+            for (int sid : sources.sourceIds())
             {
-                const DataSourceInfo *info = sources.get(sid);
+                const DataSourceInfo *info = sources.sourceInfo(sid);
                 if (!info)
                     continue;
                 for (int dsId : info->datasetIds)
@@ -777,7 +776,7 @@ private:
     void updateEmptyState()
     {
         auto *service = m_service;
-        const bool hasSource = service && service->sources().count() > 0;
+        const bool hasSource = service && service->orchestrator().sourceCount() > 0;
         m_tree->setVisible(hasSource);
         m_empty->setVisible(!hasSource);
     }
@@ -853,7 +852,7 @@ private:
         if (sid.isValid() && kind == QStringLiteral("source"))
         {
             auto *service = m_service;
-            const DataSourceInfo *info = service ? service->sources().get(sid.toInt()) : nullptr;
+            const DataSourceInfo *info = service ? service->orchestrator().sourceInfo(sid.toInt()) : nullptr;
             const bool isLive = info && (info->kind == SourceKind::Live || info->kind == SourceKind::Stream);
             const bool paused = info && info->state == SourceState::Paused;
 
@@ -1257,7 +1256,7 @@ private:
     void onSourceRowAction(int sourceId, SourceRowAction action)
     {
         auto *service = m_service;
-        const DataSourceInfo *info = service ? service->sources().get(sourceId) : nullptr;
+        const DataSourceInfo *info = service ? service->orchestrator().sourceInfo(sourceId) : nullptr;
         if (action == SourceRowAction::PauseResume)
         {
             if (!info || info->kind != SourceKind::Live)

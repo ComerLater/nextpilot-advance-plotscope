@@ -2,19 +2,21 @@
 
 #include "contrib/common/result.h"
 #include "Dataset.h"
+#include "DataSource.h"
 #include "IByteSource.h"
 #include "base/common/errors.h"
 
 #include <QByteArray>
 #include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVector>
 
 namespace nextpilot::plotscope::dataset {
 class DatasetTable;
-class SourceTable;
 } // namespace nextpilot::plotscope::dataset
 
 namespace nextpilot::plotscope::rec {
@@ -28,7 +30,6 @@ class IngestPipeline;
 using nextpilot::plotscope::dataset::DatasetId;
 using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::kInvalidDataset;
-using nextpilot::plotscope::dataset::SourceTable;
 using nextpilot::plotscope::foundation::Result;
 using nextpilot::plotscope::parser::IByteSource;
 
@@ -129,10 +130,28 @@ public:
 
     // recorders：录制旁路（字节扇出到录制路），可空（独立测试/headless 无录制）。
     // 所有权归 ps_recording（DI 单例），本编排器只引用。
-    IngestOrchestrator(DatasetTable &repo, SourceTable &sources, IngestPipeline &pipeline,
-                       rec::Recorders *recorders = nullptr, QObject *parent = nullptr);
+    IngestOrchestrator(DatasetTable &repo, IngestPipeline &pipeline, rec::Recorders *recorders = nullptr,
+                       QObject *parent = nullptr);
     ~IngestOrchestrator() override;
 
+    // ---- 数据源运行时查询（sources 表已内联为编排器私有数据；对位 VSCode service 内部 map + 普通方法）----
+    // 只暴露 UI/命令确实在用的读接口；变更事件仍由编排器 QObject 信号发出。
+    int addSource(dataset::DataSourceInfo info);
+    int sourceCount() const;
+    QVector<int> sourceIds() const;
+    const dataset::DataSourceInfo *sourceInfo(int id) const;
+    int sourceOfDataset(int datasetId) const;
+    bool removeSource(int id, QVector<int> *datasetIds = nullptr);
+    bool setSourceState(int id, dataset::SourceState state, const QString &error = QString());
+    bool updateSource(int id, const dataset::DataSourceInfo &info);
+    void clearSources();
+
+Q_SIGNALS:
+    void sourceAdded(int id);
+    void sourceRemoved(int id);
+    void sourceChanged(int id);
+
+public:
     // 打开一个文件源，按 parserIds 绑定解析器，读完全部字节。
     //
     // parserIds 为空时，按 path 的后缀自动选择一个解析器
@@ -186,12 +205,20 @@ private:
     Result<int> ingest(IByteSource &source, const QStringList &parserIds, const QString &topicFilter,
                        const QString &origin, const Options &options);
 
+    // source 运行时数据：旧独立 source 表的等价状态，内联为编排器私有 map（非独立契约/类）。
+    bool addSourceDataset(int id, int datasetId);
+    void bindSourceParser(int id, const dataset::ParserBinding &binding);
+
     DatasetTable &m_repo;
-    SourceTable &m_sources;
     IngestPipeline &m_pipeline;
     rec::Recorders *m_recorders = nullptr; // 录制旁路：字节扇出，可空
     int m_sourceId = -1;
     QVector<int> m_datasetIds;
+
+    // 已打开的数据源描述（id → 来源/解析绑定/产出数据集）。纯运行时数据，
+    // 不再是独立 Table/Registry 契约；只由编排器写、对外经上面的读接口暴露。
+    QMap<int, dataset::DataSourceInfo> m_sources;
+    int m_nextSourceId = 1;
 
     // 激活态连接：QHash 值需可拷贝（隐式共享 detach），故存裸指针；
     // 所有权归本编排器，disconnect/析构时清理。

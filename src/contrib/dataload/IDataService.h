@@ -12,7 +12,6 @@
 #include "platform/instantiation/common/instantiation.h"
 
 #include "DatasetTable.h"
-#include "SourceTable.h"
 #include "IngestPipeline.h"
 #include "IngestOrchestrator.h"
 
@@ -99,7 +98,6 @@ public:
 
     virtual dataset::DatasetTable &datasets() = 0;
     virtual const dataset::DatasetTable &datasets() const = 0;
-    virtual dataset::SourceTable &sources() = 0;
     virtual context::IngestPipeline &pipeline() = 0;
     virtual context::IngestOrchestrator &orchestrator() = 0;
     virtual DerivedSeriesTable &derived() = 0;

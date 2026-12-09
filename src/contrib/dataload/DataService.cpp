@@ -6,7 +6,7 @@
 namespace nextpilot::plotscope::data {
 
 DataService::DataService(nextpilot::plotscope::rec::Recorders *recorders)
-    : m_pipeline(m_datasets), m_orchestrator(m_datasets, m_sources, m_pipeline, recorders)
+    : m_pipeline(m_datasets), m_orchestrator(m_datasets, m_pipeline, recorders)
 {
 }
 

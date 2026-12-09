@@ -15,7 +15,6 @@
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "ContentFingerprint.h"
-#include "SourceTable.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
@@ -297,7 +296,7 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
     info.kind = dataset::SourceKind::File;
     info.state = dataset::SourceState::Closed;
     info.datasetIds.append(dsId);
-    const int sourceId = service.sources().add(info);
+    const int sourceId = service.orchestrator().addSource(info);
     REQUIRE(sourceId >= 0);
 
     // 真实构造数据源树（editors 可空：本用例不双击开表）。
@@ -327,7 +326,7 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
     CHECK_MESSAGE(hasColumn, "source tree must render channel columns under the source row");
 
     // 移除数据源后树实时清空（sourceRemoved 信号 → rebuildTree）。
-    service.sources().remove(sourceId);
+    service.orchestrator().removeSource(sourceId);
     CHECK(view->topLevelItemCount() == 0);
 
     tree.reset();
@@ -404,7 +403,7 @@ TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移
     info.origin = QStringLiteral("/tmp/log.csv");
     info.kind = dataset::SourceKind::Live;
     info.state = dataset::SourceState::Streaming;
-    const int id = service.sources().add(info);
+    const int id = service.orchestrator().addSource(info);
     REQUIRE(id >= 0);
 
     // 构造贡献 → 注册数据命令。
@@ -418,19 +417,19 @@ TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移
 
     // data.pause → 状态变 Paused。
     CHECK(run(QStringLiteral("data.pause"), {{QStringLiteral("id"), id}}).toBool());
-    CHECK(service.sources().get(id)->state == dataset::SourceState::Paused);
+    CHECK(service.orchestrator().sourceInfo(id)->state == dataset::SourceState::Paused);
     // data.resume → 状态变 Streaming。
     CHECK(run(QStringLiteral("data.resume"), {{QStringLiteral("id"), id}}).toBool());
-    CHECK(service.sources().get(id)->state == dataset::SourceState::Streaming);
+    CHECK(service.orchestrator().sourceInfo(id)->state == dataset::SourceState::Streaming);
     // data.source.rename → 显示名改变。
     CHECK(run(QStringLiteral("data.source.rename"),
               {{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("renamed.csv")}})
               .toBool());
-    CHECK(service.sources().get(id)->name == QStringLiteral("renamed.csv"));
+    CHECK(service.orchestrator().sourceInfo(id)->name == QStringLiteral("renamed.csv"));
     // data.remove → 源消失。
     CHECK(run(QStringLiteral("data.remove"), {{QStringLiteral("id"), id}}).toBool());
-    CHECK(service.sources().get(id) == nullptr);
-    CHECK(service.sources().count() == 0);
+    CHECK(service.orchestrator().sourceInfo(id) == nullptr);
+    CHECK(service.orchestrator().sourceCount() == 0);
 
     contribution->dispose();
 }
@@ -530,11 +529,11 @@ TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/relo
     const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
     REQUIRE(loaded.ok());
     const int oldId = service.orchestrator().sourceId();
-    REQUIRE(service.sources().get(oldId) != nullptr);
+    REQUIRE(service.orchestrator().sourceInfo(oldId) != nullptr);
     const QVariant reloaded = run(QStringLiteral("data.reload"), {{QStringLiteral("id"), oldId}});
     CHECK(reloaded.toInt() > 0);                    // 返回新源 id
-    CHECK(service.sources().get(oldId) == nullptr); // 旧源已移除
-    CHECK(service.sources().count() == 1);          // 只剩重栽的新源
+    CHECK(service.orchestrator().sourceInfo(oldId) == nullptr); // 旧源已移除
+    CHECK(service.orchestrator().sourceCount() == 1);           // 只剩重栽的新源
 
     contribution->dispose();
 }
@@ -900,7 +899,7 @@ TEST_CASE("dataset: data.time.align 五模式落地（迁移核对补测）")
         info.kind = dataset::SourceKind::File;
         info.state = dataset::SourceState::Closed;
         info.datasetIds.append(dsId);
-        *dsOut = service->sources().add(info);
+        *dsOut = service->orchestrator().addSource(info);
     };
     int dsA = -1, dsB = -1;
     makeSource(QStringLiteral("a"), 0.0, 10.0, &dsA);
@@ -1161,7 +1160,7 @@ TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对
     info.kind = dataset::SourceKind::File;
     info.state = dataset::SourceState::Closed;
     info.datasetIds.append(dsId);
-    const int srcId = service->sources().add(info);
+    const int srcId = service->orchestrator().addSource(info);
     REQUIRE(srcId >= 0);
 
     // transform.set 缺 table/column 拒绝；缺 descriptorId 拒绝。
@@ -1211,7 +1210,7 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
     CHECK(sid2 >= 0);
     CHECK(mode == QStringLiteral("listen"));
     CHECK(service->orchestrator().connection(sid2) != nullptr);
-    CHECK(service->sources().get(sid2) != nullptr);
+    CHECK(service->orchestrator().sourceInfo(sid2) != nullptr);
     CHECK(service->orchestrator().disconnect(sid2));
 
     // 串口：非法波特率拒绝（不依赖真实设备）。
@@ -1255,7 +1254,7 @@ TEST_CASE("dataset: data.source.properties 属性详情（迁移核对补测）"
     info.state = dataset::SourceState::Closed;
     info.formatHint = QStringLiteral("csv");
     info.datasetIds.append(dsId);
-    const int srcId = service->sources().add(info);
+    const int srcId = service->orchestrator().addSource(info);
 
     // 源属性：名称/路径/格式/数据集数。
     QVariantMap srcArgs;
