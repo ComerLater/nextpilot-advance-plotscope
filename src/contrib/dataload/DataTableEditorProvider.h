@@ -18,7 +18,7 @@ class DataTableEditorProvider final : public nextpilot::plotscope::workbench::Cu
 public:
     using ServicesAccessor = nextpilot::plotscope::instantiation::ServicesAccessor;
     // 对位 VSCode 编辑器 provider 构造注入：从 services accessor 取数据领域服务，
-    // 不经进程级 dataService() 全局函数。空 accessor（独立测试）回退契约访问器。
+    // 经 DI 契约取数，不经进程级全局指针。
     DataTableEditorProvider() = default;
     explicit DataTableEditorProvider(const ServicesAccessor &accessor) : m_accessor(accessor) {}
 

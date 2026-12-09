@@ -435,7 +435,6 @@ TEST_CASE("test plot editor")
     {
         using namespace nextpilot::plotscope;
         auto *dataService = new data::DataService();
-        data::setDataService(dataService);
         auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
         ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
         ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"),
@@ -471,7 +470,6 @@ TEST_CASE("test plot editor")
         delete widget;
 
         (void)id;
-        data::setDataService(nullptr);
         delete dataService;
     }
 
@@ -479,7 +477,6 @@ TEST_CASE("test plot editor")
     {
         using namespace nextpilot::plotscope;
         auto *lateService = new data::DataService();
-        data::setDataService(lateService);
 
         dataset::DatasetTextModelContentProvider textProvider(lateService);
         editor::TextModelResolverService modelService(nullptr, nullptr);
@@ -520,7 +517,6 @@ TEST_CASE("test plot editor")
         CHECK(editor->currentSampleCount() == 3);
 
         delete widget;
-        data::setDataService(nullptr);
         delete lateService;
     }
 
@@ -529,7 +525,6 @@ TEST_CASE("test plot editor")
     {
         using namespace nextpilot::plotscope;
         auto *emptyService = new data::DataService();
-        data::setDataService(emptyService); // 空服务：ghost 数据集解析不到 → reject
 
         dataset::DatasetTextModelContentProvider textProvider(emptyService);
         editor::TextModelResolverService modelService(nullptr, nullptr);
@@ -569,7 +564,6 @@ TEST_CASE("test plot editor")
         CHECK(banner->text() == editor->loadError());
 
         delete widget;
-        data::setDataService(nullptr);
         delete emptyService;
     }
 

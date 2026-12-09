@@ -20,10 +20,6 @@
 
 namespace nextpilot::plotscope::contrib::data {
 
-using nextpilot::plotscope::data::DataService;
-using nextpilot::plotscope::data::dataService;
-using nextpilot::plotscope::data::setDataService;
-
 namespace {
 
 constexpr const char *kOwner = "core.data";
@@ -54,12 +50,6 @@ struct RecordersServiceRegistrar
     }
 };
 [[maybe_unused]] const RecordersServiceRegistrar g_recordersServiceRegistered;
-
-QVector<DataService *> &ownerStack()
-{
-    static QVector<DataService *> stack;
-    return stack;
-}
 
 QVariant executeDatasetAdd(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
@@ -104,15 +94,11 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     m_commands = accessor.get(workbench::Extensions::CommandService);
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
 
-    // 数据中枢：进程级实例，工作台销毁时由本贡献释放。
-    // 录制路的**实现与所有权归 ps_recording 模块**（Recorders.h/.cpp 不依赖骨架装配），
-    // DI 登记由数据域装配点完成；dataload 只是引用——编排器经引用做字节旁路。
+    // 数据中枢由 DI 容器持有（registerSingleton SyncDescriptor），命令经
+    // serviceFrom(accessor)=accessor.get(kDataServiceId) 取用，无进程级全局指针。
     m_registered = true;
-    m_serviceOwner = std::make_unique<DataService>(accessor.get(rec::kRecordersService));
-    ownerStack().append(m_serviceOwner.get());
-    setDataService(m_serviceOwner.get());
 
-    // 注册失败时构造抛异常，析构不会执行；回滚栈与全局，避免残留悬垂指针。
+    // 注册失败时构造抛异常，析构不会执行；回滚注册避免残留。
     try
     {
         registerCommands();
@@ -145,13 +131,6 @@ void DataContribution::unregister()
     }
     commands::commandsRegistry().removeCommandPresentations(QString::fromLatin1(kOwner));
     workbench::menuRegistry().removeMenuMetadata(QString::fromLatin1(kOwner));
-    // 只清理由本贡献设置的中枢：从存活栈移除自己，全局回退到上一个存活者；
-    // 先销毁者不得把别人的中枢置空，后销毁者也不得让仍存活的早期实例失去访问器。
-    auto &stack = ownerStack();
-    stack.removeAll(m_serviceOwner.get());
-    if (dataService() == m_serviceOwner.get())
-        setDataService(stack.isEmpty() ? nullptr : stack.last());
-    m_serviceOwner.reset();
     m_registered = false;
 }
 

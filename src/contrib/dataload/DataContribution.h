@@ -47,8 +47,6 @@ private:
     nextpilot::plotscope::commands::ICommandService *m_commands = nullptr;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_datasetCountEntry = nullptr;
-    // 数据中枢随本贡献生命周期：进程级访问器指向它，dispose 时一并释放。
-    std::unique_ptr<nextpilot::plotscope::data::DataService> m_serviceOwner;
     QVector<std::shared_ptr<nextpilot::plotscope::base::IDisposable>> m_disposables;
     bool m_registered = false;
 };

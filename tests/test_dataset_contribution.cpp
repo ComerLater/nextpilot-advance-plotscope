@@ -70,7 +70,6 @@ const char *const kDataCommandIds[] = {"data.dataset.add", "data.dataset.list", 
 TEST_CASE("dataset: 进程级数据中枢可读写数据集")
 {
     auto *service = new data::DataService();
-    data::setDataService(service);
 
     auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
     ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
@@ -87,7 +86,6 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
     // clang-tidy 不把 doctest 的 REQUIRE 视为 optional 检查，补显式分支满足分析器。
     if (!channel)
     {
-        data::setDataService(nullptr);
         delete service;
         return;
     }
@@ -95,7 +93,6 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
     CHECK(view.size() == 3);
     CHECK(view.value[2] == 3.0);
 
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -103,6 +100,9 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
 {
     FakeCommandService fake;
     auto collection = std::make_shared<ServiceCollection>();
+    // 灌入 registerSingleton descriptor（对齐 Workbench::startup），DataService 由容器创建。
+    for (const auto &d : instantiation::getSingletonServiceDescriptors())
+        d.insert(*collection);
     collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
     InstantiationService services(collection);
     fake.services = services.accessor();
@@ -124,7 +124,8 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
         }
 
         // 命令作用于真实数据中枢：add → list → clear。
-        REQUIRE(data::dataService() != nullptr);
+        auto *dataSvc = fake.services.get(data::kDataServiceId);
+        REQUIRE(dataSvc != nullptr);
         QVariantMap addArgs;
         addArgs.insert(QStringLiteral("name"), QStringLiteral("t1"));
         const QVariant added = fake.executeCommand(QStringLiteral("data.dataset.add"), addArgs);
@@ -132,7 +133,7 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
         const QVariant listed = fake.executeCommand(QStringLiteral("data.dataset.list"), {});
         CHECK(listed.toStringList().size() == 1);
         fake.executeCommand(QStringLiteral("data.dataset.clear"), {});
-        CHECK(data::dataService()->datasets().ids().isEmpty());
+        CHECK(dataSvc->datasets().ids().isEmpty());
 
         const auto items =
             workbench::menuRegistry().getMenuItems(workbench::MenuId::menubar(QStringLiteral("ribbon.page.data")));
@@ -144,7 +145,7 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
         const QString qid = QString::fromLatin1(id);
         CHECK(commands::commandsRegistry().hasHandler(qid) == before[qid]);
     }
-    CHECK(data::dataService() == nullptr);
+    // 命令注册已撤销；数据服务由容器持有、生命周期归容器。
 }
 
 TEST_CASE("dataset: 数据表格 provider 识别 dataset:/ 资源")
@@ -187,7 +188,6 @@ TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
 {
     using namespace nextpilot::plotscope;
     data::DataService service;
-    data::setDataService(&service);
 
     const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
     const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
@@ -209,7 +209,6 @@ TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
     }
     CHECK(hasData);
 
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
@@ -224,7 +223,6 @@ TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
 
     using namespace nextpilot::plotscope;
     data::DataService service;
-    data::setDataService(&service);
 
     const QString fixture = QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QStringLiteral("/demo_flight.csv");
     const auto loaded = service.orchestrator().openFile(fixture, QStringList{QStringLiteral("csv")});
@@ -234,7 +232,11 @@ TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
     REQUIRE_FALSE(ds->tableNames().isEmpty());
     const QString table = ds->tableNames().first();
 
-    data::DataTableEditorProvider provider;
+    // 经 DI 契约注入 DataService：provider 只从 accessor 取数，无全局回退。
+    auto providerCollection = std::make_shared<ServiceCollection>();
+    providerCollection->set(data::kDataServiceId, static_cast<data::IDataService *>(&service));
+    InstantiationService providerServices(providerCollection);
+    data::DataTableEditorProvider provider(providerServices.accessor());
     workbench::IResourceEditorInput ref{QStringLiteral("dataset:/%1/%2").arg(loaded.value()).arg(table),
                                         QStringLiteral("application/x-dataset-table"), QStringLiteral("t")};
     QWidget *editor = provider.createEditor(ref, nullptr);
@@ -250,61 +252,6 @@ TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")
     CHECK(model->rowCount() == 0);
 
     delete editor;
-    data::setDataService(nullptr);
-}
-
-TEST_CASE("dataset: 多 DataContribution 实例并存 dispose 不互踩全局中枢")
-{
-    using namespace nextpilot::plotscope;
-    FakeCommandService fake;
-    auto collection = std::make_shared<ServiceCollection>();
-    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
-    InstantiationService instantiation(collection);
-    const auto accessor = instantiation.accessor();
-    fake.services = accessor;
-    commands::ICommandService *cmd = accessor.get(workbench::Extensions::CommandService);
-    REQUIRE(cmd != nullptr);
-
-    // statusbar/editor 未注入：贡献对空服务有防护，不阻断中枢生命周期测试。
-    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
-    auto *firstService = data::dataService();
-    REQUIRE(firstService != nullptr);
-
-    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
-    CHECK(data::dataService() != firstService); // 后构造者持有全局指针
-
-    // 先销毁早期实例：全局仍指向后构造者，不受影响。
-    first->dispose();
-    CHECK(data::dataService() != nullptr);
-
-    second->dispose();
-    CHECK(data::dataService() == nullptr);
-}
-
-TEST_CASE("dataset: 后构造贡献先 dispose 时全局回退到早期存活实例")
-{
-    using namespace nextpilot::plotscope;
-    FakeCommandService fake;
-    auto collection = std::make_shared<ServiceCollection>();
-    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
-    InstantiationService instantiation(collection);
-    const auto accessor = instantiation.accessor();
-    fake.services = accessor;
-
-    auto first = std::make_unique<contrib::data::DataContribution>(accessor);
-    auto *firstService = data::dataService();
-    REQUIRE(firstService != nullptr);
-
-    auto second = std::make_unique<contrib::data::DataContribution>(accessor);
-    auto *secondService = data::dataService();
-    REQUIRE(secondService != firstService);
-
-    // 持有全局指针的后构造者先销毁：应回退到仍存活的 first，而非置空。
-    second->dispose();
-    CHECK(data::dataService() == firstService);
-
-    first->dispose();
-    CHECK(data::dataService() == nullptr);
 }
 
 TEST_CASE("dataset: UI 视图/加载贡献在 BlockRestore 阶段注册（EditorService 就位后）")
@@ -337,7 +284,6 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
 
     using namespace nextpilot::plotscope;
     data::DataService service;
-    data::setDataService(&service);
 
     // 一张含列的表 → 一个数据集 → 挂到一个数据源。
     auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
@@ -386,7 +332,6 @@ TEST_CASE("dataset: 数据源树渲染出 source 行与列节点（数据源不�
     CHECK(view->topLevelItemCount() == 0);
 
     tree.reset();
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
@@ -399,7 +344,6 @@ TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
 
     using namespace nextpilot::plotscope;
     data::DataService service;
-    data::setDataService(&service);
 
     std::unique_ptr<QWidget> tree(contrib::data::createDataSourceTree(nullptr, &service, nullptr, nullptr));
     REQUIRE(tree != nullptr);
@@ -411,7 +355,6 @@ TEST_CASE("dataset: 数据源树无源时展示空态而非空白树")
     CHECK(empty->isVisibleTo(tree.get()));
 
     tree.reset();
-    data::setDataService(nullptr);
 }
 
 namespace {
@@ -455,7 +398,7 @@ TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移
     fake.services = accessor;
 
     data::DataService service;
-    data::setDataService(&service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&service));
 
     dataset::DataSourceInfo info;
     info.name = QStringLiteral("log.csv");
@@ -491,7 +434,6 @@ TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移
     CHECK(service.sources().count() == 0);
 
     contribution->dispose();
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: data.export.csv 真导出文件内容而非 no-op")
@@ -515,7 +457,7 @@ TEST_CASE("dataset: data.export.csv 真导出文件内容而非 no-op")
     fake.services = accessor;
 
     data::DataService service;
-    data::setDataService(&service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&service));
     auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
     ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0});
     ds.addF64Column(QStringLiteral("imu"), QStringLiteral("roll"), QStringLiteral("deg"), QVector<double>{1.5, 2.5});
@@ -545,7 +487,6 @@ TEST_CASE("dataset: data.export.csv 真导出文件内容而非 no-op")
     QDir().rmdir(dir);
 
     contribution->dispose();
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/reload）")
@@ -569,7 +510,7 @@ TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/relo
     fake.services = accessor;
 
     data::DataService service;
-    data::setDataService(&service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
 
     auto run = [&](const QString &cmd, const QVariantMap &args = {}) {
@@ -597,7 +538,6 @@ TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/relo
     CHECK(service.sources().count() == 1);          // 只剩重栽的新源
 
     contribution->dispose();
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: data.recent 记录并回读最近文件（去重/置顶）")
@@ -621,7 +561,7 @@ TEST_CASE("dataset: data.recent 记录并回读最近文件（去重/置顶）")
     fake.services = accessor;
 
     data::DataService service;
-    data::setDataService(&service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
 
     auto recent = [&](const QString &path = QString()) {
@@ -657,7 +597,6 @@ TEST_CASE("dataset: data.recent 记录并回读最近文件（去重/置顶）")
         settings.remove(key);
     settings.sync();
     contribution->dispose();
-    data::setDataService(nullptr);
 }
 
 TEST_CASE("dataset: 派生/过滤/状态命令落地（dataService 派生 store 贯通）")
@@ -678,7 +617,7 @@ TEST_CASE("dataset: 派生/过滤/状态命令落地（dataService 派生 store 
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
 
     // 造一条 imu.x 通道（time 0..4，value 1..5）供派生使用。
     auto ds = dataset::Dataset::create(QStringLiteral("derive-flight"), QStringLiteral("csv"));
@@ -745,7 +684,6 @@ TEST_CASE("dataset: 派生/过滤/状态命令落地（dataService 派生 store 
     CHECK(service->derived().get(QStringLiteral("imu.x[absolute]")) == nullptr);
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -769,7 +707,7 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
 
     auto cmd = [&](const char *name, const QVariantMap &args) {
@@ -819,7 +757,6 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
     CHECK(cmd("data.live.stats", {}).toList().isEmpty());
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -838,7 +775,7 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
 
     auto cmd = [&](const char *name, const QVariantMap &args) {
@@ -927,7 +864,6 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
     QFile::remove(rawPath);
     QFile::remove(mcapPath);
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -943,7 +879,7 @@ TEST_CASE("dataset: data.time.align 五模式落地（迁移核对补测）")
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -995,7 +931,6 @@ TEST_CASE("dataset: data.time.align 五模式落地（迁移核对补测）")
     CHECK_FALSE(cmd("data.time.align", args).toMap().value(QStringLiteral("ok")).toBool());
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1011,7 +946,7 @@ TEST_CASE("dataset: data.exportSnapshot xlsx 真落盘（迁移核对补测）")
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1050,7 +985,6 @@ TEST_CASE("dataset: data.exportSnapshot xlsx 真落盘（迁移核对补测）")
     QFile::remove(path);
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1059,7 +993,6 @@ TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
     rec::Recorders recorders; // 录制路归 ps_recording：本地实例直测模块能力
     using namespace nextpilot::plotscope;
     auto *service = new data::DataService();
-    data::setDataService(service);
     using namespace nextpilot::plotscope::rec;
     QString err;
     const QString path = QDir::tempPath() + QStringLiteral("/ps_rec_scope_test.raw");
@@ -1075,7 +1008,6 @@ TEST_CASE("dataset: 录制路按源关联（sourceId 落到 list）")
     CHECK(recorders.info(id)->bytes > 0);
     recorders.stop(id);
     QFile::remove(path);
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1091,7 +1023,7 @@ TEST_CASE("dataset: 老命令面剩余项全部注册（迁移核对补测）")
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
 
     // 老 DataCommandsHandler 剩余命令必须逐条注册到 commandsRegistry。
@@ -1103,7 +1035,6 @@ TEST_CASE("dataset: 老命令面剩余项全部注册（迁移核对补测）")
         CHECK_MESSAGE(commands::commandsRegistry().getCommand(QString::fromLatin1(id)).has_value(), id);
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1119,7 +1050,7 @@ TEST_CASE("dataset: data.params 读 Text 参数表（迁移核对补测）")
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1149,7 +1080,6 @@ TEST_CASE("dataset: data.params 读 Text 参数表（迁移核对补测）")
     CHECK(items.first().toMap().value(QStringLiteral("value")).toString() == QStringLiteral("42"));
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1165,7 +1095,7 @@ TEST_CASE("dataset: data.rate.set 范围校验与 config 隔离（迁移核对�
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1197,7 +1127,6 @@ TEST_CASE("dataset: data.rate.set 范围校验与 config 隔离（迁移核对�
     CHECK_FALSE(cmd("data.config", cfgUnknown).toMap().value(QStringLiteral("ok")).toBool());
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1213,7 +1142,7 @@ TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1262,7 +1191,6 @@ TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对
     CHECK(listed.contains(QStringLiteral("origin")));
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1270,7 +1198,6 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
 {
     using namespace nextpilot::plotscope;
     auto *service = new data::DataService();
-    data::setDataService(service);
 
     // TCP 监听模式：建源成功，mode=listen，连接存在。
     QString err, mode;
@@ -1294,7 +1221,6 @@ TEST_CASE("dataset: TCP/串口实时后端连接（迁移核对补测）")
     CHECK(sid3 < 0);
     CHECK_FALSE(err.isEmpty());
 
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1310,7 +1236,7 @@ TEST_CASE("dataset: data.source.properties 属性详情（迁移核对补测）"
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1357,7 +1283,6 @@ TEST_CASE("dataset: data.source.properties 属性详情（迁移核对补测）"
     CHECK_FALSE(colRows.isEmpty());
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1373,7 +1298,7 @@ TEST_CASE("dataset: data.series/export/marker 脚本数据出口（迁移核对�
     const auto accessor = instantiation.accessor();
 
     auto *service = new data::DataService();
-    data::setDataService(service);
+    collection->set(data::kDataServiceId, static_cast<data::IDataService *>(service));
     auto contribution = std::make_unique<contrib::data::DataExplorerContribution>(accessor);
     auto cmd = [&](const char *name, const QVariantMap &args) {
         const auto c = commands::commandsRegistry().getCommand(QString::fromLatin1(name));
@@ -1410,7 +1335,6 @@ TEST_CASE("dataset: data.series/export/marker 脚本数据出口（迁移核对�
     CHECK_FALSE(cmd("data.marker", markerArgs).toMap().value(QStringLiteral("ok")).toBool());
 
     contribution->dispose();
-    data::setDataService(nullptr);
     delete service;
 }
 
@@ -1614,56 +1538,42 @@ TEST_CASE("dataset: psc 缓存按内容指纹失效（同长度改写也重解�
     CHECK(roll->value.at(0) == 9.0); // 旧 size+mtime 方案会错误命中缓存 → 这里会是 1.0 而失败
 }
 
-TEST_CASE("dataset: IDataService 契约经 registerSingleton 进容器，与全局访问器共享同一实例")
+TEST_CASE("dataset: IDataService 经 registerSingleton 由容器创建并持有（纯 VSCode 契约）")
 {
     using namespace nextpilot::plotscope;
 
-    // 1) 建一份干净容器，把所有 registerSingleton descriptor 灌进去（对齐 Workbench::startup）。
+    // 建一份干净容器，把所有 registerSingleton descriptor 灌进去（对齐 Workbench::startup）。
     auto collection = std::make_shared<ServiceCollection>();
     for (const auto &d : instantiation::getSingletonServiceDescriptors())
         d.insert(*collection);
     InstantiationService services(collection);
     const instantiation::ServicesAccessor accessor = services.accessor();
 
-    // 2) 先设一个外部持有的实例，模拟 DataContribution 先建、容器后取的生产时序。
-    //    实例所有权归外部（栈），容器只经 ExternalDescriptor 借出、不 delete。
-    data::DataService service;
-    data::setDataService(&service);
-
-    // 3) 经契约取：必须与全局访问器指向同一份（工厂有 if(!g_dataService) 保护，不另建）。
+    // 经契约取：容器首次 get 时由 SyncDescriptor 工厂创建 DataService（含 recorders 依赖）。
     data::IDataService *viaContract = accessor.get(data::kDataServiceId);
     REQUIRE(viaContract != nullptr);
-    CHECK(static_cast<data::IDataService *>(&service) == viaContract);
+    // 同一容器再取：同一实例（容器持有、缓存语义）。
+    CHECK(accessor.get(data::kDataServiceId) == viaContract);
     // 经契约访问真实能力，证明接口不是空壳。
-    CHECK(&viaContract->datasets() == &service.datasets());
-
-    // 4) 清理：先清全局访问器，实例由栈自动释放（容器不拥有外部实例）。
-    data::setDataService(nullptr);
+    CHECK(viaContract->datasets().count() == 0);
 }
 
-TEST_CASE("dataset: serviceFrom 命令取数口优先消费容器契约服务（生产路径）")
+TEST_CASE("dataset: serviceFrom 纯契约取数（无全局回退）")
 {
     using namespace nextpilot::plotscope;
 
-    // 容器内放一个契约服务实例（用栈对象，容器只借不拥有）。
+    // 容器内放一个契约服务实例（栈对象，容器只借不拥有）。
     data::DataService containerService;
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(data::kDataServiceId, static_cast<data::IDataService *>(&containerService));
     InstantiationService services(collection);
     const instantiation::ServicesAccessor accessor = services.accessor();
 
-    // 全局寄存器放另一个实例：证明 serviceFrom 优先走容器，而非回退全局。
-    data::DataService globalService;
-    data::setDataService(&globalService);
-
     data::IDataService *viaHelper = data::serviceFrom(accessor);
     REQUIRE(viaHelper != nullptr);
     CHECK(viaHelper == static_cast<data::IDataService *>(&containerService));
-    CHECK(viaHelper != static_cast<data::IDataService *>(&globalService));
 
-    // 无服务的空 accessor 回退全局寄存器（测试/未装配场景）。
+    // 无服务的空 accessor：纯契约返回 nullptr，不再回退全局寄存器。
     const instantiation::ServicesAccessor empty;
-    CHECK(data::serviceFrom(empty) == static_cast<data::IDataService *>(&globalService));
-
-    data::setDataService(nullptr);
+    CHECK(data::serviceFrom(empty) == nullptr);
 }

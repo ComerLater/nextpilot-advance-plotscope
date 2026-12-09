@@ -7,7 +7,7 @@
 //
 // 装配形态（A3 契约化）：DataService 实现 IDataService 契约，由 DI 容器经
 // registerSingleton(kDataServiceId, ...) 持有生命周期；调用方统一经
-// ServicesAccessor::get(kDataServiceId) 取用，不再有进程级 dataService() 全局函数。
+// ServicesAccessor::get(kDataServiceId) 取用，无进程级全局指针/双轨回退。
 
 #include "IDataService.h"
 
@@ -39,20 +39,11 @@ private:
     nextpilot::plotscope::context::IngestOrchestrator m_orchestrator;
 };
 
-// ---- 进程级访问器：对位 VSCode `Registry.as(...)` 模块级服务定位器 ----
-// 它不是"假服务本体"，而是 DI 容器的只读门面：容器经 registerSingleton 持有实例，
-// 访问器与容器共享同一份（见 DataService.cpp）。setDataService 是装配/测试注入钩子。
-DataService *dataService();
-void setDataService(DataService *service);
-
-// 命令 handler 的契约取数口：优先从 ServicesAccessor 取容器服务（生产路径真实消费
-// IDataService 契约）；未装配容器的场景（单测栈式实例）回退进程级访问器。
-// 两个来源恒为同一实例（见 DataService.cpp 工厂），因此不存在双份风险。
+// 命令 handler 取数口：纯 VSCode 契约——只从 ServicesAccessor 取容器服务，
+// 无进程级全局指针/双轨回退（那是对位 VSCode 时不该存在的私有机制）。
 inline IDataService *serviceFrom(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-    if (auto *svc = accessor.get(kDataServiceId))
-        return svc;
-    return dataService();
+    return accessor.get(kDataServiceId);
 }
 
 } // namespace nextpilot::plotscope::data
