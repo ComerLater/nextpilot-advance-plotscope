@@ -25,14 +25,16 @@ public:
     nextpilot::plotscope::dataset::SourceRegistry &sources() override { return m_sources; }
     nextpilot::plotscope::context::IngestPipeline &pipeline() override { return m_pipeline; }
     nextpilot::plotscope::context::IngestOrchestrator &orchestrator() override { return m_orchestrator; }
-    // 派生序列宿主（data.derive/data.filter/data.state 的只读结果）：不写回原始
-    // dataset，注册到树上供数据树 data.derive.list 与画布通道名穿透读取。
-    nextpilot::plotscope::context::DerivedSeriesStore &derived() override { return m_derived; }
+    // 派生序列（data.derive/data.filter/data.state 的会话期结果）：不写回原始
+    // dataset，供数据树 data.derive.list 与画布通道名穿透读取。普通运行时容器，
+    // 已退役独立 DerivedSeriesStore 类/cpp（配方随 workspace sources 落 IStorageService）。
+    DerivedSeriesTable &derived() override { return m_derived; }
+
 private:
     // 声明顺序 = 构造顺序：pipeline 依赖 datasets，orchestrator 依赖前三者。
     nextpilot::plotscope::dataset::DatasetRegistry m_datasets;
     nextpilot::plotscope::dataset::SourceRegistry m_sources;
-    nextpilot::plotscope::context::DerivedSeriesStore m_derived;
+    DerivedSeriesTable m_derived;
     nextpilot::plotscope::context::IngestPipeline m_pipeline;
     nextpilot::plotscope::context::IngestOrchestrator m_orchestrator;
 };

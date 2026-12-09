@@ -15,7 +15,6 @@
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "ContentFingerprint.h"
-#include "DerivedSeriesStore.h"
 #include "SourceRegistry.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"

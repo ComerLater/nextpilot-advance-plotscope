@@ -7,7 +7,6 @@
 #include "DataService.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
-#include "DerivedSeriesStore.h"
 #include "ParserCatalog.h"
 #include "ParserService.h"
 #include "IngestOrchestrator.h"
@@ -702,8 +701,8 @@ QVariant executeRemoveAllSources(const instantiation::ServicesAccessor &accessor
 // ---------------------------------------------------------------------------
 // 派生 / 过滤 / 状态视图：1:1 复刻老 DataManagerPanel 的分析能力。
 // 内核全部在 dataload 包内（Dataset::readTimeRows/readColumnRows/applyFilter、
-// DerivedSeriesStore），只把老 intent 入口换成 VSCode 命令面。派生结果不写回
-// 原始 dataset，登记到进程级 DerivedSeriesStore，画布/数据树经派生名穿透读取。
+// DerivedSeriesTable），只把老 intent 入口换成 VSCode 命令面。派生结果不写回
+// 原始 dataset，登记到 DataService 的会话期派生表，画布/数据树经派生名穿透读取。
 // ---------------------------------------------------------------------------
 
 // 从 dataset 读一条通道的 (t, v)，两者行数对齐，返回实际点数。
@@ -723,7 +722,7 @@ int readChannel(const dataset::Dataset *ds, const QString &table, const QString 
 }
 
 // 执行派生配方：结果在 Rust 派生区计算并缓存（绝不写回原 dataset），
-// C++ 侧只登记配方（DerivedSeriesStore 无 t/v），门面按普通列名即可读到派生。
+// C++ 侧登记配方 + 会话期 t/v 结果（普通运行时结构），门面按派生名穿透读取。
 QString applyDerive(const instantiation::ServicesAccessor &accessor, int dsId, const QString &table,
                     const QString &column, const QString &filterId, const QJsonObject &params, const QString &nameHint,
                     QString *err)
@@ -755,7 +754,7 @@ QString applyDerive(const instantiation::ServicesAccessor &accessor, int dsId, c
         return QString();
     }
     // 只登记配方（无结果缓存）；结果/缓存全在 Rust 派生区。
-    context::DerivedSeriesStore::Entry entry;
+    ::nextpilot::plotscope::data::DerivedSeries entry;
     entry.name = fullName;
     entry.datasetId = dsId;
     entry.table = table;
@@ -848,7 +847,7 @@ QVariant executeState(const instantiation::ServicesAccessor &accessor, const QVa
         }
     }
     const QString name = QStringLiteral("%1.%2[state]").arg(table, column);
-    context::DerivedSeriesStore::Entry entry;
+    ::nextpilot::plotscope::data::DerivedSeries entry;
     entry.name = name;
     entry.datasetId = dsId;
     entry.table = table;
@@ -1334,7 +1333,7 @@ QVariant executeDeriveRefresh(const instantiation::ServicesAccessor &accessor, c
             ++failed;
             continue;
         }
-        context::DerivedSeriesStore::Entry updated = e;
+        ::nextpilot::plotscope::data::DerivedSeries updated = e;
         updated.t = outT;
         updated.v = outV;
         service->derived().registerSeries(updated); // 同名覆盖 = 刷新缓存
@@ -1743,7 +1742,7 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("需要 column 参数")}};
 
-    // 派生名穿透：column 命中 DerivedSeriesStore 且数据集匹配 → 直接回缓存。
+    // 派生名穿透：column 命中会话期派生表且数据集匹配 → 直接回缓存。
     if (const auto *entry = service->derived().get(column))
     {
         if (entry->datasetId == dsId)

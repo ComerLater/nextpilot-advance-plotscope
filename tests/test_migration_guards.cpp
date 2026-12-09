@@ -10,7 +10,6 @@
 
 #include "DataService.h"
 #include "DatasetRegistry.h"
-#include "DerivedSeriesStore.h"
 #include "SourceRegistry.h"
 #include "platform/commands/common/commands.h"
 
@@ -26,7 +25,7 @@ TEST_CASE("migration guard: DataService 独占三张运行态表，全局注册�
     data::DataService service;
     const auto dsId = service.datasets().add(dataset::Dataset::create(QStringLiteral("g"), QStringLiteral("mem")));
     const int srcId = service.sources().add(dataset::DataSourceInfo{});
-    service.derived().registerSeries(context::DerivedSeriesStore::Entry{});
+    service.derived().registerSeries(data::DerivedSeries{});
 
     CHECK(service.datasets().get(dsId) != nullptr);
     CHECK(service.sources().count() == 1);
