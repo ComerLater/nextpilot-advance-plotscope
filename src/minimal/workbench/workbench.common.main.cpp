@@ -54,21 +54,20 @@ void registerWorkbenchServices()
     using instantiation::ServicesAccessor;
     using instantiation::SyncDescriptor;
 
-    registerSingleton(Extensions::StorageService,
-                      SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
-                          const auto *env = a.get(Extensions::EnvironmentService);
-                          const QString dir = env ? env->userDataDir() : QString();
-                          // 对位基准默认装配：默认 profile（User/globalStorage/）+ 空窗口工作区
-                          // （workspace.ts:156 的 empty-window）。打开文件夹时按 node/workspaces.ts 的
-                          // md5 规则换 workspace.id，不改 StorageService。
-                          storage::IUserDataProfile profile;
-                          profile.id = QString::fromLatin1(storage::DEFAULT_PROFILE_ID);
-                          profile.globalStorageHome =
-                              dir.isEmpty() ? QString() : dir + QStringLiteral("/User/globalStorage/");
-                          storage::IAnyWorkspaceIdentifier workspace;
-                          workspace.id = QString::fromLatin1(storage::EMPTY_WINDOW_WORKSPACE_ID);
-                          return new storage::StorageService(dir, profile, workspace);
-                      }));
+    registerSingleton(
+        Extensions::StorageService, SyncDescriptor<storage::IStorageService>([](const ServicesAccessor &a) {
+            const auto *env = a.get(Extensions::EnvironmentService);
+            const QString dir = env ? env->userDataDir() : QString();
+            // 对位基准默认装配：默认 profile（User/globalStorage/）+ 空窗口工作区
+            // （workspace.ts:156 的 empty-window）。打开文件夹时按 node/workspaces.ts 的
+            // md5 规则换 workspace.id，不改 StorageService。
+            storage::IUserDataProfile profile;
+            profile.id = QString::fromLatin1(storage::DEFAULT_PROFILE_ID);
+            profile.globalStorageHome = dir.isEmpty() ? QString() : dir + QStringLiteral("/User/globalStorage/");
+            storage::IAnyWorkspaceIdentifier workspace;
+            workspace.id = QString::fromLatin1(storage::EMPTY_WINDOW_WORKSPACE_ID);
+            return new storage::StorageService(dir, profile, workspace);
+        }));
 
     registerSingleton(
         Extensions::ConfigurationService,
@@ -87,19 +86,18 @@ void registerWorkbenchServices()
     // platform 级服务，实现与注册都归 minimal——contrib 只有使用权，不得自注册。
     // 全限定命名空间：workbench::files（contrib/files/browser）会遮蔽 platform 的 files。
     registerSingleton(nextpilot::plotscope::files::kFileService,
-                      SyncDescriptor<nextpilot::plotscope::files::IFileService>(
-                          [](const ServicesAccessor &) {
-                              return std::make_unique<nextpilot::plotscope::files::FileService>().release();
-                          }));
+                      SyncDescriptor<nextpilot::plotscope::files::IFileService>([](const ServicesAccessor &) {
+                          return std::make_unique<nextpilot::plotscope::files::FileService>().release();
+                      }));
 
     // 对位基准 `registerSingleton(IUriIdentityService, UriIdentityService)`（uriIdentityService.ts）。
-    registerSingleton(nextpilot::plotscope::uriIdentity::kUriIdentityService,
-                      SyncDescriptor<nextpilot::plotscope::uriIdentity::IUriIdentityService>(
-                          [](const ServicesAccessor &accessor) {
-                              return std::make_unique<nextpilot::plotscope::uriIdentity::UriIdentityService>(
-                                         accessor.get(nextpilot::plotscope::files::kFileService))
-                                  .release();
-                          }));
+    registerSingleton(
+        nextpilot::plotscope::uriIdentity::kUriIdentityService,
+        SyncDescriptor<nextpilot::plotscope::uriIdentity::IUriIdentityService>([](const ServicesAccessor &accessor) {
+            return std::make_unique<nextpilot::plotscope::uriIdentity::UriIdentityService>(
+                       accessor.get(nextpilot::plotscope::files::kFileService))
+                .release();
+        }));
 
     registerSingleton(Extensions::DialogService, SyncDescriptor<dialogs::IDialogService>([](const ServicesAccessor &) {
                           return new dialogs::DialogService();
