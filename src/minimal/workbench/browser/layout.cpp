@@ -264,8 +264,10 @@ bool Layout::isDockLayoutHealthy() const
 
     const QMap<QString, ads::CDockWidget *> docks = m_dock->dockWidgetsMap();
     // area -> 是否见过中央页签 / 是否见过区域面板。
-    QHash<const ads::CDockAreaWidget *, bool> areaHasCentral;
-    QHash<const ads::CDockAreaWidget *, QString> areaRegion;
+    // 键用非 const 指针：后面要量 area 的几何，持有 const 键还得 const_cast 回来，
+    // 那是纯粹为了满足容器类型的假转换（tidy 也会拦）。
+    QHash<ads::CDockAreaWidget *, bool> areaHasCentral;
+    QHash<ads::CDockAreaWidget *, QString> areaRegion;
     for (ads::CDockWidget *dock : docks)
     {
         if (!dock)
@@ -306,7 +308,7 @@ bool Layout::isDockLayoutHealthy() const
     const QPoint editorCenter = editorRect.center();
     for (auto it = areaRegion.constBegin(); it != areaRegion.constEnd(); ++it)
     {
-        ads::CDockAreaWidget *area = const_cast<ads::CDockAreaWidget *>(it.key());
+        ads::CDockAreaWidget *area = it.key();
         if (!area)
             continue;
         const QRect rect(area->mapToGlobal(QPoint(0, 0)), area->size());
@@ -690,12 +692,12 @@ void Layout::addDock(nextpilot::plotscope::workbench::ViewContainerLocation loca
     // ADS 在 restoreState()/布局重建时会 deleteLater() 整棵 area 树，缓存的 QPointer
     // 随之置 null。此时必须当"该区域尚无 area"处理并重新创建，否则把已销毁的
     // area 传给 addDockWidgetTabToArea 会在 qobject_cast 时崩溃。
-    const ads::CDockAreaWidget *cachedArea = m_lastArea.value(location).data();
+    ads::CDockAreaWidget *cachedArea = m_lastArea.value(location).data();
     const bool firstOfArea = !cachedArea;
     ads::CDockAreaWidget *dockArea = nullptr;
     if (cachedArea)
     {
-        dockArea = m_dock->addDockWidgetTabToArea(dock, const_cast<ads::CDockAreaWidget *>(cachedArea));
+        dockArea = m_dock->addDockWidgetTabToArea(dock, cachedArea);
     }
     else
     {
