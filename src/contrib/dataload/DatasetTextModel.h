@@ -77,29 +77,4 @@ private:
     bool m_disposed = false;
 };
 
-// 对位 IResolvedTextEditorModel：包装 provider 给出的 ITextModel，resolve 后置位。
-class DatasetTextEditorModel final : public editor::IResolvedTextEditorModel
-{
-public:
-    explicit DatasetTextEditorModel(std::unique_ptr<editor::ITextModel> model);
-
-    void resolve() override;
-    bool isResolved() const override { return m_resolved; }
-    void dispose() override;
-
-    foundation::Event<void> onWillDispose() const override { return m_willDispose.event(); }
-    editor::ITextModel *textEditorModel() const override { return m_model.get(); }
-    std::unique_ptr<editor::ITextSnapshot> createSnapshot() const override;
-    bool isReadonly() const override { return m_model && m_model->isReadonly(); }
-    QString getLanguageId() const override { return QStringLiteral("csv"); }
-    bool isDisposed() const override { return m_disposed; }
-    // 对位基准 IResolvedTextEditorModel.textEditorModel（非 null）：textEditorModel() 保证非空。
-
-private:
-    std::unique_ptr<editor::ITextModel> m_model;
-    foundation::Emitter<void> m_willDispose;
-    bool m_resolved = false;
-    bool m_disposed = false;
-};
-
 } // namespace nextpilot::plotscope::dataset

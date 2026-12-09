@@ -1,7 +1,10 @@
 #include "DataTableEditorContribution.h"
 
 #include "DataTableEditorProvider.h"
+#include "DataService.h"
+#include "DatasetTextModelProvider.h"
 #include "editor/browser/services/contribution.h"
+#include "editor/common/services/resolverService.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 
 #include <QDebug>
@@ -44,21 +47,41 @@ DataTableEditorContribution::DataTableEditorContribution(
         return;
     }
     m_registered = true;
+
+    // dataset 领域内容提供者：经契约服务贡献 scheme（对位 VSCode contrib 注册
+    // contentProvider；resolver 服务本体由 minimal workbench 注册，contrib 不自注册）。
+    auto *resolver = accessor.get(editor::kTextModelService);
+    auto *dataService = accessor.get(data::kDataServiceId);
+    if (resolver && dataService)
+    {
+        m_textProvider = std::make_unique<dataset::DatasetTextModelContentProvider>(dataService);
+        for (const QString &scheme :
+             {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
+            m_textRegistrations.push_back(resolver->registerTextModelContentProvider(scheme, m_textProvider.get()));
+    }
 }
 
 DataTableEditorContribution::~DataTableEditorContribution() { dispose(); }
 
 void DataTableEditorContribution::dispose()
 {
-    if (!m_registered)
-        return;
-    m_registered = false;
-    // IDisposable 析构不触发撤销 lambda：显式 dispose() 再 reset()，精确撤销声明 + provider。
-    if (m_registration)
-        m_registration->dispose();
-    m_registration.reset();
-    m_provider.reset();
-    m_registry = nullptr;
+    if (m_registered)
+    {
+        m_registered = false;
+        // IDisposable 析构不触发撤销 lambda：显式 dispose() 再 reset()，精确撤销声明 + provider。
+        if (m_registration)
+            m_registration->dispose();
+        m_registration.reset();
+        m_provider.reset();
+        m_registry = nullptr;
+    }
+    for (auto &registration : m_textRegistrations)
+    {
+        if (registration)
+            registration->dispose();
+    }
+    m_textRegistrations.clear();
+    m_textProvider.reset();
 }
 
 } // namespace nextpilot::plotscope::data

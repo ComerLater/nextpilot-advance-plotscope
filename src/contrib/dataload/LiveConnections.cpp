@@ -507,26 +507,34 @@ bool LiveConnections::disconnect(int sourceId)
     auto it = m_connections.find(sourceId);
     if (it == m_connections.end())
         return false;
-    if ((*it)->socket)
-        (*it)->socket->deleteLater();
-    if ((*it)->tcpSocket)
-        (*it)->tcpSocket->deleteLater();
-    if ((*it)->tcpServer)
-        (*it)->tcpServer->deleteLater();
+    // 先取走所有权再逐项释放：Connection 是普通 struct（非 QObject、无 parent），
+    // 不 delete 就是每次连接泄漏一个（socket 有 parent 能回收，Connection 本身不会）。
+    Connection *conn = *it;
+    m_connections.erase(it);
+    if (conn->socket)
+        conn->socket->deleteLater();
+    if (conn->tcpSocket)
+        conn->tcpSocket->deleteLater();
+    if (conn->tcpServer)
+        conn->tcpServer->deleteLater();
 #ifdef Q_OS_UNIX
-    if ((*it)->notifier)
-        (*it)->notifier->deleteLater();
-    if ((*it)->fd >= 0)
-        ::close((*it)->fd);
+    // 竞态防御：先停 notifier 再关 fd——deleteLater 是延迟删除，事件循环处理删除前
+    // notifier 仍可能携带已关闭的 fd 被激活。
+    if (conn->notifier)
+        conn->notifier->setEnabled(false);
+    if (conn->fd >= 0)
+        ::close(conn->fd);
+    if (conn->notifier)
+        conn->notifier->deleteLater();
 #endif
     if (m_service)
     {
         auto &pipeline = m_service->pipeline();
-        for (const QString &pid : (*it)->info.parsers)
+        for (const QString &pid : conn->info.parsers)
             pipeline.unbindParser(sourceId, pid);
         m_service->sources().remove(sourceId);
     }
-    m_connections.erase(it);
+    delete conn;
     return true;
 }
 

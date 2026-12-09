@@ -131,23 +131,4 @@ QVector<LodTriple> DatasetChannelTextModel::lodMinMax(TimeNs t0Ns, TimeNs t1Ns, 
     return m_dataset.lodMinMax(m_table, m_column, t0Ns, t1Ns, px);
 }
 
-DatasetTextEditorModel::DatasetTextEditorModel(std::unique_ptr<editor::ITextModel> model) : m_model(std::move(model)) {}
-
-void DatasetTextEditorModel::resolve() { m_resolved = true; }
-
-void DatasetTextEditorModel::dispose()
-{
-    if (m_disposed)
-        return;
-    m_disposed = true;
-    m_willDispose.fire();
-    if (m_model)
-        m_model->dispose();
-}
-
-std::unique_ptr<editor::ITextSnapshot> DatasetTextEditorModel::createSnapshot() const
-{
-    return m_model ? m_model->createSnapshot() : nullptr;
-}
-
 } // namespace nextpilot::plotscope::dataset

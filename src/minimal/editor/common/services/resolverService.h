@@ -61,12 +61,16 @@ inline bool isResolvedTextEditorModel(const ITextEditorModel *model)
 }
 
 // 对位基准 ITextModelContentProvider（resolverService.ts:44）。
-// provideTextContent 基准返回 Promise<ITextModel|null> | null；C++ 同步返回裸指针（nullptr=无）。
+// 基准 provideTextContent 返回 Promise<ITextModel|null>；C++ 承载：
+// shared_ptr<Deferred<ITextModel>>（Promise→Deferred 语言适配，见 base/common/asyncReference.h）。
+// settle 为空对象 = 无内容（对位基准 resolve(null)）。**持有约定**：provider 须持有返回的
+// Deferred 直至 settle（领域挂起语义，如等数据集到达），resolver 只桥接终态、不代持。
 class ITextModelContentProvider
 {
 public:
     virtual ~ITextModelContentProvider() = default;
-    virtual ITextModel *provideTextContent(const foundation::URI &resource) = 0;
+    virtual std::shared_ptr<base::Deferred<ITextModel>>
+    provideTextContent(const foundation::URI &resource) = 0;
 };
 
 // 对位基准 ITextModelService（resolverService.ts:17）。

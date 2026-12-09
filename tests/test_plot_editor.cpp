@@ -4,7 +4,8 @@
 #include "DataService.h"
 #include "Dataset.h"
 #include "DatasetRegistry.h"
-#include "DatasetTextModelService.h"
+#include "DatasetTextModelProvider.h"
+#include "workbench/services/textmodel/common/textModelResolverService.h"
 #include "product.h"
 #include "workbench.h"
 #include "platform/actions/common/actions.h"
@@ -441,7 +442,11 @@ TEST_CASE("test plot editor")
                         QVector<double>{1.0, 2.0, 3.0});
         const auto id = dataService->datasets().add(std::move(ds));
 
-        dataset::DatasetTextModelService modelService;
+        dataset::DatasetTextModelContentProvider textProvider(dataService);
+        editor::TextModelResolverService modelService(nullptr, nullptr);
+        for (const QString &scheme :
+             {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
+            modelService.registerTextModelContentProvider(scheme, &textProvider);
         PlotEditorProvider boundProvider(nullptr);
         boundProvider.setTextModelService(&modelService);
 
@@ -476,7 +481,11 @@ TEST_CASE("test plot editor")
         auto *lateService = new data::DataService();
         data::setDataService(lateService);
 
-        dataset::DatasetTextModelService modelService;
+        dataset::DatasetTextModelContentProvider textProvider(lateService);
+        editor::TextModelResolverService modelService(nullptr, nullptr);
+        for (const QString &scheme :
+             {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
+            modelService.registerTextModelContentProvider(scheme, &textProvider);
         PlotEditorProvider provider(nullptr);
         provider.setTextModelService(&modelService);
 
@@ -522,7 +531,11 @@ TEST_CASE("test plot editor")
         auto *emptyService = new data::DataService();
         data::setDataService(emptyService); // 空服务：ghost 数据集解析不到 → reject
 
-        dataset::DatasetTextModelService modelService;
+        dataset::DatasetTextModelContentProvider textProvider(emptyService);
+        editor::TextModelResolverService modelService(nullptr, nullptr);
+        for (const QString &scheme :
+             {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
+            modelService.registerTextModelContentProvider(scheme, &textProvider);
         PlotEditorProvider provider(nullptr);
         provider.setTextModelService(&modelService);
 

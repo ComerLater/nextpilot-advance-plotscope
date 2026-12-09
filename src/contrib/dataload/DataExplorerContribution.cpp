@@ -407,7 +407,7 @@ QVariant executeExportCsv(const instantiation::ServicesAccessor &accessor, const
         const dataset::Table *table = ds->table(tableName);
         if (!table)
             continue;
-        const QString safe = tableName.isEmpty() ? QStringLiteral("table") : tableName;
+        const QString safe = safeFileName(tableName);
         QFile file(dir.filePath(QStringLiteral("%1_%2.csv").arg(dsId).arg(safe)));
         if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
             continue;
@@ -538,7 +538,7 @@ QVariant executeExportSnapshot(const instantiation::ServicesAccessor &accessor, 
             return failExport(QStringLiteral("无法创建导出目录: %1").arg(path));
         for (const auto &sheet : sheets)
         {
-            const QString safe = sheet.name.isEmpty() ? QStringLiteral("table") : sheet.name;
+            const QString safe = safeFileName(sheet.name);
             QFile file(dir.filePath(QStringLiteral("%1.csv").arg(safe)));
             if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
                 continue;

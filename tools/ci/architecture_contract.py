@@ -79,6 +79,9 @@ LAYER_EXACT = {
     "ps_storage": 3,
     "ps_notification": 3,
     "ps_dialogs": 3,
+    # ITextModelService 通用 resolver（对位 VSCode TextModelResolverService）：
+    # workbench 服务族，注册在 workbench.common.main.cpp，领域 contrib 只注册 contentProvider。
+    "ps_textmodel_resolver": 3,
     "ps_telemetry": 3,
     "ps_workbench_browser": 5,
     "ps_workbench_theme": 3,

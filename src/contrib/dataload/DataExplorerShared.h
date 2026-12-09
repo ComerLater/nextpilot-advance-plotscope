@@ -17,6 +17,7 @@
 
 #include <Qt>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QString>
 #include <QUrl>
 #include <QVariant>
@@ -112,6 +113,17 @@ inline QString stateText(dataset::SourceState state)
 }
 
 // 键值表（参数/消息载体）：含 Text 列且有行。字段视图据此把参数表从通道树里剔除。
+// 文件名净化：外部数据（表名/sheet 名来自解析结果，不可信）不得携带路径分隔符
+// 或非法字符写出目录外（路径穿越防御）。空结果回退 "table"。
+inline QString safeFileName(const QString &name)
+{
+    static const QRegularExpression kIllegal{QStringLiteral(R"([\\/:*?"<>|])")};
+    QString cleaned = name;
+    cleaned.remove(kIllegal);
+    cleaned = cleaned.trimmed();
+    return cleaned.isEmpty() ? QStringLiteral("table") : cleaned;
+}
+
 inline bool isKeyValueTable(const dataset::Table *t)
 {
     if (!t || t->rows <= 0 || t->columns.isEmpty())

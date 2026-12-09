@@ -144,8 +144,11 @@ bool IngestPipeline::unbindParser(int sourceId, const QString &parserId)
         if (ch.vtable && ch.ctx)
             ch.vtable->destroy(ch.ctx);
         it->removeAt(i);
+        // sink 上下文与通道按下标配对（bindParser 里 push_back/append 一一对应）：
+        // 通道前移时上下文必须同步 erase 前移，否则 feed 的下标错配——轻则数据静默
+        // 丢弃（槽位空），重则新通道的帧经旧 ctx 写进别的数据集。
         if (cit != m_sinkCtx.end() && i < static_cast<int>(cit->second.size()))
-            cit->second[i].reset();
+            cit->second.erase(cit->second.begin() + i);
         return true;
     }
     return false;

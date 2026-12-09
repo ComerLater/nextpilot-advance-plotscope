@@ -20,6 +20,9 @@
 #include "workbench/services/dialogs/common/dialogService.h"
 #include "platform/environment/common/environment.h"
 #include "platform/log/common/logService.h"
+#include "platform/files/common/files.h"
+#include "platform/uriIdentity/common/uriIdentity.h"
+#include "workbench/services/textmodel/common/textModelResolverService.h"
 #include "workbench/services/output/common/output.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
@@ -80,9 +83,39 @@ void registerWorkbenchServices()
                       SyncDescriptor<notification::INotificationService>(
                           [](const ServicesAccessor &) { return new notification::NotificationService(); }));
 
+    // 对位基准 `registerSingleton(IFileService, FileService)`（fileService.ts）：
+    // platform 级服务，实现与注册都归 minimal——contrib 只有使用权，不得自注册。
+    // 全限定命名空间：workbench::files（contrib/files/browser）会遮蔽 platform 的 files。
+    registerSingleton(nextpilot::plotscope::files::kFileService,
+                      SyncDescriptor<nextpilot::plotscope::files::IFileService>(
+                          [](const ServicesAccessor &) {
+                              return std::make_unique<nextpilot::plotscope::files::FileService>().release();
+                          }));
+
+    // 对位基准 `registerSingleton(IUriIdentityService, UriIdentityService)`（uriIdentityService.ts）。
+    registerSingleton(nextpilot::plotscope::uriIdentity::kUriIdentityService,
+                      SyncDescriptor<nextpilot::plotscope::uriIdentity::IUriIdentityService>(
+                          [](const ServicesAccessor &accessor) {
+                              return std::make_unique<nextpilot::plotscope::uriIdentity::UriIdentityService>(
+                                         accessor.get(nextpilot::plotscope::files::kFileService))
+                                  .release();
+                          }));
+
     registerSingleton(Extensions::DialogService, SyncDescriptor<dialogs::IDialogService>([](const ServicesAccessor &) {
                           return new dialogs::DialogService();
                       }));
+
+    // 对位基准 `registerSingleton(ITextModelService, TextModelResolverService, Delayed)`
+    // （textModelResolverService.ts:275）：通用 resolver 归 minimal；领域 contrib 只经
+    // registerTextModelContentProvider(scheme, provider) 贡献内容来源，不自注册本服务。
+    registerSingleton(nextpilot::plotscope::editor::kTextModelService,
+                      SyncDescriptor<nextpilot::plotscope::editor::ITextModelService>(
+                          [](const ServicesAccessor &a) {
+                              return new nextpilot::plotscope::editor::TextModelResolverService(
+                                  a.get(nextpilot::plotscope::files::kFileService),
+                                  a.get(nextpilot::plotscope::uriIdentity::kUriIdentityService));
+                          },
+                          true));
 
     registerSingleton(Extensions::TelemetryService,
                       SyncDescriptor<telemetry::ITelemetryService>(

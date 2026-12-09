@@ -301,7 +301,7 @@ if(PS_WORKBENCH_ONLY)
         ${CMAKE_SOURCE_DIR}/src/contrib/dataload
         ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(ps_test_dataset_text_model PRIVATE
-        ps_contrib_dataload ps_minimal ps_test_main Qt6::Core)
+        ps_contrib_dataload ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_test_main Qt6::Core)
     set_target_properties(ps_test_dataset_text_model PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_dataset_text_model TEST_PREFIX "dataset_text_model.")
 

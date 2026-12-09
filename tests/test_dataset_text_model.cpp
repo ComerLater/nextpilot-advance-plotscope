@@ -2,7 +2,10 @@
 //   1. dataset:/ URI 解析成虚拟文本文档（逻辑行=t,value，snapshot=LOD 投影）；
 //   2. 同 URI 共享一份模型，引用计数按借条归还；
 //   3. file:/ 外部资源先挂起借条，数据集被打开后 resolve；
-//   4. IFileService 只做 scheme 能力探测。
+//   4. IFileService 只做 scheme 能力探测；
+//   5. resolver 归 minimal、领域 provider 经 registerTextModelContentProvider 贡献——
+//      与生产装配（workbench 注册 TextModelResolverService + DataTableEditorContribution
+//      注册 dataset provider）同一契约形状。
 
 #include "doctest/doctest.h"
 
@@ -10,12 +13,14 @@
 #include "Dataset.h"
 #include "DatasetRegistry.h"
 #include "DatasetTextModel.h"
-#include "DatasetTextModelService.h"
+#include "DatasetTextModelProvider.h"
 #include "base/common/asyncReference.h"
 #include "platform/files/common/files.h"
 #include "platform/instantiation/common/extensions.h"
 #include "platform/instantiation/common/instantiationService.h"
 #include "platform/uriIdentity/common/uriIdentity.h"
+#include "workbench/services/textmodel/common/textModelResolverService.h"
+#include "workbench/workbench.common.main.h"
 
 using namespace nextpilot::plotscope;
 
@@ -23,20 +28,27 @@ namespace {
 
 struct DataHub
 {
-    DataHub()
-    {
-        m_service = new data::DataService();
-        data::setDataService(m_service);
-    }
-    ~DataHub()
-    {
-        data::setDataService(nullptr);
-        delete m_service;
-    }
+    DataHub() : m_service(new data::DataService()) {}
+    ~DataHub() { delete m_service; }
     data::DataService *operator->() { return m_service; }
+    data::DataService *service() { return m_service; }
 
 private:
     data::DataService *m_service = nullptr;
+};
+
+// 组合被测契约：minimal resolver + dataset 领域 provider（与生产装配同一形状）。
+struct TextModelHub
+{
+    explicit TextModelHub(data::IDataService *service) : provider(service)
+    {
+        resolver.registerTextModelContentProvider(QStringLiteral("dataset"), &provider);
+        resolver.registerTextModelContentProvider(QStringLiteral("file"), &provider);
+        resolver.registerTextModelContentProvider(QStringLiteral("stream"), &provider);
+        resolver.registerTextModelContentProvider(QStringLiteral("serial"), &provider);
+    }
+    dataset::DatasetTextModelContentProvider provider;
+    editor::TextModelResolverService resolver{nullptr, nullptr};
 };
 
 dataset::Dataset makeFlight()
@@ -64,7 +76,8 @@ TEST_CASE("dataset text model: channel URI resolves to virtual text document")
 {
     DataHub hub;
     const dataset::DatasetId id = hub->datasets().add(makeFlight());
-    dataset::DatasetTextModelService service;
+    TextModelHub modelHub(hub.service());
+    auto &service = modelHub.resolver;
 
     const auto uri = dataset::makeDatasetResourceUri(QString::number(id), QStringLiteral("imu"), QStringLiteral("x"));
     auto ticket = service.createModelReference(uri);
@@ -104,7 +117,8 @@ TEST_CASE("dataset text model: same URI shares one model until last reference re
 {
     DataHub hub;
     const dataset::DatasetId id = hub->datasets().add(makeFlight());
-    dataset::DatasetTextModelService service;
+    TextModelHub modelHub(hub.service());
+    auto &service = modelHub.resolver;
     const auto uri = dataset::makeDatasetResourceUri(QString::number(id), QStringLiteral("imu"), QStringLiteral("x"));
 
     auto first = service.createModelReference(uri);
@@ -121,7 +135,8 @@ TEST_CASE("dataset text model: same URI shares one model until last reference re
 TEST_CASE("dataset text model: file URI waits until dataset is opened")
 {
     DataHub hub;
-    dataset::DatasetTextModelService service;
+    TextModelHub modelHub(hub.service());
+    auto &service = modelHub.resolver;
     const auto uri = foundation::URI::parse(QStringLiteral("file:/tmp/flight.ulg?table=imu&column=x"));
 
     auto ticket = service.createModelReference(uri);
@@ -152,7 +167,7 @@ TEST_CASE("dataset text model: IFileService probes file scheme capability only")
     auto registration = fileService.registerProvider(QStringLiteral("file"), &provider);
     REQUIRE(registration != nullptr);
 
-    dataset::DatasetTextModelService service(&fileService);
+    editor::TextModelResolverService service(&fileService, nullptr);
     CHECK(service.canHandleResource(foundation::URI::parse(QStringLiteral("file:/tmp/flight.ulg"))));
     CHECK_FALSE(service.canHandleResource(foundation::URI::parse(QStringLiteral("bogus:/x"))));
 
@@ -166,7 +181,8 @@ TEST_CASE("dataset text model: IFileService probes file scheme capability only")
 TEST_CASE("dataset text model: createSyntheticDocument produces in-memory document consumable via snapshot")
 {
     DataHub hub;
-    dataset::DatasetTextModelService service;
+    TextModelHub modelHub(hub.service());
+    auto &service = modelHub.resolver;
 
     auto ticket =
         service.createSyntheticDocument(QStringLiteral("通道解析失败：列不存在"), QStringLiteral("plaintext"));
@@ -186,7 +202,8 @@ TEST_CASE("dataset text model: createSyntheticDocument produces in-memory docume
 TEST_CASE("dataset text model: unresolved dataset channel rejects with reason on onDidReject")
 {
     DataHub hub; // 空数据服务：dataset scheme 有 provider 但解析不到数据集 → reject
-    dataset::DatasetTextModelService service;
+    TextModelHub modelHub(hub.service());
+    auto &service = modelHub.resolver;
     const auto uri = foundation::URI(QStringLiteral("dataset"), {}, QStringLiteral("/ghost/imu/x"));
 
     auto ticket = service.createModelReference(uri);
@@ -206,15 +223,20 @@ TEST_CASE("dataset text model: unresolved dataset channel rejects with reason on
     ticket->dispose();
 }
 
-TEST_CASE("dataset text model: IUriIdentityService 经 registerSingleton 由服务定位器注入")
+TEST_CASE("dataset text model: IUriIdentityService/ITextModelService 经 registerWorkbenchServices 由容器装配")
 {
-    // 复现 Workbench.startup → initServices：全局 descriptor 表 → ServiceCollection → InstantiationService。
-    // 证明 IUriIdentityService/ITextModelService 不是各自 new 实现类，而是登记后按 id 取用。
+    // 复现 Workbench.startup → registerWorkbenchServices：全局 descriptor 表 →
+    // ServiceCollection → InstantiationService。证明 IFileService/IUriIdentityService/
+    // ITextModelService 由 minimal workbench 注册（contrib 不自注册），按 id 取用。
+    workbench::registerWorkbenchServices();
+
     auto collection = std::make_shared<instantiation::ServiceCollection>();
     for (const auto &descriptor : instantiation::getSingletonServiceDescriptors())
         descriptor.insert(*collection);
 
     instantiation::InstantiationService services(collection);
+    auto *fileService = services.accessor().get(files::kFileService);
+    REQUIRE(fileService != nullptr);
     auto *uriIdentity = services.accessor().get(uriIdentity::kUriIdentityService);
     REQUIRE(uriIdentity != nullptr);
     auto *textModels = services.accessor().get(editor::kTextModelService);
