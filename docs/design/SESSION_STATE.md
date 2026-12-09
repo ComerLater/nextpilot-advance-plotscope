@@ -3,15 +3,15 @@
 > **用途**：防止会话中断后丢失上下文。任何接手的 agent/session 开工前先读本文件，再读 [`AGENTS.md`](../../AGENTS.md) 的硬纪律。
 > **更新时机**：每完成一个阶段、每次推送、每个被用户裁定的架构决策，都回头更新本文件。
 > **任务 plan 仍走 gitee issue**，本文件只记录"当前进度 + 待决分叉 + 已定方案"，不替代 issue。
-> 最后同步：**2026-12-09 17:47 GMT+8**
+> 最后同步：**2026-12-09 18:10 GMT+8**
 > 角色定位：**用户=需求方（只管需求），agent=架构师（架构决策自行裁定，不回抛）**。
 
 ---
 
 ## 1. 当前仓库状态（已用 git 核实）
 
-- 工作分支：`feat/p0-data-plane`（本地 `HEAD=b4381c01`，与 `origin/feat/p0-data-plane` 一致；相对 `origin/main=bd717437` ahead 1）。
-- **PR !352**（P0 数据平面补全 + dataload 深度整理）open，review/test 已批准；基线 `b4381c01` 已推，本轮 dataload 拆分/死代码删除作为新提交续推（不强推 amend，避开 Gitee hook 的 author≠committer 拒推）。**未经用户明确授权不合并**。
+- 工作分支：`feat/p0-data-plane`（本地与 `origin/feat/p0-data-plane` 一致，head=`475c9914`，ahead/behind=0/0；相对 `origin/main=bd717437` ahead 3）。
+- **PR !352**（P0 数据平面补全 + dataload 深度整理）open，review/test 已批准；3 个提交已全部推送：`b4381c01`（P0 基线）→ `093c6e5f`（视图层拆分 + 死代码删除）→ `475c9914`（Session/Manager 命名降噪）。不强推 amend，避开 Gitee hook 的 author≠committer 拒推。**未经用户明确授权不合并**。
 - `main` 分支已同步 `origin/main`（PR !347/!349/!350/!351 均已合并，见下）。
 - **两个 PR 均已合并到 main**（均经用户明确授权）：
   - **PR !347**（内容寻址身份 + psc 缓存统一指纹，阶段 A/B-1/B-2/B-3 + CI 修复）：`c162826e`，squash 合并；因 main 保护分支不可强推，用户裁定接受 squash 现状。
