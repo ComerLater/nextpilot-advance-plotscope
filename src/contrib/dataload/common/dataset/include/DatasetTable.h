@@ -54,6 +54,18 @@ public:
         return id;
     }
 
+    // 以指定展示名存入（脚本写回列等场景）：name 空则失败；数据集已有同名则原样存。
+    // 注意：这与 findByName（下沉 Rust catalog）无关，只是 add 的「带名校验」入口。
+    Result<DatasetId> addWithId(Dataset dataset, const QString &requestedName)
+    {
+        if (requestedName.isEmpty())
+            return nextpilot::plotscope::foundation::fail(nextpilot::plotscope::foundation::err::Name,
+                                                          QStringLiteral("数据集名为空"));
+        if (!dataset.name().isEmpty() && dataset.name() != requestedName)
+            dataset = Dataset(requestedName);
+        return add(std::move(dataset));
+    }
+
     // 以显式稳定 id 存入（录制/回放）。id 占用则失败。
     Result<DatasetId> addWithStableId(Dataset dataset, DatasetId id)
     {
