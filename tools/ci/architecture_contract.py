@@ -109,11 +109,16 @@ LAYER_PATTERNS = (
 # ps_ 前缀的 zlib/zstd/lz4/sqlite3/nanoarrow 是顶层 Dependencies.cmake 用 ps_ 名包装的
 # 外部库，不是骨架内部库；L4 contrib/toolbox 链它们是正常的（否则 blf/mdf/rosbag2 解析器
 # 无法用压缩/SQLite）。链接面守卫的 contrib/toolbox/plugin 分支同样放行这批名字。
+# zlib/zlibstatic 是 Dependencies.cmake 的 FetchContent 回退分支里由上游 CMake 自己
+# add_library 出来的裸名字（无 ps_ 前缀）：新机器没给 PS_LIBS_PREFIX 时必然走这条，
+# 不登记就会以"未认领层号"在 configure 阶段直接 FATAL。
 UNMAPPED_OK = (
     "ads",
     "lua",
     "scintilla",
     "lexilla",
+    "zlib",
+    "zlibstatic",
     "ps_zlib",
     "ps_zstd",
     "ps_lz4",
