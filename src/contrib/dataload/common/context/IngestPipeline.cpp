@@ -3,19 +3,19 @@
 #include "ErrorCodes.h"
 
 #include "Dataset.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 namespace nextpilot::plotscope::context {
 namespace err = nextpilot::plotscope::foundation::err;
 using nextpilot::plotscope::dataset::ValueType;
-using nextpilot::plotscope::parser::ParserService;
+namespace parserProviders = nextpilot::plotscope::parser::parserProviders;
 
 using nextpilot::plotscope::dataset::Dataset;
-using nextpilot::plotscope::dataset::DatasetRegistry;
+using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::FrameColumn;
 using nextpilot::plotscope::parser::ParserEntry;
 
-IngestPipeline::IngestPipeline(DatasetRegistry &repo, QObject *parent) : QObject(parent), m_repo(repo) {}
+IngestPipeline::IngestPipeline(DatasetTable &repo, QObject *parent) : QObject(parent), m_repo(repo) {}
 
 IngestPipeline::~IngestPipeline()
 {
@@ -35,7 +35,7 @@ Result<int> IngestPipeline::bindParser(int sourceId, const ParserBinding &bindin
     if (binding.parserId.isEmpty())
         return fail(err::Format, QStringLiteral("解析器 id 为空"));
 
-    const ParserEntry *entry = ParserService::entry(binding.parserId);
+    const ParserEntry *entry = parserProviders::entry(binding.parserId);
     if (!entry || !entry->vtable)
         return fail(err::Format, QStringLiteral("未注册的解析器: %1").arg(binding.parserId));
     if (entry->vtable->abi_version != PS_PARSER_ABI_VERSION)

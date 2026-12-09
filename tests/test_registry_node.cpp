@@ -5,9 +5,9 @@
 //   - 领域能力不变：CRUD / 稳定 id / 强类型 get() / 带 key 的增删信号。
 
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "DataSource.h"
-#include "SourceRegistry.h"
+#include "SourceTable.h"
 
 #include <QCoreApplication>
 #include <QVariant>
@@ -17,9 +17,9 @@
 #include "doctest_compat.h"
 
 using nextpilot::plotscope::dataset::Dataset;
-using nextpilot::plotscope::dataset::DatasetRegistry;
+using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::DataSourceInfo;
-using nextpilot::plotscope::dataset::SourceRegistry;
+using nextpilot::plotscope::dataset::SourceTable;
 
 TEST_CASE("test registry node")
 {
@@ -30,10 +30,10 @@ TEST_CASE("test registry node")
 
     // 真实业务表：纯 QObject + 自有表，不再有"门牌上树"。
     {
-        DatasetRegistry datasets;
-        SourceRegistry sources;
+        DatasetTable datasets;
+        SourceTable sources;
 
-        // --- DatasetRegistry：add / 游标 / addWithStableId 先到者为准 / remove ---
+        // --- DatasetTable：add / 游标 / addWithStableId 先到者为准 / remove ---
         CHECK(datasets.count() == 0);
         const auto d1 = datasets.add(Dataset::create(QStringLiteral("ds-a"), QStringLiteral("mem")));
         const auto d2 = datasets.add(Dataset::create(QStringLiteral("ds-b"), QStringLiteral("mem")));
@@ -56,29 +56,29 @@ TEST_CASE("test registry node")
         CHECK(ds->name() == QStringLiteral("ds-a"));
         CHECK(datasets.get(9999) == nullptr);
 
-        // --- SourceRegistry：int id 空间，强类型 get() 取 ---
+        // --- SourceTable：int id 空间，强类型 get() 取 ---
         CHECK(sources.count() == 0);
         const int s1 = sources.add(DataSourceInfo{});
         CHECK(sources.count() == 1);
         CHECK(sources.get(s1) != nullptr);
 
-        // --- 统一信号带 key：增删各自发一条（信号现在归各表自己）---
+        // --- onDidChange 信号带 id：增删各自发一条（对位 VSCode model 事件）---
         int added = 0, removed = 0;
-        QString lastKey;
-        QObject::connect(&datasets, &DatasetRegistry::objectAdded, [&](QVariant k) {
+        nextpilot::plotscope::dataset::DatasetId lastId = -1;
+        QObject::connect(&datasets, &DatasetTable::datasetAdded, [&](nextpilot::plotscope::dataset::DatasetId id) {
             ++added;
-            lastKey = k.toString();
+            lastId = id;
         });
-        QObject::connect(&datasets, &DatasetRegistry::objectRemoved, [&](QVariant k) {
+        QObject::connect(&datasets, &DatasetTable::datasetRemoved, [&](nextpilot::plotscope::dataset::DatasetId id) {
             ++removed;
-            lastKey = k.toString();
+            lastId = id;
         });
         const auto d9 = datasets.add(Dataset::create(QStringLiteral("ds-9"), QStringLiteral("mem")));
         CHECK(added == 1);
-        CHECK(lastKey == QString::number(d9));
+        CHECK(lastId == d9);
         CHECK(datasets.remove(d9));
         CHECK(removed == 1);
-        CHECK(lastKey == QString::number(d9));
+        CHECK(lastId == d9);
 
         // 表清空后仍是有效对象（空表可继续用，不依赖"节点在树上"）。
         datasets.clear();

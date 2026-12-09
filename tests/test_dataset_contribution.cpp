@@ -1,5 +1,5 @@
 // dataset 工作台贡献验收（doctest）：
-//   1. 进程级数据中枢可读写入数据集（Rust kernel 门面 + DatasetRegistry）；
+//   1. 进程级数据中枢可读写入数据集（Rust kernel 门面 + DatasetTable）；
 //   2. DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 精确撤销；
 //   3. 数据表格 customEditor provider 识别 dataset:/ 资源；
 //   4. 两个贡献经 registerWorkbenchContribution2 进入进程级登记表。
@@ -13,9 +13,9 @@
 #include "DataTableEditorProvider.h"
 #include "DataTableModel.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "ContentFingerprint.h"
-#include "SourceRegistry.h"
+#include "SourceTable.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
@@ -208,7 +208,6 @@ TEST_CASE("dataset: 真实 CSV 经 data.load 摄取链落库")
         }
     }
     CHECK(hasData);
-
 }
 
 TEST_CASE("dataset: 表格编辑器渲染真实数据且 clear 后不悬垂")

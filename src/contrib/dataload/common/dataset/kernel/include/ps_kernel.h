@@ -119,6 +119,29 @@ const PsChannelInfo *ps_dataset_channel(PsDataset *ds, uint32_t index);
 uint64_t ps_dataset_generation(const PsDataset *ds);
 void ps_dataset_free(PsDataset *ds);
 
+/* ---- 数据集目录：身份/发现下沉内核，宿主不再自建 id→句柄注册表 ----
+ * 内核只存「身份元数据 + 借用句柄」，PsDataset 所有权仍在宿主（ps_dataset_free）。
+ * 宿主 remove/clear 数据集时须同步调 ps_catalog_remove/clear，避免句柄悬空。
+ * find 按 id / 展示名 / 内容指纹（可选 format 过滤），供命令层查询。 */
+/* 登记身份；id<0 自增分配，否则用指定 id。返回登记 id(>=0)；-1 参数错、-2 id 重复。 */
+int32_t ps_catalog_put(int32_t id, const char *name, const char *format, const char *sha256, PsDataset *ds);
+/* 移除目录条目（不释放数据集）。1 命中、0 未命中。 */
+int32_t ps_catalog_remove(int32_t id);
+/* 取借用句柄；未命中 NULL。宿主仍负责数据集生命周期。 */
+PsDataset *ps_catalog_get(int32_t id);
+/* 按展示名查 id（大小写不敏感）；未命中 -1。 */
+int32_t ps_catalog_find_name(const char *name);
+/* 按内容指纹查 id（format 空串不过滤）；未命中 -1。 */
+int32_t ps_catalog_find_sha(const char *sha256, const char *format);
+/* 升序列出全部 id 到 out[0..cap]，返回写入个数。 */
+uint32_t ps_catalog_ids(int32_t *out, uint32_t cap);
+uint32_t ps_catalog_count(void);
+/* 取身份元数据；命中 1（写 name/format/sha 三个 NUL 结尾缓冲），未命中 0。 */
+int32_t ps_catalog_meta(int32_t id, char *name, uint32_t name_cap, char *format, uint32_t format_cap, char *sha256,
+                        uint32_t sha_cap);
+/* 清空目录（不释放数据集），返回清除条数。 */
+uint32_t ps_catalog_clear(void);
+
 /* 缓存层用：新建空数据集并追加通道，避免二次加载重新解析源文件。
  * 数组由内核复制；返回 0 成功，非 0 见 err。 */
 PsDataset *ps_dataset_new(void);

@@ -13,8 +13,8 @@
 #include <QVariantList>
 
 namespace nextpilot::plotscope::dataset {
-class DatasetRegistry;
-class SourceRegistry;
+class DatasetTable;
+class SourceTable;
 } // namespace nextpilot::plotscope::dataset
 
 namespace nextpilot::plotscope::rec {
@@ -26,9 +26,9 @@ namespace nextpilot::plotscope::context {
 class IngestPipeline;
 
 using nextpilot::plotscope::dataset::DatasetId;
-using nextpilot::plotscope::dataset::DatasetRegistry;
+using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::kInvalidDataset;
-using nextpilot::plotscope::dataset::SourceRegistry;
+using nextpilot::plotscope::dataset::SourceTable;
 using nextpilot::plotscope::foundation::Result;
 using nextpilot::plotscope::parser::IByteSource;
 
@@ -129,7 +129,7 @@ public:
 
     // recorders：录制旁路（字节扇出到录制路），可空（独立测试/headless 无录制）。
     // 所有权归 ps_recording（DI 单例），本编排器只引用。
-    IngestOrchestrator(DatasetRegistry &repo, SourceRegistry &sources, IngestPipeline &pipeline,
+    IngestOrchestrator(DatasetTable &repo, SourceTable &sources, IngestPipeline &pipeline,
                        rec::Recorders *recorders = nullptr, QObject *parent = nullptr);
     ~IngestOrchestrator() override;
 
@@ -186,8 +186,8 @@ private:
     Result<int> ingest(IByteSource &source, const QStringList &parserIds, const QString &topicFilter,
                        const QString &origin, const Options &options);
 
-    DatasetRegistry &m_repo;
-    SourceRegistry &m_sources;
+    DatasetTable &m_repo;
+    SourceTable &m_sources;
     IngestPipeline &m_pipeline;
     rec::Recorders *m_recorders = nullptr; // 录制旁路：字节扇出，可空
     int m_sourceId = -1;

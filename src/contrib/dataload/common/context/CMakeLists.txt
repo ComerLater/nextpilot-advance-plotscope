@@ -2,7 +2,7 @@
 #
 # 只编不依赖已删 SettingsStore/Intent/AppContext 的可编类：
 #   - IngestOrchestrator / IngestPipeline：读字节 → 扇出解析器 → 落库 Dataset
-#   - ParserCatalog：后缀/嗅探 → 解析器 id（宿主门面，模块不直连 ParserService）
+#   - ParserCatalog：后缀/嗅探 → 解析器 id（宿主门面，模块不直连 parserProviders）
 # 死符号类（ScriptFacade/ChannelTransformConfig/WorkspaceDataConfig）与零消费端的
 # StorageService / WorkspacePreset 已物理删除；工作区落盘走 QSettings，不在此库。
 #

@@ -3,7 +3,7 @@
 #include "DataService.h"
 #include "recording/Recorders.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/extensions.h"
@@ -26,7 +26,7 @@ constexpr const char *kOwner = "core.data";
 constexpr const char *kRibbonPage = "ribbon.page.data";
 constexpr const char *kRibbonGroup = "ribbon.group.data.common";
 
-// 数据命令 id：沿用数据模块的领域语义，处理器只作用于进程级数据中枢（DatasetRegistry）。
+// 数据命令 id：沿用数据模块的领域语义，处理器只作用于进程级数据中枢（DatasetTable）。
 constexpr const char *kDatasetAdd = "data.dataset.add";
 constexpr const char *kDatasetClear = "data.dataset.clear";
 constexpr const char *kDatasetList = "data.dataset.list";
@@ -211,9 +211,9 @@ void DataContribution::registerStatusbar()
         m_statusbar->addEntry(entry, QStringLiteral("data.dataset.count"), workbench::StatusbarAlignment::LEFT, 10);
 
     // 订阅数据中枢变化更新计数（QObject 信号 → lambda；context 用发送者本身，随 registry 自动断连）。
-    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetAdded, &service->datasets(),
+    QObject::connect(&service->datasets(), &dataset::DatasetTable::datasetAdded, &service->datasets(),
                      [this](dataset::DatasetId) { updateDatasetCount(); });
-    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetRemoved, &service->datasets(),
+    QObject::connect(&service->datasets(), &dataset::DatasetTable::datasetRemoved, &service->datasets(),
                      [this](dataset::DatasetId) { updateDatasetCount(); });
 }
 

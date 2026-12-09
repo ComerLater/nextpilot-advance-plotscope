@@ -9,11 +9,11 @@
 #include "DataDialogs.h"
 #include "DataService.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "ParserCatalog.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "Source.h"
-#include "SourceRegistry.h"
+#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
@@ -424,12 +424,12 @@ public:
         if (auto *service = m_service)
         {
             auto *sources = &service->sources();
-            connect(sources, &dataset::SourceRegistry::sourceAdded, this, [this](int) { rebuildTree(); });
-            connect(sources, &dataset::SourceRegistry::sourceRemoved, this, [this](int) { rebuildTree(); });
-            connect(sources, &dataset::SourceRegistry::sourceChanged, this, [this](int) { rebuildTree(); });
+            connect(sources, &dataset::SourceTable::sourceAdded, this, [this](int) { rebuildTree(); });
+            connect(sources, &dataset::SourceTable::sourceRemoved, this, [this](int) { rebuildTree(); });
+            connect(sources, &dataset::SourceTable::sourceChanged, this, [this](int) { rebuildTree(); });
             auto *datasets = &service->datasets();
-            connect(datasets, &dataset::DatasetRegistry::datasetAdded, this, [this](DatasetId) { rebuildTree(); });
-            connect(datasets, &dataset::DatasetRegistry::datasetRemoved, this, [this](DatasetId) { rebuildTree(); });
+            connect(datasets, &dataset::DatasetTable::datasetAdded, this, [this](DatasetId) { rebuildTree(); });
+            connect(datasets, &dataset::DatasetTable::datasetRemoved, this, [this](DatasetId) { rebuildTree(); });
         }
 
         rebuildTree();
@@ -552,7 +552,7 @@ private:
         updateEmptyState();
     }
 
-    void buildFields(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    void buildFields(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetTable &datasets)
     {
         struct FieldTable
         {
@@ -604,7 +604,7 @@ private:
         }
     }
 
-    void buildParams(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    void buildParams(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetTable &datasets)
     {
         for (int dsId : info.datasetIds)
         {
@@ -659,7 +659,7 @@ private:
         }
     }
 
-    void buildMessages(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetRegistry &datasets)
+    void buildMessages(QTreeWidgetItem *srcItem, const DataSourceInfo &info, dataset::DatasetTable &datasets)
     {
         for (int dsId : info.datasetIds)
         {

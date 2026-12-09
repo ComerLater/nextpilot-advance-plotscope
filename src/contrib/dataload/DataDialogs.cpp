@@ -1,6 +1,6 @@
 #include "DataDialogs.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -24,11 +24,11 @@ namespace nextpilot::plotscope::contrib::data {
 namespace {
 
 // 解析器自述只取 PsParserInfo 稳定字段（id/display_name/extensions/can_sniff）。
-// schema/usage 的 C ABI 槽位属于另一套 PsMsgParserVtable，不在 ParserService 注册表里，
+// schema/usage 的 C ABI 槽位属于另一套 PsMsgParserVtable，不在 parserProviders 注册表里，
 // 故导入对话框的字段区按"当前格式无可配置选项"降级（底座不支持，非 GUI 缺失）。
 QString displayNameOf(const QString &id)
 {
-    const auto *entry = parser::ParserService::entry(id);
+    const auto *entry = parser::parserProviders::entry(id);
     if (!entry)
         return id;
     const char *dn = entry->info.display_name;
@@ -37,25 +37,25 @@ QString displayNameOf(const QString &id)
 
 QStringList extensionsOf(const QString &id)
 {
-    const auto *entry = parser::ParserService::entry(id);
+    const auto *entry = parser::parserProviders::entry(id);
     if (!entry || !entry->info.extensions)
         return {};
     return QString::fromUtf8(entry->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
 }
 
-// 当前 ParserService 注册表（PsParserVtable）不含 config_schema_json 槽位，
+// 当前 parserProviders 注册表（PsParserVtable）不含 config_schema_json 槽位，
 // 故无 schema 字段可渲染；返回空让字段区走"无可配置选项"降级。
 QString schemaOf(const QString &) { return QString(); }
 
 QString protocolNameOf(const QString &id)
 {
-    const auto *entry = parser::ParserService::entry(id);
+    const auto *entry = parser::parserProviders::entry(id);
     return entry ? displayNameOf(id) : id;
 }
 
 QString usageOf(const QString &id)
 {
-    const auto *entry = parser::ParserService::entry(id);
+    const auto *entry = parser::parserProviders::entry(id);
     if (!entry)
         return QString();
     if (entry->info.can_sniff)

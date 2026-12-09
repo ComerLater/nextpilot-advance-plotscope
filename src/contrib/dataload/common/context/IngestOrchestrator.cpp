@@ -4,10 +4,10 @@
 #include "recording/Recorders.h"
 #include "ErrorCodes.h"
 
-#include "SourceRegistry.h"
-#include "DatasetRegistry.h"
+#include "SourceTable.h"
+#include "DatasetTable.h"
 #include "IngestPipeline.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "ContentFingerprint.h"
 
 #include <QFileInfo>
@@ -34,7 +34,7 @@ using nextpilot::plotscope::dataset::SourceState;
 using nextpilot::plotscope::parser::FileByteSource;
 using nextpilot::plotscope::parser::IByteSource;
 using nextpilot::plotscope::parser::ParserEntry;
-using nextpilot::plotscope::parser::ParserService;
+namespace parserProviders = nextpilot::plotscope::parser::parserProviders;
 
 namespace {
 // 缓存路径：<源文件绝对路径>.<解析器id>.psc
@@ -54,7 +54,7 @@ QString cachePathFor(const QString &origin, const QString &parserId)
 }
 } // namespace
 
-IngestOrchestrator::IngestOrchestrator(DatasetRegistry &repo, SourceRegistry &sources, IngestPipeline &pipeline,
+IngestOrchestrator::IngestOrchestrator(DatasetTable &repo, SourceTable &sources, IngestPipeline &pipeline,
                                        rec::Recorders *recorders, QObject *parent)
     : QObject(parent), m_repo(repo), m_sources(sources), m_pipeline(pipeline), m_recorders(recorders)
 {
@@ -98,7 +98,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         const QString suffix = QFileInfo(origin).suffix().toLower();
         if (!suffix.isEmpty())
         {
-            if (const ParserEntry *e = ParserService::findByExtension(QStringLiteral(".") + suffix))
+            if (const ParserEntry *e = parserProviders::findByExtension(QStringLiteral(".") + suffix))
                 ids << e->info.id;
         }
         // 后缀找不到就嗅探内容（读一小段头）
@@ -108,7 +108,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
             const qint64 n = source.read(head, sizeof(head));
             if (n > 0)
             {
-                if (const ParserEntry *e = ParserService::findBySniff(QByteArray(head, int(n))))
+                if (const ParserEntry *e = parserProviders::findBySniff(QByteArray(head, int(n))))
                     ids << e->info.id;
             }
         }
@@ -331,7 +331,10 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
         {
             Dataset *parsed = m_repo.getMutable(id);
             if (parsed)
+            {
                 parsed->setContentSha256(contentSha);
+                m_repo.syncIdentity(id); // sha 在 add 后才产生，回填到 Rust catalog 供去重 find
+            }
         }
     }
 
@@ -368,8 +371,8 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
 
 #include "IngestOrchestrator.h"
 
-#include "DatasetRegistry.h"
-#include "ParserService.h"
+#include "DatasetTable.h"
+#include "ParserProviders.h"
 #include "recording/Recorders.h"
 
 #include <QHostAddress>
@@ -394,7 +397,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
 namespace nextpilot::plotscope::context {
 
 using nextpilot::plotscope::parser::ParserEntry;
-using nextpilot::plotscope::parser::ParserService;
+namespace parserProviders = nextpilot::plotscope::parser::parserProviders;
 
 // ---------------------------------------------------------------------------
 // 激活态源连接（并入编排器：live 与 file 是同一"源+解析绑定+数据集"编排，
@@ -466,12 +469,12 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
     if (ids.isEmpty() && !formatHint.isEmpty())
     {
         const QString suffix = formatHint.startsWith(QLatin1Char('.')) ? formatHint : QLatin1Char('.') + formatHint;
-        if (const ParserEntry *e = ParserService::findByExtension(suffix.toLower()))
+        if (const ParserEntry *e = parserProviders::findByExtension(suffix.toLower()))
             ids << e->info.id;
     }
     if (ids.isEmpty())
     {
-        if (const ParserEntry *e = ParserService::findByExtension(QStringLiteral(".csv")))
+        if (const ParserEntry *e = parserProviders::findByExtension(QStringLiteral(".csv")))
             ids << e->info.id;
     }
     if (ids.isEmpty())
@@ -751,7 +754,9 @@ int IngestOrchestrator::connectSerial(const QString &device, int baud, const QSt
             *err = QStringLiteral("打开串口失败: %1").arg(device);
         return -1;
     }
-    struct termios tio{};
+    struct termios tio
+    {
+    };
     if (::tcgetattr(fd, &tio) == 0)
     {
         ::cfmakeraw(&tio);

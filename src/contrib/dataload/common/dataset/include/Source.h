@@ -41,7 +41,7 @@ enum class SourceState
 // 留空表示"接收全部字节"。它不是路由键——路由键是"喂给谁"。
 struct ParserBinding
 {
-    QString parserId; // 绑定的解析器 id（ParserService 里的）
+    QString parserId; // 绑定的解析器 id（parserProviders 里的）
     QString topic;    // 可选通道过滤（空 = 接收全部）
     bool active = true;
     QByteArray options; // 解析参数 JSON（对话框收集，透传给 parser->configure）；

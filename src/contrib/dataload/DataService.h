@@ -1,6 +1,6 @@
 #pragma once
 
-// 数据中枢：进程级持有 DatasetRegistry（表本体）与 SourceRegistry，以及摄取三件套
+// 数据中枢：进程级持有 DatasetTable（保活容器，find 已下沉 Rust）与 SourceTable，以及摄取三件套
 // （IngestPipeline / IngestOrchestrator）与派生宿主。实时连接并入编排器
 // （live/file 同一"源+解析绑定+数据集"编排）；录制路归 ps_recording 模块
 // （DI 单例 rec::kRecordersService），本中枢只引用、不持有——dataload 只是引用。
@@ -20,9 +20,9 @@ public:
     explicit DataService(nextpilot::plotscope::rec::Recorders *recorders = nullptr);
     ~DataService() override;
 
-    nextpilot::plotscope::dataset::DatasetRegistry &datasets() override { return m_datasets; }
-    const nextpilot::plotscope::dataset::DatasetRegistry &datasets() const override { return m_datasets; }
-    nextpilot::plotscope::dataset::SourceRegistry &sources() override { return m_sources; }
+    nextpilot::plotscope::dataset::DatasetTable &datasets() override { return m_datasets; }
+    const nextpilot::plotscope::dataset::DatasetTable &datasets() const override { return m_datasets; }
+    nextpilot::plotscope::dataset::SourceTable &sources() override { return m_sources; }
     nextpilot::plotscope::context::IngestPipeline &pipeline() override { return m_pipeline; }
     nextpilot::plotscope::context::IngestOrchestrator &orchestrator() override { return m_orchestrator; }
     // 派生序列（data.derive/data.filter/data.state 的会话期结果）：不写回原始
@@ -32,8 +32,8 @@ public:
 
 private:
     // 声明顺序 = 构造顺序：pipeline 依赖 datasets，orchestrator 依赖前三者。
-    nextpilot::plotscope::dataset::DatasetRegistry m_datasets;
-    nextpilot::plotscope::dataset::SourceRegistry m_sources;
+    nextpilot::plotscope::dataset::DatasetTable m_datasets;
+    nextpilot::plotscope::dataset::SourceTable m_sources;
     DerivedSeriesTable m_derived;
     nextpilot::plotscope::context::IngestPipeline m_pipeline;
     nextpilot::plotscope::context::IngestOrchestrator m_orchestrator;

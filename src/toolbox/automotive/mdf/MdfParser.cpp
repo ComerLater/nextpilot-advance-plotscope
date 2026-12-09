@@ -1,6 +1,6 @@
 #include "MdfParser.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <zlib.h>
 
@@ -627,5 +627,5 @@ const PsParserVtable *MdfParserSpi::parserVtable() { return mdf::parserVtable();
 
 } // namespace nextpilot::plotscope::ext::mdf
 
-// 静态自注册：与外部插件走同一张 ParserService（宿主按后缀/探测即可选到 mdf4）。
+// 静态自注册：与外部插件走同一张 parserProviders（宿主按后缀/探测即可选到 mdf4）。
 PS_REGISTER_PARSER(::nextpilot::plotscope::ext::mdf::MdfParserSpi)

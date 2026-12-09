@@ -4,7 +4,7 @@
 #include "DataService.h"
 #include "Dataset.h"
 #include "ParserCatalog.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "platform/actions/common/actions.h"
 #include "platform/commands/common/commands.h"
 #include "workbench/common/contributions.h"
@@ -169,7 +169,7 @@ void DataLoadContribution::registerCommands()
     // 收集 path/format/options 后走 data.load（与 CLI/脚本同路径，headless 不会触发）。
     auto pickHandler = [this](const QVariantMap &) -> QVariant {
         QWidget *parent = QApplication::activeWindow();
-        const QStringList parserIds = parser::ParserService::ids();
+        const QStringList parserIds = parser::parserProviders::ids();
         const auto picked = contrib::data::runImportDialog(parserIds, QString(), parent);
         if (!picked.accepted)
             return QVariant(false);
@@ -216,7 +216,7 @@ void DataLoadContribution::registerSourceGallery()
 
     // 来源画廊：每个已注册解析器一个条目，value=解析器 id（作为 data.load 的 format 参数）。
     // 对位老 DataModule 的 data.source.<id>，但点击行为改走 data.load 命令（无 Intent）。
-    const QStringList formatIds = parser::ParserService::ids();
+    const QStringList formatIds = parser::parserProviders::ids();
     for (int i = 0; i < formatIds.size(); ++i)
     {
         const QString &format = formatIds.at(i);

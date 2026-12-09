@@ -1,6 +1,6 @@
 #include "BlfParser.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <zlib.h>
 

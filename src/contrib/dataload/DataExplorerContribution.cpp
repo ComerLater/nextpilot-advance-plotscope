@@ -6,16 +6,16 @@
 #include "DataDialogs.h"
 #include "DataService.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "ParserCatalog.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "IngestOrchestrator.h"
 #include "recording/Recorders.h"
 #include "recording/RecordingBackend.h"
 #include "recording/RecordingFormat.h"
 #include "XlsxWriter.h"
 #include "Source.h"
-#include "SourceRegistry.h"
+#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
@@ -246,7 +246,7 @@ int openDatasetTable(const instantiation::ServicesAccessor &accessor, int id, co
 }
 
 // ---------------------------------------------------------------------------
-// 数据源操作命令：经 serviceFrom(accessor) 取数据领域服务 + SourceRegistry/DatasetRegistry 真实现。
+// 数据源操作命令：经 serviceFrom(accessor) 取数据领域服务 + SourceTable/DatasetTable 真实现。
 // 对位老 DataManagerPanel 经 IIntentExecutor 下发的数据命令；按 VSCode 契约
 // 统一走 CommandsRegistry 注册，widget 只按 id 调用，不持有任何老架构对象。
 // ---------------------------------------------------------------------------
@@ -927,7 +927,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
     if (url.isEmpty())
     {
         const QStringList parserIds =
-            context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : parser::ParserService::ids();
+            context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : parser::parserProviders::ids();
         const auto picked = runLiveConnectDialog(parserIds, nullptr);
         if (!picked.accepted)
             return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};

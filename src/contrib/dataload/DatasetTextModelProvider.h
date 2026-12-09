@@ -5,7 +5,7 @@
 // 如 notebook 的 contentProvider）。
 //
 // 契约：provideTextContent 返回 Deferred（Promise→Deferred 语言适配）。数据集未到达时
-// **provider 自持 Deferred 直至 settle**（领域挂起语义）：等 DatasetRegistry::datasetAdded
+// **provider 自持 Deferred 直至 settle**（领域挂起语义）：等 DatasetTable::datasetAdded
 // 到达后 resolve——对位基准 provider Promise 的异步完成。
 // 本类不做 resolver 的事：scheme 登记、canonical URI、合成文档、引用计数都在 minimal
 // 的 TextModelResolverService（workbench.services.textmodel）。

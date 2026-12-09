@@ -2,7 +2,7 @@
 #include "PythonHandler.h"
 
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "ErrorCodes.h"
 
 #include <QDir>
@@ -20,7 +20,7 @@ namespace nextpilot::plotscope::script {
 
 using nextpilot::plotscope::dataset::Dataset;
 using nextpilot::plotscope::dataset::DatasetId;
-using nextpilot::plotscope::dataset::DatasetRegistry;
+using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::kInvalidDataset;
 using nextpilot::plotscope::dataset::TimeNs;
 using nextpilot::plotscope::dataset::ValueType;
@@ -39,7 +39,7 @@ QString shmDir()
 }
 } // namespace
 
-PythonHandler::PythonHandler(nextpilot::plotscope::intent::IIntentExecutor &executor, DatasetRegistry *data,
+PythonHandler::PythonHandler(nextpilot::plotscope::intent::IIntentExecutor &executor, DatasetTable *data,
                              QObject *parent)
     : QObject(parent), m_executor(executor), m_data(data)
 {

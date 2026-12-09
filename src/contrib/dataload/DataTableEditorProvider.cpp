@@ -3,7 +3,7 @@
 #include "DataService.h"
 #include "DataTableModel.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "platform/commands/common/commands.h"
 
 #include <QAction>
@@ -155,7 +155,7 @@ QWidget *DataTableEditorProvider::createEditor(const nextpilot::plotscope::workb
     // 悬垂指针防护：model 只持有 registry 里 Dataset 的裸指针（只读快照）。
     // registry 移除/清空该数据集时先解绑 model，避免 table 指针悬垂导致 UAF。
     // context 用 model 本身：视图销毁后连接自动断开，不留悬垂 lambda。
-    QObject::connect(&service->datasets(), &dataset::DatasetRegistry::datasetRemoved, model,
+    QObject::connect(&service->datasets(), &dataset::DatasetTable::datasetRemoved, model,
                      [model, id](dataset::DatasetId removed) {
                          if (removed == id)
                              model->setDataset(nullptr, QString());

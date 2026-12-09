@@ -837,6 +837,192 @@ pub extern "C" fn ps_dataset_new() -> *mut PsDataset {
     Box::into_raw(Box::new(PsDataset::new()))
 }
 
+// ===== 数据集目录：身份/发现下沉 Rust（C++ 不再持有 id→句柄表）=====
+//
+// 所有权边界：PsDataset 本体仍由 C++ 侧 shared_ptr 持有（ownNative → ps_dataset_free）。
+// 本目录只存"身份元数据 + borrowed 原生句柄"，提供按 id / 名字 / 内容指纹的 find。
+// C++ 在 remove/clear 时同步调 ps_catalog_remove/ps_catalog_clear，保证句柄不悬空。
+// 这与 VSCode 一致：内核（数据面）持有内容，宿主只传句柄/id，不自建注册表类。
+mod dataset_catalog {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    pub struct Entry {
+        pub name: String,
+        pub format: String,
+        pub sha256: String,
+        pub native: usize, // borrowed PsDataset* 地址，C++ 保活
+    }
+
+    pub struct Catalog {
+        pub entries: HashMap<i32, Entry>,
+        pub next_id: i32,
+    }
+
+    impl Catalog {
+        fn new() -> Self {
+            Self { entries: HashMap::new(), next_id: 0 }
+        }
+    }
+
+    pub fn table() -> &'static Mutex<Catalog> {
+        static T: OnceLock<Mutex<Catalog>> = OnceLock::new();
+        T.get_or_init(|| Mutex::new(Catalog::new()))
+    }
+}
+
+/// 把 Rust 字符串写入调用方 C 缓冲，保证 NUL 结尾，超长截断。
+unsafe fn write_cstr(s: &str, out: *mut c_char, cap: u32) {
+    if out.is_null() || cap == 0 {
+        return;
+    }
+    let bytes = s.as_bytes();
+    let n = bytes.len().min((cap - 1) as usize);
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), out as *mut u8, n);
+    *out.add(n) = 0;
+}
+
+/// 登记数据集身份到目录。id<0 时自增分配；否则用指定 id。
+/// 返回登记 id（>=0）；失败返回负数：-1 参数错、-2 id 重复。
+#[no_mangle]
+pub unsafe extern "C" fn ps_catalog_put(
+    id: i32,
+    name: *const c_char,
+    format: *const c_char,
+    sha256: *const c_char,
+    ds: *mut PsDataset,
+) -> i32 {
+    if ds.is_null() {
+        return -1;
+    }
+    let mut cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    let key = if id < 0 { cat.next_id } else { id };
+    if cat.entries.contains_key(&key) {
+        return -2;
+    }
+    if key >= cat.next_id {
+        cat.next_id = key + 1;
+    }
+    cat.entries.insert(
+        key,
+        dataset_catalog::Entry {
+            name: c_name(name),
+            format: c_name(format),
+            sha256: c_name(sha256),
+            native: ds as usize,
+        },
+    );
+    key
+}
+
+/// 移除目录条目（不释放 PsDataset，所有权在 C++）。1 命中、0 未命中。
+#[no_mangle]
+pub extern "C" fn ps_catalog_remove(id: i32) -> i32 {
+    let mut cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    i32::from(cat.entries.remove(&id).is_some())
+}
+
+/// 取 borrowed 原生句柄；未命中返回 null。C++ 仍负责 PsDataset 生命周期。
+#[no_mangle]
+pub extern "C" fn ps_catalog_get(id: i32) -> *mut PsDataset {
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    cat.entries.get(&id).map_or(std::ptr::null_mut(), |e| e.native as *mut PsDataset)
+}
+
+/// 按展示名查 id（大小写不敏感）；未命中 -1。
+#[no_mangle]
+pub unsafe extern "C" fn ps_catalog_find_name(name: *const c_char) -> i32 {
+    if name.is_null() {
+        return -1;
+    }
+    let wanted = c_name(name).to_lowercase();
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    for (&id, e) in cat.entries.iter() {
+        if e.name.to_lowercase() == wanted {
+            return id;
+        }
+    }
+    -1
+}
+
+/// 按内容指纹查 id（可选 format 过滤，空串 = 不过滤）；未命中 -1。
+#[no_mangle]
+pub unsafe extern "C" fn ps_catalog_find_sha(sha256: *const c_char, format: *const c_char) -> i32 {
+    if sha256.is_null() {
+        return -1;
+    }
+    let sha = c_name(sha256);
+    if sha.is_empty() {
+        return -1;
+    }
+    let fmt = c_name(format);
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    let mut ids: Vec<i32> = cat
+        .entries
+        .iter()
+        .filter(|(_, e)| e.sha256 == sha && (fmt.is_empty() || e.format == fmt))
+        .map(|(&id, _)| id)
+        .collect();
+    ids.sort_unstable();
+    ids.first().copied().unwrap_or(-1)
+}
+
+/// 列出全部 id（升序）写入 out[0..cap]，返回写入个数。
+#[no_mangle]
+pub extern "C" fn ps_catalog_ids(out: *mut i32, cap: u32) -> u32 {
+    if out.is_null() {
+        return 0;
+    }
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    let mut ids: Vec<i32> = cat.entries.keys().copied().collect();
+    ids.sort_unstable();
+    let n = ids.len().min(cap as usize);
+    for (i, &id) in ids.iter().take(n).enumerate() {
+        unsafe { *out.add(i) = id };
+    }
+    n as u32
+}
+
+/// 条目数。
+#[no_mangle]
+pub extern "C" fn ps_catalog_count() -> u32 {
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    cat.entries.len() as u32
+}
+
+/// 取身份元数据；命中返回 1 并写入三个缓冲，未命中返回 0。
+#[no_mangle]
+pub unsafe extern "C" fn ps_catalog_meta(
+    id: i32,
+    name: *mut c_char,
+    name_cap: u32,
+    format: *mut c_char,
+    format_cap: u32,
+    sha256: *mut c_char,
+    sha_cap: u32,
+) -> i32 {
+    let cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    match cat.entries.get(&id) {
+        Some(e) => {
+            write_cstr(&e.name, name, name_cap);
+            write_cstr(&e.format, format, format_cap);
+            write_cstr(&e.sha256, sha256, sha_cap);
+            1
+        }
+        None => 0,
+    }
+}
+
+/// 清空目录（不释放 PsDataset，所有权在 C++）。返回清除条数。
+#[no_mangle]
+pub extern "C" fn ps_catalog_clear() -> u32 {
+    let mut cat = dataset_catalog::table().lock().unwrap_or_else(|e| e.into_inner());
+    let n = cat.entries.len() as u32;
+    cat.entries.clear();
+    cat.next_id = 0;
+    n
+}
+
 // ===== P3：缓存与实时流机制 =====
 
 fn c_path(path: *const c_char) -> Result<std::path::PathBuf, String> {
@@ -1858,6 +2044,54 @@ pub unsafe extern "C" fn ps_decimate_series(
 mod tests {
     use super::*;
 
+    #[test]
+    fn catalog_put_get_find_and_remove() {
+        unsafe {
+            ps_catalog_clear();
+            let ds1 = ps_dataset_new();
+            let ds2 = ps_dataset_new();
+            let name1 = CString::new("demo_flight").unwrap();
+            let fmt1 = CString::new("ulg").unwrap();
+            let sha1 = CString::new("abc123").unwrap();
+            let name2 = CString::new("route_b").unwrap();
+            let fmt2 = CString::new("csv").unwrap();
+            let sha2 = CString::new("def456").unwrap();
+
+            let id1 = ps_catalog_put(-1, name1.as_ptr(), fmt1.as_ptr(), sha1.as_ptr(), ds1);
+            let id2 = ps_catalog_put(-1, name2.as_ptr(), fmt2.as_ptr(), sha2.as_ptr(), ds2);
+            assert!(id1 >= 0 && id2 > id1);
+            assert_eq!(ps_catalog_count(), 2);
+            assert_eq!(ps_catalog_get(id1), ds1);
+            // 展示名大小写不敏感。
+            let upper = CString::new("DEMO_FLIGHT").unwrap();
+            assert_eq!(ps_catalog_find_name(upper.as_ptr()), id1);
+            // 内容指纹 + 可选 format 过滤。
+            assert_eq!(ps_catalog_find_sha(sha1.as_ptr(), std::ptr::null()), id1);
+            assert_eq!(ps_catalog_find_sha(sha1.as_ptr(), fmt1.as_ptr()), id1);
+            assert_eq!(ps_catalog_find_sha(sha1.as_ptr(), fmt2.as_ptr()), -1);
+            // id 升序枚举。
+            let mut buf = [-1i32; 4];
+            assert_eq!(ps_catalog_ids(buf.as_mut_ptr(), 4), 2);
+            assert_eq!(buf[0], id1);
+            assert_eq!(buf[1], id2);
+            // 元数据回读。
+            let mut n = [0i8; 32];
+            let mut f = [0i8; 32];
+            let mut s = [0i8; 32];
+            assert_eq!(ps_catalog_meta(id1, n.as_mut_ptr(), 32, f.as_mut_ptr(), 32, s.as_mut_ptr(), 32), 1);
+            assert_eq!(CStr::from_ptr(n.as_ptr()).to_str().unwrap(), "demo_flight");
+            assert_eq!(CStr::from_ptr(f.as_ptr()).to_str().unwrap(), "ulg");
+
+            // 移除后查不到；不释放数据集，所有权在测试里。
+            assert_eq!(ps_catalog_remove(id1), 1);
+            assert_eq!(ps_catalog_remove(id1), 0);
+            assert!(ps_catalog_get(id1).is_null());
+            assert_eq!(ps_catalog_find_name(name1.as_ptr()), -1);
+            ps_catalog_clear();
+            ps_dataset_free(ds1);
+            ps_dataset_free(ds2);
+        }
+    }
 
     #[test]
     fn selftest_passes() {

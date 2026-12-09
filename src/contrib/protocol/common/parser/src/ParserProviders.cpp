@@ -1,31 +1,29 @@
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <QMap>
 
 #include <algorithm>
 
-namespace nextpilot::plotscope::parser {
+namespace nextpilot::plotscope::parser::parserProviders {
 
 namespace {
 // 函数内 static：避免静态初始化顺序问题（解析器 TU 的静态对象可能先于本表构造）。
 // [静态纪律·合法] 进程一份、无生命周期、自注册表（PS_REGISTER_PARSER/插件 dlopen）——
 // 插件生命周期=进程，静态存储是自注册机制的必要实现。
-// 容器本体委托泛型注册表（机制唯一，保序：登记顺序即 ids() 顺序，order 列表不再自备）。
-// 插件句柄与条目同 id 存放，unregister/reset 随条目一起释放。
-struct ParserStore
+struct ProviderStore
 {
     QMap<QString, ParserEntry> entries;
     QMap<QString, std::shared_ptr<void>> handles;
 };
 
-ParserStore &store()
+ProviderStore &store()
 {
-    static ParserStore s;
+    static ProviderStore s;
     return s;
 }
 } // namespace
 
-bool ParserService::registerParser(const PsParserInfo &info, const PsParserVtable *vtable, const QString &provider)
+bool registerParser(const PsParserInfo &info, const PsParserVtable *vtable, const QString &provider)
 {
     if (!info.id || !*info.id || !vtable)
         return false;
@@ -46,8 +44,8 @@ bool ParserService::registerParser(const PsParserInfo &info, const PsParserVtabl
     return true;
 }
 
-bool ParserService::addPluginParser(const PsParserInfo &info, const PsParserVtable *vtable,
-                                    std::shared_ptr<void> pluginHandle, const QString &provider)
+bool addPlugin(const PsParserInfo &info, const PsParserVtable *vtable, std::shared_ptr<void> pluginHandle,
+               const QString &provider)
 {
     if (!info.id || !*info.id || !vtable)
         return false;
@@ -69,7 +67,7 @@ bool ParserService::addPluginParser(const PsParserInfo &info, const PsParserVtab
     return true;
 }
 
-bool ParserService::unregisterParser(const QString &id)
+bool unregister(const QString &id)
 {
     if (store().entries.remove(id) == 0)
         return false;
@@ -77,23 +75,23 @@ bool ParserService::unregisterParser(const QString &id)
     return true;
 }
 
-const ParserEntry *ParserService::entry(const QString &id)
+const ParserEntry *entry(const QString &id)
 {
     auto it = store().entries.constFind(id);
     return it == store().entries.constEnd() ? nullptr : &it.value();
 }
 
-const PsParserVtable *ParserService::vtable(const QString &id)
+const PsParserVtable *vtable(const QString &id)
 {
     const ParserEntry *e = entry(id);
     return e ? e->vtable : nullptr;
 }
 
-QStringList ParserService::ids() { return store().entries.keys(); }
+QStringList ids() { return store().entries.keys(); }
 
-int ParserService::count() { return store().entries.count(); }
+int count() { return store().entries.count(); }
 
-const ParserEntry *ParserService::findByExtension(const QString &suffix)
+const ParserEntry *findByExtension(const QString &suffix)
 {
     if (suffix.isEmpty())
         return nullptr;
@@ -116,7 +114,7 @@ const ParserEntry *ParserService::findByExtension(const QString &suffix)
     return nullptr;
 }
 
-const ParserEntry *ParserService::findBySniff(const QByteArray &head)
+const ParserEntry *findBySniff(const QByteArray &head)
 {
     if (head.isEmpty())
         return nullptr;
@@ -139,7 +137,7 @@ const ParserEntry *ParserService::findBySniff(const QByteArray &head)
     return nullptr;
 }
 
-QStringList ParserService::unresolvedExtensions()
+QStringList unresolvedExtensions()
 {
     QStringList out;
     for (auto it = store().entries.constBegin(); it != store().entries.constEnd(); ++it)
@@ -158,10 +156,10 @@ QStringList ParserService::unresolvedExtensions()
     return out;
 }
 
-void ParserService::reset()
+void reset()
 {
     store().entries.clear();
     store().handles.clear();
 }
 
-} // namespace nextpilot::plotscope::parser
+} // namespace nextpilot::plotscope::parser::parserProviders

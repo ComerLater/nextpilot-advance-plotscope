@@ -11,7 +11,7 @@
 
 #include "DataService.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "DatasetTextModel.h"
 #include "DatasetTextModelProvider.h"
 #include "base/common/asyncReference.h"

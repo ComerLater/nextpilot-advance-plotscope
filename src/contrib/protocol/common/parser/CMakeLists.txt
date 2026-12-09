@@ -1,12 +1,12 @@
-# ps_parser_core：解析器契约与格式注册底座（工作台模式也编，供数据摄取用）。
-# 只含不依赖 uischema 的部分：ParserService / IByteSource / Domain + ps_*_spi.h。
-# 依赖 foundation(Result) + business_registry(Registry)，headless 可用，不碰 L3。
+# ps_parser_core：解析器契约与 provider 注册底座（工作台模式也编，供数据摄取用）。
+# 只含不依赖 uischema 的部分：ParserProviders / IByteSource / Domain + ps_*_spi.h。
+# 依赖 foundation(Result)，headless 可用，不碰 L3。
 add_library(ps_parser_core STATIC
     src/IByteSource.cpp
-    src/ParserService.cpp
+    src/ParserProviders.cpp
     src/Domain.cpp
     include/IByteSource.h
-    include/ParserService.h
+    include/ParserProviders.h
     include/Domain.h
     include/ps_parser_spi.h
     include/ps_message_parser_spi.h

@@ -2,7 +2,7 @@
 
 #include "contrib/common/result.h"
 #include "DataSource.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "base/common/errors.h"
 #include "ps_parser_spi.h"
 
@@ -17,7 +17,7 @@
 namespace nextpilot::plotscope::context {
 
 using nextpilot::plotscope::dataset::DatasetId;
-using nextpilot::plotscope::dataset::DatasetRegistry;
+using nextpilot::plotscope::dataset::DatasetTable;
 using nextpilot::plotscope::dataset::DataSourceInfo;
 using nextpilot::plotscope::dataset::kInvalidDataset;
 using nextpilot::plotscope::dataset::ParserBinding;
@@ -62,7 +62,7 @@ public:
         QString error; // 最近一次错误
     };
 
-    explicit IngestPipeline(DatasetRegistry &repo, QObject *parent = nullptr);
+    explicit IngestPipeline(DatasetTable &repo, QObject *parent = nullptr);
     ~IngestPipeline() override;
 
     // 绑定一个解析器到指定数据源（扇出的一路）。
@@ -131,7 +131,7 @@ private:
         QString tableName;
     };
 
-    DatasetRegistry &m_repo;
+    DatasetTable &m_repo;
     QHash<int, QVector<ParserChannel>> m_channels; // sourceId -> 通道
     // 每个通道一个 sink 上下文（与通道同寿命）。
     // 用 std::map 而非 QHash：QHash 的值类型不支持 move-only（Qt6.2 拷贝语义），

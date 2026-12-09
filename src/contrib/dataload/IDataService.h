@@ -11,12 +11,13 @@
 
 #include "platform/instantiation/common/instantiation.h"
 
-#include "DatasetRegistry.h"
-#include "SourceRegistry.h"
+#include "DatasetTable.h"
+#include "SourceTable.h"
 #include "IngestPipeline.h"
 #include "IngestOrchestrator.h"
 
 #include <QByteArray>
+#include <QObject>
 #include <QJsonObject>
 #include <QMap>
 #include <QString>
@@ -96,9 +97,9 @@ class IDataService
 public:
     virtual ~IDataService() = default;
 
-    virtual dataset::DatasetRegistry &datasets() = 0;
-    virtual const dataset::DatasetRegistry &datasets() const = 0;
-    virtual dataset::SourceRegistry &sources() = 0;
+    virtual dataset::DatasetTable &datasets() = 0;
+    virtual const dataset::DatasetTable &datasets() const = 0;
+    virtual dataset::SourceTable &sources() = 0;
     virtual context::IngestPipeline &pipeline() = 0;
     virtual context::IngestOrchestrator &orchestrator() = 0;
     virtual DerivedSeriesTable &derived() = 0;

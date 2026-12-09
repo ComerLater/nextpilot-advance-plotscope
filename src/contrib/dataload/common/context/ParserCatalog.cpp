@@ -1,6 +1,6 @@
 #include "ParserCatalog.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <QFileInfo>
 
@@ -11,9 +11,9 @@ namespace {
 QStringList suffixesImpl()
 {
     QStringList out;
-    for (const QString &id : parser::ParserService::ids())
+    for (const QString &id : parser::parserProviders::ids())
     {
-        const auto *entry = parser::ParserService::entry(id);
+        const auto *entry = parser::parserProviders::entry(id);
         if (!entry || !entry->info.extensions)
             continue;
         for (const QString &piece :
@@ -34,7 +34,7 @@ QString formatForSuffix(const QString &suffix)
     QString normalized = suffix.trimmed().toLower();
     if (!normalized.startsWith(QLatin1Char('.')))
         normalized.prepend(QLatin1Char('.'));
-    const auto *entry = parser::ParserService::findByExtension(normalized);
+    const auto *entry = parser::parserProviders::findByExtension(normalized);
     return entry ? QString::fromUtf8(entry->info.id) : QString();
 }
 

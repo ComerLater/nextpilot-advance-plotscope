@@ -24,7 +24,7 @@ struct ImportDialogResult
     QString optionsJson; // 解析参数 JSON（空 = 用解析器默认）
 };
 
-// drivers：当前注册的解析器 id 列表（调用方从 ParserCatalog/ParserService 取）。
+// drivers：当前注册的解析器 id 列表（调用方从 ParserCatalog/parserProviders 取）。
 // initialPath：可选，给定后按后缀自动选格式并预览。
 ImportDialogResult runImportDialog(const QStringList &parserIds, const QString &initialPath, QWidget *parent);
 

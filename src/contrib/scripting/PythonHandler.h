@@ -11,7 +11,7 @@
 #include <QVariantMap>
 
 namespace nextpilot::plotscope::dataset {
-class DatasetRegistry;
+class DatasetTable;
 }
 
 namespace nextpilot::plotscope::script {
@@ -45,7 +45,7 @@ class PythonHandler final : public QObject, public nextpilot::plotscope::intent:
 {
     Q_OBJECT
 public:
-    PythonHandler(nextpilot::plotscope::intent::IIntentExecutor &executor, dataset::DatasetRegistry *data,
+    PythonHandler(nextpilot::plotscope::intent::IIntentExecutor &executor, dataset::DatasetTable *data,
                   QObject *parent = nullptr);
 
     bool canHandle(const Intent &intent) const override { return intent.op.startsWith(QStringLiteral("script.py.")); }
@@ -66,7 +66,7 @@ private:
     static Result<QVector<double>> readDoubles(const QString &path);
 
     nextpilot::plotscope::intent::IIntentExecutor &m_executor;
-    dataset::DatasetRegistry *m_data = nullptr;
+    dataset::DatasetTable *m_data = nullptr;
     PythonBridge m_bridge;
     QVariantMap m_lastNew;                 // 末次 exec 的写回列元数据 {列名:{path,rows}}
     dataset::DatasetId m_lastDataset = -1; // 写回列的母数据集（writeback 缺省用它）

@@ -3,7 +3,7 @@
 #include "PlotEditorWidget.h"
 #include "DataService.h"
 #include "Dataset.h"
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "DatasetTextModelProvider.h"
 #include "workbench/services/textmodel/common/textModelResolverService.h"
 #include "product.h"

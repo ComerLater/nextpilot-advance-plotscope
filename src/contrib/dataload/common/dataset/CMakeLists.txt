@@ -6,14 +6,12 @@
 # 任何想用数据模型的消费者可只链本库，不必吞下整个 ps_context。
 add_library(ps_dataset STATIC
     src/Dataset.cpp
-    src/DatasetRegistry.cpp
-    src/SourceRegistry.cpp
     src/ContentFingerprint.cpp
     include/Dataset.h
-    include/DatasetRegistry.h
+    include/DatasetTable.h
     include/Source.h
     include/DataSource.h
-    include/SourceRegistry.h
+    include/SourceTable.h
     include/ChannelMime.h
     include/ContentFingerprint.h
 )

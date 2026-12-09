@@ -1,6 +1,6 @@
 #include "PspxParser.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 
 #include <cstring>
 #include <vector>
@@ -228,5 +228,5 @@ bool PspxParser::parseBuffer(const uint8_t *data, uint32_t size, PsParserSink *s
 
 } // namespace nextpilot::plotscope::ext
 
-// 静态自注册：与外部插件走同一张 ParserService。
+// 静态自注册：与外部插件走同一张 parserProviders。
 PS_REGISTER_PARSER(::nextpilot::plotscope::ext::PspxParser)

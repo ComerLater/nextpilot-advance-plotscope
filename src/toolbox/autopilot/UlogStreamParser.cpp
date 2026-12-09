@@ -3,7 +3,7 @@
 #include "UlogParserSpi.h"
 
 #include "Dataset.h"
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "ps_parser_spi.h"
 
 #include <QByteArray>
@@ -881,7 +881,7 @@ bool feedUlogBytes(UlogState &st, const uint8_t *data, uint32_t size, Emitter &o
 bool finishUlogBytes(UlogState &st, Emitter &out, QString &err);
 
 // ---------------------------------------------------------------------------
-// SPI 包装：把 ULog 以标准解析器的身份暴露给 ParserService。
+// SPI 包装：把 ULog 以标准解析器的身份暴露给 parserProviders。
 //
 // 归并的支点（AGENTS.md §3 P0-1）：
 //   ng 曾有两条数据通路并存——
@@ -1279,7 +1279,7 @@ const PsParserVtable *parserVtable() { return &g_ulogVtable; }
 
 } // namespace nextpilot::plotscope::ext::ulog
 
-// 编译期自注册：ULog 以标准 SPI 解析器的身份进入 ParserService。
+// 编译期自注册：ULog 以标准 SPI 解析器的身份进入 parserProviders。
 // 宿主于是能用统一管道（Source → IngestPipeline → parser）处理它，
 // 而不必为它单独写一条数据通路。
 namespace {
@@ -1288,6 +1288,6 @@ struct UlogParserRegistration
     static const PsParserInfo &parserInfo() { return nextpilot::plotscope::ext::ulog::parserInfo(); }
     static const PsParserVtable *parserVtable() { return nextpilot::plotscope::ext::ulog::parserVtable(); }
 };
-const bool g_ulogParserReg_ = ::nextpilot::plotscope::parser::ParserService::registerParser(
+const bool g_ulogParserReg_ = ::nextpilot::plotscope::parser::parserProviders::registerParser(
     UlogParserRegistration::parserInfo(), UlogParserRegistration::parserVtable(), QStringLiteral("builtin"));
 }

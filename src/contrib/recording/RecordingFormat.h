@@ -36,7 +36,7 @@ struct RecordingFormat
     bool valid() const { return !id.isEmpty(); }
 };
 
-// 录制格式注册表：进程内唯一，与 ParserService 同构。
+// 录制格式注册表：进程内唯一，与 parserProviders 同构。
 //
 // 两条来源汇入这里：
 //   1) 官方内置：raw / mcap，app 启动期登记；

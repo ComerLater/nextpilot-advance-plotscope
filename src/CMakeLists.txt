@@ -174,7 +174,7 @@ add_subdirectory(minimal/platform/theme)
 # 只依赖 libs + Qt，不含任何业务模块/dataset/toolbox 依赖。
 add_subdirectory(minimal/base/browser)
 
-# 消息解析契约与 C ABI（IMessageParser / ParserService / ps_*_spi）。
+# 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）。
 add_subdirectory(contrib/protocol/common/parser)
 # 完整版 ps_parser（含 IMessageParser→uischema）工作台模式不编：
 # 只有协议页贡献消费它；数据摄取走 ps_parser_core（无 uischema/L3 依赖）。
@@ -183,7 +183,7 @@ add_subdirectory(contrib/protocol/common/parser)
 # 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
 add_subdirectory(contrib/dataload/common/context)
 
-# 内置解析器实现（OBJECT 库，静态自注册进 ParserService）：
+# 内置解析器实现（OBJECT 库，静态自注册进 parserProviders）：
 # 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser
 # 声明层（那是 AppContext 工具箱的 IMessageParser 门面，data.load 不需要）。
 add_library(ps_parsers_builtin OBJECT

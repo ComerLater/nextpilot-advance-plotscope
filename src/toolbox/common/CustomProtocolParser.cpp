@@ -1,6 +1,6 @@
 #include "CustomProtocolParser.h"
 
-#include "ParserService.h"
+#include "ParserProviders.h"
 #include "protocol/SequentialCodec.h"
 
 #include <QByteArray>

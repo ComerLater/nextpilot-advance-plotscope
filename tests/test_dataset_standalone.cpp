@@ -4,7 +4,7 @@
 // 不链任何 module/extension/host。若哪天 Dataset 又偷偷依赖了 core 业务类型，
 // 这里会直接链接失败——这就是抽库的硬承诺，不是口头声明。
 #include "Dataset.h"          // 来自 ps_dataset（不是 ps_core）
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "base/common/errors.h" // 来自 ps_foundation
 
 #include <QCoreApplication>
@@ -50,8 +50,8 @@ TEST_CASE("test dataset standalone")
     CHECK(view->size() == 4);
     CHECK(view->value.last() == 40.0);
 
-    // 2. DatasetRegistry 仓库：存/取/删，Result 来自 foundation，不依赖 core。
-    DatasetRegistry repo; // M2.8：构造即上树
+    // 2. DatasetTable 仓库：存/取/删，Result 来自 foundation，不依赖 core。
+    DatasetTable repo; // M2.8：构造即上树
     Result<DatasetId> added = repo.addWithId(ds, QStringLiteral("standalone"));
     CHECK(added.ok());
     const DatasetId id = added.value();

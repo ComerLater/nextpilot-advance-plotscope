@@ -1,6 +1,6 @@
 #include "DatasetTextModelProvider.h"
 
-#include "DatasetRegistry.h"
+#include "DatasetTable.h"
 #include "DataService.h"
 
 #include <QFileInfo>
@@ -84,7 +84,7 @@ DatasetTextModelContentProvider::provideTextContent(const foundation::URI &resou
             return deferred;
         }
         // file:/stream:/serial: 外部资源还没被打开/摄取：不 reject，挂起借条，
-        // 等 DatasetRegistry::datasetAdded 到达后 resolve（对位 Promise 的外部事件完成）。
+        // 等 DatasetTable::datasetAdded 到达后 resolve（对位 Promise 的外部事件完成）。
         // 本类按契约持有 Deferred 直至 settle（resolver 只桥接终态，不代持）。
         m_pending[parsed.origin].append(PendingRequest{resource, parsed.table, parsed.column, deferred});
         ensureWatchingDatasets();
@@ -110,7 +110,7 @@ void DatasetTextModelContentProvider::ensureWatchingDatasets()
         return;
     m_watchingDatasets = true;
     m_signalContext = std::make_unique<QObject>();
-    m_datasetAddedConnection = QObject::connect(&m_service->datasets(), &DatasetRegistry::datasetAdded,
+    m_datasetAddedConnection = QObject::connect(&m_service->datasets(), &DatasetTable::datasetAdded,
                                                 m_signalContext.get(), [this](DatasetId id) { resolvePending(id); });
 }
 

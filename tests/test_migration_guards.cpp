@@ -9,8 +9,8 @@
 #include "doctest/doctest.h"
 
 #include "DataService.h"
-#include "DatasetRegistry.h"
-#include "SourceRegistry.h"
+#include "DatasetTable.h"
+#include "SourceTable.h"
 #include "platform/commands/common/commands.h"
 
 #include <QString>
