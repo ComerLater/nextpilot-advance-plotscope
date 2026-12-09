@@ -68,8 +68,8 @@ public:
     createModelReference(const foundation::URI &resource) override;
     std::unique_ptr<base::IReference<IResolvedTextEditorModel>>
     createSyntheticDocument(const QString &value, const QString &languageId) override;
-    std::unique_ptr<base::IDisposable>
-    registerTextModelContentProvider(const QString &scheme, ITextModelContentProvider *provider) override;
+    std::unique_ptr<base::IDisposable> registerTextModelContentProvider(const QString &scheme,
+                                                                        ITextModelContentProvider *provider) override;
     bool canHandleResource(const foundation::URI &resource) const override;
 
 private:

@@ -62,8 +62,7 @@ public:
     explicit ResolverDeferredCollection(TextModelResolverService &owner) : m_owner(owner) {}
 
 protected:
-    std::shared_ptr<base::Deferred<IResolvedTextEditorModel>>
-    createReferencedObject(const std::string &key) override
+    std::shared_ptr<base::Deferred<IResolvedTextEditorModel>> createReferencedObject(const std::string &key) override
     {
         return m_owner.createReferencedObject(key);
     }
@@ -109,8 +108,7 @@ TextModelResolverService::TextModelResolverService(files::IFileService *fileServ
         m_uriIdentity = m_ownedUriIdentity.get();
     }
     m_modelCollection = std::make_unique<ResolverDeferredCollection>(*this);
-    m_asyncCollection =
-        std::make_unique<base::AsyncReferenceCollection<IResolvedTextEditorModel>>(*m_modelCollection);
+    m_asyncCollection = std::make_unique<base::AsyncReferenceCollection<IResolvedTextEditorModel>>(*m_modelCollection);
 }
 
 TextModelResolverService::~TextModelResolverService() = default;
@@ -122,8 +120,7 @@ bool TextModelResolverService::canHandleResource(const foundation::URI &resource
 }
 
 std::unique_ptr<base::IDisposable>
-TextModelResolverService::registerTextModelContentProvider(const QString &scheme,
-                                                           ITextModelContentProvider *provider)
+TextModelResolverService::registerTextModelContentProvider(const QString &scheme, ITextModelContentProvider *provider)
 {
     if (scheme.isEmpty() || !provider)
         return nullptr;
@@ -164,8 +161,8 @@ TextModelResolverService::createReferencedObject(const std::string &key)
     if (m_synthetic.contains(key))
     {
         // 对位基准 createSyntheticDocument：内存合成文档，resolve 即终态。
-        auto editorModel = std::make_unique<SimpleTextEditorModel>(
-            std::make_unique<SyntheticTextModel>(uri, m_synthetic.value(key)));
+        auto editorModel =
+            std::make_unique<SimpleTextEditorModel>(std::make_unique<SyntheticTextModel>(uri, m_synthetic.value(key)));
         editorModel->resolve();
         deferred->resolve(std::move(editorModel));
         return deferred;

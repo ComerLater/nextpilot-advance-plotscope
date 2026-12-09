@@ -69,8 +69,7 @@ class ITextModelContentProvider
 {
 public:
     virtual ~ITextModelContentProvider() = default;
-    virtual std::shared_ptr<base::Deferred<ITextModel>>
-    provideTextContent(const foundation::URI &resource) = 0;
+    virtual std::shared_ptr<base::Deferred<ITextModel>> provideTextContent(const foundation::URI &resource) = 0;
 };
 
 // 对位基准 ITextModelService（resolverService.ts:17）。

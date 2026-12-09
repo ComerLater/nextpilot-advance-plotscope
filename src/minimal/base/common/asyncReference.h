@@ -52,10 +52,7 @@ public:
     T *object() const { return m_object.get(); }
     // 所有权转移：已 resolve 时取回对象（调用方接管共享引用），Deferred 壳仍保持 settled。
     // 供"Deferred 事件携带裸指针、包装层需要共享接管"的桥接场景（textModelResolverService）。
-    std::shared_ptr<T> takeObject()
-    {
-        return std::move(m_object);
-    }
+    std::shared_ptr<T> takeObject() { return std::move(m_object); }
     // 已 settle 且为 reject 时返回原始原因；resolve 或未 settle 时为空。
     QString rejectionReason() const { return m_settled && !m_object ? m_reason : QString(); }
 
