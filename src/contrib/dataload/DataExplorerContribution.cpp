@@ -10,7 +10,7 @@
 #include "DerivedSeriesStore.h"
 #include "ParserCatalog.h"
 #include "ParserService.h"
-#include "IngestOrchestrator.h" 
+#include "IngestOrchestrator.h"
 #include "recording/Recorders.h"
 #include "recording/RecordingBackend.h"
 #include "recording/RecordingFormat.h"
@@ -165,7 +165,6 @@ QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::IDataService *
     return arr;
 }
 
-
 using namespace nextpilot::plotscope;
 using dataset::Dataset;
 using dataset::DatasetId;
@@ -173,7 +172,6 @@ using dataset::DataSourceInfo;
 using dataset::SourceKind;
 using dataset::SourceState;
 using dataset::Table;
-
 
 // 打开数据集的第一张表到数据表格编辑器。
 int openDatasetTable(const instantiation::ServicesAccessor &accessor, int id, const QString &table,
@@ -649,7 +647,6 @@ QVariant executeRemoveAllSources(const instantiation::ServicesAccessor &accessor
 // 原始 dataset，登记到进程级 DerivedSeriesStore，画布/数据树经派生名穿透读取。
 // ---------------------------------------------------------------------------
 
-
 // 从 dataset 读一条通道的 (t, v)，两者行数对齐，返回实际点数。
 int readChannel(const dataset::Dataset *ds, const QString &table, const QString &column, QVector<double> &t,
                 QVector<double> &v)
@@ -935,7 +932,7 @@ QVariant executeLivePause(const instantiation::ServicesAccessor &accessor, const
     if (!service)
         return false;
     return service->orchestrator().pause(args.value(QStringLiteral("sourceId"), -1).toInt(),
-                                 args.value(QStringLiteral("paused"), true).toBool());
+                                         args.value(QStringLiteral("paused"), true).toBool());
 }
 
 // data.live.disconnect：断开连接。args: sourceId。

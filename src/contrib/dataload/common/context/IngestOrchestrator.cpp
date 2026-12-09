@@ -449,7 +449,7 @@ void dispatchBytes(SourceConnectionInfo &info, rec::Recorders *recorders, Ingest
 } // namespace
 
 int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStringList &parserIds,
-                                const QString &formatHint, QString *err)
+                                   const QString &formatHint, QString *err)
 {
     QHostAddress addr(host);
     if (addr.isNull() && host != QStringLiteral("localhost"))
@@ -584,7 +584,7 @@ int IngestOrchestrator::connectUdp(const QString &host, quint16 port, const QStr
 }
 
 int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStringList &parserIds,
-                                const QString &templatePath, QString *err, QString *modeOut)
+                                   const QString &templatePath, QString *err, QString *modeOut)
 {
     if (port == 0)
     {
@@ -704,7 +704,7 @@ int IngestOrchestrator::connectTcp(const QString &host, quint16 port, const QStr
 }
 
 int IngestOrchestrator::connectSerial(const QString &device, int baud, const QStringList &parserIds,
-                                   const QString &templatePath, QString *err)
+                                      const QString &templatePath, QString *err)
 {
 #ifndef Q_OS_UNIX
     if (err)
@@ -901,4 +901,3 @@ const SourceConnectionInfo *IngestOrchestrator::connection(int sourceId) const
 }
 
 } // namespace nextpilot::plotscope::context
-

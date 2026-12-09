@@ -39,8 +39,7 @@ public:
     explicit DatasetTextModelContentProvider(DataService *service);
     ~DatasetTextModelContentProvider() override;
 
-    std::shared_ptr<base::Deferred<editor::ITextModel>>
-    provideTextContent(const foundation::URI &resource) override;
+    std::shared_ptr<base::Deferred<editor::ITextModel>> provideTextContent(const foundation::URI &resource) override;
 
 private:
     // 挂起的借条：key=origin（文件路径/流 id/串口名），数据集到达后 resolve。

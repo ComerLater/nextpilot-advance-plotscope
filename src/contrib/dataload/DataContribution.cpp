@@ -45,9 +45,8 @@ struct RecordersServiceRegistrar
     RecordersServiceRegistrar() noexcept
     {
         instantiation::registerSingleton(
-            rec::kRecordersService,
-            instantiation::SyncDescriptor<rec::Recorders>(
-                [](const instantiation::ServicesAccessor &) { return new rec::Recorders(); }));
+            rec::kRecordersService, instantiation::SyncDescriptor<rec::Recorders>(
+                                        [](const instantiation::ServicesAccessor &) { return new rec::Recorders(); }));
     }
 };
 [[maybe_unused]] const RecordersServiceRegistrar g_recordersServiceRegistered;
