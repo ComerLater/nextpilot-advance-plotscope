@@ -56,7 +56,8 @@ QWidget#dockPanel, QFrame#panel {
 QMenu, QToolTip {
     background: $(dropdown.background);
     color: $(foreground);
-    border: 1px solid $(tree.indentGuidesStroke);
+    /* 基准 menu.border 深/浅都是 null：菜单不描边，靠底色与阴影分层。 */
+    border: none;
 }
 QLabel, QCheckBox, QRadioButton, QGroupBox {
     color: $(foreground);
@@ -67,16 +68,19 @@ QLabel[secondary="true"], QLabel#textDim {
 QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     background: $(input.background);
     color: $(foreground);
-    border: 1px solid $(tree.indentGuidesStroke);
+    border: 1px solid $(panel.border);
     border-radius: 3px;
     padding: 2px 4px;
     selection-background-color: $(list.activeSelectionBackground);
     selection-color: $(list.activeSelectionForeground);
 }
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
+    border-color: $(focusBorder);
+}
 QPushButton {
     background: $(dropdown.background);
     color: $(foreground);
-    border: 1px solid $(tree.indentGuidesStroke);
+    border: 1px solid $(panel.border);
     border-radius: 3px;
     padding: 4px 10px;
 }
@@ -85,11 +89,14 @@ QPushButton:checked, QPushButton:pressed {
     background: $(focusBorder);
     color: $(button.foreground);
 }
+/* 列表/树/表格不吃自己的底色：基准里这些视图是透明的，底色由所在 part
+   （sideBar.background / panel.background）透出来，写死 input.background
+   反而比所在区域亮一档、看着像另一块面板（[W5]）。 */
 QTreeWidget, QTreeView, QTableView, QListView {
-    background: $(input.background);
+    background: transparent;
     color: $(foreground);
-    border: 1px solid $(tree.indentGuidesStroke);
-    gridline-color: $(tree.indentGuidesStroke);
+    border: none;
+    gridline-color: $(panel.border);
     selection-background-color: $(list.activeSelectionBackground);
     selection-color: $(list.activeSelectionForeground);
 }
@@ -97,7 +104,7 @@ QHeaderView::section {
     background: $(dropdown.background);
     color: $(descriptionForeground);
     border: 0;
-    border-bottom: 1px solid $(tree.indentGuidesStroke);
+    border-bottom: 1px solid $(panel.border);
     padding: 3px 6px;
 }
 QScrollBar:vertical, QScrollBar:horizontal {
@@ -110,7 +117,7 @@ QScrollBar::handle {
 QScrollBar::handle:hover { background: $(disabledForeground); }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QStatusBar { color: $(descriptionForeground); }
-QSplitter::handle { background: $(tree.indentGuidesStroke); }
+QSplitter::handle { background: $(panel.border); }
 )");
 
 QString themeName(WorkbenchThemeService::Theme theme)
