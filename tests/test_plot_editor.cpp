@@ -227,6 +227,19 @@ TEST_CASE("test plot editor")
         CHECK(!widget.legendVisible());
         widget.setLegendVisible(!widget.legendVisible());
         CHECK(widget.legendVisible());
+        // 图例不能只翻状态：无名曲线不进图例，会出现"按钮勾上、画布空白"。
+        // 这里按像素判：开/关两种状态抓出来的画面必须不同。
+        {
+            widget.repaint();
+            QApplication::processEvents();
+            const QImage legendOn = widget.grab().toImage();
+            widget.setLegendVisible(false);
+            widget.repaint();
+            QApplication::processEvents();
+            const QImage legendOff = widget.grab().toImage();
+            CHECK(legendOn != legendOff);
+            widget.setLegendVisible(true);
+        }
 
         // 视图撤销：任何视口变更都留一步历史；没有历史时"撤销视图"按钮应判成禁用。
         CHECK(!widget.canUndoView());

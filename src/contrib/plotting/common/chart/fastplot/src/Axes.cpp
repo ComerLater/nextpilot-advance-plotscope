@@ -903,8 +903,9 @@ void Axes::relayout()
     }
     if (!m_title.isEmpty())
     {
-        // 标题压在最上面：给它一行字高，避免和轴标签抢位置。
-        top = std::max(top, int(kTitleBarHeight) + 2);
+        // 标题压在最上面：给它一行字高，再留出顶格刻度标签的上半行（否则最上面
+        // 那个刻度值会被标题带盖掉一半），避免和轴标签抢位置。
+        top = std::max(top, int(kTitleBarHeight) + 12);
     }
     // 状态视图行：
     // 每行在顶部预留 band_h + gap，另有行名一行字高（只在有行时生效）。
@@ -1000,7 +1001,9 @@ void Axes::paintEvent(QPaintEvent *event)
             p.setPen(Qt::NoPen);
             p.setBrush(band);
             p.drawRect(QRectF(plot.left(), 1, plot.width(), kTitleBarHeight));
-            p.setPen(m_titleColor);
+            // 标题字色默认跟随左轴标签色（同一套主题/调色板来源），否则硬编码深灰
+            // 在深色主题的标题带上等于隐形。
+            p.setPen(m_titleColor.isValid() ? m_titleColor : m_axes[sideIndex(AxisSide::Left)].labelColor());
             QFont f = font();
             f.setBold(true);
             p.setFont(f);

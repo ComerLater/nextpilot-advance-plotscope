@@ -282,6 +282,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             QStringLiteral("plot.view.undo"),
             QStringLiteral("plot.document.undo"),
             QStringLiteral("plot.layout.remove"),
+            QStringLiteral("plot.page.close"),
         };
         if (!provider || !kStateful.contains(id))
             return {};
@@ -295,6 +296,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                 return w->canUndoDocument();
             if (id == QLatin1String("plot.layout.remove"))
                 return w->axesCount() > 1;
+            if (id == QLatin1String("plot.page.close"))
+                return w->plotPageCount() > 1; // 至少保留一页，单页时没有可删的
             return true;
         };
     };
@@ -306,6 +309,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             return [] { return QStringLiteral("没有可撤销的文档操作"); };
         if (id == QLatin1String("plot.layout.remove"))
             return [] { return QStringLiteral("当前页只有一个绘图区"); };
+        if (id == QLatin1String("plot.page.close"))
+            return [] { return QStringLiteral("当前页是唯一一页，不能删除"); };
         return {};
     };
 

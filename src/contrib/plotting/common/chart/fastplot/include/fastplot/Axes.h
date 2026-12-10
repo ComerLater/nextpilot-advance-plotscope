@@ -310,7 +310,7 @@ private:
     MarkerOverlay m_markerOverlay;       // Marker 规则产出
     StateBandOverlay m_stateBandOverlay; // 状态视图色带
     CrosshairOverlay m_crosshair;        // 悬浮十字/播放头/联动游标/橡皮筋/浮字
-    QColor m_titleColor{0x33, 0x33, 0x33};
+    QColor m_titleColor;                 // 无效=跟随左轴标签色；setTitleColor() 显式指定才用值
     QString m_title;
     QPixmap m_staticCache;
     bool m_staticDirty = true;

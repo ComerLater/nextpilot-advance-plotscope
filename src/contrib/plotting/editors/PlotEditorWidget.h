@@ -182,7 +182,10 @@ private:
     //   timeseries/xy/scatter → Axes+Line（走 renderCanvas）；
     //   horizon/compass/gauge/bar/histogram/fft/traj3d/map/surface3d → fastplot Instrument。
     // 返回的部件挂在 figure 上，非拥有；数据由 m_curveData / m_instrumentData 持有。
-    void renderView(nextpilot::plotscope::fastplot::Figure *figure, const QJsonObject &canvas, int index);
+    // gridRows/gridCols/cell：坐标系类画布在页内的格子位置（多画布布局），
+    // 1×1 时直接复用 Figure 自带的首个 Axes。
+    void renderView(nextpilot::plotscope::fastplot::Figure *figure, const QJsonObject &canvas, int index, int gridRows,
+                    int gridCols, int cell);
     // 判定某 viewType 是否为仪表类（非坐标系）。
     static bool isInstrumentType(const QString &viewType);
     // 给一个 Axes 挂上库自带的交互三件套（滚轮/框选缩放、拖拽平移、十字光标读数）。

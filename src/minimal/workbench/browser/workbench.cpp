@@ -116,6 +116,8 @@
 #include <QShowEvent>
 #include <QTimer>
 #include <QStatusBar>
+#include <QGuiApplication>
+#include <QScreen>
 
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::workbench;
@@ -2459,11 +2461,29 @@ void Workbench::showWindow()
 
 void Workbench::applyWindowState(const QJsonObject &state)
 {
+    // 恢复出来的外框是否完整落在某块屏幕的可用区（含任务栏、含多屏拼接）。
+    auto fitsAvailableScreen = [](const QRect &frame) {
+        if (!frame.isValid() || frame.isEmpty())
+            return false;
+        for (const QScreen *screen : QGuiApplication::screens())
+        {
+            if (screen->availableGeometry().contains(frame))
+                return true;
+        }
+        return false;
+    };
+
     const QString geom = state.value(QStringLiteral("windowGeometry")).toString();
     if (!geom.isEmpty())
     {
         restoreGeometry(QByteArray::fromBase64(geom.toLatin1()));
-        m_windowStateRestored = true;
+        // 快照里的几何按 DIP 存，换台机器/换缩放比后可能与当前屏幕不符：整窗比可用区还大时，
+        // 右侧框线与底部刻度会被屏幕边缘切掉（图例也算到窗外）。判据只取"是否完整落在某块
+        // 屏幕可用区内"，不成立就丢弃这份几何，交回 showWindow() 走最大化。
+        if (fitsAvailableScreen(frameGeometry()))
+            m_windowStateRestored = true;
+        else
+            qWarning().noquote() << "[workbench] 窗口几何超出当前屏幕可用区，已丢弃并走最大化";
     }
     const QString ws = state.value(QStringLiteral("windowState")).toString();
     if (!ws.isEmpty())

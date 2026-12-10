@@ -251,8 +251,12 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         if (canvases.isEmpty())
             canvases.append(QJsonObject()); // 空布局也显示一个空坐标系
 
+        // 页内格子：单画布 1×1；2 个横排；3 个以上按 2 列分两行（对位多绘图区直觉）。
+        const int cells = canvases.size();
+        const int gridRows = cells <= 2 ? 1 : (cells + 1) / 2;
+        const int gridCols = cells <= 1 ? 1 : 2;
         for (int ci = 0; ci < canvases.size(); ++ci)
-            renderView(figure, canvases.at(ci), pageIndex * 100 + ci);
+            renderView(figure, canvases.at(ci), pageIndex * 100 + ci, gridRows, gridCols, ci);
         for (int ai = 0; ai < figure->axesCount(); ++ai)
             figure->axesAt(ai)->replot();
 
@@ -803,11 +807,29 @@ void PlotEditorWidget::closeCurrentPage()
 // ---- 布局组：当前页 Figure 增删坐标系 / 网格布局 ----
 void PlotEditorWidget::addAxes()
 {
-    if (fastplot::Figure *figure = currentFigure())
+    fastplot::Figure *figure = currentFigure();
+    if (!figure)
+        return;
+    // 新坐标系必须经 Figure::subplot 进网格：裸 addAxes 只造对象不进布局，
+    // 没有几何也就没有可见变化（按钮点了等于没点）。
+    const int count = figure->axesCount();
+    if (count <= 0)
     {
-        figure->addAxes();
-        figure->update();
+        figure->subplot(1, 1, 0);
+        return;
     }
+    // 横向并排扩一列：1×count 的现有图 + 新增格。
+    const int cells = count + 1;
+    const int rows = cells <= 2 ? 1 : (cells + 1) / 2;
+    const int cols = cells <= 1 ? 1 : 2;
+    figure->subplot(rows, cols, count);
+    if (fastplot::Axes *added = figure->axesAt(count))
+    {
+        pushSemanticColors(added);
+        added->setTitle(QStringLiteral("绘图区 %1").arg(count + 1));
+        added->replot();
+    }
+    figure->update();
 }
 
 void PlotEditorWidget::removeAxes()
@@ -904,7 +926,8 @@ bool PlotEditorWidget::isInstrumentType(const QString &viewType)
     return kInstrumentTypes.contains(viewType);
 }
 
-void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &canvas, int index)
+void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &canvas, int index, int gridRows,
+                                  int gridCols, int cell)
 {
     if (!figure)
         return;
@@ -916,9 +939,10 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
     if (!isInstrumentType(viewType))
     {
         // 坐标系类：timeseries / xy / scatter（都走 Axes+Line）。
-        fastplot::Axes *axes = (figure->primaryView() == nullptr && figure->axesCount() > 0 && index % 100 == 0)
+        // 单格直接复用 Figure 构造时建好的那个 Axes；多格必须走 subplot 才会进网格布局。
+        fastplot::Axes *axes = (gridRows * gridCols <= 1 && figure->primaryView() == nullptr && figure->axesCount() > 0)
                                    ? figure->axes()
-                                   : figure->addAxes();
+                                   : figure->subplot(gridRows, gridCols, cell);
         figure->setPrimaryView(nullptr);
         renderCanvas(axes, canvas, index);
         attachInteractions(axes);
@@ -1077,7 +1101,11 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
     const SampleRef s = resolveSamples(canvas);
     m_curveData.push_back(fastplot::ArrayData(s.x, s.y, s.n, static_cast<quint64>(index) + 1));
     // 取回引用而非下标：deque 尾部追加不搬动已有元素，引用在整个文档生命周期稳定。
-    axes->plot(fastplot::Line::fromData(&m_curveData.back(), ink, 1.6));
+    // 曲线必须带名字：Legend 只画 name 非空的 artist，空名曲线会让"图例"开关
+    // 只翻状态、画布上不出图例块。
+    fastplot::Line line = fastplot::Line::fromData(&m_curveData.back(), ink, 1.6);
+    line.setName(QStringLiteral("曲线 1"));
+    axes->plot(line);
     axes->autoScale();
 }
 
