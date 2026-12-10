@@ -12,8 +12,10 @@ const IAction2Options &ToggleSidebarVisibilityAction::descriptor() const
         // 对位 layoutActions.ts:344-394 的 descriptor：
         //   id / title / category.View / f1 / keybinding CtrlCmd+B / menu。
         m_desc.id = QStringLiteral("workbench.action.toggleSidebarVisibility");
-        m_desc.title = QStringLiteral("Toggle Primary Side Bar Visibility");
-        m_desc.category = QStringLiteral("View");
+        // 标题与类别跟 ribbon 菜单项的中文标签同源，避免命令面板里一条英文
+        // 一条中文（#IL1QUW）。命令 id / 快捷键仍是 VSCode 原值。
+        m_desc.title = QStringLiteral("显示/隐藏左栏");
+        m_desc.category = QStringLiteral("视图");
         m_desc.shortcut = QStringLiteral("Ctrl+B");
         m_desc.when = QStringLiteral("!inLayoutMode"); // precondition: LayoutModeContext.negate()
         m_desc.f1 = true;
