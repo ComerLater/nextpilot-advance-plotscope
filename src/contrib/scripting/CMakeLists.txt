@@ -13,9 +13,10 @@ endif()
 # .lua 编辑器由 Scintilla contribution 独占（priority 20），旧 LuaEditorWidget/Provider
 # 与重复的 ScriptingContribution 已删除。
 #
-# engines/ 与 catalog/ 的机制当前只有测试消费（test_filter_engine / test_marker_engine /
-# test_filter_catalogue / test_lua_script_library），生产接线待接：dataload 的
-# data.marker 命令已预留 plot.markers.set 命令面并带降级路径，scripting 侧注册后即接通。
+# engines/ 与 catalog/ 的机制由 commands/ScriptRuleContribution 接进命令总线
+# （plot.markers.set / script.transform.eval）：dataload 的 data.marker 带 rule 参数、
+# data.series 命中变换配方时经命令总线调用，模块间零实现头依赖；工作台最小闭包
+# 不含这些引擎，命令面不存在时调用方优雅降级。
 # 此前曾编进构建但从未接线、连测试都没有的 PythonBridge（qrc 资源也从未接入构建，
 # 运行期必然失败）与依赖已删 Intent.h 的 TransformEvaluator（无法编译）已删除。
 
@@ -53,6 +54,8 @@ if(NOT PS_WORKBENCH_ONLY)
         catalog/FilterCatalogue.h
         catalog/LuaScriptLibrary.cpp
         catalog/LuaScriptLibrary.h
+        commands/ScriptRuleContribution.cpp
+        commands/ScriptRuleContribution.h
         engines/FilterEngine.cpp
         engines/FilterEngine.h
         engines/MarkerEngine.cpp

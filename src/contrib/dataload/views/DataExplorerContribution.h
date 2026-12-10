@@ -19,6 +19,9 @@ class ICommandService;
 namespace data {
 class IDatasetService;
 }
+namespace dialogs {
+class IFileDialogService;
+}
 namespace notification {
 class INotificationService;
 }
@@ -34,10 +37,12 @@ namespace nextpilot::plotscope::contrib::data {
 // 数据源树视图工厂（视图层 provider 的底层实现，领域扩展的测试/诊断入口）。
 // 对位老机制 createDatasetTreePanel：从构造注入的数据领域服务读 sources/datasets 建树。
 // editors 可为 nullptr（仅双击降级开表时用到）；parent 为停靠宿主。
-// service 由调用方经契约解析后传入 widgets，widget 不读进程级全局函数。
+// service/notify 由调用方经契约解析后传入 widgets，widget 不读进程级全局函数；
+// notify/fileDialogs 可为 nullptr（headless）。
 QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors,
                               nextpilot::plotscope::data::IDatasetService *service,
-                              nextpilot::plotscope::notification::INotificationService *notify, QWidget *parent);
+                              nextpilot::plotscope::notification::INotificationService *notify,
+                              nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs, QWidget *parent);
 
 class DataExplorerContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                        public nextpilot::plotscope::base::IDisposable
