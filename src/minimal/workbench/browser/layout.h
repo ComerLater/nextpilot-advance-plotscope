@@ -145,6 +145,10 @@ public:
     }
 
 private:
+    // 给停靠区打"所属区域"对象名，供 dock QSS 按区域取底色（VSCode 是每个 part
+    // 各自持有背景色 token，Qt 侧用对象名把这条 area 对应回 region）。
+    static void tagDockAreaRegion(ads::CDockAreaWidget *area,
+                                  nextpilot::plotscope::workbench::ViewContainerLocation location);
     // 根横向分割器（Sidebar | 编辑器 | AuxiliaryBar）：打开/关闭底部面板时
     // 以它做尺寸护栏，避免 ADS 重算把左右栏宽度改掉。
     ads::CDockSplitter *rootHorizontalSplitter() const;

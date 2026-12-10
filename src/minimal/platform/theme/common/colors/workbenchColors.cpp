@@ -5,6 +5,10 @@
 //   editorGroup.border      (:EDITOR_GROUP_BORDER) { dark:#444444, light:#E7E7E7 }
 //   tab.border              (:TAB_BORDER)      { dark:#252526, light:#F3F3F3 }
 //   tab.selectedBorderTop   (:TAB_SELECTED_BORDER_TOP) { dark:focusBorder, light:focusBorder }
+// 区域底色：
+//   sideBar.background            { dark:#252526, light:#F3F3F3 }
+//   panel.background              { 派生自 editor.background: dark:#1E1E1E, light:#ffffff }
+//   editorGroupHeader.tabsBackground { dark:#252526, light:#F3F3F3 }
 // 基准 hcDark/hcLight 一律是 contrastBorder，本仓无高对比 scheme，保留字段不填值。
 //
 // 为何落在平台的色表聚合点：ColorRegistry 只有一处注册面（colorUtils.cpp 的
@@ -39,6 +43,16 @@ void registerWorkbenchColors()
     registerColor("tab.border", four("#F3F3F3", "#252526"), "Border around tabs.");
     // tab.selectedBorderTop (:TAB_SELECTED_BORDER_TOP) { dark:focusBorder, light:focusBorder }
     registerColor("tab.selectedBorderTop", four("#0090F1", "#007FD4"), "Border to the top of a selected tab.");
+
+    // 区域底色（workbench/theme.ts 的工作台 part 语义位）。此前四个区域共用
+    // dropdown.background（#3C3C3C），侧栏与编辑器同一灰度、看不出层级（[W5]）。
+    // sideBar.background (:SIDE_BAR_BACKGROUND) { dark:#252526, light:#F3F3F3 }
+    registerColor("sideBar.background", four("#F3F3F3", "#252526"), "Side bar background color.");
+    // panel.background (:PANEL_BACKGROUND) { 派生自 editor.background }
+    registerColor("panel.background", four("#ffffff", "#1E1E1E"), "Panel background color.");
+    // editorGroupHeader.tabsBackground (:EDITOR_GROUP_HEADER_TABS_BACKGROUND) { dark:#252526, light:#F3F3F3 }
+    registerColor("editorGroupHeader.tabsBackground", four("#F3F3F3", "#252526"),
+                  "Background color of the editor group title header when tabs are enabled.");
 }
 
 } // namespace nextpilot::plotscope::theme::colors

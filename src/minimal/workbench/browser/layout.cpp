@@ -190,43 +190,50 @@ QWidget *Layout::dockHost(QMainWindow *window, EditorPart *editor)
 
 void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
-    const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
+    const QString panel = theme.color(QStringLiteral("editor.background")).name();
+    const QString sideBarBg = theme.color(QStringLiteral("sideBar.background")).name();
+    const QString panelBg = theme.color(QStringLiteral("panel.background")).name();
+    const QString tabsBg = theme.color(QStringLiteral("editorGroupHeader.tabsBackground")).name();
     const QString groupBorder = theme.color(QStringLiteral("editorGroup.border")).name();
     const QString tabBorder = theme.color(QStringLiteral("tab.border")).name();
     const QString activeTabBorder = theme.color(QStringLiteral("tab.selectedBorderTop")).name();
-    const QString window = theme.color(QStringLiteral("editor.background")).name();
     const QString textMuted = theme.color(QStringLiteral("disabledForeground")).name();
     const QString text = theme.color(QStringLiteral("foreground")).name();
     // ADS 自带 default_linux.css 用 palette 画容器与页签，与 token 面板底色不同源。
-    // 这里按 token 生成一套，四个停靠组统一为「未选中灰底、选中面板底 + 主色下划线」。
+    // 这里按 token 生成一套：四个区域各吃自己的底色（编辑器 editor.background、
+    // 侧栏 sideBar.background、底部面板 panel.background），页签条吃
+    // editorGroupHeader.tabsBackground，选中页签回到编辑器底——与基准同构，
+    // 四区不再都是同一个 dropdown.background（[W5]）。
     // 三条线各自对位基准语义位：组间分隔 editorGroup.border、页签分隔 tab.border、
-    // 选中页签下划线 tab.selectedBorderTop（此前三处都借用 tree.indentGuidesStroke，
-    // 语义与亮度都不对，[W5]）。
-    const QString qss = QStringLiteral(R"(
+    // 选中页签下划线 tab.selectedBorderTop。
+    const QString qss =
+        QStringLiteral(R"(
 ads--CDockContainerWidget { background: %1; }
-ads--CDockContainerWidget ads--CDockSplitter::handle { background: %2; }
+ads--CDockContainerWidget ads--CDockSplitter::handle { background: %5; }
 ads--CDockAreaWidget { background: %1; }
-ads--CDockAreaTitleBar { background: %1; border-bottom: 1px solid %4; }
-ads--CDockWidget { background: %1; border: none; }
+ads--CDockAreaWidget#psAreaSidebar { background: %2; }
+ads--CDockAreaWidget#psAreaPanel { background: %3; }
+ads--CDockAreaTitleBar { background: %4; border-bottom: 1px solid %6; }
+ads--CDockWidget { background: transparent; }
 ads--CDockWidgetTab {
-    background: %3;
+    background: transparent;
     border: none;
-    border-right: 1px solid %4;
+    border-right: 1px solid %6;
     padding: 0 6px;
     min-height: 28px;
 }
 ads--CDockWidgetTab[activeTab="true"] {
     background: %1;
-    border-bottom: 2px solid %5;
+    border-bottom: 2px solid %7;
 }
-ads--CDockWidgetTab QLabel { color: %6; background: transparent; }
+ads--CDockWidgetTab QLabel { color: %8; background: transparent; }
 ads--CDockWidgetTab[activeTab="true"] QLabel {
-    color: %7;
+    color: %9;
     font-weight: 600;
     background: transparent;
 }
 )")
-                            .arg(panel, groupBorder, window, tabBorder, activeTabBorder, textMuted, text);
+            .arg(panel, sideBarBg, panelBg, tabsBg, groupBorder, tabBorder, activeTabBorder, textMuted, text);
     // **必须缓存 dockQss**：主题信号早在 CDockManager 建好前就发出，未缓存时
     // 样式被静默跳过，页签继续走 ADS 的 palette 渐变（每组选中页签一块深灰）。
     m_dockQss = qss;
@@ -387,10 +394,12 @@ bool Layout::rehomeRegionDocks()
         if (!area)
             continue;
         m_lastArea.insert(location, area);
+        tagDockAreaRegion(area, location);
         if (!m_panels.contains(location))
             m_panels.insert(location, docks.first());
         area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
         area->setAllowedAreas(ads::LeftDockWidgetArea | ads::RightDockWidgetArea | ads::BottomDockWidgetArea);
+        tagDockAreaRegion(area, location);
         if (location == ViewContainerLocation::Sidebar)
         {
             area->setMinimumWidth(170);
@@ -405,6 +414,29 @@ bool Layout::rehomeRegionDocks()
             activateDock(central);
     }
     return moved;
+}
+
+void Layout::tagDockAreaRegion(ads::CDockAreaWidget *area,
+                               nextpilot::plotscope::workbench::ViewContainerLocation location)
+{
+    if (!area)
+        return;
+    // Qt 侧没有 VSCode 的 partId，用对象名把"这条 area 属于哪个区域"交给 QSS：
+    // 侧栏吃 sideBar.background、底部面板吃 panel.background、编辑器区吃
+    // editor.background，四区不再共用同一个 dropdown.background（[W5]）。
+    using nextpilot::plotscope::workbench::ViewContainerLocation;
+    QString name;
+    switch (location)
+    {
+        case ViewContainerLocation::Sidebar: name = QStringLiteral("psAreaSidebar"); break;
+        case ViewContainerLocation::AuxiliaryBar: name = QStringLiteral("psAreaAuxiliaryBar"); break;
+        case ViewContainerLocation::Panel: name = QStringLiteral("psAreaPanel"); break;
+        default: return;
+    }
+    // area 会被 ADS 在 restoreState / 布局重建时整棵换成新对象，调用方每次拿到新
+    // area 都要重新打标；同名重复设置无副作用。
+    if (area->objectName() != name)
+        area->setObjectName(name);
 }
 
 void Layout::activateDock(ads::CDockWidget *dock)
@@ -717,6 +749,7 @@ void Layout::addDock(nextpilot::plotscope::workbench::ViewContainerLocation loca
     // （点一下 tab 才对齐），这里由绑定器统一收口，不依赖 ADS 默认行为。
     if (dockArea)
     {
+        tagDockAreaRegion(dockArea, location);
         if (location == nextpilot::plotscope::workbench::ViewContainerLocation::Sidebar)
         {
             // 宽度上限挂在 dock area 上，内容才能填满 dock；不能靠内容 maxWidth 留边。
