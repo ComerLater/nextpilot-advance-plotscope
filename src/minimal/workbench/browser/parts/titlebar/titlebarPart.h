@@ -111,6 +111,9 @@ public:
     // 把切换态按钮的勾选态按命令声明的真实状态重新对齐（对位基准菜单项 checked 求值）。
     // 分派后、重建后、切页后各调一次：按钮只反映状态，不自己记状态。
     void syncCheckedActions();
+    // 把按钮 enabled 按命令声明的前置状态重新对齐；禁用时 tooltip 带 disabledReason。
+    // 与 syncCheckedActions 同一批时机调用。
+    void syncEnabledActions();
 
 protected:
     QWidget *createContent(QWidget *parent) override;
@@ -137,7 +140,11 @@ private:
     QHash<QString, int> m_actionTriggers;   // actionId -> 触发次数
     // 切换态按钮（actionId -> 命令声明的真实状态来源）：重建时填，分派/切页后据此回写。
     QHash<QString, std::function<bool()>> m_checkedStateById;
-    ActionMenuProvider m_actionMenuProvider; // 下拉菜单来源（可为空）
+    // 可执行态按钮（actionId -> 命令声明的前置状态 + 禁用原因）：重建时填，同上时机回写。
+    QHash<QString, std::function<bool()>> m_enabledStateById;
+    QHash<QString, QString> m_disabledReasonById;
+    QHash<QString, QString> m_baseToolTipById; // 未禁用时的 tooltip 原文，恢复用
+    ActionMenuProvider m_actionMenuProvider;   // 下拉菜单来源（可为空）
 };
 
 } // namespace nextpilot::plotscope::workbench

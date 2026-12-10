@@ -647,6 +647,7 @@ void PlotEditorWidget::autoScale()
 // ---- 交互组：视口导航用 setXRange/setYRange 实现 zoom/pan ----
 void PlotEditorWidget::zoomIn()
 {
+    recordViewState(); // 视口变更前留一步，撤销视图才有历史可回
     if (fastplot::Axes *axes = currentAxes())
     {
         const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
@@ -661,6 +662,7 @@ void PlotEditorWidget::zoomIn()
 
 void PlotEditorWidget::zoomOut()
 {
+    recordViewState(); // 同上，缩放与恢复都进历史
     if (fastplot::Axes *axes = currentAxes())
     {
         const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
@@ -673,7 +675,11 @@ void PlotEditorWidget::zoomOut()
     }
 }
 
-void PlotEditorWidget::resetView() { autoScale(); }
+void PlotEditorWidget::resetView()
+{
+    recordViewState();
+    autoScale();
+}
 
 // ---- 三态工具：pan 走 Panner 左键拖动；zoomIn/zoomOut 交给 Zoomer 左键框选 ----
 void PlotEditorWidget::setTool(const QString &tool)

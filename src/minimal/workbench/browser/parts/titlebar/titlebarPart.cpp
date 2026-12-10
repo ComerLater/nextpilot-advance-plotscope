@@ -51,6 +51,29 @@ void applyGalleryPalette(SARibbonGalleryGroup *group)
     if (group->viewport())
         group->viewport()->update();
 }
+
+// 组内条目超出图库一行可见列数时的呈现：以分组标题命名的大按钮 + 下拉菜单。
+// 菜单项就是组内全部 action（已各自接好命令回调），点菜单项与点按钮等价；
+// 这样"能点到的项"不再取决于图库面板在窄窗口里的宽度分配（[W28b]）。
+void addGalleryDropdown(SARibbonPanel *panel, const QString &title, const QList<QAction *> &actions)
+{
+    if (!panel || actions.isEmpty())
+        return;
+    QAction *host = new QAction(title.isEmpty() ? actions.first()->text() : title, panel);
+    host->setIcon(actions.first()->icon());
+    panel->addLargeAction(host);
+    QMenu *menu = new QMenu(panel);
+    for (QAction *action : actions)
+        menu->addAction(action);
+    for (SARibbonToolButton *button : panel->findChildren<SARibbonToolButton *>())
+    {
+        if (button->defaultAction() != host)
+            continue;
+        button->setMenu(menu);
+        button->setPopupMode(QToolButton::InstantPopup);
+        break;
+    }
+}
 } // namespace
 
 BrowserTitlebarPart::BrowserTitlebarPart() : Part(QStringLiteral("workbench.titlebar")) {}
@@ -255,6 +278,9 @@ void BrowserTitlebarPart::rebuild()
     m_actionBar.dispose();
     clearActions();
     m_checkedStateById.clear();
+    m_enabledStateById.clear();
+    m_disabledReasonById.clear();
+    m_baseToolTipById.clear();
     const auto categories = bar()->categoryPages();
     for (SARibbonCategory *category : categories)
     {
@@ -326,6 +352,7 @@ void BrowserTitlebarPart::rebuild()
             // 这是"plot 类型 / parse 类型都能用图库选"的唯一装配点——
             // 外壳不解释图型/格式语义，只按纯数据分组呈现。
             QHash<QString, QList<QAction *>> galleryActions; // 组名 -> 项
+            QHash<QString, QString> galleryTitles;           // 组名 -> 所在分组标题
             QStringList galleryOrder;                        // 组出现顺序
             int ordinaryIndex = 0;
             bool hasDeclaredLarge = false;
@@ -376,6 +403,13 @@ void BrowserTitlebarPart::rebuild()
                 else
                     action->setToolTip(tooltip);
                 action->setData(actionId);
+                m_baseToolTipById.insert(actionId, action->toolTip());
+                // 可执行态：命令声明了前置状态就登记，未声明视为始终可点。
+                if (meta->enabledState)
+                {
+                    m_enabledStateById.insert(actionId, meta->enabledState);
+                    m_disabledReasonById.insert(actionId, meta->disabledReason ? meta->disabledReason() : QString());
+                }
                 if (checkable)
                 {
                     action->setCheckable(true);
@@ -401,6 +435,7 @@ void BrowserTitlebarPart::rebuild()
                         m_dispatch(actionId, commandId, actionData);
                     // 命令执行完再按真实状态回写勾选态：按钮不自行累积"第几次点"。
                     syncCheckedActions();
+                    syncEnabledActions();
                 });
 
                 registerAction(actionId, action);
@@ -408,7 +443,10 @@ void BrowserTitlebarPart::rebuild()
                 if (!item.galleryGroup.isEmpty())
                 {
                     if (!galleryActions.contains(item.galleryGroup))
+                    {
                         galleryOrder << item.galleryGroup;
+                        galleryTitles.insert(item.galleryGroup, group.label);
+                    }
                     galleryActions[item.galleryGroup].append(action);
                 }
                 else
@@ -439,17 +477,33 @@ void BrowserTitlebarPart::rebuild()
             if (!galleryOrder.isEmpty())
             {
                 panel->setPanelLayoutMode(SARibbonPanel::TwoRowMode);
-                auto *gallery = panel->addGallery();
-                gallery->setSingleRowMode(true);
-                SARibbonGalleryGroup *firstGroup = nullptr;
                 // 图库里没有图标的组（绘图图表类型）走 IconWithText，否则
                 // IconOnly 会把无图标的项画成一排空格子（页面上只剩一个空框）。
                 const bool semanticGallery = group.id == QLatin1String("ribbon.group.analysis.apps") ||
                                              group.id == QLatin1String("ribbon.group.data.sources") ||
                                              group.id == QLatin1String("ribbon.group.plot.type");
+                // 图库一行只放得下 3 列；超过就换"大按钮 + 下拉菜单"呈现。
+                constexpr int kGalleryVisibleColumns = 3;
+                SARibbonGallery *gallery = nullptr;
+                SARibbonGalleryGroup *firstGroup = nullptr;
                 for (const QString &g : galleryOrder)
                 {
-                    auto *grp = gallery->addCategoryActions(g, galleryActions.value(g));
+                    const QList<QAction *> acts = galleryActions.value(g);
+                    // 超出列数的组不进图库：SARibbon 图库把面板外的上/下/更多三个按钮
+                    // 与另一份 viewport 塞进同一条布局，窄窗口下按钮被挤成 0 宽、点不到，
+                    // 第 4 项之后的条目没有任何入口（[W28b]）。改为组标题同名的大按钮 +
+                    // 下拉菜单，全部条目都在菜单里，与窗口宽度无关。
+                    if (acts.size() > kGalleryVisibleColumns)
+                    {
+                        addGalleryDropdown(panel, galleryTitles.value(g), acts);
+                        continue;
+                    }
+                    if (!gallery)
+                    {
+                        gallery = panel->addGallery();
+                        gallery->setSingleRowMode(true);
+                    }
+                    auto *grp = gallery->addCategoryActions(g, acts);
                     grp->setGalleryGroupStyle(semanticGallery ? SARibbonGalleryGroup::IconWithText
                                                               : SARibbonGalleryGroup::IconOnly);
                     grp->setDisplayRow(SARibbonGalleryGroup::DisplayOneRow);
@@ -459,7 +513,7 @@ void BrowserTitlebarPart::rebuild()
                     if (!firstGroup)
                         firstGroup = grp;
                 }
-                if (firstGroup)
+                if (gallery && firstGroup)
                     gallery->setCurrentViewGroup(firstGroup);
                 panel->setMaximumWidth(460);
             }
@@ -511,6 +565,26 @@ void BrowserTitlebarPart::rebuild()
 
     // 建完先按真实状态对齐一次勾选态（切页/换编辑器后还要再对齐）。
     syncCheckedActions();
+    syncEnabledActions();
+}
+
+void BrowserTitlebarPart::syncEnabledActions()
+{
+    for (auto it = m_enabledStateById.constBegin(); it != m_enabledStateById.constEnd(); ++it)
+    {
+        QAction *act = action(it.key());
+        if (!act)
+            continue;
+        const bool enabled = it.value()();
+        if (act->isEnabled() != enabled)
+            act->setEnabled(enabled);
+        // 禁用时把原因写进 tooltip；恢复可用时还原原文。
+        const QString base = m_baseToolTipById.value(it.key());
+        const QString reason = m_disabledReasonById.value(it.key());
+        const QString tooltip = (!enabled && !reason.isEmpty()) ? QStringLiteral("%1（%2）").arg(base, reason) : base;
+        if (!tooltip.isEmpty() && act->toolTip() != tooltip)
+            act->setToolTip(tooltip);
+    }
 }
 
 void BrowserTitlebarPart::syncCheckedActions()
@@ -554,6 +628,7 @@ bool BrowserTitlebarPart::setRibbonPage(const QString &area)
         setCurrentPage(bar()->currentIndex());
         // 切页时画布/编辑器可能已经换过，进页先按真实状态对齐按钮。
         syncCheckedActions();
+        syncEnabledActions();
         return currentPage() == i;
     }
     return false;

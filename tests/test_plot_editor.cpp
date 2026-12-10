@@ -201,14 +201,21 @@ TEST_CASE("test plot editor")
         widget.setLegendVisible(!widget.legendVisible());
         CHECK(widget.legendVisible());
 
+        // 视图撤销：任何视口变更都留一步历史；没有历史时"撤销视图"按钮应判成禁用。
+        CHECK(!widget.canUndoView());
         widget.zoomIn();
+        CHECK(widget.canUndoView());
+        CHECK(widget.undoViewState());
+        CHECK(!widget.canUndoView()); // 历史只有一步，回退后即空
         widget.zoomOut();
         widget.resetView();
+        // 可执行态的前置状态（删除绘图区）：命令层按 axesCount 判定 enabled。
         const int axesBefore = widget.axesCount();
         widget.splitHorizontal();
         CHECK(widget.axesCount() >= axesBefore);
         widget.splitVertical();
         CHECK(widget.axesCount() >= axesBefore);
+        CHECK(widget.axesCount() > 1);
 
         // 12 种图表类型真实渲染：逐型切换，仪表类应产生 fastplot Instrument
         // 主视图（不再是清一色 Axes），坐标系类则回到 Axes。

@@ -275,6 +275,40 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         };
     };
 
+    // 可执行态的真实来源：前置状态不满足时按钮置灰，禁用原因写进 tooltip。
+    // 与 checkedStateOf 同口径——命令层只回答"现在能不能做"，壳负责置 enabled。
+    auto enabledStateOf = [provider](const QString &id) -> std::function<bool()> {
+        static const QSet<QString> kStateful = {
+            QStringLiteral("plot.view.undo"),
+            QStringLiteral("plot.document.undo"),
+            QStringLiteral("plot.layout.remove"),
+        };
+        if (!provider || !kStateful.contains(id))
+            return {};
+        return [provider, id]() -> bool {
+            PlotEditorWidget *w = provider->activeEditor();
+            if (!w)
+                return false;
+            if (id == QLatin1String("plot.view.undo"))
+                return w->canUndoView();
+            if (id == QLatin1String("plot.document.undo"))
+                return w->canUndoDocument();
+            if (id == QLatin1String("plot.layout.remove"))
+                return w->axesCount() > 1;
+            return true;
+        };
+    };
+
+    auto disabledReasonOf = [](const QString &id) -> std::function<QString()> {
+        if (id == QLatin1String("plot.view.undo"))
+            return [] { return QStringLiteral("没有可撤销的视图操作"); };
+        if (id == QLatin1String("plot.document.undo"))
+            return [] { return QStringLiteral("没有可撤销的文档操作"); };
+        if (id == QLatin1String("plot.layout.remove"))
+            return [] { return QStringLiteral("当前页只有一个绘图区"); };
+        return {};
+    };
+
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
                            std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false,
@@ -288,6 +322,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         meta.provider = owner;
         meta.checkable = checkable;
         meta.checkedState = checkedStateOf(id);
+        meta.enabledState = enabledStateOf(id);
+        meta.disabledReason = disabledReasonOf(id);
         commands.addCommandPresentation(meta);
         // 命令 handler：执行时经 accessor 现取 provider → 当前激活页（不捕获构造期裸指针）。
         // 不允许自动建文档的命令传 nullptr：active() 只会取当前激活页，不会凭空造文档。

@@ -147,6 +147,10 @@ struct CommandPresentation
     // 状态存在业务控件里，命令层只回答"现在是什么"，壳在分派后按它回写按钮勾选态，
     // 不靠按钮自己记、也不靠命令 handler 反推。空表示该命令不参与回写。
     std::function<bool()> checkedState;
+    // 命令是否可执行的真实状态来源（对位基准菜单项 enabled 由上下文求值）：
+    // 空表示始终可执行；壳在分派后/重建后按它置按钮 enabled，
+    // 禁用时把 disabledReason() 拼进 tooltip 说明原因。
+    std::function<bool()> enabledState;
 };
 
 // 对位基准 `ICommandRegistry`（commands.ts:58-65）+ `CommandsRegistry`（commands.ts:67-147）。
