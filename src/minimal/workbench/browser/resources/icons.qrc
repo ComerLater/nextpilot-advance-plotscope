@@ -33,8 +33,6 @@
     <file alias="newpage.svg">icons/newpage.svg</file>
     <file alias="grid.svg">icons/grid.svg</file>
     <file alias="plus.svg">icons/plus.svg</file>
-    <file alias="split_h.svg">icons/split_h.svg</file>
-    <file alias="split_v.svg">icons/split_v.svg</file>
     <file alias="legend.svg">icons/legend.svg</file>
     <file alias="zoom_in.svg">icons/zoom_in.svg</file>
     <file alias="zoom_out.svg">icons/zoom_out.svg</file>
@@ -56,16 +54,12 @@
     <file alias="debug_continue.svg">icons/debug_continue.svg</file>
     <file alias="dataset_add.svg">icons/dataset_add.svg</file>
     <file alias="dataset_list.svg">icons/dataset_list.svg</file>
-    <file alias="grid_2x1.svg">icons/grid_2x1.svg</file>
-    <file alias="grid_3x2.svg">icons/grid_3x2.svg</file>
     <file alias="grid_pick.svg">icons/grid_pick.svg</file>
     <file alias="page_close.svg">icons/page_close.svg</file>
     <file alias="axes_add.svg">icons/axes_add.svg</file>
     <file alias="axes_remove.svg">icons/axes_remove.svg</file>
     <file alias="undo.svg">icons/undo.svg</file>
     <file alias="undo_view.svg">icons/undo_view.svg</file>
-    <file alias="zoom_step_in.svg">icons/zoom_step_in.svg</file>
-    <file alias="zoom_step_out.svg">icons/zoom_step_out.svg</file>
     <file alias="screenshot_plot.svg">icons/screenshot_plot.svg</file>
     <file alias="layout_save.svg">icons/layout_save.svg</file>
     <file alias="folder_open.svg">icons/folder_open.svg</file>

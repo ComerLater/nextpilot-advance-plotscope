@@ -304,7 +304,7 @@ TEST_CASE("test plot editor")
         const auto plotItems = menus.getMenuItems(plotMenu);
         CHECK(!plotItems.isEmpty());
         bool hasNewPage = false, hasExportPng = false, hasChartType = false;
-        bool hasAB = false, hasBookmark = false, hasPan = false, hasSplitH = false, hasScreenshot = false;
+        bool hasAB = false, hasBookmark = false, hasPan = false, hasPickGrid = false, hasScreenshot = false;
         bool hasPlay = false;
         for (const RibbonMenuItem &item : plotItems)
         {
@@ -320,8 +320,8 @@ TEST_CASE("test plot editor")
                 hasBookmark = true;
             if (item.command == QStringLiteral("plot.tool.pan"))
                 hasPan = true;
-            if (item.command == QStringLiteral("plot.layout.splitH"))
-                hasSplitH = true;
+            if (item.command == QStringLiteral("plot.layout.pickGrid"))
+                hasPickGrid = true;
             if (item.command == QStringLiteral("plot.screenshot"))
                 hasScreenshot = true;
             if (item.command == QStringLiteral("plot.play.toggle"))
@@ -333,7 +333,7 @@ TEST_CASE("test plot editor")
         CHECK(hasAB);
         CHECK(hasBookmark);
         CHECK(hasPan);
-        CHECK(hasSplitH);
+        CHECK(hasPickGrid);
         CHECK(hasScreenshot);
         CHECK(hasPlay);
         const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
