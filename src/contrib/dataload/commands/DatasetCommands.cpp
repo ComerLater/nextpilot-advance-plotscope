@@ -1805,16 +1805,79 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
     bool transformApplied = false;
     if (!transformReq.isEmpty())
     {
-        const QVariantMap margs{{QStringLiteral("request"), transformReq.toVariantMap()},
-                                {QStringLiteral("t"), ts},
-                                {QStringLiteral("v"), vs}};
-        const QVariant r = executeCommandValue(QStringLiteral("script.transform.eval"), margs);
-        const QVariantMap rm = r.toMap();
-        const QVariantList out = rm.value(QStringLiteral("v")).toList();
-        if (!r.isNull() && rm.value(QStringLiteral("ok"), false).toBool() && out.size() == vs.size())
+        // 按 kind 分派执行方：Lua 归 scripting（命令总线，模块间零实现头依赖）；
+        // builtin/expression 走 Rust 内核 ps_filter_apply_series（dataset 地基在本包，
+        // 与 ds->derive 同一通道），不跨包。
+        const QString kind = transformReq.value(QStringLiteral("kind")).toString();
+        const QString descriptorId = transformReq.value(QStringLiteral("descriptorId")).toString();
+        const QJsonObject params = transformReq.value(QStringLiteral("params")).toObject();
+        if (kind == QStringLiteral("lua"))
         {
-            vs = out;
-            transformApplied = true;
+            const QVariantMap margs{{QStringLiteral("request"), transformReq.toVariantMap()},
+                                    {QStringLiteral("t"), ts},
+                                    {QStringLiteral("v"), vs}};
+            const QVariant r = executeCommandValue(QStringLiteral("script.transform.eval"), margs);
+            const QVariantMap rm = r.toMap();
+            const QVariantList out = rm.value(QStringLiteral("v")).toList();
+            if (!r.isNull() && rm.value(QStringLiteral("ok"), false).toBool() && out.size() == vs.size())
+            {
+                vs = out;
+                transformApplied = true;
+            }
+        }
+        else
+        {
+            // builtin.X → Rust 算子 id X；expression → params.expr 携带表达式文本。
+            QString fid = descriptorId.startsWith(QStringLiteral("builtin.")) && kind != QStringLiteral("expression")
+                              ? descriptorId.mid(QStringLiteral("builtin.").size())
+                              : descriptorId;
+            QJsonObject useParams = params;
+            if (kind == QStringLiteral("expression") || descriptorId == QStringLiteral("expression"))
+            {
+                fid = QStringLiteral("expression");
+                const QString expr = transformReq.value(QStringLiteral("expression")).toString();
+                if (!expr.isEmpty())
+                    useParams.insert(QStringLiteral("expr"), expr);
+            }
+            if (!fid.isEmpty())
+            {
+                const QByteArray fidUtf8 = fid.toUtf8();
+                const QByteArray paramsJson = QJsonDocument(useParams).toJson(QJsonDocument::Compact);
+                const int n = ts.size();
+                QVector<double> tArr, vArr;
+                tArr.reserve(n);
+                vArr.reserve(n);
+                for (const QVariant &x : ts)
+                    tArr.append(x.toDouble());
+                for (const QVariant &x : vs)
+                    vArr.append(x.toDouble());
+                QVector<double> outT(n), outV(n);
+                quint32 outN = 0;
+                char errBuf[512] = {0};
+                // 两段式（与 Dataset::derive 同款）：cap=n 首试，rc=6 缓冲不足按实际长度重试。
+                int rc = ps_filter_apply_series(fidUtf8.constData(), paramsJson.constData(), tArr.constData(),
+                                                vArr.constData(), static_cast<quint32>(n), outT.data(), outV.data(),
+                                                static_cast<quint32>(n), &outN, errBuf, sizeof(errBuf));
+                if (rc == 6 && outN > 0)
+                {
+                    outT.resize(int(outN));
+                    outV.resize(int(outN));
+                    rc = ps_filter_apply_series(fidUtf8.constData(), paramsJson.constData(), tArr.constData(),
+                                                vArr.constData(), static_cast<quint32>(n), outT.data(), outV.data(),
+                                                outN, &outN, errBuf, sizeof(errBuf));
+                }
+                if (rc == 0 && outN > 0)
+                {
+                    outV.resize(qMin<quint32>(outN, static_cast<quint32>(outV.size())));
+                    // 变换作用于值列：输出的 v 配原始 t（时间列不变）。
+                    QVariantList newVs;
+                    newVs.reserve(outV.size());
+                    for (const double x : outV)
+                        newVs.append(x);
+                    vs = newVs;
+                    transformApplied = true;
+                }
+            }
         }
     }
 
