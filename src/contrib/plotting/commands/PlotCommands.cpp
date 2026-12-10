@@ -7,11 +7,15 @@
 #include "platform/commands/common/commands.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/common/contributions.h"
+#include "workbench/services/editor/common/editorService.h"
+
+#include <memory>
 
 namespace nextpilot::plotscope::plot {
 
 namespace {
 constexpr const char *kOwner = "core.plot";
+constexpr const char *kViewType = "workbench.editor.plot";
 constexpr const char *kRibbonPage = "ribbon.page.plot";
 // 播放/截图导出不属绘图页：播放把会话级时间游标交给数据页，截图/导出把
 // 文件产物交给文件页（页/组容器由 app.skeleton 声明，这里只挂条目）。
@@ -33,6 +37,9 @@ struct PlotAction
     const char *gallery = nullptr;
     // 命令行为：返回 true 表示需要当前 editor，false 表示无 editor 时静默跳过。
     std::function<void(PlotEditorWidget *)> handler;
+    // 无绘图页时命令会自动新建一份单页空绘图；该动作本身就是为了那份新文档的页，
+    // 再执行一次等于多造一页，故跳过（仅「新建页」使用）。
+    bool createdDocumentSatisfies = false;
 };
 
 struct PlotChartType
@@ -79,8 +86,33 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     menus.registerMenuGroup(QString::fromLatin1(kDataRibbonPage), QStringLiteral("ribbon.group.plot.playback"),
                             QStringLiteral("播放"), 1, owner);
 
-    // 当前激活绘图页；无页时命令优雅降级（handler 内自行判空）。
-    auto active = [provider]() { return provider ? provider->activeEditor() : nullptr; };
+    // 当前激活绘图页。用户裁定：点了没反应不行 —— 没有活动绘图页时先自动新建一份
+    // untitled 空绘图（写入走 provider 的另存为语义，不会落盘到假路径）再执行命令。
+    // IEditorService 在绘图贡献的实例化子域里取不到（子域只见自己注册的服务），
+    // 因此每次命令执行时用执行期 accessor 现取，与 dataload 由贡献注入 editors 同源。
+    auto untitledSequence = std::make_shared<int>(0);
+    auto autoCreated = std::make_shared<bool>(false);
+    auto active = [provider, untitledSequence, autoCreated](workbench::IEditorService *editors) -> PlotEditorWidget * {
+        *autoCreated = false;
+        if (!provider)
+            return nullptr;
+        if (PlotEditorWidget *current = provider->activeEditor())
+            return current;
+        if (!editors)
+            return nullptr;
+        const int index = ++(*untitledSequence);
+        workbench::IResourceEditorInput ref;
+        ref.resource = QStringLiteral("untitled:/%1.psplot").arg(index);
+        ref.mime = QStringLiteral("application/x-psplot");
+        ref.label = QStringLiteral("新绘图 %1").arg(index);
+        if (PlotEditorWidget *created =
+                qobject_cast<PlotEditorWidget *>(editors->openEditor(QString::fromLatin1(kViewType), ref)))
+        {
+            *autoCreated = true;
+            return created;
+        }
+        return nullptr;
+    };
     // 导出类命令的文件选择走 IFileDialogService 契约（与 dataload 同一铁律），
     // 原生对话框渲染由组合根注入；headless/测试容器未注册时返回 nullptr。
     auto *dialogs = accessor.get(workbench::Extensions::FileDialogService);
@@ -88,7 +120,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     static const PlotAction kActions[] = {
         // 页面组
         {"plot.page.new", "新建页", "ribbon.group.plot.figure", "newpage", 0, true, false, nullptr,
-         [](PlotEditorWidget *w) { w->newPage(); }},
+         [](PlotEditorWidget *w) { w->newPage(); }, true},
         {"plot.page.close", "删除页", "ribbon.group.plot.figure", "page_close", 1, true, false, nullptr,
          [](PlotEditorWidget *w) { w->closeCurrentPage(); }},
         {"plot.document.undo", "撤销", "ribbon.group.plot.figure", "undo", 2, false, false, nullptr,
@@ -198,7 +230,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
 
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
-                           std::function<void(PlotEditorWidget *)> handler) {
+                           std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false) {
         // 命令元数据（供 Ribbon 取标题/图标 + 命令面板）。
         CommandPresentation meta;
         meta.id = id;
@@ -208,10 +240,15 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         meta.provider = owner;
         commands.addCommandPresentation(meta);
         // 命令 handler：执行时经 accessor 现取 provider → 当前激活页（不捕获构造期裸指针）。
-        auto reg = commands.registerCommand(
-            id, [active, handler](const instantiation::ServicesAccessor &, const QVariantMap &) {
-                if (PlotEditorWidget *w = active())
-                    handler(w);
+        auto reg =
+            commands.registerCommand(id, [active, handler, autoCreated, createdDocumentSatisfies](
+                                             const instantiation::ServicesAccessor &services, const QVariantMap &) {
+                if (PlotEditorWidget *w = active(services.get(workbench::Extensions::EditorService)))
+                {
+                    // 自动新建的那份空绘图本身已有一页，不必再追加。
+                    if (!(createdDocumentSatisfies && *autoCreated))
+                        handler(w);
+                }
                 return QVariant(true);
             });
         if (reg)
@@ -227,7 +264,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     for (const PlotAction &a : kActions)
         registerOne(QString::fromLatin1(a.id), QString::fromUtf8(a.label), QString::fromLatin1(a.group),
                     QString::fromLatin1(a.icon), a.order, a.large, a.checkable,
-                    a.gallery ? QString::fromLatin1(a.gallery) : QString(), a.handler);
+                    a.gallery ? QString::fromLatin1(a.gallery) : QString(), a.handler, a.createdDocumentSatisfies);
     for (const PlotChartType &t : kChartTypes)
     {
         const QString kind = QString::fromLatin1(t.kind);
