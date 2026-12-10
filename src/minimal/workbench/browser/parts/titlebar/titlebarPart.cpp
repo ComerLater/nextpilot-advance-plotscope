@@ -97,6 +97,15 @@ SARibbonPanelLabel { color: %3; background: transparent; }
 SARibbonToolButton { color: %4; background: transparent; border: 1px solid transparent; }
 SARibbonToolButton:hover { background: %7; color: %4; }
 SARibbonToolButton:checked { background: %5; color: %6; }
+/* 图库（数据源 / 应用）：SARibbonGalleryGroup 是 QListView，底色吃 palette Base，
+   深色主题下是系统浅色底——就是数据页「数据源」组那块白方块（[W9]）。
+   底色与边框改走 token，图库右侧的滚动箭头按钮不再留白块。 */
+SARibbonGallery { background: transparent; border: none; }
+SARibbonGalleryGroup { background: %1; border: 1px solid %2; border-radius: 3px; }
+/* 右侧上/下/更多三个箭头是 SARibbonGalleryButton（QToolButton 子类），
+   对象名是实例名，选择器必须写类名；底色不透明仍是系统浅色，会留白块。 */
+SARibbonGalleryButton { background: transparent; border: none; color: %4; }
+SARibbonGalleryButton:hover { background: %7; }
 )")
                              .arg(panel, panelBorder, textDim, text, accent, accentText, hoverBg));
 }
