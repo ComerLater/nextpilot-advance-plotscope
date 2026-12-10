@@ -21,5 +21,5 @@ add_library(ps_theme STATIC
 target_include_directories(ps_theme PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 # iconRegistry 用 QIcon（QtGui）：对位 vs/platform/theme/common/iconRegistry.ts 的
 # 图标贡献注册面；base::IDisposable 来自 ps_foundation（INTERFACE，无链接产物）。
-target_link_libraries(ps_theme PUBLIC Qt6::Core Qt6::Gui ps_foundation)
+target_link_libraries(ps_theme PUBLIC Qt6::Core Qt6::Gui ps_foundation ps_base_browser)
 set_target_properties(ps_theme PROPERTIES AUTOMOC ON)

@@ -129,9 +129,16 @@ WorkbenchThemeService::WorkbenchThemeService(ConfigurationService &settings, QOb
     if (!s_instances.isEmpty())
         qWarning() << "[WorkbenchThemeService] multiple instances; static delegate follows the newest one";
     s_instances.append(this);
+    // 对位 VSCode 的装配注入：主题服务由装配层登记为进程当前实例，业务模块只读回。
+    setCurrentThemeService(this);
 }
 
-WorkbenchThemeService::~WorkbenchThemeService() { s_instances.removeAll(this); }
+WorkbenchThemeService::~WorkbenchThemeService()
+{
+    s_instances.removeAll(this);
+    if (currentThemeService() == this)
+        setCurrentThemeService(nullptr);
+}
 
 QString WorkbenchThemeService::currentTheme() const { return currentName(); }
 

@@ -1,6 +1,7 @@
 #include "TimelineWidget.h"
 
 #include "PlaybackEngine.h"
+#include "platform/theme/common/themeService.h"
 
 #include <QDoubleSpinBox>
 #include <QFont>
@@ -20,7 +21,12 @@ namespace {
 // 滑块用 1ms 步进的整数域映射秒，避免浮点 QSlider 的精度/取整问题。
 constexpr int kSliderStepsPerSecond = 1000;
 
-QIcon icon(const QString &name) { return QIcon(QStringLiteral(":/icons/%1.svg").arg(name)); }
+QIcon icon(const QString &name)
+{
+    // 走 platform 的主题读回接口 + 已批准的 Qt 渲染特例：VSCode 由 CSS 着色，
+    // 这里按 ThemeIcon 的 token 取色渲染；CLI 未装配主题服务时自动回退成原始图标（[W5]）。
+    return nextpilot::plotscope::workbench::renderThemeIcon({name, std::nullopt});
+}
 } // namespace
 
 TimelineWidget::TimelineWidget(PlaybackEngine *engine, QWidget *parent) : QWidget(parent)

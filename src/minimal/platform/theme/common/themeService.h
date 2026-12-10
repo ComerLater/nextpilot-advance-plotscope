@@ -8,6 +8,8 @@
 // `WorkbenchThemeService::Theme` 实现枚举泄漏到 common 接口。
 
 #include <QColor>
+#include <QIcon>
+#include "base/common/themables.h"
 #include "platform/instantiation/common/instantiation.h"
 #include <QMetaObject>
 #include <QString>
@@ -28,6 +30,18 @@ public:
     // 主题变更订阅；返回连接用于断开（VSCode `onDidChangeTheme` 对位）。
     virtual QMetaObject::Connection onDidChangeTheme(std::function<void(const QString &themeId)> listener) = 0;
 };
+
+// 进程级当前主题服务指针：装配层（workbench）在构造/析构时登记，业务侧只读回。
+// 这是 Qt 侧的服务定位器——VSCode 靠环境注入的服务容器，无全局访问点；本仓业务模块
+// （src/contrib）不链接外壳主题库，必须有这条只读通道，才能在未装配时优雅降级
+// （plotscope-cli 不建 UI，取到 nullptr，调用方回退到无着色图标）。
+IThemeService *currentThemeService();
+void setCurrentThemeService(IThemeService *service);
+
+// 按 ThemeIcon 的 color token 取色并渲染成 QIcon：颜色来自当前主题服务，渲染走
+// base/browser 的 Qt 适配特例（VSCode 由 CSS currentColor 完成）。
+// 未装配主题服务（CLI）时返回不带着色的原始图标。
+QIcon renderThemeIcon(const base::ThemeIcon &icon);
 
 // 说明：本仓曾在 workbench/common/include/IThemeTokensService.h 自建一个"扩展主题
 // token 读回"接口（基准 `themeService.ts` 无此类型），并入本文件后确认其服务标识

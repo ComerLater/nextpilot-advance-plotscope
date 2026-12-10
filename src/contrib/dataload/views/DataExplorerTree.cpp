@@ -13,6 +13,7 @@
 #include "ParserCatalog.h"
 #include "Source.h"
 #include "platform/commands/common/commands.h"
+#include "platform/theme/common/themeService.h"
 #include "platform/dialogs/common/dialogs.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/notification/common/notification.h"
@@ -206,22 +207,26 @@ public:
         }
 
         const int iconY = r.top() + (r.height() - 16) / 2;
-        auto drawIcon = [&](const char *path, int x) {
-            const QIcon ic(QString::fromLatin1(path));
+        auto drawIcon = [&](const QIcon &ic, int x) {
             if (!ic.isNull())
                 ic.paint(p, QRect(cardRight - iconZone + x, iconY, 16, 16));
         };
+        // 卡片按钮图标走主题读回接口 + Qt 渲染特例：直读 SVG 会带出浅色主题写死的灰（[W5]）。
+        const QIcon playIcon = workbench::renderThemeIcon({QStringLiteral("play"), std::nullopt});
+        const QIcon pauseIcon = workbench::renderThemeIcon({QStringLiteral("pause"), std::nullopt});
+        const QIcon settingsIcon = workbench::renderThemeIcon({QStringLiteral("settings"), std::nullopt});
+        const QIcon trashIcon = workbench::renderThemeIcon({QStringLiteral("trash"), std::nullopt});
         if (live)
         {
             const bool paused = index.data(Qt::UserRole).toString() == QStringLiteral("已暂停");
-            drawIcon(paused ? ":/icons/play.svg" : ":/icons/pause.svg", 4);
-            drawIcon(":/icons/settings.svg", 26);
-            drawIcon(":/icons/trash.svg", 48);
+            drawIcon(paused ? playIcon : pauseIcon, 4);
+            drawIcon(settingsIcon, 26);
+            drawIcon(trashIcon, 48);
         }
         else
         {
-            drawIcon(":/icons/settings.svg", 4);
-            drawIcon(":/icons/trash.svg", 26);
+            drawIcon(settingsIcon, 4);
+            drawIcon(trashIcon, 26);
         }
         p->restore();
     }
@@ -355,7 +360,8 @@ public:
         m_filter->setClearButtonEnabled(true);
         m_filter->setObjectName(QStringLiteral("searchBox"));
         m_filter->setFixedHeight(30);
-        const QIcon searchIcon(QStringLiteral(":/icons/search.svg"));
+        // 搜索框前置图标同样走主题读回接口：直读 SVG 在深色主题下几乎看不见（[W5]）。
+        const QIcon searchIcon = workbench::renderThemeIcon({QStringLiteral("search"), std::nullopt});
         if (!searchIcon.isNull())
             m_filter->addAction(searchIcon, QLineEdit::LeadingPosition);
         lay->addWidget(m_filter);
