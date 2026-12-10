@@ -105,6 +105,7 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_workbench_startup PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_workbench_startup TEST_PREFIX "workbench_startup." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+
     # minimal 可扩展闭环：父服务容器 + 贡献阶段 + hello 扩展激活。
     add_executable(ps_test_workbench_extensions test_workbench_extensions.cpp)
     target_link_libraries(ps_test_workbench_extensions PRIVATE ps_test_main
@@ -652,3 +653,10 @@ endif()
 # 可执行找不到 ads.dll 会直接 0xc0000135（STATUS_DLL_NOT_FOUND），只能手工往 PATH 塞目录。
 # 现在 Windows 腿要真跑测试，这条必须补上。非 Windows 平台函数直接空转。
 ps_deploy_windows_runtime_all()
+
+# 快捷键归属回归：键位由全局派发载体独占（见 test_workbench_keybindings.cpp 头部）。
+add_executable(ps_test_workbench_keybindings test_workbench_keybindings.cpp)
+target_link_libraries(ps_test_workbench_keybindings PRIVATE ps_test_main
+    ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views Qt6::Widgets Qt6::Gui Qt6::Core)
+set_target_properties(ps_test_workbench_keybindings PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_workbench_keybindings TEST_PREFIX "workbench_keybindings." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
