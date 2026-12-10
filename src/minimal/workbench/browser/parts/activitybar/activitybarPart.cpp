@@ -48,7 +48,9 @@ ActivityBarCompositeBar::ActivityBarCompositeBar(QWidget *parent) : QWidget(pare
     setStyleSheet(
         QStringLiteral("QToolButton{border:0;border-left:2px solid transparent;border-radius:0;background:transparent;}"
                        "QToolButton:hover{background:palette(midlight);}"
-                       "QToolButton:checked{background:palette(base);border-left:2px solid palette(highlight);}"));
+                       // 选中态不铺底：基准只看左侧 2px 的 activeBorder 与图标高亮，
+                       // 铺 palette(base) 会在活动栏底上现出一块编辑器色方块。
+                       "QToolButton:checked{background:transparent;border-left:2px solid palette(highlight);}"));
 
     m_layout = new QVBoxLayout(this);
     m_layout->setContentsMargins(4, 6, 4, 6);
@@ -133,8 +135,17 @@ void ActivityBarCompositeBar::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
-    painter.fillRect(rect(), palette().color(QPalette::Window));
+    const QColor background = m_background.isValid() ? m_background : palette().color(QPalette::Window);
+    painter.fillRect(rect(), background);
     painter.fillRect(QRect(width() - 1, 0, 1, height()), palette().color(QPalette::Mid));
+}
+
+void ActivityBarCompositeBar::setBackgroundColor(const QColor &color)
+{
+    if (m_background == color)
+        return;
+    m_background = color;
+    update();
 }
 
 void ActivityBarCompositeBar::setActivities(const QList<ActivityItem> &activities)

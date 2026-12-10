@@ -2367,6 +2367,11 @@ void Workbench::ensureActivityShell()
     auto *activityBar = new ActivityBarCompositeBar(shellFrame);
     m_parts.activitybar->attach(activityBar);
     activityBar->setVisible(m_parts.activitybar->barVisible());
+    // 竖条底色由本部件自己持有（VSCode `activityBar.background`），换肤时重取一次。
+    activityBar->setBackgroundColor(m_theme->color(QStringLiteral("activityBar.background")));
+    QObject::connect(m_theme, &WorkbenchThemeService::themeChanged, activityBar, [this, activityBar]() {
+        activityBar->setBackgroundColor(m_theme->color(QStringLiteral("activityBar.background")));
+    });
     row->addWidget(activityBar, 0);
     row->addWidget(m_layout->dock(), 1);
     setCentralWidget(shellFrame);

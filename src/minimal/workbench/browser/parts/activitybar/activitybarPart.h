@@ -17,6 +17,7 @@
 
 #include "editor/browser/services/contribution.h"
 
+#include <QColor>
 #include <QHash>
 #include <QPointer>
 #include <QStringList>
@@ -54,6 +55,9 @@ public:
     explicit ActivityBarCompositeBar(QWidget *parent = nullptr);
 
     void setActivities(const QList<nextpilot::plotscope::workbench::ActivityItem> &activities);
+    // 竖条底色：本部件自己持有并绘制（VSCode `activityBar.background`），
+    // 不吃 palette(Window)——那会把活动栏染成编辑器色。
+    void setBackgroundColor(const QColor &color);
     void setActiveActivity(const QString &id);
     QString activeActivity() const { return m_activeId; }
     QStringList activityIds() const;
@@ -81,6 +85,7 @@ private:
     QPointer<ads::CDockWidget> m_dragDock;
     QPoint m_pressPos;
     bool m_dragging = false;
+    QColor m_background; // activityBar.background；无效时退回 palette(Window)
 };
 
 // Activitybar 编排部件（VSCode `activitybarPart.ts` 的 `ActivitybarPart extends Part`）。

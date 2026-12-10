@@ -7,6 +7,7 @@
 //   tab.selectedBorderTop   (:TAB_SELECTED_BORDER_TOP) { dark:focusBorder, light:focusBorder }
 // 区域底色：
 //   sideBar.background            { dark:#252526, light:#F3F3F3 }
+//   activityBar.background        { dark:#333333, light:#F8F8F8 }
 //   panel.background              { 派生自 editor.background: dark:#1E1E1E, light:#ffffff }
 //   editorGroupHeader.tabsBackground { dark:#252526, light:#F3F3F3 }
 // 基准 hcDark/hcLight 一律是 contrastBorder，本仓无高对比 scheme，保留字段不填值。
@@ -48,6 +49,8 @@ void registerWorkbenchColors()
     // dropdown.background（#3C3C3C），侧栏与编辑器同一灰度、看不出层级（[W5]）。
     // sideBar.background (:SIDE_BAR_BACKGROUND) { dark:#252526, light:#F3F3F3 }
     registerColor("sideBar.background", four("#F3F3F3", "#252526"), "Side bar background color.");
+    // activityBar.background (:ACTIVITY_BAR_BACKGROUND) { dark:#333333, light:#F8F8F8 }
+    registerColor("activityBar.background", four("#F8F8F8", "#333333"), "Activity bar background color.");
     // panel.background (:PANEL_BACKGROUND) { 派生自 editor.background }
     registerColor("panel.background", four("#ffffff", "#1E1E1E"), "Panel background color.");
     // editorGroupHeader.tabsBackground (:EDITOR_GROUP_HEADER_TABS_BACKGROUND) { dark:#252526, light:#F3F3F3 }
