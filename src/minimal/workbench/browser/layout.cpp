@@ -157,9 +157,13 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     // 命令承载（workbench.action.toggleSidebarVisibility / togglePanel / toggleAuxiliaryBar，
     // 以及 Ribbon 视图页的勾选项），不靠标题栏按钮。
     ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaHasCloseButton, false);
-    // 页签关闭按钮的显隐另由 ActiveTabHasCloseButton / AllTabsHaveCloseButton 控制；
+    // 页签 ×：只长在**当前页签**上（ActiveTabHasCloseButton），且只有页签自身可关闭时才
+    // 真显示（ADS 的 updateCloseButtonVisibility：Closable && (active && ActiveTab)）。
+    // 于是"× 只出现在编辑器页签"由特性而不是位置决定：编辑器页签 Closable=true，
+    // 侧栏/面板/辅助栏视图 Closable=false（见 ActivitybarPart::applyDockFeatures）。
+    // AllTabsHaveCloseButton 保持关：非当前页签不长 ×，对位 VSCode 标签栏。
     // 中键关页签给鼠标留一条口子（对位 VSCode 标签页的中键关闭）。
-    ads::CDockManager::setConfigFlag(ads::CDockManager::ActiveTabHasCloseButton, false);
+    ads::CDockManager::setConfigFlag(ads::CDockManager::ActiveTabHasCloseButton);
     ads::CDockManager::setConfigFlag(ads::CDockManager::AllTabsHaveCloseButton, false);
     ads::CDockManager::setConfigFlag(ads::CDockManager::MiddleMouseButtonClosesTab);
     ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaDynamicTabsMenuButtonVisibility);

@@ -9,7 +9,11 @@
 #include <DockAreaWidget.h>
 #include <DockAreaTitleBar.h>
 #include <DockManager.h>
+#include <DockWidget.h>
 
+#include <DockWidgetTab.h>
+
+#include <QAbstractButton>
 #include <QApplication>
 #include <QMainWindow>
 #include <QTabWidget>
@@ -189,4 +193,52 @@ TEST_CASE("test dock placement guards")
     QCoreApplication::processEvents();
     check(sideDock->dockAreaWidget() != nullptr, "side dock still docked after center drop");
     check(!part.isEditorArea(sideDock->dockAreaWidget()), "side dock bounced out of editor area");
+
+    // 页签 ×（[W23a]）：全局开 ActiveTabHasCloseButton，但关闭按钮只在页签自身可关闭时
+    // 才显示（ADS updateCloseButtonVisibility = Closable && active && flag）。侧栏视图
+    // Closable=false → 侧栏页签没有 ×；编辑器页签 Closable=true → 当前页签才有 ×。
+    check(ads::CDockManager::testConfigFlag(ads::CDockManager::ActiveTabHasCloseButton),
+          "close button on the active tab enabled");
+    check(!ads::CDockManager::testConfigFlag(ads::CDockManager::AllTabsHaveCloseButton),
+          "close button only on the active tab");
+    check(!sideDock->features().testFlag(ads::CDockWidget::DockWidgetClosable),
+          "side view tab is not closable (no close button)");
+
+    // 编辑器页签仍可关闭（关掉即销毁）并可浮出来成独立窗口。
+    auto *editorContent = new QWidget;
+    ads::CDockWidget *editorTab = part.setContent(editorContent, QStringLiteral("画布"), QIcon());
+    check(editorTab != nullptr, "editor tab created");
+    check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetClosable), "editor tab closable");
+    check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetFloatable), "editor tab floatable");
+    check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetDeleteOnClose), "editor tab deleted on close");
+
+    // 浮出来再落回中央：编辑器页签允许浮成独立窗口，浮起/落回都不能把编辑组搞坏。
+    editorTab->setFloating();
+    QCoreApplication::processEvents();
+    check(editorTab->isFloating(), "editor tab floats out");
+    // ADS 没有 setFloating(false)：落回走 addDockWidget(Center)（同一路径拖回中央区时用）。
+    layout.dock()->addDockWidget(ads::CenterDockWidgetArea, editorTab);
+    QCoreApplication::processEvents();
+    check(!editorTab->isFloating(), "editor tab docks back");
+    check(part.groupCount() == 1, "floating round trip keeps one editor group");
+    check(part.widgets().size() == 1 && part.widgets().first() == editorContent, "floating round trip keeps the tab");
+
+    // 页签 × 的点击路径：ADS 关闭按钮发 closeRequested → DockAreaTabBar → dock->close()。
+    // 这里直接点那个按钮，验证"× 关掉的是这个页签、清空后中央回落到欢迎占位"。
+    ads::CDockWidgetTab *tabButton = editorTab->tabWidget();
+    check(tabButton != nullptr, "editor tab has a tab widget");
+    QAbstractButton *closeButton = tabButton->findChild<QAbstractButton *>(QStringLiteral("tabCloseButton"));
+    check(closeButton != nullptr && !closeButton->isHidden(), "active editor tab shows its close button");
+    closeButton->click();
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    check(part.groupCount() == 1 && part.widgets().isEmpty(), "close button empties the first group");
+    // 首组关空后补回"欢迎"占位（中央区不消失）——占位由 restoreWelcomePlaceholder 排队重建。
+    for (int i = 0; i < 20 && part.widgets().isEmpty(); ++i)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    // 占位由 restoreWelcomePlaceholder 排队重建（组仍是空组，titles() 不列占位），
+    // 用"再开一个内容仍落回同一组"作为可机械判定的证据。
+    auto *again = new QWidget;
+    check(part.setContent(again, QStringLiteral("再来一页"), QIcon()) != nullptr, "content opens after close button");
+    check(part.widgets().size() == 1 && part.widgets().first() == again, "reopened content is the only tab");
 }

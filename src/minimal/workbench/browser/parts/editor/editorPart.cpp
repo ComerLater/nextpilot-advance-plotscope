@@ -2,6 +2,7 @@
 
 // ADS（vendored）：用相对路径引入，避开与工作台目录同名文件的歧义。
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"
+#include "../../../3rdparty/ads/src/DockContainerWidget.h"
 #include "../../../3rdparty/ads/src/DockManager.h"
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
@@ -75,13 +76,14 @@ ads::CDockWidget *EditorPart::newDock(QWidget *content, const QString &title, co
     dock->setWidget(content);
     dock->setMinimumWidth(kEditorMinWidth);
     dock->setMinimumHeight(kEditorMinHeight);
-    // 页签可拖到中央区其它组；不许停靠到侧边栏，也不许变成浮窗。
+    // 页签可拖到中央区其它组，也可浮出来成独立窗口（对位 VSCode 标签页"移到新窗口"）；
+    // 但不许停靠到侧边栏（allowedAreas 只有 Center）。
     // DeleteOnClose：ADS 默认的"关闭"只把页签隐藏、仍留在 area 里，
     // 那样空组永远判不空、组内页签数也虚高；中央区页签关掉就该销毁。
     dock->setFeature(ads::CDockWidget::DockWidgetClosable, closable);
     dock->setFeature(ads::CDockWidget::DockWidgetDeleteOnClose, closable);
     dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
-    dock->setFeature(ads::CDockWidget::DockWidgetFloatable, false);
+    dock->setFeature(ads::CDockWidget::DockWidgetFloatable, true);
     // 不许钉住：Pinnable 是 ADS 的默认特性，标题栏的"钉住"会把整条中央区收进
     // 自动隐藏容器——区域停靠区随之重排成"左侧留白、区域页签占中间"，
     // 恢复写盘后就是永久畸形布局。中央区按 VSCode 口径只做显隐命令，不做钉住。
@@ -139,6 +141,9 @@ void EditorPart::install()
         m_connections.append(
             QObject::connect(m_dock, &ads::CDockManager::focusedDockWidgetChanged, m_dock,
                              [this](ads::CDockWidget *, ads::CDockWidget *now) { syncActiveGroup(now); }));
+        // 编辑器页签落回中央区（浮窗落回 / 跨区拖回）时把组重新绑到活树。
+        m_connections.append(QObject::connect(m_dock, &ads::CDockManager::dockWidgetAdded, m_dock,
+                                              [this](ads::CDockWidget *dock) { adoptReturnedTab(dock); }));
     }
     m_installed = true;
 }
@@ -147,7 +152,6 @@ void EditorPart::adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, 
 {
     EditorGroupView group;
     group.id = m_groupSeq++;
-    group.area = area;
     group.home = home;
     group.empty = empty;
     // 对位基准 EditorGroupView.model：每组一个 EditorGroupModel 作逻辑状态源，
@@ -155,22 +159,63 @@ void EditorPart::adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, 
     group.model = std::make_shared<workbench::EditorGroupModel>(std::nullopt,
                                                                 std::optional<workbench::GroupIdentifier>(group.id));
     m_groups.append(group);
+    bindGroupArea(m_groups.last(), area);
+}
+
+void EditorPart::bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *area)
+{
+    group.area = area;
+    if (!area)
+        return;
 
     // 组内切页签也要把该组置为激活组：focusedDockWidgetChanged 只在焦点换到别的
     // dock 时触发，同一组内点另一个页签不一定改变焦点，靠这个信号兜住。
-    if (area)
-    {
-        const int groupId = group.id;
-        m_connections.append(QObject::connect(area, &ads::CDockAreaWidget::currentChanged, area, [this, groupId](int) {
-            for (int i = 0; i < m_groups.size(); ++i)
+    const int groupId = group.id;
+    m_connections.append(QObject::connect(area, &ads::CDockAreaWidget::currentChanged, area, [this, groupId](int) {
+        for (int i = 0; i < m_groups.size(); ++i)
+        {
+            if (m_groups[i].id == groupId)
             {
-                if (m_groups[i].id == groupId)
-                {
-                    m_activeGroup = i;
-                    return;
-                }
+                m_activeGroup = i;
+                return;
             }
-        }));
+        }
+    }));
+}
+
+void EditorPart::adoptReturnedTab(ads::CDockWidget *dock)
+{
+    // 编辑器页签浮出去时，原组的 area 里一个页签都不剩，ADS 会把那条 area 连根摘掉
+    // （EditorPart 缓存的 QPointer 随之悬空）。用户把页签拖回中央时 ADS 新建一条 area，
+    // 本部件不认它：组 area 悬空 → widgets() 变空、下一次 setContent 还会在中央再建一条
+    // area（第二个页签栏）。所以页签落位时按活树把组重新绑回真实 area。
+    // 对位 VSCode：标签页拖回编辑器组即回到该组，组不因为短暂空过而消失。
+    if (!dock || !isEditorDock(dock))
+        return;
+    ads::CDockAreaWidget *area = dock->dockAreaWidget();
+    if (!area || isEditorArea(area))
+        return;
+    // 浮窗容器自己的 area 不归编辑器组（那是"移到新窗口"，不是落在中央区）。
+    if (ads::CDockContainerWidget *container = area->dockContainer(); container && container->isFloating())
+        return;
+
+    for (int i = 0; i < m_groups.size(); ++i)
+    {
+        if (m_groups[i].home != dock)
+            continue;
+        bindGroupArea(m_groups[i], area);
+        m_activeGroup = i;
+        return;
+    }
+    // 兜底：组的 home 页签已经不是这一个（首组的最后一个页签浮回来时 home 早被换过），
+    // 就把唯一一个 area 悬空的组绑到这条 area。
+    for (int i = 0; i < m_groups.size(); ++i)
+    {
+        if (!m_groups[i].area.isNull())
+            continue;
+        bindGroupArea(m_groups[i], area);
+        m_activeGroup = i;
+        return;
     }
 }
 
@@ -277,11 +322,12 @@ ads::CDockWidget *EditorPart::setContent(QWidget *content, const QString &title,
         // 分裂组的占位被首个内容替换时也走这里，同样翻成显示。
         if (auto *area = dock->dockAreaWidget())
             area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
-        // 组内首个内容与普通页签同权：可关闭、关掉即销毁。
+        // 组内首个内容与普通页签同权：可关闭、关掉即销毁，也可浮出来成独立窗口。
         // 首组关空后组留着，下次 setContent 重建页签栏。
         dock->setFeature(ads::CDockWidget::DockWidgetClosable, true);
         dock->setFeature(ads::CDockWidget::DockWidgetDeleteOnClose, true);
         dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
+        dock->setFeature(ads::CDockWidget::DockWidgetFloatable, true);
         group.empty = false;
         if (index == 0)
             m_content = content;

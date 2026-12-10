@@ -352,7 +352,11 @@ void ActivitybarPart::applyDockFeatures(ads::CDockWidget *dock)
 {
     if (!dock)
         return;
-    dock->setFeature(ads::CDockWidget::DockWidgetClosable, true);
+    // 视图页签不可关闭：侧栏/面板/辅助栏的显隐由命令承载（toggleSidebarVisibility /
+    // togglePanel / toggleAuxiliaryBar 与 Ribbon 视图页勾选项），标题栏不该长出 ×。
+    // 配合 DockManager 的 ActiveTabHasCloseButton，实现"× 只出现在编辑器页签"：
+    // 全局开关只在可关闭的页签上生效。
+    dock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
     dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
     dock->setFeature(ads::CDockWidget::DockWidgetFloatable, true);
 }

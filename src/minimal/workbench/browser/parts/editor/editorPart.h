@@ -126,6 +126,10 @@ private:
     QWidget *placeholderWidget();
     void installFirstGroup();
     void adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, bool empty);
+    // 把活树里的 area 绑给某个组建为它的停靠区（组内切页签同步激活组也在这里接线）。
+    void bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *area);
+    // 编辑器页签落回中央区（浮窗/拖拽回来）：原组 area 可能已被 ADS 销毁，这里按活树重新绑回。
+    void adoptReturnedTab(ads::CDockWidget *dock);
     void watchTabClose(ads::CDockWidget *dock);
     // 首组被关空后补回"欢迎"占位页签，保证中央区永远不消失（对位 VSCode 的 Welcome 兜底）。
     void restoreWelcomePlaceholder(int groupId);
