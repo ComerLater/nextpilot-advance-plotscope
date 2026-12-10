@@ -84,12 +84,13 @@ ColorIdentifier registerColor(const QString &id,
 }
 
 // 对位 colorRegistry.ts:9-19 顶层 `export * from './colors/*.js'`：聚合加载所有色表模块。
-// 四个注册函数定义在 colors/*.cpp（各自的 colors 子命名空间）。
+// 五个注册函数定义在 colors/*.cpp（各自的 colors 子命名空间）。
 namespace colors {
 void registerBaseColors();
 void registerEditorColors();
 void registerMiscColors();
 void registerChartsColors();
+void registerWorkbenchColors();
 } // namespace colors
 
 void ensureBuiltinColors()
@@ -101,6 +102,7 @@ void ensureBuiltinColors()
         colors::registerEditorColors();
         colors::registerMiscColors();
         colors::registerChartsColors();
+        colors::registerWorkbenchColors();
     });
 }
 

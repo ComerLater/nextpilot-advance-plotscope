@@ -191,38 +191,42 @@ QWidget *Layout::dockHost(QMainWindow *window, EditorPart *editor)
 void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
     const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
-    const QString border = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
+    const QString groupBorder = theme.color(QStringLiteral("editorGroup.border")).name();
+    const QString tabBorder = theme.color(QStringLiteral("tab.border")).name();
+    const QString activeTabBorder = theme.color(QStringLiteral("tab.selectedBorderTop")).name();
     const QString window = theme.color(QStringLiteral("editor.background")).name();
-    const QString accent = theme.color(QStringLiteral("focusBorder")).name();
     const QString textMuted = theme.color(QStringLiteral("disabledForeground")).name();
     const QString text = theme.color(QStringLiteral("foreground")).name();
     // ADS 自带 default_linux.css 用 palette 画容器与页签，与 token 面板底色不同源。
     // 这里按 token 生成一套，四个停靠组统一为「未选中灰底、选中面板底 + 主色下划线」。
+    // 三条线各自对位基准语义位：组间分隔 editorGroup.border、页签分隔 tab.border、
+    // 选中页签下划线 tab.selectedBorderTop（此前三处都借用 tree.indentGuidesStroke，
+    // 语义与亮度都不对，[W5]）。
     const QString qss = QStringLiteral(R"(
 ads--CDockContainerWidget { background: %1; }
 ads--CDockContainerWidget ads--CDockSplitter::handle { background: %2; }
 ads--CDockAreaWidget { background: %1; }
-ads--CDockAreaTitleBar { background: %1; border-bottom: 1px solid %2; }
+ads--CDockAreaTitleBar { background: %1; border-bottom: 1px solid %4; }
 ads--CDockWidget { background: %1; border: none; }
 ads--CDockWidgetTab {
     background: %3;
     border: none;
-    border-right: 1px solid %2;
+    border-right: 1px solid %4;
     padding: 0 6px;
     min-height: 28px;
 }
 ads--CDockWidgetTab[activeTab="true"] {
     background: %1;
-    border-bottom: 2px solid %4;
+    border-bottom: 2px solid %5;
 }
-ads--CDockWidgetTab QLabel { color: %5; background: transparent; }
+ads--CDockWidgetTab QLabel { color: %6; background: transparent; }
 ads--CDockWidgetTab[activeTab="true"] QLabel {
-    color: %6;
+    color: %7;
     font-weight: 600;
     background: transparent;
 }
 )")
-                            .arg(panel, border, window, accent, textMuted, text);
+                            .arg(panel, groupBorder, window, tabBorder, activeTabBorder, textMuted, text);
     // **必须缓存 dockQss**：主题信号早在 CDockManager 建好前就发出，未缓存时
     // 样式被静默跳过，页签继续走 ADS 的 palette 渐变（每组选中页签一块深灰）。
     m_dockQss = qss;

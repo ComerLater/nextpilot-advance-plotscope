@@ -44,7 +44,10 @@ void BrowserTitlebarPart::applyTheme(const nextpilot::plotscope::workbench::IThe
     if (!m_bar)
         return;
     const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
-    const QString border = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
+    // 面板分隔线用基准的 panel.border（#808080 35%），不再借用树缩进参考线色（[W5]）。
+    const QString panelBorder = theme.color(QStringLiteral("panel.border")).name();
+    // 按钮悬停底色沿用原来的浅灰阶，语义与边框分开，避免跟着边框一起变淡。
+    const QString hoverBg = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
     // 分组标题（面板名）必须用不透明前景色：descriptionForeground 在深色下是
     // #CCCCCCB3（70% 透明），压在 #252526 上会洗成灰、分辨不出（[W5]）。
     const QString textDim = theme.color(QStringLiteral("foreground")).name();
@@ -88,10 +91,10 @@ SARibbonCategory > QWidget { background: transparent; }
 SARibbonPanel { background: %1; border-right: 1px solid %2; }
 SARibbonPanelLabel { color: %3; background: transparent; }
 SARibbonToolButton { color: %4; background: transparent; border: 1px solid transparent; }
-SARibbonToolButton:hover { background: %2; color: %4; }
+SARibbonToolButton:hover { background: %7; color: %4; }
 SARibbonToolButton:checked { background: %5; color: %6; }
 )")
-                             .arg(panel, border, textDim, text, accent, accentText));
+                             .arg(panel, panelBorder, textDim, text, accent, accentText, hoverBg));
 }
 
 void BrowserTitlebarPart::attach(SARibbonBar *bar)

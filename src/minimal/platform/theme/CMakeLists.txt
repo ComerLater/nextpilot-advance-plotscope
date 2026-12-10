@@ -13,6 +13,7 @@ add_library(ps_theme STATIC
     common/colors/editorColors.cpp
     common/colors/miscColors.cpp
     common/colors/chartsColors.cpp
+    common/colors/workbenchColors.cpp
     common/iconRegistry.cpp
     common/iconRegistry.h
     ../../editor/common/languages/supports/tokenization.cpp
