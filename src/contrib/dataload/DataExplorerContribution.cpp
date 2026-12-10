@@ -636,14 +636,19 @@ QVariant executeExportSnapshot(const instantiation::ServicesAccessor &accessor, 
 // data.clearCache：重置解析缓存命中统计（老面板"清除全部解析缓存"）。
 QVariant executeClearCache(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    ::nextpilot::plotscope::context::resetParseCacheCounters();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
+    if (service)
+        service->orchestrator().resetCacheCounters();
     return true;
 }
 
 // data.cache.stats：返回解析缓存命中/未命中/写出统计。
 QVariant executeCacheStats(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    auto &c = ::nextpilot::plotscope::context::parseCacheCounters();
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
+    if (!service)
+        return QVariantMap{};
+    const auto &c = service->orchestrator().cacheCounters();
     QVariantMap out;
     out.insert(QStringLiteral("hits"), c.hits);
     out.insert(QStringLiteral("misses"), c.misses);

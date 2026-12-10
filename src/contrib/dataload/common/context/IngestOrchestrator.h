@@ -97,14 +97,13 @@ struct IngestOptions
 
 // 解析缓存的进程内计数（供 data.cache.stats 展示"命中率"）。
 // 只统计"这次打开是否复用了 .psc"，不统计写缓存成功与否。
+// 归编排器成员：缓存命中判定与计数发生在编排器内，读方经 DI 契约取，无全局变量。
 struct ParseCacheCounters
 {
     qint64 hits = 0;   // 复用缓存、跳过解析
     qint64 misses = 0; // 走真解析（含"有缓存但指纹失效"）
     qint64 writes = 0; // 解析完写出缓存
 };
-ParseCacheCounters &parseCacheCounters();
-void resetParseCacheCounters();
 
 // 源连接信息：一条**激活态**数据源（UDP/TCP/串口）的运行快照。
 // live 与 file 没有本质区别——都是"源 + 解析绑定 + 数据集"，差别只在字节驱动
@@ -200,6 +199,10 @@ public:
     // 按 sourceId 取连接（只读）。
     const SourceConnectionInfo *connection(int sourceId) const;
 
+    // 解析缓存计数（data.cache.stats 读；复位随 data.clearCache）。
+    const ParseCacheCounters &cacheCounters() const { return m_cacheCounters; }
+    void resetCacheCounters() { m_cacheCounters = {}; }
+
 private:
     // 打开 + 绑定 + 读取 + 收尾的共同实现。
     Result<int> ingest(IByteSource &source, const QStringList &parserIds, const QString &topicFilter,
@@ -214,6 +217,7 @@ private:
     rec::Recorders *m_recorders = nullptr; // 录制旁路：字节扇出，可空
     int m_sourceId = -1;
     QVector<int> m_datasetIds;
+    ParseCacheCounters m_cacheCounters; // .psc 复用统计，归编排器（data.cache.stats 经契约读）
 
     // 已打开的数据源描述（id → 来源/解析绑定/产出数据集）。纯运行时数据，
     // 不再是独立 Table/Registry 契约；只由编排器写、对外经上面的读接口暴露。
