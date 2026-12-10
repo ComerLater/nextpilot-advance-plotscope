@@ -4,12 +4,20 @@ if(NOT TARGET lua::lua)
     message(FATAL_ERROR "缺少 lua::lua 目标：主工程 CMakeLists.txt 需要先引入 3rdparty/lua")
 endif()
 
-# 普通 Workbench Contribution：脚本调试（VSCode debug 命令）+ LuaEngine。
+# 脚本贡献。目录 = 职责分类：
+#   commands/  ScriptDebugContribution：VSCode debug 命令 1:1 + Ribbon 入口
+#   cli/       ScriptCliContribution：--script headless 执行入口
+#   engines/   LuaEngine / FilterEngine / MarkerEngine：脚本运行期引擎
+#   catalog/   FilterCatalogue / LuaScriptLibrary：内置过滤器与脚本目录
+#   resources/ builtin_filters.luau 等素材
 # .lua 编辑器由 Scintilla contribution 独占（priority 20），旧 LuaEditorWidget/Provider
 # 与重复的 ScriptingContribution 已删除。
-# FilterEngine/MarkerEngine/FilterCatalogue/LuaScriptLibrary/PythonBridge 是有价值的运行期
-# 机制（DataExplorerContribution 等活跃代码消费），此前被误剔除出构建；全量模式打开后补回。
-# 旧 BatchRunner 依赖已删 Intent/ScriptFacade，属死代码，已删除。
+#
+# engines/ 与 catalog/ 的机制当前只有测试消费（test_filter_engine / test_marker_engine /
+# test_filter_catalogue / test_lua_script_library），生产接线待接：dataload 的
+# data.marker 命令已预留 plot.markers.set 命令面并带降级路径，scripting 侧注册后即接通。
+# 此前曾编进构建但从未接线、连测试都没有的 PythonBridge（qrc 资源也从未接入构建，
+# 运行期必然失败）与依赖已删 Intent.h 的 TransformEvaluator（无法编译）已删除。
 
 # FilterCatalogue 的 bundledBuiltinFiltersSource() 由 resources/BundledFilters.cpp.in 生成：
 # 把 12 个内置 Luau 过滤器内嵌成 raw string。此前生成规则从未接入构建（模板/idle 源都在），
@@ -21,14 +29,18 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/BundledFilters.cpp" @ONLY)
 
 add_library(ps_contrib_scripting OBJECT
-    ScriptDebugContribution.cpp
-    ScriptDebugContribution.h
-    ScriptCliContribution.cpp
-    LuaEngine.cpp
-    LuaEngine.h
+    cli/ScriptCliContribution.cpp
+    commands/ScriptDebugContribution.cpp
+    commands/ScriptDebugContribution.h
+    engines/LuaEngine.cpp
+    engines/LuaEngine.h
 )
 target_include_directories(ps_contrib_scripting PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/cli
+    ${CMAKE_CURRENT_SOURCE_DIR}/commands
+    ${CMAKE_CURRENT_SOURCE_DIR}/engines
+    ${CMAKE_CURRENT_SOURCE_DIR}/catalog
     ${CMAKE_SOURCE_DIR}/src/contrib/common/include
 )
 target_link_libraries(ps_contrib_scripting PUBLIC ps_minimal lua::lua Qt6::Widgets Qt6::Core)
@@ -37,16 +49,14 @@ target_link_libraries(ps_contrib_scripting PUBLIC ps_minimal lua::lua Qt6::Widge
 # 模式不编 contrib/common（无 uischema）。工作台模式保持 LuaEngine + 调试贡献的最小闭包。
 if(NOT PS_WORKBENCH_ONLY)
     target_sources(ps_contrib_scripting PRIVATE
-        FilterEngine.cpp
-        FilterEngine.h
-        FilterCatalogue.cpp
-        FilterCatalogue.h
-        MarkerEngine.cpp
-        MarkerEngine.h
-        LuaScriptLibrary.cpp
-        LuaScriptLibrary.h
-        PythonBridge.cpp
-        PythonBridge.h
+        catalog/FilterCatalogue.cpp
+        catalog/FilterCatalogue.h
+        catalog/LuaScriptLibrary.cpp
+        catalog/LuaScriptLibrary.h
+        engines/FilterEngine.cpp
+        engines/FilterEngine.h
+        engines/MarkerEngine.cpp
+        engines/MarkerEngine.h
         ${CMAKE_CURRENT_BINARY_DIR}/BundledFilters.cpp
     )
     # ps_uischema 提供 Transform.h，在 L4_ALLOWED 白名单。

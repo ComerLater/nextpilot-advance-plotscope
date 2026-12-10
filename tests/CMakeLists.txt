@@ -519,7 +519,7 @@ ps_doctest_discover_tests(ps_test_protocol TEST_PREFIX "ps_protocol." RUN_SERIAL
 endif()
 
 # === 统一变换 / Selection / 能力防错契约（headless）===
-# 链 ps_contrib_scripting 触发 TransformEvaluator 注入；表达式走 Rust，Lua 走 C++。
+# 统一变换 / Selection / 能力防错契约（headless）；表达式求值走 Rust kernel。
 
 
 # === GUI 契约测试 ===

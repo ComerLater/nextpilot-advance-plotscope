@@ -29,8 +29,8 @@ using nextpilot::plotscope::foundation::Result;
 //
 // 执行位置（用户 3 次澄清后的定稿）：
 //   · Builtin / Expression -> Rust kernel（数据源衍生、提取前预处理都在 Rust）；
-//   · Lua                  -> C++ TransformEvaluator（复用 LuaEngine，便于在线调试）。
-// 二者对上层统一经 TransformEvaluator 调度，调用方不关心在哪执行。
+//   · Lua                  -> 复用 LuaEngine 执行（便于在线调试），执行侧待接线。
+// 调用方按 descriptor.kind 路由，不关心在哪执行。
 
 enum class TransformKind : uint8_t
 {
@@ -86,7 +86,7 @@ struct TransformDescriptor
 QVector<nextpilot::plotscope::uischema::ParamSpec> transformParamSpecs(const TransformDescriptor &descriptor);
 
 // 变换求值请求：descriptor id + 一种载荷 + 参数。
-// 三场景共用；执行由 TransformEvaluator 按 descriptor.kind 路由。
+// 三场景共用；执行方按 descriptor.kind 路由。
 struct TransformRequest
 {
     QString descriptorId;
