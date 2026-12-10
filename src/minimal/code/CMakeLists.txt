@@ -55,6 +55,12 @@ endfunction()
 if(PS_BUILD_MINIMAL)
     add_executable(plotscope-minimal electron-browser/workbench/workbench.cpp)
 
+    # 应用身份 = 配置目录名（AppConfigLocation）。开发壳与产品目标分开命名，
+    # 两份配置互不覆盖（对位 VSCode 稳定版/Insiders 分目录）。
+    target_compile_definitions(plotscope-minimal PRIVATE
+        PS_PRODUCT_NAME="plotscope-minimal"
+    )
+
     # 共享命令行解析与进程诊断；ps_cli_core 只链 libs 层（ps_contributions），不引入业务包。
     target_link_libraries(plotscope-minimal PRIVATE ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope-minimal PROPERTIES AUTOMOC ON)

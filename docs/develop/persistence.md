@@ -47,6 +47,10 @@ appCtx.states().registerEntry(std::move(entry));
 
 纪律：**每个上界面的键必须有真实消费方**。没有消费方的键不写，避免设置文件里堆"改了没反应"的开关。
 
+落盘位置由应用身份决定：`QStandardPaths::AppConfigLocation/settings.json`，Windows 上是 `%LOCALAPPDATA%\<applicationName>\settings.json`。`applicationName` 取产品名（CMake 的 `PS_PRODUCT_NAME` 注入），产品目标是 `%LOCALAPPDATA%\plotscope`，开发壳 `plotscope-minimal` 是 `%LOCALAPPDATA%\plotscope-minimal`。
+
+历史残留：旧版本把应用身份写成 `minimal`，配置落在 `%LOCALAPPDATA%\minimal`，另有 `%APPDATA%\plotscope` 下的旧 session 文件。这两处**不再被读写**，排查时不要按它们判断"设置没落盘"；需要旧配置就手工拷进新目录。
+
 ### `workspaces/<name>.psw`（工作区预设）
 
 一份按名字存的工作现场，可拷给别人：
