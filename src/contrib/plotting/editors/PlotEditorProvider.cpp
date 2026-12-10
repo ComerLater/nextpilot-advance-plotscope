@@ -14,6 +14,13 @@ namespace nextpilot::plotscope::plot {
 
 namespace {
 
+// untitled 资源（新建未落盘的文档）判定：本仓 resource 是裸 QString，磁盘文件是路径，
+// 未命名文档用 scheme 形式承载（对位基准 Schemas.untitled = "untitled"）。
+bool isUntitledResource(const QString &resource)
+{
+    return resource.startsWith(QStringLiteral("untitled:")) || resource.startsWith(QStringLiteral("untitled://"));
+}
+
 // dataset 通道经 ITextModelService 解析成虚拟文本文档；snapshot 的 read() 是
 // "x,min,max" CSV 投影。绘图侧只认 VSCode 契约，不 include 任何 dataset 头文件。
 void appendSnapshot(const editor::ITextSnapshot *snapshot, PlotEditorWidget::ChannelData &out)
@@ -103,9 +110,77 @@ PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelServi
 
 PlotEditorProvider::PlotEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme) {}
 
+PlotDocumentInput::PlotDocumentInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                                     std::function<void(bool)> dirtyCallback)
+    : m_ref(ref), m_dirtyCallback(std::move(dirtyCallback))
+{
+}
+
+bool PlotDocumentInput::isDirty() const { return m_editor && m_editor->dirty(); }
+
+nextpilot::plotscope::workbench::EditorInputCapabilities PlotDocumentInput::capabilities() const
+{
+    // 对位基准 customEditorInput.ts：未落盘资源带 Untitled 能力位，工作台的保存命令据此
+    // 走"另存为"（AbstractTextResourceEditorInput.doSave 里 untitled 分支）。
+    if (isUntitledResource(m_ref.resource))
+        return nextpilot::plotscope::workbench::EditorInputCapabilities::Untitled;
+    return nextpilot::plotscope::workbench::EditorInputCapabilities::None;
+}
+
+bool PlotDocumentInput::save()
+{
+    // 保存语义归视图（文档 JSON 在视图里）：写回当前资源。untitled 资源没有落盘位置，
+    // 视图侧会拒绝（PlotEditorWidget::writeTo 守卫），保存命令因此改为走另存为。
+    if (!m_editor)
+        return false;
+    const bool saved = m_editor->save();
+    if (saved && m_dirtyCallback)
+        m_dirtyCallback(false);
+    return saved;
+}
+
+nextpilot::plotscope::workbench::EditorInputPtr
+PlotDocumentInput::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
+{
+    // 对位基准 ICustomEditorModel.saveCustomDocumentAs + EditorInput.saveAs：写到新目标后
+    // 返回新资源身份的输入，由 EditorService 替换旧页签。
+    if (!m_editor || ref.resource.isEmpty())
+        return nullptr;
+    if (!m_editor->saveAs(ref))
+        return nullptr;
+    auto result = std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback);
+    result->bindEditor(m_editor);
+    if (m_dirtyCallback)
+        m_dirtyCallback(false);
+    return result;
+}
+
 bool PlotEditorProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
 {
     return ref.resource.endsWith(QStringLiteral(".psplot"), Qt::CaseInsensitive);
+}
+
+std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
+PlotEditorProvider::createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
+{
+    // 对位基准 CustomEditorProvider.createEditorInput：每个资源一份输入（模型句柄），
+    // 由 EditorService 按资源身份去重后交给 createView；视图到达时再由 createView 绑定。
+    auto input = std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback);
+    if (auto *editor = m_editors.value(ref.resource).data())
+        input->bindEditor(editor);
+    return input;
+}
+
+QWidget *PlotEditorProvider::createView(const std::shared_ptr<nextpilot::plotscope::workbench::EditorInput> &input,
+                                        const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                                        QWidget *parent)
+{
+    QWidget *view = createEditor(ref, parent);
+    auto *plotView = qobject_cast<PlotEditorWidget *>(view);
+    auto *document = dynamic_cast<PlotDocumentInput *>(input.get());
+    if (plotView && document)
+        document->bindEditor(plotView);
+    return view;
 }
 
 QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,

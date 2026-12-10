@@ -1243,6 +1243,31 @@ void Workbench::buildCommandLayer()
 
 bool Workbench::runShellAction(const QString &op, QString *error)
 {
+    // 保存类命令的公共前半段：untitled 资源（新建未落盘）没有磁盘位置，保存语义即另存为
+    // （对位基准 AbstractTextResourceEditorInput.doSave 的 untitled 分支）——先取目标再落盘。
+    // 返回 false 表示用户取消（命令已消费，不算失败）。
+    auto promptSaveTarget = [this](const EditorInputPtr &input, IResourceEditorInput *ref) -> bool {
+        if (!input || !ref)
+            return false;
+        IResourceEditorInput candidate = input->resource();
+        if (hasCapability(input->capabilities(), EditorInputCapabilities::Untitled))
+        {
+            // 默认名取页签 label（"新绘图 N"）+ 资源已有后缀：untitled:/N.psplot → 新绘图 N.psplot。
+            const QString suffix = QFileInfo(candidate.resource).suffix();
+            QString suggested = candidate.label.isEmpty() ? candidate.resource : candidate.label;
+            if (!suffix.isEmpty() && !suggested.endsWith(QLatin1Char('.') + suffix, Qt::CaseInsensitive))
+                suggested += QLatin1Char('.') + suffix;
+            candidate.resource = suggested;
+        }
+        const QString target = QFileDialog::getSaveFileName(this, QStringLiteral("另存为"), candidate.resource);
+        if (target.isEmpty())
+            return false;
+        *ref = candidate;
+        ref->resource = target;
+        ref->label = QFileInfo(target).fileName();
+        return true;
+    };
+
     // shell 命令 op → GUI 动作的集中分派（D7：命令层无代码，这里是工作台的 UI 实现）。
     if (op == QStringLiteral("workbench.action.files.save"))
     {
@@ -1258,6 +1283,14 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
         if (input && m_editorService)
         {
+            // 未落盘文档先另存为：它的资源是 untitled 身份，写不出文件。
+            if (hasCapability(input->capabilities(), EditorInputCapabilities::Untitled))
+            {
+                IResourceEditorInput ref;
+                if (!promptSaveTarget(input, &ref))
+                    return true;
+                return m_editorService->saveAs(input, ref) != nullptr;
+            }
             const bool ok = m_editorService->save(input);
             if (ok)
                 SearchService::instance().clearCache(); // 保存后文件树/内容变化 → 搜索缓存失效（对位基准 clearCache）
@@ -1278,13 +1311,9 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
         if (!input || !m_editorService)
             return false;
-        const QString current = input->resource().resource;
-        const QString target = QFileDialog::getSaveFileName(this, QStringLiteral("另存为"), current);
-        if (target.isEmpty())
+        IResourceEditorInput ref;
+        if (!promptSaveTarget(input, &ref))
             return true; // 用户取消：不报错，命令已消费（对位基准 save cancelled）。
-        IResourceEditorInput ref = input->resource();
-        ref.resource = target;
-        ref.label = QFileInfo(target).fileName();
         return m_editorService->saveAs(input, ref) != nullptr;
     }
     if (op == QStringLiteral("workbench.action.files.saveAll"))

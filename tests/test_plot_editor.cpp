@@ -98,6 +98,33 @@ TEST_CASE("test plot editor")
         CHECK(widget.plotPageCount() == 1); // 空文档回落到默认单页
     }
 
+    // untitled（新建未落盘）文档的保存语义：输入带 Untitled 能力位，就地保存被守卫拒绝，
+    // 另存为才落到真实文件（对位基准 AbstractTextResourceEditorInput.doSave 的 untitled 分支）。
+    {
+        IResourceEditorInput untitled;
+        untitled.resource = QStringLiteral("untitled:/1.psplot");
+        untitled.mime = QStringLiteral("application/x-psplot");
+        untitled.label = QStringLiteral("新绘图 1");
+        auto input = provider.createInput(untitled);
+        CHECK(input != nullptr);
+        CHECK(hasCapability(input->capabilities(), EditorInputCapabilities::Untitled));
+        CHECK(input->save() == false); // 视图未绑 + 假路径：写不出文件
+        QWidget *view = provider.createView(input, untitled, nullptr);
+        CHECK(view != nullptr);
+        CHECK(input->isDirty() == false);
+        CHECK(input->save() == false); // 视图已绑也不能往 untitled:/ 写
+        const QString savedPath = dir.filePath(QStringLiteral("untitled-saved.psplot"));
+        IResourceEditorInput target = untitled;
+        target.resource = savedPath;
+        target.label = QStringLiteral("untitled-saved.psplot");
+        auto saved = input->saveAs(target);
+        CHECK(saved != nullptr);
+        CHECK(QFile::exists(savedPath));
+        CHECK(saved->resource().resource == savedPath);
+        CHECK(!hasCapability(saved->capabilities(), EditorInputCapabilities::Untitled));
+        delete view;
+    }
+
     // 数据注入（契约内）：canvas 声明 datasetOrigin+channels，provider 按 origin/table.column
     // 返回真实通道；不注入时回落 demo。证明数据绑定能力就位且不需老的 DatasetId/AppContext 门面。
     {

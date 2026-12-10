@@ -106,12 +106,13 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+P"), QString());
     // 保存当前聚焦编辑器（对位 VSCode workbench.action.files.save / fileCommands.ts）：
     // 命令层取 activeEditor，经 IEditorService.save 转发到 EditorInput.save（保存归输入，不是 provider）。
+    // when 为空：基准 save 键位不挂 editorTextFocus（焦点在侧栏/绘图画布时照样保存活动编辑器）。
     declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
-                 QStringLiteral("Ctrl+S"), QStringLiteral("editorTextFocus"));
+                 QStringLiteral("Ctrl+S"), QString());
     // 另存为（对位 VSCode SAVE_FILE_AS_COMMAND_ID / Ctrl+Shift+S）：命令层取 activeEditor，
     // QFileDialog 取目标后经 IEditorService.saveAs 返回新资源身份的输入并替换（对位 fileCommands.ts）。
     declareShell(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为"), QStringLiteral("文件"),
-                 QStringLiteral("Ctrl+Shift+S"), QStringLiteral("editorTextFocus"));
+                 QStringLiteral("Ctrl+Shift+S"), QString());
     // 全部保存（对位 VSCode workbench.action.files.saveAll / IEditorService.saveAll）。
     declareShell(QStringLiteral("workbench.action.files.saveAll"), QStringLiteral("全部保存"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+K S"), QStringLiteral(""));

@@ -743,9 +743,10 @@ bool EditorPart::closeContent(QWidget *content)
     ads::CDockWidget *dock = dockForContent(content);
     if (!dock)
         return false;
-    // 同 closeCurrent 路径：dock->close() 触发 watchTabClose，从组模型移除对应 input；
+    // 同 closeCurrent 路径：dock->requestCloseDockWidget() 触发 watchTabClose，从组模型移除对应 input；
     // DockWidgetDeleteOnClose 让旧页签连同旧视图销毁（对位基准 dispose 旧 editor pane）。
-    dock->close();
+    // 注意不能走 QWidget::close()：那只是把 dock 隐藏，页签仍留在标题栏（实测 saveAs 换身份后旧页签残留）。
+    dock->requestCloseDockWidget();
     return true;
 }
 

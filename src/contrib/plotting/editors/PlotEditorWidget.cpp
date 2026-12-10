@@ -86,6 +86,10 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
                                    const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent)
     : QWidget(parent), m_theme(theme), m_ref(ref)
 {
+    // 自定义编辑器也是"编辑器内焦点"：绘图页要能吃掉键盘焦点，否则编辑器的 when 上下文
+    // （editorTextFocus）永远为假，Ctrl+S 之类的编辑器命令在绘图页上按不动
+    // （对位基准：webview/custom editor 同样进 editorTextFocus）。
+    setFocusPolicy(Qt::StrongFocus);
     auto *root = new QVBoxLayout(this);
 
     // 加载错误横幅：懒创建，默认隐藏；reject 路径填入诊断文本（见 setLoadError）。
@@ -1092,7 +1096,9 @@ bool PlotEditorWidget::saveAs(const nextpilot::plotscope::workbench::IResourceEd
 
 bool PlotEditorWidget::writeTo(const QString &path)
 {
-    if (path.isEmpty())
+    // 只写真实文件资源。untitled:/N.psplot 这类 scheme 资源没有磁盘位置（对位基准
+    // Schemas.untitled 不能就地保存，必须先另存为），拦住它，不把假路径当文件写。
+    if (path.isEmpty() || path.startsWith(QStringLiteral("untitled:")))
         return false;
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))

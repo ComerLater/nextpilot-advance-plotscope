@@ -23,6 +23,32 @@ namespace nextpilot::plotscope::plot {
 
 class PlotEditorWidget;
 
+// 绘图文档输入：对位基准 CustomEditorInput（vs/workbench/contrib/customEditor/browser/customEditorInput.ts）
+// 与它承载的 ICustomEditorModel，只取本仓需要的四语义：资源身份 / 脏态 / 保存 / 另存为。
+// 文档 JSON 由 PlotEditorWidget 内存持有，输入只管"这份文档现在对应哪个资源"，
+// 因此保存语义委托给已绑定的视图；视图未绑（输入刚建、视图未到）时视为不可保存。
+class PlotDocumentInput final : public nextpilot::plotscope::workbench::EditorInput
+{
+public:
+    PlotDocumentInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                      std::function<void(bool)> dirtyCallback);
+
+    void bindEditor(PlotEditorWidget *editor) { m_editor = editor; }
+
+    nextpilot::plotscope::workbench::IResourceEditorInput resource() const override { return m_ref; }
+    bool isDirty() const override;
+    void setDirtyCallback(std::function<void(bool)> callback) override { m_dirtyCallback = std::move(callback); }
+    nextpilot::plotscope::workbench::EditorInputCapabilities capabilities() const override;
+    bool save() override;
+    nextpilot::plotscope::workbench::EditorInputPtr
+    saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
+
+private:
+    nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
+    QPointer<PlotEditorWidget> m_editor;
+    std::function<void(bool)> m_dirtyCallback;
+};
+
 // 绘图页作为 customEditor provider：契约形状对齐 ScintillaEditorProvider / ProtocolEditorProvider。
 // 只接管 *.psplot，保存/脏标记/另存/只读四语义由 widget 实现。
 class PlotEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
@@ -31,7 +57,11 @@ public:
     explicit PlotEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
+    std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
+    createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
+    QWidget *createView(const std::shared_ptr<nextpilot::plotscope::workbench::EditorInput> &input,
+                        const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
     bool save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool isDirty() const override;
