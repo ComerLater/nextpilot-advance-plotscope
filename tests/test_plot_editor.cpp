@@ -183,6 +183,24 @@ TEST_CASE("test plot editor")
         CHECK(widget.tool() == QStringLiteral("zoomOut"));
         widget.setTool(QStringLiteral("pan"));
 
+        // 显示组三个开关必须双向且状态可读回（ribbon 按钮勾选态按它回写）：
+        // 开关命令只翻真实状态，不写死 true，否则第二次点击就"按了没反应"。
+        CHECK(widget.gridVisible());
+        widget.setGridVisible(!widget.gridVisible());
+        CHECK(!widget.gridVisible());
+        widget.setGridVisible(!widget.gridVisible());
+        CHECK(widget.gridVisible());
+        CHECK(widget.boxVisible());
+        widget.setBoxVisible(!widget.boxVisible());
+        CHECK(!widget.boxVisible());
+        widget.setBoxVisible(!widget.boxVisible());
+        CHECK(widget.boxVisible());
+        CHECK(widget.legendVisible());
+        widget.setLegendVisible(!widget.legendVisible());
+        CHECK(!widget.legendVisible());
+        widget.setLegendVisible(!widget.legendVisible());
+        CHECK(widget.legendVisible());
+
         widget.zoomIn();
         widget.zoomOut();
         widget.resetView();

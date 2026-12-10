@@ -143,6 +143,10 @@ struct CommandPresentation
     bool large = false;     // 显式主入口（Ribbon 大按钮）
     QString galleryGroup;   // 非空则进图库，按组名聚合
     std::function<QString()> disabledReason;
+    // 切换态按钮的真实状态来源（对位基准菜单项 checked 由上下文求值）：
+    // 状态存在业务控件里，命令层只回答"现在是什么"，壳在分派后按它回写按钮勾选态，
+    // 不靠按钮自己记、也不靠命令 handler 反推。空表示该命令不参与回写。
+    std::function<bool()> checkedState;
 };
 
 // 对位基准 `ICommandRegistry`（commands.ts:58-65）+ `CommandsRegistry`（commands.ts:67-147）。

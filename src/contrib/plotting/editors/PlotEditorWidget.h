@@ -88,6 +88,10 @@ public:
     void setGridVisible(bool visible);
     void setBoxVisible(bool visible);
     void setLegendVisible(bool visible);
+    // 显示开关的真实状态：ribbon 按钮的勾选态由这里回写（命令不自己记状态）。
+    bool gridVisible() const;
+    bool boxVisible() const;
+    bool legendVisible() const;
     void autoScale();
     // 交互组（视口导航）——按钮式 + 库组件鼠标式（Zoomer/Panner/Picker）双入口
     void zoomIn();

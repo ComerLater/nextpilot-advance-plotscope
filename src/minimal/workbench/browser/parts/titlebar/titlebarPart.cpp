@@ -254,6 +254,7 @@ void BrowserTitlebarPart::rebuild()
     m_actionBar.setContainer(bar());
     m_actionBar.dispose();
     clearActions();
+    m_checkedStateById.clear();
     const auto categories = bar()->categoryPages();
     for (SARibbonCategory *category : categories)
     {
@@ -376,7 +377,16 @@ void BrowserTitlebarPart::rebuild()
                     action->setToolTip(tooltip);
                 action->setData(actionId);
                 if (checkable)
+                {
                     action->setCheckable(true);
+                    // 切换态按钮不自己记状态：勾选态由命令声明的 checkedState 求值。
+                    // 分派后重同步一次，工具三态这类互斥关系也随真实状态收敛。
+                    if (meta->checkedState)
+                    {
+                        m_checkedStateById.insert(actionId, meta->checkedState);
+                        action->setChecked(meta->checkedState());
+                    }
+                }
 
                 const QString commandId = item.command;
                 QString actionData;
@@ -389,6 +399,8 @@ void BrowserTitlebarPart::rebuild()
                     bumpTrigger(actionId);
                     if (m_dispatch)
                         m_dispatch(actionId, commandId, actionData);
+                    // 命令执行完再按真实状态回写勾选态：按钮不自行累积"第几次点"。
+                    syncCheckedActions();
                 });
 
                 registerAction(actionId, action);
@@ -496,6 +508,21 @@ void BrowserTitlebarPart::rebuild()
 
     // 记下本次实际建出来的页集合：applyWhenVisibility 靠它判断"要不要重建"。
     setLastVisiblePages(visiblePages);
+
+    // 建完先按真实状态对齐一次勾选态（切页/换编辑器后还要再对齐）。
+    syncCheckedActions();
+}
+
+void BrowserTitlebarPart::syncCheckedActions()
+{
+    for (auto it = m_checkedStateById.constBegin(); it != m_checkedStateById.constEnd(); ++it)
+    {
+        QAction *act = action(it.key());
+        if (!act || !act->isCheckable())
+            continue;
+        if (act->isChecked() != it.value()())
+            act->setChecked(it.value()());
+    }
 }
 
 void BrowserTitlebarPart::updateActionStyle(const QString &actionId, const QIcon &icon, const QString &text)
@@ -525,6 +552,8 @@ bool BrowserTitlebarPart::setRibbonPage(const QString &area)
             return false;
         bar()->setCurrentIndex(i);
         setCurrentPage(bar()->currentIndex());
+        // 切页时画布/编辑器可能已经换过，进页先按真实状态对齐按钮。
+        syncCheckedActions();
         return currentPage() == i;
     }
     return false;

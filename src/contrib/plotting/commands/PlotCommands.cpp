@@ -9,6 +9,7 @@
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/common/editorService.h"
 
+#include <QSet>
 #include <memory>
 
 namespace nextpilot::plotscope::plot {
@@ -140,13 +141,13 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          [](PlotEditorWidget *w) { w->removeAxes(); }},
         {"plot.layout.pickGrid", "网格…", "ribbon.group.plot.layout", "grid_pick", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->pickGridLayout(); }},
-        // 显示组
+        // 显示组：三个开关都是切换态，命令只翻"真实状态"，按钮勾选态由壳按状态回写。
         {"plot.display.grid", "网格", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
-         [](PlotEditorWidget *w) { w->setGridVisible(true); }},
+         [](PlotEditorWidget *w) { w->setGridVisible(!w->gridVisible()); }},
         {"plot.display.box", "边框", "ribbon.group.plot.display", "box", 1, false, true, nullptr,
-         [](PlotEditorWidget *w) { w->setBoxVisible(true); }},
+         [](PlotEditorWidget *w) { w->setBoxVisible(!w->boxVisible()); }},
         {"plot.display.legend", "图例", "ribbon.group.plot.display", "legend", 2, false, true, nullptr,
-         [](PlotEditorWidget *w) { w->setLegendVisible(true); }},
+         [](PlotEditorWidget *w) { w->setLegendVisible(!w->legendVisible()); }},
         {"plot.display.autoscale", "重绘", "ribbon.group.plot.display", "plot_refresh", 3, true, false, nullptr,
          [](PlotEditorWidget *w) { w->autoScale(); }},
         // 交互组：三态工具 + 恢复 + A/B + 书签（对齐老 plot.tool/ab/bookmark）
@@ -238,6 +239,42 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         return QString::fromLatin1(kRibbonPage);
     };
 
+    // 切换态按钮的真实状态来源（对位 VSCode 菜单项 checked 由上下文求值）：
+    // 状态存在绘图控件里，命令层只回答"现在是什么"，壳据此回写按钮勾选态。
+    // 工具三态用 tool() 求值，互斥由真实状态自然给出，不靠按钮自己排他。
+    auto checkedStateOf = [provider](const QString &id) -> std::function<bool()> {
+        static const QSet<QString> kStateful = {
+            QStringLiteral("plot.display.grid"),     QStringLiteral("plot.display.box"),
+            QStringLiteral("plot.display.legend"),   QStringLiteral("plot.ab.toggle"),
+            QStringLiteral("plot.tool.pan"),         QStringLiteral("plot.tool.zoomInMode"),
+            QStringLiteral("plot.tool.zoomOutMode"), QStringLiteral("plot.play.loop"),
+        };
+        if (!provider || !kStateful.contains(id))
+            return {};
+        return [provider, id]() -> bool {
+            PlotEditorWidget *w = provider->activeEditor();
+            if (!w)
+                return false;
+            if (id == QLatin1String("plot.display.grid"))
+                return w->gridVisible();
+            if (id == QLatin1String("plot.display.box"))
+                return w->boxVisible();
+            if (id == QLatin1String("plot.display.legend"))
+                return w->legendVisible();
+            if (id == QLatin1String("plot.ab.toggle"))
+                return w->abEnabled();
+            if (id == QLatin1String("plot.tool.pan"))
+                return w->tool() == QLatin1String("pan");
+            if (id == QLatin1String("plot.tool.zoomInMode"))
+                return w->tool() == QLatin1String("zoomIn");
+            if (id == QLatin1String("plot.tool.zoomOutMode"))
+                return w->tool() == QLatin1String("zoomOut");
+            if (id == QLatin1String("plot.play.loop"))
+                return w->isLooping();
+            return false;
+        };
+    };
+
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
                            std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false,
@@ -249,6 +286,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         meta.category = QStringLiteral("绘图");
         meta.icon = icon;
         meta.provider = owner;
+        meta.checkable = checkable;
+        meta.checkedState = checkedStateOf(id);
         commands.addCommandPresentation(meta);
         // 命令 handler：执行时经 accessor 现取 provider → 当前激活页（不捕获构造期裸指针）。
         // 不允许自动建文档的命令传 nullptr：active() 只会取当前激活页，不会凭空造文档。

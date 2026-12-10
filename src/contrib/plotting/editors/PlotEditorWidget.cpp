@@ -616,6 +616,25 @@ void PlotEditorWidget::setLegendVisible(bool visible)
     }
 }
 
+// 读回当前 Axes 的真实开关状态：没有活动 Axes 时一律 false（按钮就显示为未勾选）。
+bool PlotEditorWidget::gridVisible() const
+{
+    const fastplot::Axes *axes = currentAxes();
+    return axes ? axes->gridVisible() : false;
+}
+
+bool PlotEditorWidget::boxVisible() const
+{
+    const fastplot::Axes *axes = currentAxes();
+    return axes ? axes->boxVisible() : false;
+}
+
+bool PlotEditorWidget::legendVisible() const
+{
+    const fastplot::Axes *axes = currentAxes();
+    return axes ? axes->legendVisible() : false;
+}
+
 void PlotEditorWidget::autoScale()
 {
     if (fastplot::Axes *axes = currentAxes())

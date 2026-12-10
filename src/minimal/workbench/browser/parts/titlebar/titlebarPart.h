@@ -108,6 +108,9 @@ public:
     bool triggerAction(const QString &actionId);
     // 动作 id -> 就地改图标/文字（布局组大按钮在选出 m×n 后回写"实际分格"）。
     void updateActionStyle(const QString &actionId, const QIcon &icon, const QString &text);
+    // 把切换态按钮的勾选态按命令声明的真实状态重新对齐（对位基准菜单项 checked 求值）。
+    // 分派后、重建后、切页后各调一次：按钮只反映状态，不自己记状态。
+    void syncCheckedActions();
 
 protected:
     QWidget *createContent(QWidget *parent) override;
@@ -130,8 +133,10 @@ private:
     // 对位基准 ActionBar：有状态动作栏容器，持有本页所有 QAction 视图项；
     // m_actionById 是它的 id 索引（基准 viewItems 按 id 查找），两者指向同一批 QAction。
     base::ActionBar m_actionBar;
-    QHash<QString, QAction *> m_actionById;  // actionId -> 已建动作（m_actionBar 账本的 id 视图）
-    QHash<QString, int> m_actionTriggers;    // actionId -> 触发次数
+    QHash<QString, QAction *> m_actionById; // actionId -> 已建动作（m_actionBar 账本的 id 视图）
+    QHash<QString, int> m_actionTriggers;   // actionId -> 触发次数
+    // 切换态按钮（actionId -> 命令声明的真实状态来源）：重建时填，分派/切页后据此回写。
+    QHash<QString, std::function<bool()>> m_checkedStateById;
     ActionMenuProvider m_actionMenuProvider; // 下拉菜单来源（可为空）
 };
 
