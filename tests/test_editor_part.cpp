@@ -235,6 +235,34 @@ TEST_CASE("test dock placement guards")
     check(part.groupCount() == 1, "floating round trip keeps one editor group");
     check(part.widgets().size() == 1 && part.widgets().first() == editorContent, "floating round trip keeps the tab");
 
+    // 反方向：编辑器页签被投进侧区（用户把绘图页签往侧栏拖）。此时原编辑组一个页签都不剩，
+    // ADS 把整条 area 连根摘掉、页签挂进侧区（区内还有侧栏视图），组 area 悬空后崩溃（[W29]）。
+    // 守卫必须把页签搬回中央编辑器区，组与内容都不能丢，且不得与侧栏视图混在一条 area。
+    ads::CDockAreaWidget *editorAreaBefore = editorTab->dockAreaWidget();
+    layout.dock()->addDockWidget(ads::LeftDockWidgetArea, editorTab);
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    // 回弹是排队执行的，转两圈事件循环让 singleShot(0) 落地。
+    for (int i = 0; i < 20 && editorTab->dockAreaWidget() == nullptr; ++i)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ads::CDockAreaWidget *areaAfter = editorTab->dockAreaWidget();
+    check(areaAfter != nullptr, "editor tab still docked after side drop");
+    bool mixedIntoRegion = false;
+    if (areaAfter)
+    {
+        for (ads::CDockWidget *inArea : areaAfter->dockWidgets())
+            if (inArea && !part.isEditorDock(inArea))
+                mixedIntoRegion = true;
+    }
+    check(!mixedIntoRegion, "editor tab is not mixed into a side region area");
+    check(part.isEditorArea(areaAfter), "editor tab bounced back into editor area");
+    check(part.groupCount() == 1, "editor group survives a side drop");
+    check(part.widgets().size() == 1 && part.widgets().first() == editorContent,
+          "editor tab content survives a side drop");
+    check(editorAreaBefore == nullptr || editorAreaBefore->dockWidgets().isEmpty() ||
+              part.isEditorArea(editorAreaBefore),
+          "original editor area is not repurposed as a side area");
+
     // 页签 × 的点击路径：ADS 关闭按钮发 closeRequested → DockAreaTabBar → dock->close()。
     // 这里直接点那个按钮，验证"× 关掉的是这个页签、清空后中央回落到欢迎占位"。
     ads::CDockWidgetTab *tabButton = editorTab->tabWidget();

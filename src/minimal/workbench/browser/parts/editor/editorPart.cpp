@@ -224,6 +224,30 @@ void EditorPart::adoptReturnedTab(ads::CDockWidget *dock)
     if (ads::CDockContainerWidget *container = area->dockContainer(); container && container->isFloating())
         return;
 
+    // **反方向手势**（[W29]）：用户把编辑器页签拖到侧栏/面板区。ADS 会先把这条页签挂进
+    // 侧区（该区里本来就有侧栏视图），同时把原编辑组那条 area 连根摘掉——组 area 悬空后，
+    // 任何按"中央区还在"假设走的路径（重建页签栏、组间同步、布局校验）都会踩空崩溃。
+    // 编辑器页签只属于编辑器区（对位基准：标签页只能在编辑器组之间移动，侧栏不收标签页），
+    // 落到混有非编辑器页签的区时排队搬回中央区，不在这里 rebind 组。
+    for (ads::CDockWidget *inArea : area->dockWidgets())
+    {
+        if (inArea && !isEditorDock(inArea))
+        {
+            const QPointer<ads::CDockWidget> guarded(dock);
+            // 排队到本次停靠动作结束再动树：dockWidgetAdded 是 ADS 改树中途发出的，
+            // 就地再调 addDockWidget 会对同一棵树重入（与侧栏守卫同一原因）。
+            QTimer::singleShot(0, m_dock, [this, guarded]() {
+                ads::CDockWidget *target = guarded.data();
+                if (!target)
+                    return;
+                // 回中央：原组 area 若已随摘除而消失，ADS 会在中央区新建一条 area，
+                // 下一次 dockWidgetAdded 由本函数把它绑回组。
+                m_dock->addDockWidget(ads::CenterDockWidgetArea, target);
+            });
+            return;
+        }
+    }
+
     for (int i = 0; i < m_groups.size(); ++i)
     {
         if (m_groups[i].home != dock)
