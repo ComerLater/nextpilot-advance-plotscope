@@ -7,7 +7,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui Network)
 # OBJECT 库：自注册依赖 TU 静态对象的构造函数；静态库会丢弃未被引用的
 # 目标文件，导致注册静默失效。
 add_library(ps_contrib_dataload OBJECT
-    DataService.cpp DataService.h IDataService.h
+    DatasetService.cpp DatasetService.h IDatasetService.h
     DataDialogs.cpp DataDialogs.h
     DataContribution.cpp DataContribution.h
     DataTableEditorProvider.cpp DataTableEditorProvider.h

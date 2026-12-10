@@ -1,6 +1,6 @@
 #include "DataContribution.h"
 
-#include "DataService.h"
+#include "DatasetService.h"
 #include "recording/Recorders.h"
 #include "Dataset.h"
 #include "DatasetTable.h"
@@ -44,7 +44,7 @@ struct RecordersServiceRegistrar
             rec::kRecordersService,
             instantiation::SyncDescriptor<rec::Recorders>([](const instantiation::ServicesAccessor &) {
                 // 不用裸 new，满足 clang-tidy 23 的 bugprone-unhandled-exception-at-new；
-                // 与 DataService.cpp 的注册工厂同一范式（容器借出、不 delete）。
+                // 与 DatasetService.cpp 的注册工厂同一范式（容器借出、不 delete）。
                 return std::make_unique<rec::Recorders>().release();
             }));
     }
@@ -95,7 +95,7 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     m_statusbar = accessor.get(workbench::Extensions::StatusbarService);
 
     // 数据中枢由 DI 容器持有（registerSingleton SyncDescriptor），命令经
-    // serviceFrom(accessor)=accessor.get(kDataServiceId) 取用，无进程级全局指针。
+    // serviceFrom(accessor)=accessor.get(kDatasetServiceId) 取用，无进程级全局指针。
     m_registered = true;
 
     // 注册失败时构造抛异常，析构不会执行；回滚注册避免残留。
