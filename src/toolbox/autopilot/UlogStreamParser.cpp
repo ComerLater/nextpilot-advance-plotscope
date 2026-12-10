@@ -1,8 +1,5 @@
-#include "UlogStreamParser.h"
-
 #include "UlogParserSpi.h"
 
-#include "Dataset.h"
 #include "ParserProviders.h"
 #include "ps_parser_spi.h"
 
@@ -21,7 +18,6 @@
 #include <string>
 #include <vector>
 
-using namespace nextpilot::plotscope::dataset;
 using namespace nextpilot::plotscope::parser;
 
 namespace nextpilot::plotscope::ext::ulog {
@@ -439,24 +435,45 @@ void addInfo(std::vector<std::pair<std::string, std::string>> &out, const uint8_
 
 constexpr int kChunkRows = 4096; // C++ 侧每批缓冲行数，恒定，与文件大小无关
 
-ValueType primToValueType(Prim p)
+// PsValueType 字节宽度（Text 变长返回 0），与 kernel 列宽一致。
+int psValueTypeBytes(PsValueType t)
+{
+    switch (t)
+    {
+        case PS_VALUE_F64:
+        case PS_VALUE_I64:
+        case PS_VALUE_U64: return 8;
+        case PS_VALUE_F32:
+        case PS_VALUE_I32:
+        case PS_VALUE_U32: return 4;
+        case PS_VALUE_I16:
+        case PS_VALUE_U16: return 2;
+        case PS_VALUE_I8:
+        case PS_VALUE_U8:
+        case PS_VALUE_BOOL: return 1;
+        case PS_VALUE_TEXT: return 0;
+    }
+    return 0;
+}
+
+PsValueType primToValueType(Prim p)
 {
     switch (p)
     {
-        case Prim::I8: return ValueType::I8;
+        case Prim::I8: return PS_VALUE_I8;
         case Prim::U8:
-        case Prim::Char: return ValueType::U8;
-        case Prim::I16: return ValueType::I16;
-        case Prim::U16: return ValueType::U16;
-        case Prim::I32: return ValueType::I32;
-        case Prim::U32: return ValueType::U32;
-        case Prim::I64: return ValueType::I64;
-        case Prim::U64: return ValueType::U64;
-        case Prim::F32: return ValueType::F32;
-        case Prim::F64: return ValueType::F64;
-        case Prim::Bool: return ValueType::Bool;
+        case Prim::Char: return PS_VALUE_U8;
+        case Prim::I16: return PS_VALUE_I16;
+        case Prim::U16: return PS_VALUE_U16;
+        case Prim::I32: return PS_VALUE_I32;
+        case Prim::U32: return PS_VALUE_U32;
+        case Prim::I64: return PS_VALUE_I64;
+        case Prim::U64: return PS_VALUE_U64;
+        case Prim::F32: return PS_VALUE_F32;
+        case Prim::F64: return PS_VALUE_F64;
+        case Prim::Bool: return PS_VALUE_BOOL;
     }
-    return ValueType::F64;
+    return PS_VALUE_F64;
 }
 
 // 小数据元数据表（params/facts/events/dropouts）：量本身有界，攒完一次写出。
@@ -477,15 +494,15 @@ struct EventRow
 struct ColumnBuffer
 {
     QString name;
-    ValueType type = ValueType::F64;
+    PsValueType type = PS_VALUE_F64;
     QByteArray bytes;
 
-    void init(const std::string &leafPath, ValueType t, int rows)
+    void init(const std::string &leafPath, PsValueType t, int rows)
     {
         name = QString::fromStdString(leafPath);
         type = t;
         bytes.clear();
-        bytes.reserve(static_cast<qsizetype>(rows) * valueTypeBytes(type));
+        bytes.reserve(static_cast<qsizetype>(rows) * psValueTypeBytes(type));
     }
     void clear() { bytes.clear(); }
     const void *data() const { return bytes.constData(); }
@@ -495,18 +512,18 @@ struct ColumnBuffer
     {
         switch (type)
         {
-            case ValueType::F64: appendPod<double>(v); break;
-            case ValueType::F32: appendPod<float>(static_cast<float>(v)); break;
-            case ValueType::I64: appendPod<int64_t>(static_cast<int64_t>(v)); break;
-            case ValueType::U64: appendPod<uint64_t>(static_cast<uint64_t>(v)); break;
-            case ValueType::I32: appendPod<int32_t>(static_cast<int32_t>(v)); break;
-            case ValueType::U32: appendPod<uint32_t>(static_cast<uint32_t>(v)); break;
-            case ValueType::I16: appendPod<int16_t>(static_cast<int16_t>(v)); break;
-            case ValueType::U16: appendPod<uint16_t>(static_cast<uint16_t>(v)); break;
-            case ValueType::I8: appendPod<int8_t>(static_cast<int8_t>(v)); break;
-            case ValueType::U8: appendPod<uint8_t>(static_cast<uint8_t>(v)); break;
-            case ValueType::Bool: appendPod<uint8_t>(v != 0.0 ? 1 : 0); break;
-            case ValueType::Text: break; // D 段数值列不会出现 TEXT
+            case PS_VALUE_F64: appendPod<double>(v); break;
+            case PS_VALUE_F32: appendPod<float>(static_cast<float>(v)); break;
+            case PS_VALUE_I64: appendPod<int64_t>(static_cast<int64_t>(v)); break;
+            case PS_VALUE_U64: appendPod<uint64_t>(static_cast<uint64_t>(v)); break;
+            case PS_VALUE_I32: appendPod<int32_t>(static_cast<int32_t>(v)); break;
+            case PS_VALUE_U32: appendPod<uint32_t>(static_cast<uint32_t>(v)); break;
+            case PS_VALUE_I16: appendPod<int16_t>(static_cast<int16_t>(v)); break;
+            case PS_VALUE_U16: appendPod<uint16_t>(static_cast<uint16_t>(v)); break;
+            case PS_VALUE_I8: appendPod<int8_t>(static_cast<int8_t>(v)); break;
+            case PS_VALUE_U8: appendPod<uint8_t>(static_cast<uint8_t>(v)); break;
+            case PS_VALUE_BOOL: appendPod<uint8_t>(v != 0.0 ? 1 : 0); break;
+            case PS_VALUE_TEXT: break; // D 段数值列不会出现 TEXT
         }
     }
 
@@ -527,7 +544,7 @@ struct StreamTable
     std::optional<size_t> tsOff;
     std::vector<Leaf> leaves; // 仅数值 leaf（hasPrim && keepValue）
     QVector<ColumnBuffer> buffers;
-    QVector<TimeNs> timeBuf;
+    QVector<int64_t> timeBuf;
     int filled = 0;
 
     void init(std::optional<size_t> timestampOff)
@@ -547,13 +564,10 @@ struct StreamTable
 
 // 单个数值列的一批缓冲：按原生类型存字节，values 指针直接交给 kernel。
 // ============================================================================
-// 产出端（emitter）：解析器把"一批行"交给它，由它决定去哪。
+// 产出端（emitter）：解析器把"一批行"交给它，由宿主决定去哪。
 //
-// 这是**两条数据通路归并的唯一分叉点**（AGENTS.md §3 P0-1）：
-//   - 经 PsParserSink 吐批：SPI 路径，宿主决定批去哪（Rust 表 / 转发 / 丢弃）；
-//   - 直接写进 Dataset：旧路径，driver 直连仓库。
-// 协议解析逻辑完全不感知它——所以格式知识只有**一份实现**，
-// 不会出现"每个格式写两份 parser"的问题。
+// 批统一经 PsParserSink 吐出，宿主决定其归宿（Rust 表 / 转发 / 丢弃）。
+// 协议解析逻辑完全不感知归宿——格式知识只有一份实现。
 // ============================================================================
 struct Emitter
 {
@@ -564,47 +578,6 @@ struct Emitter
     virtual bool emitBatch(const QString &table, const int64_t *timeNs, uint32_t rows,
                            const std::vector<PsFrameColumn> &cols, QString &err) = 0;
 };
-
-// core 的 ValueType <-> SPI 的 PsValueType（同值域，见 ps_parser_spi.h）。
-PsValueType toPsValueType(ValueType t)
-{
-    switch (t)
-    {
-        case ValueType::F64: return PS_VALUE_F64;
-        case ValueType::F32: return PS_VALUE_F32;
-        case ValueType::I64: return PS_VALUE_I64;
-        case ValueType::U64: return PS_VALUE_U64;
-        case ValueType::I32: return PS_VALUE_I32;
-        case ValueType::U32: return PS_VALUE_U32;
-        case ValueType::I16: return PS_VALUE_I16;
-        case ValueType::U16: return PS_VALUE_U16;
-        case ValueType::I8: return PS_VALUE_I8;
-        case ValueType::U8: return PS_VALUE_U8;
-        case ValueType::Bool: return PS_VALUE_BOOL;
-        case ValueType::Text: return PS_VALUE_TEXT;
-    }
-    return PS_VALUE_F64;
-}
-
-ValueType fromPsValueType(PsValueType t)
-{
-    switch (t)
-    {
-        case PS_VALUE_F64: return ValueType::F64;
-        case PS_VALUE_F32: return ValueType::F32;
-        case PS_VALUE_I64: return ValueType::I64;
-        case PS_VALUE_U64: return ValueType::U64;
-        case PS_VALUE_I32: return ValueType::I32;
-        case PS_VALUE_U32: return ValueType::U32;
-        case PS_VALUE_I16: return ValueType::I16;
-        case PS_VALUE_U16: return ValueType::U16;
-        case PS_VALUE_I8: return ValueType::I8;
-        case PS_VALUE_U8: return ValueType::U8;
-        case PS_VALUE_BOOL: return ValueType::Bool;
-        case PS_VALUE_TEXT: return ValueType::Text;
-    }
-    return ValueType::F64;
-}
 
 bool flushTable(StreamTable &st, Emitter &out, const std::map<std::string, uint8_t> &multiTopics, QString &err)
 {
@@ -632,7 +605,7 @@ bool flushTable(StreamTable &st, Emitter &out, const std::map<std::string, uint8
         PsFrameColumn c{};
         c.name = names.back().constData();
         c.unit = "";
-        c.type = toPsValueType(buf.type);
+        c.type = buf.type;
         c.values = buf.data();
         c.nulls = nullptr; // readPrim 失败写 NaN，kernel 统计天然忽略
         cols.push_back(c);
@@ -644,7 +617,7 @@ bool flushTable(StreamTable &st, Emitter &out, const std::map<std::string, uint8
         buf.clear();
     return true;
 }
-bool writeTextTable(Emitter &out, const QString &table, const QVector<TimeNs> &timeNs, const QString &col0,
+bool writeTextTable(Emitter &out, const QString &table, const QVector<int64_t> &timeNs, const QString &col0,
                     const std::vector<std::string> &c0, const QString &col1, const std::vector<std::string> &c1,
                     QString &err)
 {
@@ -682,9 +655,7 @@ bool writeTextTable(Emitter &out, const QString &table, const QVector<TimeNs> &t
 
 // ---------------------------------------------------------------------------
 // 喂字节式解析：把字节流喂进来，解析出的批交给产出端。
-//
-// 这是 SPI 路径的**唯一**实现；旧路径 parseUlogStream() 也委托给它。
-// 于是"格式解析"只有一份，"读文件"与"批去哪"由调用方决定。
+// "读文件"与"批去哪"都由调用方决定，格式解析只有一份。
 // ---------------------------------------------------------------------------
 
 // 解析器的可变状态（跨 feed 调用保持）。
@@ -786,7 +757,7 @@ bool handleSegment(UlogState &st, uint8_t ty, const uint8_t *p, uint16_t size, E
             return true;
         lastTimestamp = static_cast<double>(tsUs) / 1e6; // 秒视图（UI）保持微秒原生
         // ULog 时间戳原生为微秒，内部时间轴统一纳秒：×1000。
-        st.timeBuf[st.filled] = static_cast<TimeNs>(tsUs) * 1000;
+        st.timeBuf[st.filled] = static_cast<int64_t>(tsUs) * 1000;
         for (size_t k = 0; k < st.leaves.size(); ++k)
         {
             const Leaf &l = st.leaves[k];
@@ -883,15 +854,10 @@ bool finishUlogBytes(UlogState &st, Emitter &out, QString &err);
 // ---------------------------------------------------------------------------
 // SPI 包装：把 ULog 以标准解析器的身份暴露给 parserProviders。
 //
-// 归并的支点（AGENTS.md §3 P0-1）：
-//   ng 曾有两条数据通路并存——
-//     A：data.load → IMessageParser::load()，驱动自己读文件、自己建 Dataset；
-//     B：Source → IngestPipeline → parser SPI → Dataset，生产零调用。
-//   处置是**归并到 B，不新建第三条路**。有了这个包装，宿主可以：
-//     · 同一份解析器既读文件、也读流（喂字节的是调用者）；
-//     · 同一份字节同时喂给多个解析器（扇出）；
-//     · 读字节的同时旁路到录制器（raw/mcap 多路录制）。
-// 格式解析本体与旧路径共用——**只有一份实现**。
+// 解析器经标准 SPI 暴露，宿主可用统一管道处理它：
+//   · 同一份解析器既读文件、也读流（喂字节的是调用者）；
+//   · 同一份字节同时喂给多个解析器（扇出）；
+//   · 读字节的同时旁路到录制器（raw/mcap 多路录制）。
 // ---------------------------------------------------------------------------
 
 // SPI 实例的上下文。
@@ -1040,11 +1006,11 @@ bool flushMetaTables(UlogState &st, Emitter &out, QString &err)
     // 表现为 ULog 数据集只有 sensor/events（facts 消失）。这里补回。
     if (!params.rows.empty())
     {
-        QVector<TimeNs> t(params.rows.size());
+        QVector<int64_t> t(params.rows.size());
         std::vector<std::string> names, values;
         for (size_t i = 0; i < params.rows.size(); ++i)
         {
-            t[static_cast<qsizetype>(i)] = static_cast<TimeNs>(i);
+            t[static_cast<qsizetype>(i)] = static_cast<int64_t>(i);
             names.push_back(params.rows[i].first);
             values.push_back(params.rows[i].second);
         }
@@ -1054,11 +1020,11 @@ bool flushMetaTables(UlogState &st, Emitter &out, QString &err)
     }
     if (!facts.rows.empty())
     {
-        QVector<TimeNs> t(facts.rows.size());
+        QVector<int64_t> t(facts.rows.size());
         std::vector<std::string> keys, values;
         for (size_t i = 0; i < facts.rows.size(); ++i)
         {
-            t[static_cast<qsizetype>(i)] = static_cast<TimeNs>(i);
+            t[static_cast<qsizetype>(i)] = static_cast<int64_t>(i);
             keys.push_back(facts.rows[i].first);
             values.push_back(facts.rows[i].second);
         }
@@ -1069,7 +1035,7 @@ bool flushMetaTables(UlogState &st, Emitter &out, QString &err)
 
     if (!events.empty())
     {
-        QVector<TimeNs> t(events.size());
+        QVector<int64_t> t(events.size());
         std::vector<PsFrameColumn> eventsCols(3);
         QByteArray levelBytes, tagBytes;
         QVector<QByteArray> textStore;
@@ -1079,7 +1045,7 @@ bool flushMetaTables(UlogState &st, Emitter &out, QString &err)
         textStore.reserve(static_cast<qsizetype>(events.size()));
         for (size_t i = 0; i < events.size(); ++i)
         {
-            t[static_cast<qsizetype>(i)] = static_cast<TimeNs>(std::llround(events[i].t * 1e9));
+            t[static_cast<qsizetype>(i)] = static_cast<int64_t>(std::llround(events[i].t * 1e9));
             const uint8_t lv = events[i].level;
             levelBytes.append(reinterpret_cast<const char *>(&lv), 1);
             const uint16_t tg = events[i].tagged ? events[i].tag : 0;
@@ -1108,12 +1074,12 @@ bool flushMetaTables(UlogState &st, Emitter &out, QString &err)
     }
     if (!dropouts.empty())
     {
-        QVector<TimeNs> t(dropouts.size());
+        QVector<int64_t> t(dropouts.size());
         QByteArray durBytes;
         durBytes.reserve(static_cast<qsizetype>(dropouts.size()) * 2);
         for (size_t i = 0; i < dropouts.size(); ++i)
         {
-            t[static_cast<qsizetype>(i)] = static_cast<TimeNs>(std::llround(dropouts[i].first * 1e9));
+            t[static_cast<qsizetype>(i)] = static_cast<int64_t>(std::llround(dropouts[i].first * 1e9));
             const uint16_t d = dropouts[i].second;
             durBytes.append(reinterpret_cast<const char *>(&d), 2);
         }
@@ -1214,60 +1180,6 @@ bool finishUlogBytes(UlogState &st, Emitter &out, QString &err)
 }
 
 } // namespace
-
-bool parseUlogStream(const QString &path, Dataset &ds, QString &err)
-{
-    // 旧路径：自己读文件 + 直写 Dataset。
-    // 读字节与批的归宿都在这里定；格式解析委托给喂字节式实现。
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        err = QStringLiteral("无法打开 ULog: %1").arg(path);
-        return false;
-    }
-
-    // 产出端：把 SPI 形状的批转成 Dataset::appendFrame。
-    struct DatasetEmitter final : Emitter
-    {
-        Dataset &ds;
-        explicit DatasetEmitter(Dataset &d) : ds(d) {}
-        bool emitBatch(const QString &table, const int64_t *timeNs, uint32_t rows,
-                       const std::vector<PsFrameColumn> &cols, QString &err) override
-        {
-            QVector<FrameColumn> frame;
-            frame.reserve(static_cast<qsizetype>(cols.size()));
-            for (const PsFrameColumn &c : cols)
-            {
-                FrameColumn f;
-                f.name = QString::fromUtf8(c.name);
-                f.unit = QString::fromUtf8(c.unit);
-                f.type = fromPsValueType(c.type);
-                f.values = c.values;
-                f.nulls = c.nulls;
-                frame.push_back(f);
-            }
-            return ds.appendFrame(table, timeNs, static_cast<int>(rows), frame, &err);
-        }
-    } datasetEmitter(ds);
-
-    UlogState st;
-    QByteArray buf;
-    buf.resize(256 * 1024);
-    while (true)
-    {
-        const qint64 n = file.read(buf.data(), buf.size());
-        if (n <= 0)
-            break;
-        if (!feedUlogBytes(st, reinterpret_cast<const uint8_t *>(buf.constData()), static_cast<uint32_t>(n),
-                           datasetEmitter, err))
-        {
-            file.close();
-            return false;
-        }
-    }
-    file.close();
-    return finishUlogBytes(st, datasetEmitter, err);
-}
 
 const PsParserInfo &parserInfo()
 {

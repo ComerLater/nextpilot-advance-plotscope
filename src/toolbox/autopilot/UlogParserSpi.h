@@ -19,10 +19,7 @@
  *
  * 格式知识逐字保留：协议解析（格式表 / 订阅展平 / D 段字段解码 /
  * 参数 / 事件 / dropout）复用旧 extension 的实现，未重新发明。
- *
- * 与旧路径的关系：**只有一份格式解析实现**。
- *   parseUlogStream(path, ds, err) 与 SPI 路径共用同一套协议解析代码，
- *   区别只在"读字节"与"批去哪"由谁决定——见 UlogStreamParser.cpp 的 Emitter。
+ * 解析器只依赖 SPI 契约（ps_parser_spi.h），不认识 dataset 的具体类型。
  */
 
 namespace nextpilot::plotscope::ext::ulog {
