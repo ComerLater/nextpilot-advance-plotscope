@@ -40,6 +40,7 @@ struct PlotChartType
     const char *kind;
     const char *label;
     int order;
+    const char *icon;
 };
 } // namespace
 
@@ -169,11 +170,20 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          }},
     };
 
-    // 图表类型组（12 种，进 gallery）。
+    // 图表类型组（12 种，进 gallery；每项带专属图标，图标+标签由 SARibbon 渲染）。
     static const PlotChartType kChartTypes[] = {
-        {"timeseries", "时间序列", 0}, {"xy", "XY 曲线", 1},      {"scatter", "散点图", 2},    {"traj3d", "3D 轨迹", 3},
-        {"map", "GPS 地图", 4},        {"bar", "柱状图", 10},     {"histogram", "直方图", 11}, {"fft", "频谱 FFT", 12},
-        {"surface3d", "3D 曲面", 20},  {"horizon", "地平仪", 30}, {"compass", "罗盘", 31},     {"gauge", "仪表盘", 32},
+        {"timeseries", "时间序列", 0, "chart_timeseries"},
+        {"xy", "XY 曲线", 1, "chart_xy"},
+        {"scatter", "散点图", 2, "chart_scatter"},
+        {"traj3d", "3D 轨迹", 3, "chart_traj3d"},
+        {"map", "GPS 地图", 4, "chart_map"},
+        {"bar", "柱状图", 10, "chart_bar"},
+        {"histogram", "直方图", 11, "chart_histogram"},
+        {"fft", "频谱 FFT", 12, "chart_fft"},
+        {"surface3d", "3D 曲面", 20, "chart_surface3d"},
+        {"horizon", "地平仪", 30, "chart_horizon"},
+        {"compass", "罗盘", 31, "chart_compass"},
+        {"gauge", "仪表盘", 32, "chart_gauge"},
     };
 
     // 组 → 页：绘图页只收绘图语义组；播放组挂数据页；文件组（截图/导出）挂文件页。
@@ -222,7 +232,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     {
         const QString kind = QString::fromLatin1(t.kind);
         registerOne(QStringLiteral("plot.type.") + kind, QString::fromUtf8(t.label),
-                    QStringLiteral("ribbon.group.plot.type"), QString(), t.order, false, false,
+                    QStringLiteral("ribbon.group.plot.type"), QString::fromLatin1(t.icon), t.order, false, false,
                     QStringLiteral("常用图表"), [kind](PlotEditorWidget *w) { w->setChartType(kind); });
     }
 
