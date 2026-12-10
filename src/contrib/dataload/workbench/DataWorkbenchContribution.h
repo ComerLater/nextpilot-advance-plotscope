@@ -23,16 +23,16 @@ class IStatusbarEntryAccessor;
 
 namespace nextpilot::plotscope::contrib::data {
 
-class DataContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+class DataWorkbenchContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                public nextpilot::plotscope::base::IDisposable
 {
 public:
     using ServicesAccessor = nextpilot::plotscope::instantiation::ServicesAccessor;
-    explicit DataContribution(const ServicesAccessor &accessor);
-    ~DataContribution() override;
+    explicit DataWorkbenchContribution(const ServicesAccessor &accessor);
+    ~DataWorkbenchContribution() override;
 
-    DataContribution(const DataContribution &) = delete;
-    DataContribution &operator=(const DataContribution &) = delete;
+    DataWorkbenchContribution(const DataWorkbenchContribution &) = delete;
+    DataWorkbenchContribution &operator=(const DataWorkbenchContribution &) = delete;
 
     void dispose() override;
 

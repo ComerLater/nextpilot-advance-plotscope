@@ -348,7 +348,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
    "纯 Core"承诺失效（ldd 验证无 `libQt6Widgets`）。
 
 > **现状更正（Workbench Contribution 迁移后）**：`AppContext` 已物理删除，本节是历史决策记录，
-> 不再描述当前持有者。进程级状态现由 `Workbench` 组合根装配、`DataContribution` 持有
+> 不再描述当前持有者。进程级状态现由 `Workbench` 组合根装配、`DataWorkbenchContribution` 持有
 > `DatasetService`；`SettingsStore` 走工作台 settings 服务；数据访问走 `IDatasetService` 契约
 > （旧 `registryTree()` 全局注册树已退役）。
 > 旧的 `ctx.data()` / `ctx.host().settings()` 调用面已退役，不得按本节恢复 AppContext。
@@ -357,7 +357,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 | 层               | 内容                                                                                                                     | 归属                                                | 判据                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------- |
-| **进程级运行态** | `DatasetService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
+| **进程级运行态** | `DatasetService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataWorkbenchContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
 | 会话级           | （暂不建）多窗口/多工作区                                                                                                | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
 | 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                                 | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
 | GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                            | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
@@ -797,7 +797,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
   `ParserService` 的 C ABI 表已迁到函数内 static `QMap`，插件句柄单独 `QMap` 存放。
 - **libs 静态对象纪律**：libs 是库——只提供机制与类型，真实对象的实例化必须严谨：
   实例归组合根持有，构造期注入（`TransformRegistry` 由 `Workbench` 实例化、
-  `DatasetService` 由 `DataContribution` 持有，旧文档里的 `AppContext` 已删除）。
+  `DatasetService` 由 `DataWorkbenchContribution` 持有，旧文档里的 `AppContext` 已删除）。
   libs 里允许的静态真实对象仅限一种形态：**进程一份、无生命周期、自注册表**
   （`ParserService` 的 C ABI 表、录制格式/后端表），必须挂 `[静态纪律·合法]` 注释；
   有运行时生命周期的状态禁止放静态存储，一律由服务持有。
@@ -899,9 +899,9 @@ gui/
 
 ```text
 src/contrib/dataload/
-  DataContribution.cpp          core.data        数据中枢、命令、Ribbon、状态栏
+  DataWorkbenchContribution.cpp          core.data        数据中枢、命令、Ribbon、状态栏
   DataTableEditorContribution   core.dataTable   workbench.editor.dataTable customEditor
-  DataLoadContribution.cpp      core.dataLoad    data.load 摄取链、来源画廊、加载进度
+  DataImportContribution.cpp      core.dataLoad    data.load 摄取链、来源画廊、加载进度
   DataExplorerContribution.cpp  core.dataExplorer 命令层：数据命令 handler + 贡献装配（原 3347 行巨型文件拆出）
   DataExplorerTree.cpp          （视图层）       数据源树 widget + viewsContainers/views 声明
   DataExplorerShared.h          （内部头）       命令 id / 树节点角色 / 薄辅助的单一真相源
@@ -1311,7 +1311,7 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 ### data.\* 宿主级命令：只搬有底层支撑的能力
 
 数据加载与派生操作（`data.load` / `data.dataset.*` / `data.table.open`）是宿主级
-命令，由 `DataContribution` 在工作台 `BlockStartup` 阶段注册：
+命令，由 `DataWorkbenchContribution` 在工作台 `BlockStartup` 阶段注册：
 
 | 命令                                | 归属                | 底层支撑                                         |
 | ----------------------------------- | ------------------- | ------------------------------------------------ |

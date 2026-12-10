@@ -1,4 +1,4 @@
-#include "DataContribution.h"
+#include "DataWorkbenchContribution.h"
 
 #include "DatasetService.h"
 #include "recording/Recorders.h"
@@ -87,7 +87,7 @@ QVariant executeDatasetList(const instantiation::ServicesAccessor &accessor, con
 
 } // namespace
 
-DataContribution::DataContribution(const instantiation::ServicesAccessor &accessor)
+DataWorkbenchContribution::DataWorkbenchContribution(const instantiation::ServicesAccessor &accessor)
 {
     using namespace nextpilot::plotscope;
     m_accessor = accessor;
@@ -112,11 +112,11 @@ DataContribution::DataContribution(const instantiation::ServicesAccessor &access
     }
 }
 
-DataContribution::~DataContribution() { unregister(); }
+DataWorkbenchContribution::~DataWorkbenchContribution() { unregister(); }
 
-void DataContribution::dispose() { unregister(); }
+void DataWorkbenchContribution::dispose() { unregister(); }
 
-void DataContribution::unregister()
+void DataWorkbenchContribution::unregister()
 {
     if (!m_registered)
         return;
@@ -134,7 +134,7 @@ void DataContribution::unregister()
     m_registered = false;
 }
 
-void DataContribution::registerCommands()
+void DataWorkbenchContribution::registerCommands()
 {
     using namespace nextpilot::plotscope;
     auto reg = [this](const char *id, commands::AccessorCommandHandler handler) {
@@ -147,7 +147,7 @@ void DataContribution::registerCommands()
     reg(kDatasetList, &executeDatasetList);
 }
 
-void DataContribution::registerRibbon()
+void DataWorkbenchContribution::registerRibbon()
 {
     using namespace nextpilot::plotscope;
     auto &menus = workbench::menuRegistry();
@@ -192,7 +192,7 @@ void DataContribution::registerRibbon()
     }
 }
 
-void DataContribution::registerStatusbar()
+void DataWorkbenchContribution::registerStatusbar()
 {
     using namespace nextpilot::plotscope;
     if (!m_statusbar)
@@ -217,7 +217,7 @@ void DataContribution::registerStatusbar()
                      [this](dataset::DatasetId) { updateDatasetCount(); });
 }
 
-void DataContribution::updateDatasetCount()
+void DataWorkbenchContribution::updateDatasetCount()
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(m_accessor);
     if (!m_datasetCountEntry || !service)
@@ -242,7 +242,7 @@ struct DataContributionRegistrar
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.data"),
             [](const instantiation::ServicesAccessor &a) {
-                return std::make_unique<contrib::data::DataContribution>(a).release();
+                return std::make_unique<contrib::data::DataWorkbenchContribution>(a).release();
             },
             workbench::WorkbenchPhase::BlockStartup);
     }

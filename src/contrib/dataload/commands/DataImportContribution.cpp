@@ -1,4 +1,4 @@
-#include "DataLoadContribution.h"
+#include "DataImportContribution.h"
 
 #include "DataDialogs.h"
 #include "DatasetService.h"
@@ -79,7 +79,7 @@ int loadAndOpen(IDatasetService *service, nextpilot::plotscope::workbench::IEdit
 
 } // namespace
 
-DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor) : m_accessor(accessor)
+DataImportContribution::DataImportContribution(const ServicesAccessor &accessor) : m_accessor(accessor)
 {
     using namespace nextpilot::plotscope;
     m_commands = accessor.get(workbench::Extensions::CommandService);
@@ -93,11 +93,11 @@ DataLoadContribution::DataLoadContribution(const ServicesAccessor &accessor) : m
     registerProgressStatusbar();
 }
 
-DataLoadContribution::~DataLoadContribution() { unregister(); }
+DataImportContribution::~DataImportContribution() { unregister(); }
 
-void DataLoadContribution::dispose() { unregister(); }
+void DataImportContribution::dispose() { unregister(); }
 
-void DataLoadContribution::unregister()
+void DataImportContribution::unregister()
 {
     if (!m_registered)
         return;
@@ -110,7 +110,7 @@ void DataLoadContribution::unregister()
     m_registered = false;
 }
 
-void DataLoadContribution::registerCommands()
+void DataImportContribution::registerCommands()
 {
     using namespace nextpilot::plotscope;
 
@@ -205,7 +205,7 @@ void DataLoadContribution::registerCommands()
     cmds.addCommandPresentation(loadMeta);
 }
 
-void DataLoadContribution::registerSourceGallery()
+void DataImportContribution::registerSourceGallery()
 {
     using namespace nextpilot::plotscope;
     auto &menus = workbench::menuRegistry();
@@ -230,7 +230,7 @@ void DataLoadContribution::registerSourceGallery()
     }
 }
 
-void DataLoadContribution::registerProgressStatusbar()
+void DataImportContribution::registerProgressStatusbar()
 {
     using namespace nextpilot::plotscope;
     if (!m_statusbar)
@@ -261,7 +261,7 @@ struct DataLoadContributionRegistrar
         workbench::registerWorkbenchContribution2(
             QStringLiteral("core.dataLoad"),
             [](const instantiation::ServicesAccessor &a) {
-                return std::make_unique<contrib::data::DataLoadContribution>(a).release();
+                return std::make_unique<contrib::data::DataImportContribution>(a).release();
             },
             // 本贡献的 data.load 命令捕获 EditorService（build() 内才入 collection），
             // 对位基准 UI/editor 贡献的 BlockRestore（Ready，build 之后）。

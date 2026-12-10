@@ -1,12 +1,12 @@
 // dataset 工作台贡献验收（doctest）：
 //   1. 进程级数据中枢可读写入数据集（Rust kernel 门面 + DatasetTable）；
-//   2. DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 精确撤销；
+//   2. DataWorkbenchContribution 按 VSCode 机制注册命令与 Ribbon，dispose 精确撤销；
 //   3. 数据表格 customEditor provider 识别 dataset:/ 资源；
 //   4. 两个贡献经 registerWorkbenchContribution2 进入进程级登记表。
 
 #include "doctest/doctest.h"
 
-#include "DataContribution.h"
+#include "DataWorkbenchContribution.h"
 #include "DataExplorerContribution.h"
 #include "DatasetService.h"
 #include "IDatasetService.h"
@@ -95,7 +95,7 @@ TEST_CASE("dataset: 进程级数据中枢可读写数据集")
     delete service;
 }
 
-TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，dispose 撤销")
+TEST_CASE("dataset: DataWorkbenchContribution 按 VSCode 机制注册命令与 Ribbon，dispose 撤销")
 {
     FakeCommandService fake;
     auto collection = std::make_shared<ServiceCollection>();
@@ -111,7 +111,7 @@ TEST_CASE("dataset: DataContribution 按 VSCode 机制注册命令与 Ribbon，d
         before[QString::fromLatin1(id)] = commands::commandsRegistry().hasHandler(QString::fromLatin1(id));
 
     {
-        contrib::data::DataContribution contribution(services.accessor());
+        contrib::data::DataWorkbenchContribution contribution(services.accessor());
 
         for (const char *id : kDataCommandIds)
         {
@@ -699,7 +699,7 @@ TEST_CASE("dataset: 实时连接命令落地（data.live.connect/stats/pause/dis
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
-    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataContribution.cpp）。
+    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataWorkbenchContribution.cpp）。
     collection->set(rec::kRecordersService, new rec::Recorders());
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
@@ -767,7 +767,7 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
-    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataContribution.cpp）。
+    // 录制路 DI 单例：ps_recording 实现，数据域装配点登记（见 DataWorkbenchContribution.cpp）。
     collection->set(rec::kRecordersService, new rec::Recorders());
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
