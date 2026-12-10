@@ -74,11 +74,16 @@ protected:
     QWidget *createContent(QWidget *parent) override;
 
 private:
+    // 收起时把分隔器该段压到 0；展开时恢复宽度约束与记录宽度。
+    void collapseSplitter();
+    void expandSplitter();
+
     Layout *m_layout = nullptr;
     DockLookup m_dockByKey;
     ActivityLookup m_activityFor;
     ViewContainerModel m_model; // 左栏容器模型（视图清单/收起态/当前视图）
     bool m_visible = true;
+    int m_lastWidth = 240; // 收起前的真实宽度，复原时用
 };
 
 } // namespace nextpilot::plotscope::workbench

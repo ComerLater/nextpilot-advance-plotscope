@@ -41,10 +41,70 @@ QList<ads::CDockWidget *> SidebarPart::docks() const
 
 void SidebarPart::setVisible(bool visible)
 {
+    if (m_visible == visible)
+        return;
+    if (!visible)
+    {
+        // 收起前记下真实宽度：复原时按这个值铺开，而不是退回首次启动默认值。
+        const int current = width();
+        if (current >= 170)
+            m_lastWidth = current;
+    }
     m_visible = visible;
     // 整栏显隐：逐 section 切显隐，section 不单独浮动。
     for (ads::CDockWidget *dock : docks())
         dock->toggleView(visible);
+    // 只切 dock 显隐时，分隔器仍给该段留着最小宽度的空条（活动栏看上去没贴边，
+    // 左侧残留一条空白与分隔线，issue [W4]）。收起/展开都要动分隔器几何。
+    if (visible)
+        expandSplitter();
+    else
+        collapseSplitter();
+}
+
+void SidebarPart::collapseSplitter()
+{
+    for (ads::CDockWidget *dock : docks())
+    {
+        ads::CDockAreaWidget *area = dock->dockAreaWidget();
+        ads::CDockSplitter *splitter = area ? area->parentSplitter() : nullptr;
+        if (!splitter)
+            continue;
+        const QList<int> sizes = splitter->sizes();
+        if (sizes.size() < 2)
+            return;
+        const int index = splitter->indexOf(area);
+        if (index < 0)
+            return;
+
+        int total = 0;
+        for (int size : sizes)
+            total += size;
+        // 不先放开最小宽度，会被 170 的下限顶住，收起后仍留空条。
+        area->setMinimumWidth(0);
+        QList<int> wanted = sizes;
+        const int restOld = total - sizes.at(index);
+        wanted[index] = 0;
+        for (int i = 0; i < wanted.size(); ++i)
+            if (i != index)
+                wanted[i] = restOld > 0 ? int(qRound(double(sizes.at(i)) * total / restOld)) : total;
+        splitter->setSizes(wanted);
+        return;
+    }
+}
+
+void SidebarPart::expandSplitter()
+{
+    for (ads::CDockWidget *dock : docks())
+    {
+        ads::CDockAreaWidget *area = dock->dockAreaWidget();
+        if (!area || !area->parentSplitter())
+            continue;
+        area->setMinimumWidth(170);
+        area->setMaximumWidth(360);
+        break;
+    }
+    setWidth(m_lastWidth);
 }
 
 bool SidebarPart::toggle()
