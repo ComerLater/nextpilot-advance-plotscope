@@ -251,7 +251,7 @@ void ScriptDebugContribution::registerRibbon()
     static const Action kActions[] = {
         {kDebugStart, "调试运行", "script_debug", 0, true},
         {kDebugRun, "运行", "play", 1, true},
-        {kDebugContinue, "继续", "play", 2, false},
+        {kDebugContinue, "继续", "debug_continue", 2, false},
         {kDebugStepOver, "单步跳过", "debug_stepover", 3, false},
         {kDebugStepInto, "单步进入", "debug_stepinto", 4, false},
         {kDebugStepOut, "单步跳出", "debug_stepout", 5, false},

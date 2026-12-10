@@ -53,6 +53,7 @@
     <file alias="debug_stepout.svg">icons/debug_stepout.svg</file>
     <file alias="debug_stop.svg">icons/debug_stop.svg</file>
     <file alias="debug_breakpoint.svg">icons/debug_breakpoint.svg</file>
+    <file alias="debug_continue.svg">icons/debug_continue.svg</file>
     <file alias="dataset_add.svg">icons/dataset_add.svg</file>
     <file alias="dataset_list.svg">icons/dataset_list.svg</file>
     <file alias="grid_2x1.svg">icons/grid_2x1.svg</file>
