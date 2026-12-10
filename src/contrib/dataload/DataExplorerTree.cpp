@@ -380,11 +380,21 @@ public:
         m_empty = new QWidget(this);
         m_empty->setObjectName(QStringLiteral("dataEmptyState"));
         auto *emptyLay = new QVBoxLayout(m_empty);
-        emptyLay->setAlignment(Qt::AlignCenter);
-        auto *emptyHint = new QLabel(QStringLiteral("还没有数据源\n打开飞行日志，或连接一个数据源开始分析"), m_empty);
+        // 标题与正文拆成两个 QLabel：单个 label 用 "\n" 换行时，布局按单行高度分配，
+        // 窄栏下两行会重叠、第三行被裁（见 issue [W6]）。上下加 stretch 实现居中，
+        // 正文随内容增高，避免被压扁。
+        emptyLay->setContentsMargins(8, 8, 8, 8);
+        emptyLay->setSpacing(8);
+        emptyLay->addStretch(1);
+        auto *emptyTitle = new QLabel(QStringLiteral("还没有数据源"), m_empty);
+        emptyTitle->setAlignment(Qt::AlignCenter);
+        emptyTitle->setObjectName(QStringLiteral("textDim"));
+        emptyLay->addWidget(emptyTitle);
+        auto *emptyHint = new QLabel(QStringLiteral("打开飞行日志，或连接一个数据源开始分析"), m_empty);
         emptyHint->setAlignment(Qt::AlignCenter);
         emptyHint->setWordWrap(true);
         emptyHint->setObjectName(QStringLiteral("textDim"));
+        emptyHint->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
         emptyLay->addWidget(emptyHint);
 
         auto *openBtn = new QPushButton(QStringLiteral("打开数据文件…"), m_empty);
@@ -401,6 +411,7 @@ public:
         liveBtn->setObjectName(QStringLiteral("dataLiveConnect"));
         connect(liveBtn, &QPushButton::clicked, this, [] { executeIfRegistered(kCmdLiveConnect); });
         emptyLay->addWidget(liveBtn);
+        emptyLay->addStretch(1);
         lay->addWidget(m_empty, 1);
 
         // 底部状态条：live 绿点 + record 红点（对位老面板 updateLiveStatus）。
