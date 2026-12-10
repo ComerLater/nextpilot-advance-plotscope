@@ -300,13 +300,19 @@ void BrowserTitlebarPart::rebuild()
                 const QString text = item.label.isEmpty() ? meta->title : item.label;
                 const QString tooltip = text.isEmpty() ? actionId : text;
                 // 对位基准 ActionBar.push()：把动作视图项登记进有状态账本（QAction parent = bar() 宿主）。
-                auto *action = m_actionBar.push(base::IAction{actionId, text, text, ico, checkable, meta->shortcut});
-                action->setToolTip(tooltip);
+                // 键位不落在 UI 呈现面：基准里 ActionViewItem 从不持有 keybinding，快捷键由
+                // KeybindingService 统一 dispatch。这里若把 shortcut 设给按钮 QAction，
+                // 同一 sequence 会出现多个 WindowShortcut 持有者（实测每条键位 12 个），
+                // Qt 按 ambiguous shortcut 丢弃，且 Workbench 的全局派发载体还会被去重逻辑跳过，
+                // 结果就是「按了没反应」。键位提示只走 tooltip 文本。
+                auto *action = m_actionBar.push(base::IAction{actionId, text, text, ico, checkable, QString()});
+                if (!meta->shortcut.isEmpty())
+                    action->setToolTip(QStringLiteral("%1 (%2)").arg(tooltip, meta->shortcut));
+                else
+                    action->setToolTip(tooltip);
                 action->setData(actionId);
                 if (checkable)
                     action->setCheckable(true);
-                if (!meta->shortcut.isEmpty())
-                    action->setShortcut(QKeySequence(meta->shortcut));
 
                 const QString commandId = item.command;
                 QString actionData;
