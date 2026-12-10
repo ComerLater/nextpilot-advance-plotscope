@@ -69,12 +69,12 @@ TEST_CASE("test workbench startup")
     CHECK(window->viewsRegistry()->viewsIn(QStringLiteral("workbench.panel")).size() == 3);
     CHECK(window->viewProviderService()->provider(QStringLiteral("workbench.panel.markers")) != nullptr);
     CHECK(window->viewProviderService()->provider(QStringLiteral("workbench.panel.repl")) != nullptr);
-    // 壳 Ribbon：3 页、8 组；来自内置扩展 contributes，不是工作台硬编码。
+    // 壳 Ribbon：3 页、9 组；来自内置扩展 contributes，不是工作台硬编码。
     const auto extensions = window->extensionService()->getExtensions();
     CHECK(nextpilot::plotscope::workbench::ribbonPagesOf(extensions).size() == 3);
     CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.home")).size() == 1);
     CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.file")).size() == 4);
-    CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.view")).size() == 3);
+    CHECK(nextpilot::plotscope::workbench::ribbonGroupsOf(extensions, QStringLiteral("ribbon.page.view")).size() == 4);
     CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::ConfigurationService) !=
           nullptr);
     CHECK(window->services()->accessor().get(nextpilot::plotscope::workbench::Extensions::StatusbarService) != nullptr);

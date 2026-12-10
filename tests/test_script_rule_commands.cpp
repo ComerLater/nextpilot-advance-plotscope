@@ -314,5 +314,18 @@ TEST_CASE("script rule: data.series 命中变换配方经命令总线应用（da
     REQUIRE(vs2.size() == rawV.size());
     CHECK(vs2.at(0).toDouble() == doctest::Approx(rawV.at(0).toDouble()));
 
+    // Rust 路径（expression）：内核本地求值，不依赖 scripting 命令面（scripting 已撤销）。
+    tfArgs.insert(QStringLiteral("transform"),
+                  QVariantMap{{QStringLiteral("descriptorId"), QStringLiteral("expression")},
+                              {QStringLiteral("kind"), QStringLiteral("expression")},
+                              {QStringLiteral("expression"), QStringLiteral("x*2+1")}});
+    CHECK(run(QStringLiteral("data.transform.set"), tfArgs).toMap().value(QStringLiteral("ok"), false).toBool());
+    const QVariantMap rm3 = run(QStringLiteral("data.series"), seriesArgs).toMap();
+    REQUIRE(rm3.value(QStringLiteral("ok"), false).toBool());
+    CHECK(rm3.value(QStringLiteral("transformApplied"), false).toBool());
+    const QVariantList vs3 = rm3.value(QStringLiteral("v")).toList();
+    REQUIRE(vs3.size() == rawV.size());
+    CHECK(vs3.at(0).toDouble() == doctest::Approx(rawV.at(0).toDouble() * 2.0 + 1.0));
+
     contribution.dispose();
 }
