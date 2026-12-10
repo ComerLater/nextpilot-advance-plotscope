@@ -397,7 +397,7 @@ const PsParserVtable *CsvParser::parserVtable()
                 QString line = QString::fromUtf8(c->pending.data(), static_cast<int>(c->pending.size()));
                 c->pending.clear();
                 if (line.endsWith(QLatin1Char('\r')))
-                    line.chopped(1);
+                    line.chop(1);
                 if (!handleLine(c, line, sink, err))
                     return -1;
             }

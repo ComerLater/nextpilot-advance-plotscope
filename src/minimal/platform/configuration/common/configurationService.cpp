@@ -64,7 +64,7 @@ void ConfigurationService::setValue(const QString &key, const QVariant &value)
 
 void ConfigurationService::remove(const QString &key)
 {
-    if (m_values.remove(key) > 0)
+    if (m_values.remove(key))
         Q_EMIT changed(static_cast<int>(scopeOfKey(key)), key);
 }
 

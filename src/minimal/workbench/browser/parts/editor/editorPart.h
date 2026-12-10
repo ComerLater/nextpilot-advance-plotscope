@@ -91,6 +91,16 @@ public:
     // 焦点是否落在任一中央页签内容内（用于 Ctrl+W 不可关闭时的反馈边界）。
     bool containsFocus(QWidget *focus) const;
 
+    // 布局恢复后的兜底：快照里中央区曾被整区关掉时，restoreState 会把中央 area
+    // 一并清空（ADS 把空 area 从容器摘走），这里补回不可关闭的"欢迎"占位页签。
+    void ensureCentralArea();
+
+    // 布局恢复后的对位：ADS 的 restoreState 会删掉并重建整棵 area/容器树，
+    // 这里缓存的 area 是 QPointer，恢复后必然悬空。必须按活树重新绑回，
+    // 否则后继 setContent 会误判"页签栏没了"而在中央再建一条 area
+    // （用户看到的是第二个"设置"页签栏，且原中央区被 ADS 收起）。
+    void reconcileAfterLayoutRestore();
+
 protected:
     QWidget *createContent(QWidget *parent) override;
 
@@ -101,8 +111,8 @@ private:
     {
         int id = 0;
         QPointer<ads::CDockAreaWidget> area;
-        QPointer<ads::CDockWidget> home; // 占位或组内首个内容所在的页签
-        bool empty = true;               // 仍是占位，未被内容替换
+        QPointer<ads::CDockWidget> home;                    // 占位或组内首个内容所在的页签
+        bool empty = true;                                  // 仍是占位，未被内容替换
         std::shared_ptr<workbench::EditorGroupModel> model; // 该组编辑器逻辑状态源（QList 元素需可拷贝）
     };
 
@@ -111,6 +121,8 @@ private:
     void installFirstGroup();
     void adoptGroup(ads::CDockAreaWidget *area, ads::CDockWidget *home, bool empty);
     void watchTabClose(ads::CDockWidget *dock);
+    // 首组被关空后补回"欢迎"占位页签，保证中央区永远不消失（对位 VSCode 的 Welcome 兜底）。
+    void restoreWelcomePlaceholder(int groupId);
     // 把 input 同步进组的 EditorGroupModel（对位基准 openEditor），并记录 dock→input 映射。
     void syncModelOpen(int groupIndex, ads::CDockWidget *dock, const workbench::EditorInputPtr &input);
     void dropGroupById(int id);

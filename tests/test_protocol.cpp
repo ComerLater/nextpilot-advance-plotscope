@@ -1427,15 +1427,15 @@ TEST_CASE("test protocol")
                     {
                         ++silent;
                         if (silent <= 3)
-                            fprintf(stderr, "SILENT bin n=%d rej=%llu ch=%d\n", n,
-                                    (unsigned long long)d1.rejectedFrames, d1.channels.size());
+                            fprintf(stderr, "SILENT bin n=%d rej=%llu ch=%lld\n", n,
+                                    (unsigned long long)d1.rejectedFrames, static_cast<long long>(d1.channels.size()));
                     }
                     if (!d2.ok && d2.error.isEmpty())
                     {
                         ++silent;
                         if (silent <= 3)
-                            fprintf(stderr, "SILENT txt n=%d rej=%llu ch=%d\n", n,
-                                    (unsigned long long)d2.rejectedFrames, d2.channels.size());
+                            fprintf(stderr, "SILENT txt n=%d rej=%llu ch=%lld\n", n,
+                                    (unsigned long long)d2.rejectedFrames, static_cast<long long>(d2.channels.size()));
                     }
                 }
                 catch (...)

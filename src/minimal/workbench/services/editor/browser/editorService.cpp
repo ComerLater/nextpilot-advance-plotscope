@@ -68,37 +68,21 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
         }
     }
 
-    // 资源已在别的组开着：能共享输入就按同一模型再建一份视图，否则维持"一资源一视图"。
+    // 资源已在别的组开着：置前那一份，不再新建第二份视图。
+    // 基准 VSCode 允许同一资源在多个组各开一份（open to side），但本仓没有"打开到侧边"
+    // 这组入口，重复建视图只会让用户看到两个一模一样的"设置"页签/停靠区。
     QWidget *elsewhere = nullptr;
     for (const QPointer<QWidget> &view : views)
         if (!view.isNull())
             elsewhere = view;
     if (elsewhere)
     {
-        std::shared_ptr<EditorInput> input = m_inputByRef.value(refKey);
-        if (!input)
-        {
-            if (m_editor)
-                m_editor->activateGroupOf(elsewhere);
-            if (m_layout)
-                m_layout->focusPanel(elsewhere);
-            return elsewhere;
-        }
-        QWidget *second = provider->createView(input, ref, parent);
-        if (!second)
-        {
-            // 建视图失败：回退聚焦已有视图，保证操作总有可见结果。
-            if (m_editor)
-                m_editor->activateGroupOf(elsewhere);
-            if (m_layout)
-                m_layout->focusPanel(elsewhere);
-            return elsewhere;
-        }
-        views.append(second);
+        if (m_editor)
+            m_editor->activateGroupOf(elsewhere);
         if (m_layout)
-            m_layout->setCentralContent(second, titleFor(ref, viewType), QString(), -1, input);
-        trackOpened(viewType, ref, second);
-        return second;
+            m_layout->focusPanel(elsewhere);
+        trackOpened(viewType, ref, elsewhere);
+        return elsewhere;
     }
 
     // 首次打开：支持共享时先建输入，再由输入建视图。

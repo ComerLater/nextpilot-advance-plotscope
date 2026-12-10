@@ -530,7 +530,7 @@ void Workbench::declareViewToggleCommands()
                 nextpilot::plotscope::workbench::UiAction a;
                 a.id = QStringLiteral("view.toggleDock.") + view.id;
                 a.label = view.name.isEmpty() ? view.id : view.name;
-                a.slotId = QStringLiteral("ribbon.group.view.panels");
+                a.slotId = QStringLiteral("ribbon.group.view.views");
                 a.icon = view.icon;
                 a.order = order++;
                 // 命令面：id 是工作台自己的命名空间，handler 归工作台（runShellAction）。
@@ -958,6 +958,15 @@ void Workbench::showEvent(QShowEvent *event)
             // 默认 72:28 会把用户上次拖动的比例抹掉。只有首次运行才用默认比例。
             if (!hasSavedState())
                 m_layout->applyProportions(m_parts.editor.get());
+            // 坏快照的修复在同一拍做：此刻窗口已拿到真实几何，方位判定与"贴边"归位
+            // 才有落点（恢复期间 ADS 的 area 树还没定尺寸，那时归位会被覆盖）。
+            if (m_layoutNeedsRepair)
+            {
+                m_layoutNeedsRepair = false;
+                m_parts.editor->ensureCentralArea();
+                if (m_layout->rehomeRegionDocks())
+                    m_layout->applyProportions(m_parts.editor.get());
+            }
             // 兜底再试一次 ribbon 页：首帧里页签栏偶尔还没完成布局，
             // 前面那次可能没切成（切成功则这里是空操作）。
             m_parts.ribbon->applyPendingRibbonPage();
@@ -1082,8 +1091,9 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
                             : part == Parts::AuxiliaryBar ? "辅助栏"
                                                           : nullptr;
         if (label)
+            // label 是 UTF-8 中文字面量：fromLatin1 会出乱码，必须 fromUtf8。
             m_parts.statusbar->showMessage(QStringLiteral("%1已%2").arg(
-                QString::fromLatin1(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
+                QString::fromUtf8(label), target ? QStringLiteral("显示") : QStringLiteral("隐藏")));
     }
     return isVisible(part) != before;
 }
@@ -1646,7 +1656,9 @@ QList<CommandPalette::Item> Workbench::buildQuickItems() const
             CommandPalette::Item item;
             item.id = QStringLiteral("quick.panel.%1.%2").arg(regionKey, QString::number(i));
             item.title = titles.at(i);
-            item.category = QString::fromLatin1(entry.category);
+            // category 是 UTF-8 中文字面量（"左栏面板"等）：必须 fromUtf8。
+            // fromLatin1 会逐字节当 ISO-8859-1 解释，中文变 å·¦æ... 乱码。
+            item.category = QString::fromUtf8(entry.category);
             item.keywords = regionKey;
             QWidget *panel = panels.at(i);
             item.action = [this, panel]() { m_layout->focusPanel(panel); };
@@ -2397,18 +2409,28 @@ void Workbench::applyWorkbenchLayout(const QJsonObject &state)
     if (layoutVersion >= kDockLayoutVersion && !ads.isEmpty())
     {
         m_layout->restoreState(QByteArray::fromBase64(ads.toLatin1()));
-        // 恢复后再验一次：坏快照（编辑器 tab 与区域面板混进同一 area）已被
-        // 还原出来，此时丢弃它并清掉 storage 里的副本，下一拍起就是对的；
-        // 否则用户每次启动都会重复看到错乱布局，且无法自行清除。
+        // 恢复后再验一次：坏快照已被还原出来（区域页签占了中央列、编辑器被挤成一条，
+        // 或中央区整块丢了）。这里**不再回滚成第二份快照**——ADS 的 restoreState()
+        // 会删掉并重建整棵 area 树，连恢复两次的分割器尺寸按像素解释，结果就是
+        // "区域页签在中间、编辑器成缝"的畸形几何。改为打一个修复标记，等窗口拿到
+        // 真实几何后按声明把区域页签归位（Layout::rehomeRegionDocks），并清掉磁盘
+        // 上的坏副本，下一拍起就是对的。
         if (!m_layout->isDockLayoutHealthy())
         {
+            m_layoutNeedsRepair = true;
             if (auto *storageService = storage())
             {
                 storageService->remove(kAdsLayoutKey, StorageScope::Workspace);
                 storageService->remove(kDockVersionKey, StorageScope::Workspace);
             }
-            qWarning().noquote() << "[workbench] 检测到损坏的 ADS 布局快照，已丢弃并回退默认布局";
+            qWarning().noquote() << "[workbench] 检测到损坏的 ADS 布局快照，已丢弃并在显示后归位区域";
         }
+        // 不论快照好坏都兜一道：中央编辑器区不可关闭，恢复后必须存在一个编辑器组
+        // （坏快照会把中央 area 整块清掉，用户看到的就是"中央空了、再也回不来"）。
+        // 先按活树把编辑器的组缓存重新绑回（restoreState 重建了整棵 area 树），
+        // 再补占位；顺序反了会把刚补好的组又清空，或让 setContent 另建一条区域。
+        m_parts.editor->reconcileAfterLayoutRestore();
+        m_parts.editor->ensureCentralArea();
     }
 }
 

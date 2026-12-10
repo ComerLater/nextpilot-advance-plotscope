@@ -6,9 +6,14 @@
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
 #include <QApplication>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QTextStream>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QTabWidget>
+#include <QTimer>
 #include <QWidget>
 
 namespace nextpilot::plotscope::workbench {
@@ -77,6 +82,10 @@ ads::CDockWidget *EditorPart::newDock(QWidget *content, const QString &title, co
     dock->setFeature(ads::CDockWidget::DockWidgetDeleteOnClose, closable);
     dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
     dock->setFeature(ads::CDockWidget::DockWidgetFloatable, false);
+    // 不许钉住：Pinnable 是 ADS 的默认特性，标题栏的"钉住"会把整条中央区收进
+    // 自动隐藏容器——区域停靠区随之重排成"左侧留白、区域页签占中间"，
+    // 恢复写盘后就是永久畸形布局。中央区按 VSCode 口径只做显隐命令，不做钉住。
+    dock->setFeature(ads::CDockWidget::DockWidgetPinnable, false);
     return dock;
 }
 
@@ -96,6 +105,9 @@ void EditorPart::installFirstGroup()
     m_editorDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
     m_editorDock->setFeature(ads::CDockWidget::DockWidgetMovable, m_content != nullptr);
     m_editorDock->setFeature(ads::CDockWidget::DockWidgetFloatable, false);
+    // 中央区不许钉住（Pinnable 默认开）：钉住=收进自动隐藏容器，编辑器区被折叠，
+    // 区域停靠区重排后左侧留空白。编辑器区的显隐没有这条入口。
+    m_editorDock->setFeature(ads::CDockWidget::DockWidgetPinnable, false);
 
     // 用 addDockWidget(CenterDockWidgetArea) 而不是 setCentralWidget()：后者会把
     // 中央控件排除在普通 dock 体系之外，与"画布区是一个可停靠区域"的语义不符。
@@ -414,13 +426,133 @@ void EditorPart::watchTabClose(ads::CDockWidget *dock)
             dropGroupById(groupId);
             return;
         }
-        // 首组不回收（VSCode：组留着）：只把状态退化为空组，下一次打开内容时
-        // 由 setContent 重建页签栏。这里不能往正在被 ADS 摘除的 area 加页签。
+        // 首组不回收（VSCode：组留着）：把状态退化为空组，然后补回"欢迎"占位页签。
+        // 只置空不补占位是不行的：ADS 会把空出来的 area 从容器里摘掉，中央区整块消失，
+        // 且没有任何入口能再建回来（用户点整区关闭或关掉最后一个页签后就是永久空白）。
+        // 这里不能直接往 area 加页签——此刻该 area 正在被 ADS 摘除，等本轮事件循环再补。
         EditorGroupView &group = m_groups[index];
         group.home = nullptr;
         group.empty = true;
         group.area = nullptr;
+        const int firstGroupId = group.id;
+        // 以停靠管理器作 context：它先于本 Part 被销毁时，这个延时调用自动作废，
+        // 不会回调到已析构的 this。
+        QTimer::singleShot(0, m_dock, [this, firstGroupId]() { restoreWelcomePlaceholder(firstGroupId); });
     }));
+}
+
+void EditorPart::restoreWelcomePlaceholder(int groupId)
+{
+    // 首组关空后的兜底（见 watchTabClose）。对位 VSCode：编辑器区不可关闭，关掉最后一个
+    // 编辑器后中央区仍在（Welcome / watermark 兜底），不会整块消失。这里重建一个不可关闭
+    // 的"欢迎"占位页签，形态与 installFirstGroup() 建的 m_editorDock 一致。
+    if (!m_dock || !m_installed)
+        return;
+    const int index = indexOfGroupId(groupId);
+    if (index != 0)
+        return; // 只兜首组；其它组关空走 dropGroupById 回收
+    EditorGroupView &group = m_groups[size_t(index)];
+    if (group.area && !group.area->dockWidgets().isEmpty())
+        return;           // 期间已经重建（例如内容先到了）
+    group.area = nullptr; // 旧 area 可能已被 ADS 摘除（布局恢复），指针残留要清掉
+
+    QWidget *content = placeholderWidget();
+    content->setMinimumWidth(kEditorMinWidth);
+    content->setMinimumHeight(kEditorMinHeight);
+    auto *dock = new ads::CDockWidget(m_dock, kPlaceholderText);
+    dock->setObjectName(kEditorDockObjectName);
+    dock->setWidget(content);
+    dock->setMinimumWidth(kEditorMinWidth);
+    dock->setMinimumHeight(kEditorMinHeight);
+    // 占位页签不可关闭：这是"中央区永不消失"的最后一道锁。
+    dock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
+    dock->setFeature(ads::CDockWidget::DockWidgetMovable, false);
+    dock->setFeature(ads::CDockWidget::DockWidgetFloatable, false);
+    // 也不许钉住（ADS 的 Pinnable 默认开，按钮就是标题栏那个"钉住"图标）：
+    // 一钉就把中央区收进自动隐藏容器，区域停靠区随之重排，左侧/底部出现空白区。
+    dock->setFeature(ads::CDockWidget::DockWidgetPinnable, false);
+
+    auto *area = m_dock->addDockWidget(ads::CenterDockWidgetArea, dock);
+    if (!area)
+    {
+        delete dock;
+        return;
+    }
+    area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
+    area->setAllowedAreas(ads::CenterDockWidgetArea);
+
+    group.area = area;
+    group.home = dock;
+    group.empty = true;
+    m_editorDock = nullptr;
+    m_content = nullptr;
+    watchTabClose(dock);
+}
+
+void EditorPart::reconcileAfterLayoutRestore()
+{
+    // 为什么需要这步：ADS 的 restoreState 不是"填回旧对象"，而是把整棵容器/area 树
+    // 删掉重建，页签 dock 按 objectName 复用、area 全部换新。EditorPart 里存的是
+    // QPointer<CDockAreaWidget>，恢复后立刻悬空；此时任何 setContent 都会命中
+    // "组还在、页签栏没了"分支，在中央另建一条 area（截图里的第二个"设置"页面、
+    // 一百多像素宽的怪区域、原中央被收起，全是这条分支的产物）。
+    // 这里恢复后立刻按活树把首组绑回真实 area/页签。
+    if (!m_dock || !m_installed || m_groups.isEmpty())
+        return;
+
+    ads::CDockWidget *central = nullptr;
+    for (ads::CDockWidget *dock : m_dock->dockWidgetsMap())
+    {
+        if (dock && dock->objectName() == kEditorDockObjectName)
+        {
+            central = dock;
+            break;
+        }
+    }
+
+    EditorGroupView &group = m_groups[0];
+    if (!central)
+    {
+        // 快照里没有中央页签（曾被整区关掉）：清掉悬空缓存，交给 ensureCentralArea 补占位。
+        group.area = nullptr;
+        group.home = nullptr;
+        m_editorDock = nullptr;
+        m_content = nullptr;
+        group.empty = true;
+        return;
+    }
+
+    m_editorDock = central;
+    group.home = central;
+    group.area = central->dockAreaWidget();
+    QWidget *content = central->widget();
+    // 页签内容是占位控件，就仍是"空组"（首个真实内容到达时替换它）。
+    const bool placeholder = !content || content->objectName() == QLatin1String("ps.editor.placeholder");
+    group.empty = placeholder;
+    m_content = placeholder ? nullptr : content;
+    if (auto *area = group.area.data())
+    {
+        area->setDockAreaFlag(ads::CDockAreaWidget::HideSingleWidgetTitleBar, false);
+        area->setAllowedAreas(ads::CenterDockWidgetArea);
+    }
+}
+
+void EditorPart::ensureCentralArea()
+{
+    // 对位 VSCode：编辑器区不可关闭，任何时刻窗口中央都得有一个编辑器组。
+    // restoreState 之后要过一道：坏快照（中央区曾被整区关掉）恢复出来时中央 area 已被
+    // ADS 清空，这里补回占位页签，避免"启动就是空中央、且再也回不来"。
+    if (!m_dock || !m_installed)
+        return;
+    for (ads::CDockWidget *dock : m_dock->dockWidgetsMap())
+        if (dock && dock->objectName() == kEditorDockObjectName)
+            return; // 中央页签还在，无需兜底
+    if (m_groups.isEmpty())
+    {
+        installFirstGroup();
+        return;
+    }
+    restoreWelcomePlaceholder(m_groups[0].id);
 }
 
 void EditorPart::dropGroupById(int id)
