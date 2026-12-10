@@ -241,6 +241,11 @@ static void testKeybindings()
     CHECK(KeybindingsRegistry::isChord(bindings.sequenceFor(QStringLiteral("view.palette"))));
     CHECK(KeybindingsRegistry::chordSteps(QStringLiteral("Ctrl+K, Ctrl+P")).size() == 2);
     CHECK(KeybindingsRegistry::normalize(QStringLiteral("ctrl+s")) == QStringLiteral("Ctrl+S"));
+    // 逗号既是和弦分隔符又是键名：Ctrl+, 必须归一化成一段（基准 openSettings 的默认键位），
+    // 不能被当成「Ctrl+ 与空段」的和弦而整条丢弃。
+    CHECK(!KeybindingsRegistry::normalize(QStringLiteral("Ctrl+,")).isEmpty());
+    CHECK(!KeybindingsRegistry::isChord(QStringLiteral("Ctrl+,")));
+    CHECK(KeybindingsRegistry::chordSteps(QStringLiteral("Ctrl+,")).size() == 1);
 
     // when 与键位同生命周期：有则随 default 存，清空键位时一并清掉。
     CHECK(bindings.whenFor(QStringLiteral("workbench.action.nextEditor")) == QStringLiteral("!editor.multiTab"));

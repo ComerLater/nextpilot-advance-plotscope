@@ -58,11 +58,11 @@ TEST_CASE("keyboard shortcut has exactly one global dispatcher")
     workbench.startup();
 
     // 三条键位覆盖不同 ribbon 页上的按钮：视图页（左栏/底部面板）与开始页（命令面板）。
-    // declareShell 声明但未进键位表的命令（如 Ctrl+,）不在本用例范围，单独立项。
     const QStringList sequences = {
         QStringLiteral("Ctrl+B"),       // 视图页 · 显示/隐藏左栏
         QStringLiteral("Ctrl+J"),       // 视图页 · 显示/隐藏底部面板
         QStringLiteral("Ctrl+Shift+P"), // 开始页 · 命令面板
+        QStringLiteral("Ctrl+,"),       // 首选项 · 打开设置（逗号是键名，不是和弦分隔符）
     };
 
     for (const QString &sequence : sequences)

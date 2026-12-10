@@ -1196,6 +1196,9 @@ void Workbench::buildCommandLayer()
     static const DefaultBinding kDefaults[] = {
         {"workbench.action.showCommands", "Ctrl+Shift+P", ""},
         {"workbench.action.quickOpen", "Ctrl+P", ""},
+        // 对位基准 preferences.contribution.ts 的 OpenSettingsAction（默认键位 ctrl+,）：
+        // declareShell 只写了展示元数据，派发要进键位表，否则窗口内没有持有者、命令面板也不显示键位。
+        {"workbench.action.openSettings", "Ctrl+,", ""},
         // 三条布局快捷键（toggleSidebarVisibility/toggleAuxiliaryBar/togglePanel）已由
         // 各自 Action2 descriptor 的 shortcut 经 registerAction2 注册进本表，这里不再硬编码。
         {"workbench.action.nextEditor", "Ctrl+Tab", "editor.multiTab"},

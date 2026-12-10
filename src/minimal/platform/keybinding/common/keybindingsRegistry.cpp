@@ -144,7 +144,21 @@ QList<KeybindingConflict> KeybindingsRegistry::conflicts() const
 
 QString KeybindingsRegistry::normalize(const QString &sequence)
 {
-    const QStringList raw = sequence.split(QLatin1Char(','));
+    // 逗号在本仓既是和弦分隔符（Ctrl+K, Ctrl+P），又是可绑定的键名（基准 workbench.action.openSettings
+    // 的默认 ctrl+,）。规则：紧跟 '+' 的逗号属于前一段（Ctrl+, / Ctrl+Shift+,），其余逗号才是和弦分隔。
+    QStringList raw;
+    int start = 0;
+    for (int i = 0; i < sequence.size(); ++i)
+    {
+        if (sequence.at(i) != QLatin1Char(','))
+            continue;
+        if (i > 0 && sequence.at(i - 1) == QLatin1Char('+'))
+            continue; // 键名本身，不是和弦分隔
+        raw << sequence.mid(start, i - start);
+        start = i + 1;
+    }
+    raw << sequence.mid(start);
+
     QStringList parts;
     for (const QString &part : raw)
     {
@@ -159,7 +173,8 @@ QString KeybindingsRegistry::normalize(const QString &sequence)
     return parts.join(QStringLiteral(", "));
 }
 
-bool KeybindingsRegistry::isChord(const QString &sequence) { return sequence.contains(QLatin1Char(',')); }
+// 和弦 = 归一化后有多段；不能靠「串里出现逗号」判断，Ctrl+, 的逗号是键名。
+bool KeybindingsRegistry::isChord(const QString &sequence) { return chordSteps(sequence).size() > 1; }
 
 QStringList KeybindingsRegistry::chordSteps(const QString &sequence)
 {
