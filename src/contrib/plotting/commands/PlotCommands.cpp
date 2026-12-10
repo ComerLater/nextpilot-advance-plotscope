@@ -109,7 +109,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             return nullptr;
         const int index = ++(*untitledSequence);
         workbench::IResourceEditorInput ref;
-        ref.resource = QStringLiteral("untitled:/%1.psplot").arg(index);
+        // 同「＋」新建：scheme + 名字，不造假路径。
+        ref.resource = QStringLiteral("untitled:新绘图 %1.psplot").arg(index);
         ref.mime = QStringLiteral("application/x-psplot");
         ref.label = QStringLiteral("新绘图 %1").arg(index);
         if (PlotEditorWidget *created =
@@ -377,7 +378,9 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                 {
                     const int index = ++(*untitledSequence);
                     workbench::IResourceEditorInput ref;
-                    ref.resource = QStringLiteral("untitled:/%1.psplot").arg(index);
+                    // 对位基准 untitled 输入的写法：scheme + 名字，不造"目录 + 纯数字文件名"
+                    // 的假路径（"untitled:/1.psplot" 会被当成磁盘路径渲染出来）。
+                    ref.resource = QStringLiteral("untitled:新绘图 %1.psplot").arg(index);
                     ref.mime = QStringLiteral("application/x-psplot");
                     ref.label = QStringLiteral("新绘图 %1").arg(index);
                     (void)editors->openEditor(QString::fromLatin1(kViewType), ref);

@@ -1254,7 +1254,7 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         IResourceEditorInput candidate = input->resource();
         if (hasCapability(input->capabilities(), EditorInputCapabilities::Untitled))
         {
-            // 默认名取页签 label（"新绘图 N"）+ 资源已有后缀：untitled:/N.psplot → 新绘图 N.psplot。
+            // 默认名取页签 label（"新绘图 N"）+ 资源已有后缀：untitled:新绘图 N.psplot → 新绘图 N.psplot。
             const QString suffix = QFileInfo(candidate.resource).suffix();
             QString suggested = candidate.label.isEmpty() ? candidate.resource : candidate.label;
             if (!suffix.isEmpty() && !suggested.endsWith(QLatin1Char('.') + suffix, Qt::CaseInsensitive))

@@ -441,6 +441,31 @@ TEST_CASE("test plot editor")
         CHECK(plotWidget->tool() == QStringLiteral("zoomIn"));
         execPlot(QStringLiteral("plot.tool.pan"));
 
+        // ribbon「绘图」页其余按钮逐个走注册表：命令在、handler 空转是"点了没反应"的
+        // 另一条来源，这里按真实状态回读判定（显示三开关各翻两次必须回到原态）。
+        for (const QString &id : {QStringLiteral("plot.display.grid"), QStringLiteral("plot.display.box"),
+                                  QStringLiteral("plot.display.legend")})
+        {
+            const bool beforeGrid = plotWidget->gridVisible();
+            const bool beforeBox = plotWidget->boxVisible();
+            const bool beforeLegend = plotWidget->legendVisible();
+            execPlot(id);
+            execPlot(id);
+            CHECK(plotWidget->gridVisible() == beforeGrid);
+            CHECK(plotWidget->boxVisible() == beforeBox);
+            CHECK(plotWidget->legendVisible() == beforeLegend);
+        }
+        execPlot(QStringLiteral("plot.display.autoscale"));
+        execPlot(QStringLiteral("plot.tool.zoomOutMode"));
+        CHECK(plotWidget->tool() == QStringLiteral("zoomOut"));
+        execPlot(QStringLiteral("plot.tool.reset"));
+        execPlot(QStringLiteral("plot.view.undo"));
+        const int pagesBeforeClose = plotWidget->plotPageCount();
+        execPlot(QStringLiteral("plot.page.close")); // 只有一页时应被门禁挡下，页数不变
+        CHECK(plotWidget->plotPageCount() == pagesBeforeClose);
+        for (const QString &kind : {QStringLiteral("xy"), QStringLiteral("scatter")})
+            execPlot(QStringLiteral("plot.type.") + kind);
+
         // 播放组：会话级时间游标 API + Ribbon 命令端到端。
         CHECK(plotWidget->playbackEngine() != nullptr);
         plotWidget->setPlaybackRange(0.0, 10.0);
