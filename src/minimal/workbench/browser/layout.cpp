@@ -177,6 +177,11 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     m_window = window;
     m_editor = editor;
     setDock(new ads::CDockManager(window));
+    // 固定色彩方案，**不跟随应用 palette**：ADS 的 DockManager 在 ApplicationPaletteChange
+    // 事件上、且 ColorSchemeMode == FollowPalette 时会重新 loadStylesheet()，把内建
+    // palette 表整份装回，我们的 token 表被无声顶掉（现象：用一会儿页签条又变回灰白）。
+    // 换肤只该由 WorkbenchThemeService 的信号驱动 applyDockTheme 重算 token 表。
+    m_dock->setColorSchemeMode(ads::CDockManager::ColorSchemeMode::Dark);
     if (editor)
         editor->attach(m_dock);
     installDockPlacementGuards();
@@ -266,10 +271,35 @@ void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService
 ads--CDockContainerWidget { background: %1; }
 ads--CDockContainerWidget ads--CDockSplitter::handle { background: %5; }
 ads--CDockAreaWidget { background: %1; }
-ads--CDockAreaWidget#psAreaSidebar { background: %2; }
-ads--CDockAreaWidget#psAreaPanel { background: %3; }
+ads--CDockAreaWidget[psArea="sidebar"] { background: %2; }
+ads--CDockAreaWidget[psArea="auxiliaryBar"] { background: %2; }
+ads--CDockAreaWidget[psArea="panel"] { background: %3; }
 ads--CDockAreaTitleBar { background: %4; border-bottom: 1px solid %6; }
+/* ADS 的 focus_highlighting 用 palette(highlight) 给聚焦态整条标题栏/活动页签上色，
+   与 token 不同源。聚焦只该改边框与下划线，不该换底色。 */
+ads--CDockAreaWidget[focused="true"] ads--CDockAreaTitleBar {
+    background: %4;
+    border-bottom: 1px solid %6;
+}
 ads--CDockWidget { background: transparent; }
+/* 视图不做画布：树/表格/列表的底色跟所在 part 走（token 单一来源）。
+   基准里 sideBar.background 与 panel.background 是两个 token，视图自己不许另带一档。 */
+ads--CDockWidget[psRegion="sidebar"] QTreeView,
+ads--CDockWidget[psRegion="sidebar"] QTreeWidget,
+ads--CDockWidget[psRegion="sidebar"] QTableView,
+ads--CDockWidget[psRegion="sidebar"] QListView,
+ads--CDockWidget[psRegion="sidebar"] QStackedWidget,
+ads--CDockWidget[psRegion="sidebar"] QTreeView > QWidget#qt_scrollarea_viewport,
+ads--CDockWidget[psRegion="sidebar"] QScrollBar:vertical,
+ads--CDockWidget[psRegion="sidebar"] QScrollBar:horizontal { background: %2; }
+ads--CDockWidget[psRegion="panel"] QTreeView,
+ads--CDockWidget[psRegion="panel"] QTreeWidget,
+ads--CDockWidget[psRegion="panel"] QTableView,
+ads--CDockWidget[psRegion="panel"] QListView,
+ads--CDockWidget[psRegion="panel"] QStackedWidget,
+ads--CDockWidget[psRegion="panel"] QTreeView > QWidget#qt_scrollarea_viewport,
+ads--CDockWidget[psRegion="panel"] QScrollBar:vertical,
+ads--CDockWidget[psRegion="panel"] QScrollBar:horizontal { background: %3; }
 ads--CDockWidgetTab {
     background: transparent;
     border: none;
@@ -277,7 +307,18 @@ ads--CDockWidgetTab {
     padding: 0 6px;
     min-height: 28px;
 }
+ads--CDockWidgetTab[focused="true"] {
+    background: transparent;
+    border: none;
+    border-right: 1px solid %6;
+    padding: 0 6px;
+    min-height: 28px;
+}
 ads--CDockWidgetTab[activeTab="true"] {
+    background: %1;
+    border-bottom: 2px solid %7;
+}
+ads--CDockWidgetTab[focused="true"][activeTab="true"] {
     background: %1;
     border-bottom: 2px solid %7;
 }
@@ -476,22 +517,47 @@ void Layout::tagDockAreaRegion(ads::CDockAreaWidget *area,
 {
     if (!area)
         return;
-    // Qt 侧没有 VSCode 的 partId，用对象名把"这条 area 属于哪个区域"交给 QSS：
+    // Qt 侧没有 VSCode 的 partId，用动态属性把"这条 area 属于哪个区域"交给 QSS：
     // 侧栏吃 sideBar.background、底部面板吃 panel.background、编辑器区吃
     // editor.background，四区不再共用同一个 dropdown.background（[W5]）。
+    //
+    // 用属性而不是 objectName：#id 选择器的结果会被 Qt 样式引擎缓存，事后改
+    // objectName 不 repolish 就不生效；动态属性变更会自动 repolish。
     using nextpilot::plotscope::workbench::ViewContainerLocation;
     QString name;
     switch (location)
     {
-        case ViewContainerLocation::Sidebar: name = QStringLiteral("psAreaSidebar"); break;
-        case ViewContainerLocation::AuxiliaryBar: name = QStringLiteral("psAreaAuxiliaryBar"); break;
-        case ViewContainerLocation::Panel: name = QStringLiteral("psAreaPanel"); break;
+        case ViewContainerLocation::Sidebar: name = QStringLiteral("sidebar"); break;
+        case ViewContainerLocation::AuxiliaryBar: name = QStringLiteral("auxiliaryBar"); break;
+        case ViewContainerLocation::Panel: name = QStringLiteral("panel"); break;
         default: return;
     }
     // area 会被 ADS 在 restoreState / 布局重建时整棵换成新对象，调用方每次拿到新
-    // area 都要重新打标；同名重复设置无副作用。
-    if (area->objectName() != name)
-        area->setObjectName(name);
+    // area 都要重新打标；同值重复设置无副作用。
+    if (area->property("psArea").toString() != name)
+        area->setProperty("psArea", name);
+}
+
+void Layout::tagDockRegion(ads::CDockWidget *dock, nextpilot::plotscope::workbench::ViewContainerLocation location)
+{
+    if (!dock)
+        return;
+    // 区域底色的落点。ADS 的 CDockAreaWidget 没有 paintEvent，QSS 的 background 对它
+    // 不生效（实测把整条 area 改洋红，屏幕纹丝不动）；真正画得出来的是视图本体
+    // （树/表/列表的空白与行底色）。所以把"这条页签属于哪个区域"打在 dock 上，
+    // QSS 用属性选择器把该区域的底色发给它里面的视图——颜色只有一个来源
+    // （所在 part 的 token），视图不另带画布底色。
+    using nextpilot::plotscope::workbench::ViewContainerLocation;
+    QString name;
+    switch (location)
+    {
+        case ViewContainerLocation::Sidebar: name = QStringLiteral("sidebar"); break;
+        case ViewContainerLocation::AuxiliaryBar: name = QStringLiteral("auxiliaryBar"); break;
+        case ViewContainerLocation::Panel: name = QStringLiteral("panel"); break;
+        default: return;
+    }
+    if (dock->property("psRegion").toString() != name)
+        dock->setProperty("psRegion", name);
 }
 
 void Layout::activateDock(ads::CDockWidget *dock)
@@ -772,6 +838,8 @@ void Layout::addDock(nextpilot::plotscope::workbench::ViewContainerLocation loca
         }
     }
     dock->setWidget(content);
+    // 先给页签打归属标记，QSS 才能按区域把底色发给它里面的视图。
+    tagDockRegion(dock, location);
     ActivitybarPart::applyDockFeatures(dock);
 
     // 底部面板不参与横向缩放：它只挂在编辑器区下方，宽度跟着中央区走，只约束高度。

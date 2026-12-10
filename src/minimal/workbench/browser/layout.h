@@ -149,6 +149,9 @@ private:
     // 各自持有背景色 token，Qt 侧用对象名把这条 area 对应回 region）。
     static void tagDockAreaRegion(ads::CDockAreaWidget *area,
                                   nextpilot::plotscope::workbench::ViewContainerLocation location);
+    // 给停靠页签打"所属区域"动态属性：QSS 按属把该区域的底色发给它里面的视图，
+    // 视图自己不另带画布底色（VSCode 是每个 part 持有背景色 token）。
+    static void tagDockRegion(ads::CDockWidget *dock, nextpilot::plotscope::workbench::ViewContainerLocation location);
     // 根横向分割器（Sidebar | 编辑器 | AuxiliaryBar）：打开/关闭底部面板时
     // 以它做尺寸护栏，避免 ADS 重算把左右栏宽度改掉。
     ads::CDockSplitter *rootHorizontalSplitter() const;
