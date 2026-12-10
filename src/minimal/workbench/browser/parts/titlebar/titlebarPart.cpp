@@ -88,7 +88,11 @@ SARibbonTabBar::tab:selected { color: %4; }
 SARibbonTabBar::tab:hover:!selected { color: %4; }
 SARibbonCategory { background: %1; }
 SARibbonCategory > QWidget { background: transparent; }
-SARibbonPanel { background: %1; border-right: 1px solid %2; }
+/* 分组线不要自己再画一遍：SARibbon 的 SARibbonSeparatorWidget 已经在分组左缘
+   画了 1px 竖线（其背景取 `color`），外面再加 border-right 就成了两条线。
+   这里只把那条 widget 的线色换成主题 token。 */
+SARibbonPanel { background: %1; border: none; }
+SARibbonPanel > SARibbonSeparatorWidget { color: %2; }
 SARibbonPanelLabel { color: %3; background: transparent; }
 SARibbonToolButton { color: %4; background: transparent; border: 1px solid transparent; }
 SARibbonToolButton:hover { background: %7; color: %4; }
