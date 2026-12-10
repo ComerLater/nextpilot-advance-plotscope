@@ -288,6 +288,24 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                     QStringLiteral("常用图表"), [kind](PlotEditorWidget *w) { w->setChartType(kind); });
     }
 
+    // 编辑器页签条右侧的 ＋（[W23b]）：壳只负责按钮，开新文档由贡献实现。这里无条件新开
+    // 一份空绘图（不看当前激活页——"新建"语义就是再要一个文档，与 VSCode 标签栏 ＋ 同）。
+    if (auto reg = commands.registerCommand(
+            QStringLiteral("workbench.action.newUntitledEditor"),
+            [untitledSequence](const instantiation::ServicesAccessor &services, const QVariantMap &) {
+                if (auto *editors = services.get(workbench::Extensions::EditorService))
+                {
+                    const int index = ++(*untitledSequence);
+                    workbench::IResourceEditorInput ref;
+                    ref.resource = QStringLiteral("untitled:/%1.psplot").arg(index);
+                    ref.mime = QStringLiteral("application/x-psplot");
+                    ref.label = QStringLiteral("新绘图 %1").arg(index);
+                    (void)editors->openEditor(QString::fromLatin1(kViewType), ref);
+                }
+                return QVariant(true);
+            }))
+        tokens.push_back(std::move(reg));
+
     return tokens;
 }
 

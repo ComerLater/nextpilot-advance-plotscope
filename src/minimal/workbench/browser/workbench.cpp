@@ -603,6 +603,10 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     m_parts.panel = std::make_unique<PanelPart>();
     m_parts.auxiliaryBar = std::make_unique<AuxiliaryBarPart>();
     m_parts.editor = std::make_unique<EditorPart>();
+    // 编辑器页签条右侧的 ＋（[W23b]）：壳只画按钮，开新文档的命令由贡献实现，
+    // 组合根把点击翻译成 workbench.action.newUntitledEditor。
+    m_parts.editor->setNewEditorHandler(
+        [this]() { (void)executeCommand(QStringLiteral("workbench.action.newUntitledEditor")); });
     m_parts.statusbar = std::make_unique<StatusbarPart>();
     m_parts.viewPane = std::make_unique<ViewPane>();
 

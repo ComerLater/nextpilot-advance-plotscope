@@ -13,6 +13,7 @@
 #include <QStringList>
 
 #include <memory>
+#include <functional>
 
 class QWidget;
 
@@ -47,6 +48,10 @@ public:
     // 装编辑器区（幂等）：内容未到时先摆空态占位，保证侧边 dock 排在它之后。
     void install();
     bool installed() const { return m_installed; }
+
+    // 编辑器页签条右侧的 ＋（[W23b]）：壳只负责按钮与接线，开新文档的命令由贡献实现，
+    // 组合根把 handler 设成"执行 workbench.action.newUntitledEditor"。
+    void setNewEditorHandler(std::function<void()> handler) { m_newEditorHandler = std::move(handler); }
 
     // 往组里放内容：groupIndex < 0 落激活组。组内首内容替换占位，之后并成页签。
     // 返回承载该内容的页签（未装时 nullptr）。
@@ -130,6 +135,8 @@ private:
     void bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *area);
     // 编辑器页签落回中央区（浮窗/拖拽回来）：原组 area 可能已被 ADS 销毁，这里按活树重新绑回。
     void adoptReturnedTab(ads::CDockWidget *dock);
+    // 在该组页签条右侧挂 ＋ 按钮（幂等）。
+    void installNewTabButton(ads::CDockAreaWidget *area);
     void watchTabClose(ads::CDockWidget *dock);
     // 首组被关空后补回"欢迎"占位页签，保证中央区永远不消失（对位 VSCode 的 Welcome 兜底）。
     void restoreWelcomePlaceholder(int groupId);
@@ -159,6 +166,8 @@ private:
     QList<EditorGroupView> m_groups;
     // dock 的 objectName（唯一 seq）→ 该页签对应的 EditorInput，供关闭时从 model 移除。
     QHash<QString, workbench::EditorInputPtr> m_inputByDockName;
+    // ＋ 按钮点击后的落点（组合根注入：执行 workbench.action.newUntitledEditor）。
+    std::function<void()> m_newEditorHandler;
 };
 
 } // namespace nextpilot::plotscope::workbench

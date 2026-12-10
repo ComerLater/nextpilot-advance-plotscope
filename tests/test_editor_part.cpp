@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QWidget>
 
 #include <cstdio>
@@ -211,6 +212,17 @@ TEST_CASE("test dock placement guards")
     check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetClosable), "editor tab closable");
     check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetFloatable), "editor tab floatable");
     check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetDeleteOnClose), "editor tab deleted on close");
+
+    // 页签条右侧的 ＋（[W23b]）：壳只画按钮，点击转给组合根注入的 handler。
+    ads::CDockAreaWidget *editorArea = part.activeGroupArea();
+    QToolButton *newTabButton =
+        editorArea ? editorArea->titleBar()->findChild<QToolButton *>(QStringLiteral("ps.editor.newTabButton"))
+                   : nullptr;
+    check(newTabButton != nullptr, "editor tab bar shows the new-editor button");
+    int newEditorRequests = 0;
+    part.setNewEditorHandler([&newEditorRequests]() { ++newEditorRequests; });
+    newTabButton->click();
+    check(newEditorRequests == 1, "new-editor button invokes the handler");
 
     // 浮出来再落回中央：编辑器页签允许浮成独立窗口，浮起/落回都不能把编辑组搞坏。
     editorTab->setFloating();

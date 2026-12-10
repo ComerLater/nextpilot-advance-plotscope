@@ -1,6 +1,7 @@
 #include "parts/editor/editorPart.h"
 
 // ADS（vendored）：用相对路径引入，避开与工作台目录同名文件的歧义。
+#include "../../../3rdparty/ads/src/DockAreaTitleBar.h"
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"
 #include "../../../3rdparty/ads/src/DockContainerWidget.h"
 #include "../../../3rdparty/ads/src/DockManager.h"
@@ -15,6 +16,7 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QWidget>
 
 namespace nextpilot::plotscope::workbench {
@@ -167,7 +169,7 @@ void EditorPart::bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *are
     group.area = area;
     if (!area)
         return;
-
+    installNewTabButton(area);
     // 组内切页签也要把该组置为激活组：focusedDockWidgetChanged 只在焦点换到别的
     // dock 时触发，同一组内点另一个页签不一定改变焦点，靠这个信号兜住。
     const int groupId = group.id;
@@ -180,6 +182,29 @@ void EditorPart::bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *are
                 return;
             }
         }
+    }));
+}
+
+void EditorPart::installNewTabButton(ads::CDockAreaWidget *area)
+{
+    // 对位 VSCode：编辑器组页签条右侧有一个 ＋（"新建编辑器"），点击开一个新的编辑器页签。
+    // 壳只负责按钮：点下去交给组合根注入的 handler（执行 workbench.action.newUntitledEditor），
+    // 到底开哪种文档由贡献决定，本部件不认文档类型。
+    ads::CDockAreaTitleBar *titleBar = area ? area->titleBar() : nullptr;
+    if (!titleBar || titleBar->findChild<QToolButton *>(QStringLiteral("ps.editor.newTabButton")))
+        return;
+    auto *button = new QToolButton(titleBar);
+    button->setObjectName(QStringLiteral("ps.editor.newTabButton"));
+    button->setAutoRaise(true);
+    button->setText(QStringLiteral("＋"));
+    button->setToolTip(QStringLiteral("新建编辑器"));
+    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    // 插在页签条右侧：ADS 把标题栏按钮从 index 0 往前插，页签条在末尾，
+    // 这里追加到末尾即落在页签条之后（与侧栏视图"tab | 按钮"的排布同侧）。
+    titleBar->insertWidget(-1, button);
+    m_connections.append(QObject::connect(button, &QToolButton::clicked, button, [this]() {
+        if (m_newEditorHandler)
+            m_newEditorHandler();
     }));
 }
 
