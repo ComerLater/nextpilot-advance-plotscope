@@ -1351,7 +1351,8 @@ nextpilot::plotscope::workbench::IExtensionContributions declaredViews()
     return doc;
 }
 
-QWidget *createDataSourceTree(workbench::IEditorService *editors, ::nextpilot::plotscope::data::IDatasetService *service,
+QWidget *createDataSourceTree(workbench::IEditorService *editors,
+                              ::nextpilot::plotscope::data::IDatasetService *service,
                               notification::INotificationService *notify, dialogs::IFileDialogService *fileDialogs,
                               QWidget *parent)
 {

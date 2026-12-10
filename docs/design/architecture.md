@@ -355,12 +355,12 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 于是状态分三层，各归其位：
 
-| 层               | 内容                                                                                                                  | 归属                                                | 判据                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| 层               | 内容                                                                                                                     | 归属                                                | 判据                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------- |
 | **进程级运行态** | `DatasetService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
-| 会话级           | （暂不建）多窗口/多工作区                                                                                             | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
-| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                              | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
-| GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                         | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
+| 会话级           | （暂不建）多窗口/多工作区                                                                                                | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
+| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                                 | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
+| GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                            | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
 
 装配顺序严格单向：
 
@@ -756,16 +756,16 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
   活对象不进全局树，跨模块读数据走 `IDatasetService` 契约 + `ServicesAccessor` 注入，
   模块之间不再通过全局树互相认识。
 
-| 层                     | 表                                                     | 容器本体                                    | 工作台保留的领域语义                                             |
-| ---------------------- | ------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
-| **进程级静态表**       | `ParserService`                                        | 函数内 static `QMap<QString,ParserEntry>`   | C ABI 解析器资产（进程一份）；插件句柄单独 `QMap` 同 id 存放     |
-|                        | `RecordingBackendRegistry` / `RecordingFormatRegistry` | 函数内 static `QList` + register/unregister | 录制后端/格式自注册，空 id 与无效条目拒收；**归 `ps_recording`** |
-| **工作台声明**         | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）  |
-|                        | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单       |
-|                        | `TransformRegistry`                                    | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                      |
-| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDatasetService` 独占持有   |
-|                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                      |
-|                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                  |
+| 层                     | 表                                                     | 容器本体                                    | 工作台保留的领域语义                                              |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------- | ----------------------------------------------------------------- |
+| **进程级静态表**       | `ParserService`                                        | 函数内 static `QMap<QString,ParserEntry>`   | C ABI 解析器资产（进程一份）；插件句柄单独 `QMap` 同 id 存放      |
+|                        | `RecordingBackendRegistry` / `RecordingFormatRegistry` | 函数内 static `QList` + register/unregister | 录制后端/格式自注册，空 id 与无效条目拒收；**归 `ps_recording`**  |
+| **工作台声明**         | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）   |
+|                        | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单        |
+|                        | `TransformRegistry`                                    | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                       |
+| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDatasetService` 独占持有 |
+|                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                       |
+|                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                   |
 
 > 已退役：`ToolboxHub`（七张包表）、`ModuleFactory`、`StaticRegistry<T>`、`TypedRegistry<T,Key>`、
 > `IndexedByKind` / `ContributionKind`、`RegistryNode` / `RegistryTree` / `registryTree()`，
@@ -1317,7 +1317,7 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 | ----------------------------------- | ------------------- | ------------------------------------------------ |
 | `data.load`                         | `core.dataLoad`     | `IngestOrchestrator` 按格式嗅探 + 扇出解析器落库 |
 | `data.load.pick`                    | `core.dataLoad`     | `QFileDialog` 选路径后转 `data.load`             |
-| `data.dataset.add/clear/list/count` | `core.data`         | `DatasetService` 进程级 `DatasetRegistry`           |
+| `data.dataset.add/clear/list/count` | `core.data`         | `DatasetService` 进程级 `DatasetRegistry`        |
 | `data.table.open`                   | `core.dataExplorer` | 按 `dataset:/<id>/<table>` 打开 customEditor     |
 
 铁律：**只实现底层有 API 支撑的能力，不造点了没反应的空按钮。**
