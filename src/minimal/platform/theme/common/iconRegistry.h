@@ -23,14 +23,13 @@
 #include <vector>
 
 #include "base/common/lifecycle.h"
+#include "base/common/themables.h"
 
 namespace nextpilot::plotscope::workbench {
 
-// 对位基准 vs/base/common/themables.ts:27 `ThemeIcon`（本仓只需 id 承载）。
-struct ThemeIcon
-{
-    QString id;
-};
+// 对位基准 vs/base/common/themables.ts `ThemeIcon`：数据模型已在 base/common 落下，
+// 本文件只复用，不再自定义同义结构（避免与基准分裂成两个"ThemeIcon"）。
+using base::ThemeIcon;
 
 // 对位基准 iconRegistry.ts:35 `IconContribution`。
 struct IconContribution

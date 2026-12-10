@@ -20,6 +20,7 @@
 #include <QMainWindow>
 #include <QFile>
 #include <QIcon>
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 #include <QJsonObject>
 #include <QStatusBar>
 #include <QSplitter>
@@ -45,15 +46,8 @@ ads::DockWidgetArea adsAreaFor(nextpilot::plotscope::workbench::ViewContainerLoc
 }
 
 // 图标名 -> QIcon（资源由外壳统一管理 :/icons/<name>.svg；缺失静默给空图标）。
-QIcon iconFor(const QString &name)
-{
-    if (name.isEmpty())
-        return QIcon();
-    const QString path = QStringLiteral(":/icons/%1.svg").arg(name);
-    if (!QFile::exists(path))
-        return QIcon();
-    return QIcon(path);
-}
+// 统一按 ThemeIcon 的 color token 着色，避免深色主题下复用浅色主题的硬编码灰（[W5]）。
+QIcon iconFor(const QString &name) { return WorkbenchThemeService::iconFor({name}); }
 
 // 找到某个 area 在指定分割器里的**直接子控件**（ADS 会把 area 再包一层 CDockSplitter）。
 QWidget *childOfSplitter(QWidget *widget, QSplitter *splitter)

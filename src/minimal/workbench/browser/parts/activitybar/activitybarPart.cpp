@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QIcon>
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 #include <QLayoutItem>
 #include <QMouseEvent>
 #include <QPainter>
@@ -27,12 +28,11 @@
 #include <QWidget>
 
 namespace {
+// 图标一律走 ThemeIcon + 主题 token（`WorkbenchThemeService::iconFor`），
+// SVG 里写死的浅色灰在深色主题下几乎不可见（[W5]）。
 QIcon activityIcon(const QString &name)
 {
-    if (name.isEmpty())
-        return QIcon();
-    const QString path = QStringLiteral(":/icons/%1.svg").arg(name);
-    return QFile::exists(path) ? QIcon(path) : QIcon();
+    return nextpilot::plotscope::workbench::WorkbenchThemeService::iconFor({name});
 }
 } // namespace
 

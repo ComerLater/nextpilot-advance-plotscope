@@ -1,5 +1,7 @@
 #include "workbench/browser/parts/compositeBar.h"
+#include "base/browser/ui/themeIcon/themeIconRenderer.h"
 
+#include <QApplication>
 #include <QBoxLayout>
 #include <QFile>
 #include <QFontMetrics>
@@ -8,12 +10,12 @@
 #include <QToolButton>
 
 namespace {
+// 图标按 ThemeIcon 走渲染件：本文件属 ps_base_browser（主题库反过来依赖它），
+// 不能引主题服务，颜色只能取应用级 palette（主题服务把 token 写进了 palette）。
 QIcon compositeIcon(const QString &name)
 {
-    if (name.isEmpty())
-        return QIcon();
-    const QString path = QStringLiteral(":/icons/%1.svg").arg(name);
-    return QFile::exists(path) ? QIcon(path) : QIcon();
+    return nextpilot::plotscope::base::renderThemeIcon(nextpilot::plotscope::base::ThemeIcon{name, std::nullopt},
+                                                       qApp->palette().color(QPalette::WindowText));
 }
 
 // 条目的按钮本体：图标 + 选中态 + 右上角徽标（VSCode `ActivityAction` 的呈现面）。
