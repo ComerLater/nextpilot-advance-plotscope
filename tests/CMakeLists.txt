@@ -234,6 +234,7 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_script_debug PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_script_debug TEST_PREFIX "script_debug.")
 
+
     # 历史搜索 + 工作副本备份：同一 Workbench 依赖闭包，合并进一个 doctest exe 按 case 注册。
     # IHistoryService 导航历史 + SearchService 真实文本搜索；IWorkingCopyBackupService 崩溃恢复。
     add_executable(ps_test_history_search
@@ -450,6 +451,17 @@ target_link_libraries(ps_test_marker_engine PRIVATE ps_test_main
     ps_contrib_scripting ps_headless_services ps_context ps_foundation Qt6::Core)
 set_target_properties(ps_test_marker_engine PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_marker_engine TEST_PREFIX "ps_marker_engine.")
+
+# 脚本规则命令面接线（plot.markers.set / script.transform.eval）：Luau 标记规则与
+# Lua 变换求值经命令总线端到端；全量模式闭包（依赖 MarkerEngine/LuaScriptLibrary）。
+add_executable(ps_test_script_rule_commands test_script_rule_commands.cpp)
+    target_include_directories(ps_test_script_rule_commands PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/dataload)
+    target_compile_definitions(ps_test_script_rule_commands PRIVATE PS_TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixture")
+target_link_libraries(ps_test_script_rule_commands PRIVATE ps_test_main
+    ps_contrib_scripting ps_contrib_dataload ps_parsers_builtin ps_headless_services ps_context ps_uischema ps_foundation ps_minimal Qt6::Core)
+set_target_properties(ps_test_script_rule_commands PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_script_rule_commands TEST_PREFIX "ps_script_rule_commands.")
 
 # M2.6 Python 子进程桥（headless）：eval/崩溃隔离/超时强杀/shm 基准/写回 v2。
 # 依赖宿主 python3 + numpy（找不到解释器时 status 明确报错，属环境问题非代码缺陷）。

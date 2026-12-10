@@ -1775,19 +1775,21 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("通道无样本: %1.%2").arg(table, column)}};
 
-    // dataset 级 transform 配方（非破坏视图）：命中 origin+table+column 时记录 descriptorId。
-    QString transformId;
+    // dataset 级 transform 配方（非破坏视图）：命中 origin+table+column 时经命令总线
+    // 请求 scripting 的 Lua 变换求值（script.transform.eval）。命令未注册（工作台最小
+    // 闭包）或求值失败时优雅降级：原样返回，transformApplied=false，配方只作标识回报。
+    QJsonObject transformReq;
     const int srcId = service->orchestrator().sourceOfDataset(dsId);
     if (const auto *src = srcId >= 0 ? service->orchestrator().sourceInfo(srcId) : nullptr)
     {
         auto &storage = workspaceStorage(accessor);
         const QVariantList list = loadTransforms(storage);
-        for (const QVariant &v : list)
+        for (const QVariant &entry : list)
         {
-            const auto spec = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(v.toMap()));
+            const auto spec = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(entry.toMap()));
             if (spec.origin == src->origin && spec.table == table && spec.column == column)
             {
-                transformId = spec.transform.value(QStringLiteral("descriptorId")).toString();
+                transformReq = spec.transform;
                 break;
             }
         }
@@ -1799,6 +1801,24 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
         ts.append(channel->time.at(i));
         vs.append(channel->value.at(i));
     }
+
+    bool transformApplied = false;
+    if (!transformReq.isEmpty())
+    {
+        const QVariantMap margs{{QStringLiteral("request"), transformReq.toVariantMap()},
+                                {QStringLiteral("t"), ts},
+                                {QStringLiteral("v"), vs}};
+        const QVariant r = executeCommandValue(QStringLiteral("script.transform.eval"), margs);
+        const QVariantMap rm = r.toMap();
+        const QVariantList out = rm.value(QStringLiteral("v")).toList();
+        if (!r.isNull() && rm.value(QStringLiteral("ok"), false).toBool() && out.size() == vs.size())
+        {
+            vs = out;
+            transformApplied = true;
+        }
+    }
+
+    const QString transformId = transformReq.value(QStringLiteral("descriptorId")).toString();
     QVariantMap out{{QStringLiteral("ok"), true},
                     {QStringLiteral("dataset"), dsId},
                     {QStringLiteral("table"), table},
@@ -1807,7 +1827,10 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
                     {QStringLiteral("t"), ts},
                     {QStringLiteral("v"), vs}};
     if (!transformId.isEmpty())
+    {
         out.insert(QStringLiteral("transform"), transformId);
+        out.insert(QStringLiteral("transformApplied"), transformApplied);
+    }
     return out;
 }
 
@@ -1819,7 +1842,9 @@ QVariant executeExport(const instantiation::ServicesAccessor &accessor, const QV
 
 // data.marker：老 Luau Marker 规则引擎在 scripting 包（dataset 不能跨包链接）。
 // 本命令把已登记的派生序列作为标记序列消费：code 参数指定派生名，产出 t/v 给画布标记层。
-// 真正的 Luau 规则执行仍由 scripting 的 MarkerEngine 承担（plot.markers.set 命令面）。
+// args 带 rule（Luau 规则源码）时走 Luau 引擎：打包派生序列转发 plot.markers.set
+// （scripting 经命令面提供 MarkerEngine，模块间零实现头依赖）；命令未注册或规则
+// 失败时走下方降级路径。
 QVariant executeMarker(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
@@ -1828,12 +1853,31 @@ QVariant executeMarker(const instantiation::ServicesAccessor &accessor, const QV
                            {QStringLiteral("error"), QStringLiteral("数据服务未初始化")}};
     const QString code = args.value(QStringLiteral("code")).toString();
     const QString name = args.value(QStringLiteral("name"), code).toString();
-    // 先尝试 scripting 侧的 Luau marker 命令（若该贡献已加载）。
-    if (!code.isEmpty())
+    const QString rule = args.value(QStringLiteral("rule")).toString();
+    if (!rule.isEmpty())
     {
-        const QVariant r = executeCommandValue(QStringLiteral("plot.markers.set"), args);
-        if (!r.isNull() && r.toMap().value(QStringLiteral("ok"), true).toBool())
-            return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("engine"), QStringLiteral("luau")}};
+        if (const auto *entry = service->derived().get(name))
+        {
+            const int n = qMin(entry->t.size(), entry->v.size());
+            QVariantList ts, vs;
+            for (int i = 0; i < n; ++i)
+            {
+                ts.append(entry->t.at(i));
+                vs.append(entry->v.at(i));
+            }
+            const QVariantMap margs{
+                {QStringLiteral("code"), rule},
+                {QStringLiteral("series"),
+                 QVariantMap{{name, QVariantMap{{QStringLiteral("t"), ts}, {QStringLiteral("v"), vs}}}}}};
+            const QVariant r = executeCommandValue(QStringLiteral("plot.markers.set"), margs);
+            const QVariantMap rm = r.toMap();
+            if (!r.isNull() && rm.value(QStringLiteral("ok"), false).toBool())
+                return QVariantMap{{QStringLiteral("ok"), true},
+                                   {QStringLiteral("engine"), QStringLiteral("luau")},
+                                   {QStringLiteral("name"), name},
+                                   {QStringLiteral("count"), rm.value(QStringLiteral("count"))},
+                                   {QStringLiteral("markers"), rm.value(QStringLiteral("markers"))}};
+        }
     }
     // 降级：从派生序列取标记值（dataset 内可实现，非 Luau 规则）。
     if (const auto *entry = service->derived().get(name))

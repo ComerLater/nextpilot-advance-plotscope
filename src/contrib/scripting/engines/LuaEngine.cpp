@@ -813,23 +813,29 @@ LuaTransform::LuaTransform(const QByteArray &source, const QJsonObject &params, 
     }
     openSandboxLibs(m_lua);
 
-    // 加载用户源码。约定 transform(x, ctx) 函数；未提供则把源码当表达式。
-    // 先尝试原样加载（源码里定义 transform 函数）。
+    // 加载用户源码。约定 transform(x, ctx) 函数；否则把源码当表达式。
+    // 先尝试原样加载（源码里定义 transform 函数或先做语句级准备）。
     int st = luaL_loadbuffer(m_lua, source.constData(), source.size(), name.toUtf8().constData());
     if (st == LUA_OK)
         st = lua_pcall(m_lua, 0, 0, 0);
-    if (st != LUA_OK)
-    {
-        const char *e = lua_tostring(m_lua, -1);
-        m_error = e ? QString::fromUtf8(e) : QStringLiteral("Lua 编译失败");
-        lua_pop(m_lua, 1);
-        return;
-    }
 
-    // 判断是否有全局 transform 函数。
-    lua_getglobal(m_lua, "transform");
-    const bool hasFn = lua_isfunction(m_lua, -1);
-    lua_pop(m_lua, 1);
+    bool hasFn = false;
+    QByteArray originalError;
+    if (st == LUA_OK)
+    {
+        // 判断是否有全局 transform 函数。
+        lua_getglobal(m_lua, "transform");
+        hasFn = lua_isfunction(m_lua, -1);
+        lua_pop(m_lua, 1);
+    }
+    else
+    {
+        // 原样加载失败：保留原始错误（裸表达式不是合法语句块是其中一种情形，
+        // 下方表达式包裹兜底；两路都失败时报告更贴近作者意图的原始错误）。
+        const char *e = lua_tostring(m_lua, -1);
+        originalError = e ? QByteArray(e) : QByteArray("Lua 编译失败");
+        lua_pop(m_lua, 1);
+    }
 
     if (!hasFn)
     {
@@ -840,9 +846,14 @@ LuaTransform::LuaTransform(const QByteArray &source, const QJsonObject &params, 
             st = lua_pcall(m_lua, 0, 0, 0);
         if (st != LUA_OK)
         {
-            const char *e = lua_tostring(m_lua, -1);
-            m_error = e ? QString::fromUtf8(e) : QStringLiteral("Lua 表达式编译失败");
-            lua_pop(m_lua, 1);
+            if (!originalError.isEmpty())
+                m_error = QString::fromUtf8(originalError);
+            else
+            {
+                const char *e = lua_tostring(m_lua, -1);
+                m_error = e ? QString::fromUtf8(e) : QStringLiteral("Lua 表达式编译失败");
+                lua_pop(m_lua, 1);
+            }
             return;
         }
     }
