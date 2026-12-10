@@ -59,7 +59,7 @@ appCtx.states().registerEntry(std::move(entry));
   "savedAt": "ISO8601",
   "sourceBinding": "bound", // bound | generic
   "sources": [/* 源条目原文 */],
-  "plots": {/* PlotDocumentSpec，含 datasetOrigin */},
+  "plots": {/* 绘图文档：version/name/pages（页面布局树，画布节点 kind:"canvas"） */},
 }
 ```
 

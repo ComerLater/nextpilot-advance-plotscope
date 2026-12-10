@@ -272,7 +272,7 @@ if(PS_WORKBENCH_ONLY)
     add_executable(ps_test_plot_editor test_plot_editor.cpp)
     target_include_directories(ps_test_plot_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/plotting)
     target_link_libraries(ps_test_plot_editor PRIVATE ps_test_main
-        ps_contrib_plot ps_contrib_dataload ps_plot fastplot ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
+        ps_contrib_plot ps_contrib_dataload fastplot ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
         ps_minimal Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_plot_editor PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_plot_editor TEST_PREFIX "plot_editor." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -18,7 +18,9 @@ class PlotEditorProvider;
 
 namespace nextpilot::plotscope::plot {
 
-// 绘图页作为普通 Workbench Contribution 接入：声明 customEditor 并注册 provider。
+// 绘图页作为普通 Workbench Contribution 接入：声明 customEditor 并注册 provider，
+// 外加本编辑器的语义色与游标状态栏。Ribbon 页/组与绘图命令的注册收敛在
+// commands/PlotCommands.cpp（命令层单一入口），本贡献只持有其撤销 token。
 // owner 与 contribution id 一致，重复 id 由注册表拒绝。
 class PlotEditorContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
                                      public nextpilot::plotscope::base::IDisposable
@@ -36,8 +38,6 @@ private:
     // 网格线走官方 charts.lines，不注册新 token。
     void registerColors();
     void unregisterColors();
-    void registerRibbon();
-    void unregisterRibbon();
     void registerStatusbar();
 
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
