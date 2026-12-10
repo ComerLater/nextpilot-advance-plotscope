@@ -531,7 +531,7 @@ TEST_CASE("dataset: 缓存与重载命令真执行（clearCache/cache.stats/relo
     const int oldId = service.orchestrator().sourceId();
     REQUIRE(service.orchestrator().sourceInfo(oldId) != nullptr);
     const QVariant reloaded = run(QStringLiteral("data.reload"), {{QStringLiteral("id"), oldId}});
-    CHECK(reloaded.toInt() > 0);                    // 返回新源 id
+    CHECK(reloaded.toInt() > 0);                                // 返回新源 id
     CHECK(service.orchestrator().sourceInfo(oldId) == nullptr); // 旧源已移除
     CHECK(service.orchestrator().sourceCount() == 1);           // 只剩重栽的新源
 

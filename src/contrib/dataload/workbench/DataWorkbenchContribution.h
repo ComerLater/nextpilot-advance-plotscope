@@ -24,7 +24,7 @@ class IStatusbarEntryAccessor;
 namespace nextpilot::plotscope::contrib::data {
 
 class DataWorkbenchContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
-                               public nextpilot::plotscope::base::IDisposable
+                                        public nextpilot::plotscope::base::IDisposable
 {
 public:
     using ServicesAccessor = nextpilot::plotscope::instantiation::ServicesAccessor;
