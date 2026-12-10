@@ -21,6 +21,9 @@ constexpr const char *kRibbonPage = "ribbon.page.plot";
 // 文件产物交给文件页（页/组容器由 app.skeleton 声明，这里只挂条目）。
 constexpr const char *kDataRibbonPage = "ribbon.page.data";
 constexpr const char *kFileRibbonPage = "ribbon.page.file";
+// 撤销是文档级通用动作，不属绘图页「页面」组：按用户裁定挂到开始页「常用」组。
+constexpr const char *kHomeRibbonPage = "ribbon.page.home";
+constexpr const char *kHomeGroupCommon = "ribbon.group.home.data";
 constexpr const char *kFileGroupExport = "ribbon.group.file.export";
 constexpr const char *kFileGroupScreenshot = "ribbon.group.file.screenshot";
 
@@ -40,6 +43,9 @@ struct PlotAction
     // 无绘图页时命令会自动新建一份单页空绘图；该动作本身就是为了那份新文档的页，
     // 再执行一次等于多造一页，故跳过（仅「新建页」使用）。
     bool createdDocumentSatisfies = false;
+    // 是否允许"没有活动绘图时自动新建一份"。文档级动作（撤销）不该凭空造出文档，
+    // 无对象时保持无操作。
+    bool autoCreate = true;
 };
 
 struct PlotChartType
@@ -123,8 +129,10 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          [](PlotEditorWidget *w) { w->newPage(); }, true},
         {"plot.page.close", "删除页", "ribbon.group.plot.figure", "page_close", 1, true, false, nullptr,
          [](PlotEditorWidget *w) { w->closeCurrentPage(); }},
-        {"plot.document.undo", "撤销", "ribbon.group.plot.figure", "undo", 2, false, false, nullptr,
-         [](PlotEditorWidget *w) { w->undoDocument(); }},
+        // 撤销：文档级动作，不排在「页面」组（用户裁定挪到开始页「常用」组）。
+        // 无活动绘图时不自动新建文档（撤销一个不存在的文档没有语义）。
+        {"plot.document.undo", "撤销", "ribbon.group.home.data", "undo", 3, false, false, nullptr,
+         [](PlotEditorWidget *w) { w->undoDocument(); }, false, false},
         // 布局组：多格入口只留「网格…」（对整张 figure 划分 m×n）。
         {"plot.layout.add", "添加", "ribbon.group.plot.layout", "axes_add", 0, false, false, nullptr,
          [](PlotEditorWidget *w) { w->addAxes(); }},
@@ -223,6 +231,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     auto pageOfGroup = [](const QString &group) -> QString {
         if (group.startsWith(QLatin1String("ribbon.group.file.")))
             return QString::fromLatin1(kFileRibbonPage);
+        if (group.startsWith(QLatin1String("ribbon.group.home.")))
+            return QString::fromLatin1(kHomeRibbonPage);
         if (group == QLatin1String("ribbon.group.plot.playback"))
             return QString::fromLatin1(kDataRibbonPage);
         return QString::fromLatin1(kRibbonPage);
@@ -230,7 +240,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
 
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
-                           std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false) {
+                           std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false,
+                           bool autoCreate = true) {
         // 命令元数据（供 Ribbon 取标题/图标 + 命令面板）。
         CommandPresentation meta;
         meta.id = id;
@@ -240,10 +251,13 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         meta.provider = owner;
         commands.addCommandPresentation(meta);
         // 命令 handler：执行时经 accessor 现取 provider → 当前激活页（不捕获构造期裸指针）。
+        // 不允许自动建文档的命令传 nullptr：active() 只会取当前激活页，不会凭空造文档。
         auto reg =
-            commands.registerCommand(id, [active, handler, autoCreated, createdDocumentSatisfies](
+            commands.registerCommand(id, [active, handler, autoCreated, createdDocumentSatisfies, autoCreate](
                                              const instantiation::ServicesAccessor &services, const QVariantMap &) {
-                if (PlotEditorWidget *w = active(services.get(workbench::Extensions::EditorService)))
+                workbench::IEditorService *editors =
+                    autoCreate ? services.get(workbench::Extensions::EditorService) : nullptr;
+                if (PlotEditorWidget *w = active(editors))
                 {
                     // 自动新建的那份空绘图本身已有一页，不必再追加。
                     if (!(createdDocumentSatisfies && *autoCreated))
@@ -264,7 +278,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     for (const PlotAction &a : kActions)
         registerOne(QString::fromLatin1(a.id), QString::fromUtf8(a.label), QString::fromLatin1(a.group),
                     QString::fromLatin1(a.icon), a.order, a.large, a.checkable,
-                    a.gallery ? QString::fromLatin1(a.gallery) : QString(), a.handler, a.createdDocumentSatisfies);
+                    a.gallery ? QString::fromLatin1(a.gallery) : QString(), a.handler, a.createdDocumentSatisfies,
+                    a.autoCreate);
     for (const PlotChartType &t : kChartTypes)
     {
         const QString kind = QString::fromLatin1(t.kind);
