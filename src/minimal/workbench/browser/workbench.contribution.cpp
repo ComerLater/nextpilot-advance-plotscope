@@ -208,7 +208,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 文件页 · 导出组：保存布局(0)。导出设置/导出数据由业务扩展贡献。
     // Ctrl+S 已归 workbench.action.files.save（保存当前编辑器）；布局保存只留 ribbon 入口。
     add(QStringLiteral("file.saveLayout"), QStringLiteral("保存布局"), QStringLiteral("ribbon.group.file.export"),
-        QStringLiteral("layout.save"), QStringLiteral("export"), QString(), 0, QStringLiteral("app.shell"));
+        QStringLiteral("layout.save"), QStringLiteral("layout_save"), QString(), 0, QStringLiteral("app.shell"));
     add(QStringLiteral("file.exportSettingsAction"), QStringLiteral("导出设置"),
         QStringLiteral("ribbon.group.file.export"), QStringLiteral("file.exportSettings"), QStringLiteral("export_cfg"),
         QString(), 1, QStringLiteral("app.shell"));

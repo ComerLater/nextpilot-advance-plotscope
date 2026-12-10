@@ -86,26 +86,26 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
 
     static const PlotAction kActions[] = {
         // 页面组
-        {"plot.page.new", "新建页", "ribbon.group.plot.figure", "plus", 0, true, false, nullptr,
+        {"plot.page.new", "新建页", "ribbon.group.plot.figure", "newpage", 0, true, false, nullptr,
          [](PlotEditorWidget *w) { w->newPage(); }},
-        {"plot.page.close", "删除页", "ribbon.group.plot.figure", "trash", 1, true, false, nullptr,
+        {"plot.page.close", "删除页", "ribbon.group.plot.figure", "page_close", 1, true, false, nullptr,
          [](PlotEditorWidget *w) { w->closeCurrentPage(); }},
         {"plot.document.undo", "撤销", "ribbon.group.plot.figure", "undo", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->undoDocument(); }},
         // 布局组
-        {"plot.layout.2x1", "2×1", "ribbon.group.plot.layout", "grid", 0, true, false, nullptr,
+        {"plot.layout.2x1", "2×1", "ribbon.group.plot.layout", "grid_2x1", 0, true, false, nullptr,
          [](PlotEditorWidget *w) { w->setGridLayout(2, 1); }},
-        {"plot.layout.3x2", "3×2", "ribbon.group.plot.layout", "grid", 1, true, false, nullptr,
+        {"plot.layout.3x2", "3×2", "ribbon.group.plot.layout", "grid_3x2", 1, true, false, nullptr,
          [](PlotEditorWidget *w) { w->setGridLayout(3, 2); }},
-        {"plot.layout.add", "添加", "ribbon.group.plot.layout", "plus", 2, false, false, nullptr,
+        {"plot.layout.add", "添加", "ribbon.group.plot.layout", "axes_add", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->addAxes(); }},
-        {"plot.layout.remove", "删除", "ribbon.group.plot.layout", "trash", 3, false, false, nullptr,
+        {"plot.layout.remove", "删除", "ribbon.group.plot.layout", "axes_remove", 3, false, false, nullptr,
          [](PlotEditorWidget *w) { w->removeAxes(); }},
         {"plot.layout.splitH", "左右", "ribbon.group.plot.layout", "split_h", 4, false, false, nullptr,
          [](PlotEditorWidget *w) { w->splitHorizontal(); }},
         {"plot.layout.splitV", "上下", "ribbon.group.plot.layout", "split_v", 5, false, false, nullptr,
          [](PlotEditorWidget *w) { w->splitVertical(); }},
-        {"plot.layout.pickGrid", "网格…", "ribbon.group.plot.layout", "grid", 6, false, false, nullptr,
+        {"plot.layout.pickGrid", "网格…", "ribbon.group.plot.layout", "grid_pick", 6, false, false, nullptr,
          [](PlotEditorWidget *w) { w->pickGridLayout(); }},
         // 显示组
         {"plot.display.grid", "网格", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
@@ -127,26 +127,26 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          [](PlotEditorWidget *w) { w->setTool(QStringLiteral("zoomIn")); }},
         {"plot.tool.zoomOutMode", "缩小", "ribbon.group.plot.tool", "zoom_out", 4, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setTool(QStringLiteral("zoomOut")); }},
-        {"plot.tool.stepIn", "放大+", "ribbon.group.plot.tool", "zoom_in", 5, false, false, nullptr,
+        {"plot.tool.stepIn", "放大+", "ribbon.group.plot.tool", "zoom_step_in", 5, false, false, nullptr,
          [](PlotEditorWidget *w) { w->zoomIn(); }},
-        {"plot.tool.stepOut", "缩小-", "ribbon.group.plot.tool", "zoom_out", 6, false, false, nullptr,
+        {"plot.tool.stepOut", "缩小-", "ribbon.group.plot.tool", "zoom_step_out", 6, false, false, nullptr,
          [](PlotEditorWidget *w) { w->zoomOut(); }},
         {"plot.tool.reset", "恢复", "ribbon.group.plot.tool", "fit", 7, false, false, nullptr,
          [](PlotEditorWidget *w) { w->resetView(); }},
-        {"plot.view.undo", "撤销视图", "ribbon.group.plot.tool", "undo", 8, false, false, nullptr,
+        {"plot.view.undo", "撤销视图", "ribbon.group.plot.tool", "undo_view", 8, false, false, nullptr,
          [](PlotEditorWidget *w) { w->undoViewState(); }},
         // 播放组（会话级时间游标，迁入的老 GUI 能力）
         {"plot.play.toggle", "播放/暂停", "ribbon.group.plot.playback", "play", 0, false, false, nullptr,
          [](PlotEditorWidget *w) { w->togglePlay(); }},
         {"plot.play.replay", "回到起点", "ribbon.group.plot.playback", "replay", 1, false, false, nullptr,
          [](PlotEditorWidget *w) { w->setCurrentTime(0.0); }},
-        {"plot.play.step", "单步", "ribbon.group.plot.playback", "step", 2, false, false, nullptr,
+        {"plot.play.step", "单步", "ribbon.group.plot.playback", "step_fwd", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->stepForward(); }},
         {"plot.play.loop", "循环", "ribbon.group.plot.playback", "loop", 3, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setLooping(!w->isLooping()); }},
         // 导出组（文件页）：截图进「截图」组（与工作台整窗截图同名，故标「绘图截图」区分），
         // PNG/CSV 进「导出」组，排在骨架条目之后。
-        {"plot.screenshot", "绘图截图", "ribbon.group.file.screenshot", "screenshot", 1, false, false, nullptr,
+        {"plot.screenshot", "绘图截图", "ribbon.group.file.screenshot", "screenshot_plot", 1, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
                  return;

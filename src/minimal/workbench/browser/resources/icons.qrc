@@ -47,6 +47,27 @@
     <file alias="marker.svg">icons/marker.svg</file>
     <file alias="ruler.svg">icons/ruler.svg</file>
     <file alias="grid_lines.svg">icons/grid_lines.svg</file>
+    <!-- 用户报缺图标 / 语义重复后的补齐：调试步进、数据集、网格模板、坐标轴、撤销、缩放步进、截图与保存布局 -->
+    <file alias="debug_stepover.svg">icons/debug_stepover.svg</file>
+    <file alias="debug_stepinto.svg">icons/debug_stepinto.svg</file>
+    <file alias="debug_stepout.svg">icons/debug_stepout.svg</file>
+    <file alias="debug_stop.svg">icons/debug_stop.svg</file>
+    <file alias="debug_breakpoint.svg">icons/debug_breakpoint.svg</file>
+    <file alias="dataset_add.svg">icons/dataset_add.svg</file>
+    <file alias="dataset_list.svg">icons/dataset_list.svg</file>
+    <file alias="grid_2x1.svg">icons/grid_2x1.svg</file>
+    <file alias="grid_3x2.svg">icons/grid_3x2.svg</file>
+    <file alias="grid_pick.svg">icons/grid_pick.svg</file>
+    <file alias="page_close.svg">icons/page_close.svg</file>
+    <file alias="axes_add.svg">icons/axes_add.svg</file>
+    <file alias="axes_remove.svg">icons/axes_remove.svg</file>
+    <file alias="undo.svg">icons/undo.svg</file>
+    <file alias="undo_view.svg">icons/undo_view.svg</file>
+    <file alias="zoom_step_in.svg">icons/zoom_step_in.svg</file>
+    <file alias="zoom_step_out.svg">icons/zoom_step_out.svg</file>
+    <file alias="screenshot_plot.svg">icons/screenshot_plot.svg</file>
+    <file alias="layout_save.svg">icons/layout_save.svg</file>
+    <file alias="folder_open.svg">icons/folder_open.svg</file>
     <!-- 面板页签图标：同一停靠区并列多个面板时区分身份 -->
     <file alias="script.svg">icons/script.svg</file>
     <file alias="terminal.svg">icons/terminal.svg</file>

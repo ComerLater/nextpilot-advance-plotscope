@@ -168,8 +168,8 @@ void DataWorkbenchContribution::registerRibbon()
         bool large;
     };
     static const Action kActions[] = {
-        {kDatasetAdd, "新建数据集", "add", 0, true},
-        {kDatasetList, "数据集列表", "list", 1, false},
+        {kDatasetAdd, "新建数据集", "dataset_add", 0, true},
+        {kDatasetList, "数据集列表", "dataset_list", 1, false},
         {kDatasetClear, "清空数据集", "trash", 2, false},
     };
     for (const Action &a : kActions)
