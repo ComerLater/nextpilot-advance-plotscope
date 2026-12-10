@@ -13,6 +13,8 @@
 #include "Dataset.h"
 #include "Source.h"
 #include "platform/commands/common/commands.h"
+#include "platform/dialogs/common/dialogs.h"
+#include "platform/notification/common/notification.h"
 #include "workbench/services/editor/common/editorService.h"
 
 #include <Qt>
@@ -24,6 +26,18 @@
 #include <QVariantMap>
 
 namespace nextpilot::plotscope::contrib::data {
+// 从 accessor 解析通知/文件对话框服务（命令层与视图装配两层共用；inline 避免多 TU 定义冲突）。
+// 未注册（headless/测试容器）时返回 nullptr，调用处跳过提示/文件选择——headless 安全默认。
+inline notification::INotificationService *notifierFrom(const instantiation::ServicesAccessor &accessor)
+{
+    return accessor.get(workbench::Extensions::NotificationService);
+}
+
+inline dialogs::IFileDialogService *fileDialogsFrom(const instantiation::ServicesAccessor &accessor)
+{
+    return accessor.get(workbench::Extensions::FileDialogService);
+}
+
 namespace explorer {
 
 // ---- 命令 id 契约（单一真相源）----

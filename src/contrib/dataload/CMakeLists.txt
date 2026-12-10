@@ -16,6 +16,7 @@ add_library(ps_contrib_dataload OBJECT
     DatasetTextModelProvider.h DatasetTextModelProvider.cpp
     DataLoadContribution.cpp DataLoadContribution.h
     DataExplorerContribution.cpp DataExplorerContribution.h
+    commands/DatasetCommands.cpp commands/DatasetCommands.h
     DataExplorerShared.h
     DataExplorerTree.cpp DataExplorerTree.h
     XlsxWriter.cpp XlsxWriter.h
