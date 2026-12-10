@@ -837,6 +837,8 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             const QVariant result = m_commands->executeById(actionId, args, &error);
             if (!result.isValid())
                 m_parts.statusbar->showMessage(QStringLiteral("动作失败: %1").arg(error));
+            // 命令可能改了文档/视图状态，按钮态当场重算（对位基准菜单项 checked/enabled 求值）。
+            updateCommandContext();
             return;
         }
         // 2) 模块呈现层的对话框启动器（按 id 触发；未注册即未命中）。
@@ -870,6 +872,13 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
     // 4) ribbon 重建：把工具箱的 UI 贡献 + 模块的本地入口一起渲染出来
     m_parts.ribbon->refresh();
+
+    // 4b) 聚焦变化即重算按钮态：画布拖框缩放/平移只改视图状态、不跑命令，
+    //     勾选态与可用态（如"撤销视图"）必须跟着焦点变化刷新，否则按钮停在旧值上像死键。
+    QObject::connect(qApp, &QApplication::focusChanged, this, [this]() {
+        if (m_parts.ribbon)
+            m_parts.ribbon->updateMenus();
+    });
 
     // 5) 命令层：统一命令、命令面板与键位（依赖 ribbon 动作已建好）
     buildCommandLayer();
@@ -1613,6 +1622,8 @@ void Workbench::updateCommandContext()
     updateEditorMultiTabContext();
     // 上下文变了，Ribbon 上下文页签要跟着收起/展开（只在可见集合变化时重建）。
     m_parts.ribbon->refreshWhenVisible();
+    // 上下文变了，按钮的勾选态/可用态也要按新状态重算（页签重建不一定发生）。
+    m_parts.ribbon->updateMenus();
     // statuses.when 也按同一上下文快照重算；视图读取面每次 openView 时再求值。
     m_parts.statusbar->refreshVisibility();
 }
@@ -1662,7 +1673,7 @@ QList<CommandPalette::Item> Workbench::buildCommandItems()
             if (!expr.evaluate(commands::contextKeyService()))
                 item.reason = QStringLiteral("条件不满足：%1").arg(when);
         }
-        if (item.reason.isEmpty() && command->disabledReason)
+        if (item.reason.isEmpty() && command->enabledState && !command->enabledState() && command->disabledReason)
             item.reason = command->disabledReason();
 
         item.action = [this, id]() { (void)executeCommand(id); };
@@ -1967,14 +1978,19 @@ bool Workbench::executeCommand(const QString &id, QString *error)
         if (meta && !meta->when.isEmpty() &&
             !commands::contextKeyService().whenExpr(meta->when).evaluate(commands::contextKeyService()))
             reason = QStringLiteral("命令当前不可用: %1").arg(meta->when);
-        if (reason.isEmpty() && meta && meta->disabledReason)
-            reason = meta->disabledReason();
+        // 能否执行看 enablement（enabledState），disabledReason 只用来解释原因：
+        // 对位基准 command.enablement 决定 canExecute，reason 只是文案。
+        if (reason.isEmpty() && meta && meta->enabledState && !meta->enabledState())
+            reason = meta->disabledReason ? meta->disabledReason() : QStringLiteral("命令当前不可用");
     }
     const bool ok = reason.isEmpty() && m_commands->execute(id, &reason);
     if (!ok && error)
         *error = reason;
     if (!ok && !reason.isEmpty())
         m_parts.statusbar->showMessage(reason);
+    // 执行后按真实状态重算按钮态（勾选态/可用态）。画布交互（缩放平移）也会改视图状态，
+    // 因此焦点变化时同样重算，见 initWorkbench 里的 focusChanged 订阅。
+    updateCommandContext();
     return ok;
 }
 

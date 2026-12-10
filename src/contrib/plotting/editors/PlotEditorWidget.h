@@ -144,6 +144,8 @@ public:
     QObject *playbackEngine() const;
     // 视图撤销：视图范围状态的前进/回退（迁入的 ViewState 能力）。
     void recordViewState();
+    // 指定坐标系进历史：交互缩放/平移可能发生在非活动坐标系上，按实际被改的那一格记。
+    void recordViewState(fastplot::Axes *axes);
     bool undoViewState();
     bool canUndoView() const;
     // 工作区撤销：文档快照栈（页面增删/布局/图型切换的整步回退，纯契约内实现）。

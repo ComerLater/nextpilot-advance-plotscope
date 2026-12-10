@@ -568,6 +568,14 @@ void BrowserTitlebarPart::rebuild()
     syncEnabledActions();
 }
 
+void BrowserTitlebarPart::updateMenus()
+{
+    // 命令执行会直接改文档/视图状态，勾选态与可用态必须当场重算，否则按钮停在旧值上：
+    // 典型症状是"点了没反应"（工具按钮两态同时亮、撤销视图该灰不灰）。
+    syncCheckedActions();
+    syncEnabledActions();
+}
+
 void BrowserTitlebarPart::syncEnabledActions()
 {
     for (auto it = m_enabledStateById.constBegin(); it != m_enabledStateById.constEnd(); ++it)

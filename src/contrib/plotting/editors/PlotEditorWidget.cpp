@@ -362,10 +362,11 @@ bool PlotEditorWidget::isLooping() const { return m_playback->isLooping(); }
 QObject *PlotEditorWidget::playbackEngine() const { return m_playback; }
 
 // ---- 视图撤销（迁入的 ViewState 能力，按页维护视口范围历史）----
-void PlotEditorWidget::recordViewState()
+void PlotEditorWidget::recordViewState() { recordViewState(currentAxes()); }
+
+void PlotEditorWidget::recordViewState(fastplot::Axes *axes)
 {
     const int cur = currentPlotPage();
-    fastplot::Axes *axes = currentAxes();
     if (cur < 0 || cur >= m_viewStates.size() || !axes)
         return;
     ViewState::Range r{axes->viewport().xLower(), axes->viewport().xUpper(), axes->viewport().yLower(),
@@ -453,6 +454,10 @@ void PlotEditorWidget::attachInteractions(fastplot::Axes *axes)
             axes->setCursorReadout(0.0, false, false, QString(), {});
         axes->update();
     });
+    // 交互式缩放/平移也必须进视图历史：这两个信号在范围已改之后发出，
+    // ViewState::record 压的是"变化前"的基线，撤销视图因此能回到拖框前的范围。
+    QObject::connect(zoomer, &fastplot::Zoomer::zoomed, this, [this, axes]() { recordViewState(axes); });
+    QObject::connect(panner, &fastplot::Panner::panned, this, [this, axes]() { recordViewState(axes); });
     m_interactions.append(InteractionSet{zoomer, panner, picker});
 }
 
@@ -668,7 +673,6 @@ void PlotEditorWidget::autoScale()
 // ---- 交互组：视口导航用 setXRange/setYRange 实现 zoom/pan ----
 void PlotEditorWidget::zoomIn()
 {
-    recordViewState(); // 视口变更前留一步，撤销视图才有历史可回
     if (fastplot::Axes *axes = currentAxes())
     {
         const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
@@ -678,12 +682,12 @@ void PlotEditorWidget::zoomIn()
         axes->setXRange(xc - xr, xc + xr);
         axes->setYRange(yc - yr, yc + yr);
         axes->replot();
+        recordViewState(axes); // 范围改完再记：ViewState 压的是"改之前"的基线
     }
 }
 
 void PlotEditorWidget::zoomOut()
 {
-    recordViewState(); // 同上，缩放与恢复都进历史
     if (fastplot::Axes *axes = currentAxes())
     {
         const double xc = (axes->viewport().xLower() + axes->viewport().xUpper()) / 2.0;
@@ -693,13 +697,15 @@ void PlotEditorWidget::zoomOut()
         axes->setXRange(xc - xr, xc + xr);
         axes->setYRange(yc - yr, yc + yr);
         axes->replot();
+        recordViewState(axes);
     }
 }
 
 void PlotEditorWidget::resetView()
 {
-    recordViewState();
+    fastplot::Axes *axes = currentAxes();
     autoScale();
+    recordViewState(axes); // 恢复也是一次视图变化，撤销视图可回退到恢复前的范围
 }
 
 // ---- 三态工具：pan 走 Panner 左键拖动；zoomIn/zoomOut 交给 Zoomer 左键框选 ----

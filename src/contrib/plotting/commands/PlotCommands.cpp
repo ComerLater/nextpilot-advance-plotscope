@@ -8,6 +8,7 @@
 #include "platform/dialogs/common/dialogs.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/common/editorService.h"
+#include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QSet>
 #include <memory>
@@ -124,6 +125,46 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     // 导出类命令的文件选择走 IFileDialogService 契约（与 dataload 同一铁律），
     // 原生对话框渲染由组合根注入；headless/测试容器未注册时返回 nullptr。
     auto *dialogs = accessor.get(workbench::Extensions::FileDialogService);
+    // 瞬时提示走 IStatusbarService.flash：需要"选中工具后再去图上操作"的命令，
+    // 点击本身没有画面变化，必须给一句提示，否则按钮看起来没作用（对位基准状态栏提示）。
+    auto *statusbar = accessor.get(workbench::Extensions::StatusbarService);
+
+    // 前置不满足时的提示：按钮保持可点，点了给出原因（不静默无反应）。
+    auto guardReasonOf = [](const QString &id, PlotEditorWidget *w) -> QString {
+        if (id == QLatin1String("plot.view.undo") && !w->canUndoView())
+            return QStringLiteral("没有可撤销的视图操作");
+        if (id == QLatin1String("plot.document.undo") && !w->canUndoDocument())
+            return QStringLiteral("没有可撤销的文档操作");
+        if (id == QLatin1String("plot.layout.remove") && w->axesCount() <= 1)
+            return QStringLiteral("当前页只有一个绘图区");
+        if (id == QLatin1String("plot.page.close") && w->plotPageCount() <= 1)
+            return QStringLiteral("当前页是唯一一页，不能删除");
+        if (id == QLatin1String("plot.bookmark.add") && w->currentSampleCount() <= 0)
+            return QStringLiteral("当前页还没有可标记的数据");
+        return {};
+    };
+
+    // 执行后的瞬时提示：说明"下一步在图上怎么操作"，让每次点击都有可感知反馈。
+    auto hintOf = [](const QString &id, PlotEditorWidget *w) -> QString {
+        if (id == QLatin1String("plot.tool.zoomInMode"))
+            return QStringLiteral("放大工具：在图上拖框放大");
+        if (id == QLatin1String("plot.tool.zoomOutMode"))
+            return QStringLiteral("缩小工具：在图上拖框缩小");
+        if (id == QLatin1String("plot.tool.pan"))
+            return QStringLiteral("移动工具：在图上按住左键拖动平移");
+        if (id == QLatin1String("plot.ab.toggle"))
+            return w->abEnabled() ? QStringLiteral("A/B 测量：在图上依次点 A、B 两点")
+                                  : QStringLiteral("A/B 测量已关闭");
+        if (id == QLatin1String("plot.bookmark.add"))
+            return QStringLiteral("已在当前游标位置添加标记");
+        if (id == QLatin1String("plot.tool.reset"))
+            return QStringLiteral("视图已恢复到初始范围");
+        if (id == QLatin1String("plot.display.autoscale"))
+            return QStringLiteral("已按数据范围重绘");
+        if (id == QLatin1String("plot.view.undo"))
+            return QStringLiteral("已撤销一步视图操作");
+        return {};
+    };
 
     static const PlotAction kActions[] = {
         // 页面组
@@ -276,45 +317,9 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         };
     };
 
-    // 可执行态的真实来源：前置状态不满足时按钮置灰，禁用原因写进 tooltip。
-    // 与 checkedStateOf 同口径——命令层只回答"现在能不能做"，壳负责置 enabled。
-    auto enabledStateOf = [provider](const QString &id) -> std::function<bool()> {
-        static const QSet<QString> kStateful = {
-            QStringLiteral("plot.view.undo"),
-            QStringLiteral("plot.document.undo"),
-            QStringLiteral("plot.layout.remove"),
-            QStringLiteral("plot.page.close"),
-        };
-        if (!provider || !kStateful.contains(id))
-            return {};
-        return [provider, id]() -> bool {
-            PlotEditorWidget *w = provider->activeEditor();
-            if (!w)
-                return false;
-            if (id == QLatin1String("plot.view.undo"))
-                return w->canUndoView();
-            if (id == QLatin1String("plot.document.undo"))
-                return w->canUndoDocument();
-            if (id == QLatin1String("plot.layout.remove"))
-                return w->axesCount() > 1;
-            if (id == QLatin1String("plot.page.close"))
-                return w->plotPageCount() > 1; // 至少保留一页，单页时没有可删的
-            return true;
-        };
-    };
-
-    auto disabledReasonOf = [](const QString &id) -> std::function<QString()> {
-        if (id == QLatin1String("plot.view.undo"))
-            return [] { return QStringLiteral("没有可撤销的视图操作"); };
-        if (id == QLatin1String("plot.document.undo"))
-            return [] { return QStringLiteral("没有可撤销的文档操作"); };
-        if (id == QLatin1String("plot.layout.remove"))
-            return [] { return QStringLiteral("当前页只有一个绘图区"); };
-        if (id == QLatin1String("plot.page.close"))
-            return [] { return QStringLiteral("当前页是唯一一页，不能删除"); };
-        return {};
-    };
-
+    // 前置不满足时按钮保持可点、点击给原因（VSCode 的 when/禁用态在 SARibbon 上只换
+    // tooltip、按钮外观不变，用户看到的是"点了没反应"；这里改为可点 + 说明原因，
+    // 与"每个按钮点下去都有可感知反馈"同一条口径）。
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
                            std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false,
@@ -328,21 +333,33 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         meta.provider = owner;
         meta.checkable = checkable;
         meta.checkedState = checkedStateOf(id);
-        meta.enabledState = enabledStateOf(id);
-        meta.disabledReason = disabledReasonOf(id);
         commands.addCommandPresentation(meta);
         // 命令 handler：执行时经 accessor 现取 provider → 当前激活页（不捕获构造期裸指针）。
         // 不允许自动建文档的命令传 nullptr：active() 只会取当前激活页，不会凭空造文档。
-        auto reg =
-            commands.registerCommand(id, [active, handler, autoCreated, createdDocumentSatisfies, autoCreate](
-                                             const instantiation::ServicesAccessor &services, const QVariantMap &) {
+        auto reg = commands.registerCommand(
+            id, [active, handler, autoCreated, createdDocumentSatisfies, autoCreate, id, guardReasonOf, hintOf,
+                 statusbar](const instantiation::ServicesAccessor &services, const QVariantMap &) {
                 workbench::IEditorService *editors =
                     autoCreate ? services.get(workbench::Extensions::EditorService) : nullptr;
                 if (PlotEditorWidget *w = active(editors))
                 {
                     // 自动新建的那份空绘图本身已有一页，不必再追加。
                     if (!(createdDocumentSatisfies && *autoCreated))
+                    {
+                        // 前置不满足：不静默吞掉点击，闪示原因。
+                        if (const QString reason = guardReasonOf(id, w); !reason.isEmpty())
+                        {
+                            if (statusbar)
+                                statusbar->flash(reason);
+                            return QVariant(true);
+                        }
                         handler(w);
+                        if (statusbar)
+                        {
+                            if (const QString hint = hintOf(id, w); !hint.isEmpty())
+                                statusbar->flash(hint);
+                        }
+                    }
                 }
                 return QVariant(true);
             });
@@ -354,6 +371,12 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                                                                    label, icon, id, checkable, large, gallery));
         if (item)
             tokens.push_back(std::move(item));
+        // 命令面板贡献（对位基准 registerAction2 的 f1=true → appendMenuItem(MenuId.CommandPalette)）：
+        // 命令面板的候选只从该贡献点取，不贡献则 Ctrl+Shift+P 搜不到任何绘图命令。
+        if (auto paletteItem = menus.appendMenuItem(
+                workbench::MenuId::commandPalette(),
+                workbench::RibbonMenuItem(id, QString(), QString(), QVariant(), 0, owner, label, icon, id)))
+            tokens.push_back(std::move(paletteItem));
     };
 
     for (const PlotAction &a : kActions)

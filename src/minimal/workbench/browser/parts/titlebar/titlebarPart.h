@@ -114,6 +114,9 @@ public:
     // 把按钮 enabled 按命令声明的前置状态重新对齐；禁用时 tooltip 带 disabledReason。
     // 与 syncCheckedActions 同一批时机调用。
     void syncEnabledActions();
+    // 一次把勾选态与可用态都按真实状态重新求值（分派后、聚焦变化后调用）。
+    // 对位基准菜单项在上下文变化时重算 checked/enabled：壳只回写，不缓存状态。
+    void updateMenus();
 
 protected:
     QWidget *createContent(QWidget *parent) override;

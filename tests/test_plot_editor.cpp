@@ -19,6 +19,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QLabel>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -404,6 +405,28 @@ TEST_CASE("test plot editor")
         const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
         CHECK(groups.size() >= 8); // 页面/布局/显示/交互/播放/导出/图表类型/曲线与轴
 
+        // 命令面板可达性（对位基准 registerAction2 的 f1=true）：命令面板候选只从
+        // MenuId::commandPalette() 取，绘图命令若只挂 menubar 就会在 Ctrl+Shift+P 里消失。
+        QSet<QString> paletteIds;
+        for (const RibbonMenuItem &item : menus.getMenuItems(MenuId::commandPalette()))
+            paletteIds.insert(item.command);
+        QStringList plotOwnedIds;
+        for (const QString &menuId :
+             {plotMenu, MenuId::menubar(QStringLiteral("ribbon.page.file")),
+              MenuId::menubar(QStringLiteral("ribbon.page.home")), MenuId::menubar(QStringLiteral("ribbon.page.data"))})
+        {
+            for (const RibbonMenuItem &item : menus.getMenuItems(menuId))
+            {
+                if (item.owner != QString::fromLatin1(kOwner))
+                    continue;
+                if (!plotOwnedIds.contains(item.command))
+                    plotOwnedIds.append(item.command);
+            }
+        }
+        CHECK(plotOwnedIds.size() >= 20); // 绘图页/文件页/开始页/数据页上的全部绘图命令
+        for (const QString &id : plotOwnedIds)
+            CHECK(paletteIds.contains(id));
+
         const IResourceEditorInput plotRef = refFor(QStringLiteral("/tmp/frame.psplot"));
         QWidget *opened = workbench.editorService()->openEditor(QString::fromLatin1(kViewType), plotRef);
         CHECK(opened != nullptr);
@@ -458,8 +481,17 @@ TEST_CASE("test plot editor")
         execPlot(QStringLiteral("plot.display.autoscale"));
         execPlot(QStringLiteral("plot.tool.zoomOutMode"));
         CHECK(plotWidget->tool() == QStringLiteral("zoomOut"));
-        execPlot(QStringLiteral("plot.tool.reset"));
+
+        // 视图历史：放大/恢复都要留下"改之前"的范围，撤销视图才有东西可退。
+        // 以前是在改范围**之前**记一步（基线等于当前 → 不入栈），撤销视图永远空转。
+        CHECK(!plotWidget->canUndoView());
+        execPlot(QStringLiteral("plot.tool.zoomInMode"));
+        plotWidget->zoomIn();
+        CHECK(plotWidget->canUndoView());
         execPlot(QStringLiteral("plot.view.undo"));
+        CHECK(!plotWidget->canUndoView());
+        execPlot(QStringLiteral("plot.tool.reset"));
+        CHECK(!plotWidget->canUndoView());
         const int pagesBeforeClose = plotWidget->plotPageCount();
         execPlot(QStringLiteral("plot.page.close")); // 只有一页时应被门禁挡下，页数不变
         CHECK(plotWidget->plotPageCount() == pagesBeforeClose);
