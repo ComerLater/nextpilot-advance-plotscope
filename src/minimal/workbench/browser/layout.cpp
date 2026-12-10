@@ -203,6 +203,17 @@ QWidget *Layout::dockHost(QMainWindow *window, EditorPart *editor)
     return m_dock;
 }
 
+static bool areaHasRegionView(const ads::CDockAreaWidget *area)
+{
+    // 侧栏/面板视图由 Layout::tagDockRegion 打上 psRegion 属性；编辑器页签没有该属性。
+    if (!area)
+        return false;
+    for (ads::CDockWidget *dock : area->dockWidgets())
+        if (dock && dock->property("psRegion").isValid())
+            return true;
+    return false;
+}
+
 void Layout::installDockPlacementGuards()
 {
     // 为什么用"事后回弹"而不是配置 ADS：vendored ADS 只提供停靠区级的
@@ -220,8 +231,27 @@ void Layout::installDockPlacementGuards()
             return;
         const bool editorArea = m_editor->isEditorArea(area);
         const bool editorDock = m_editor->isEditorDock(dock);
+        // 编辑器页签落进侧栏/面板区（区内有 psRegion 标记的视图）：对位 VSCode——侧栏与
+        // 面板是独立 part，根本不接编辑器页签。这里排队搬回中央区，由 EditorPart 按活树
+        // 重新绑组；不搬回"原组"是因为原组 area 可能已随这次搬动被 ADS 连根摘掉。
+        if (editorDock && !editorArea && areaHasRegionView(area))
+        {
+            const QPointer<ads::CDockWidget> guarded(dock);
+            QTimer::singleShot(0, m_dock, [this, guarded]() {
+                ads::CDockWidget *target = guarded.data();
+                if (!target)
+                    return;
+                ads::CDockAreaWidget *now = target->dockAreaWidget();
+                if (now && m_editor->isEditorArea(now))
+                    return; // 已被别处搬回编辑器组
+                m_bouncingDock = true;
+                m_dock->addDockWidget(ads::CenterDockWidgetArea, target);
+                m_bouncingDock = false;
+            });
+            return;
+        }
         if (!editorArea || editorDock)
-            return; // 编辑器页签在编辑器组：合法；编辑器页签拖出编辑器区属另一件事，本单元不动
+            return; // 编辑器页签在编辑器组：合法；编辑器页签在中央新组由 EditorPart 自己绑组
         // 回弹要排队到本次停靠动作结束之后再动树：dockWidgetAdded 是 ADS 改树
         // 中途发出的，就地再调 addDockWidgetTabToArea 会对同一棵树重入（实测崩溃）。
         const QPointer<ads::CDockWidget> guarded(dock);
@@ -248,6 +278,7 @@ void Layout::installDockPlacementGuards()
         });
     });
 }
+
 void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
     const QString panel = theme.color(QStringLiteral("editor.background")).name();

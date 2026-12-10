@@ -235,6 +235,18 @@ TEST_CASE("test dock placement guards")
     check(part.groupCount() == 1, "floating round trip keeps one editor group");
     check(part.widgets().size() == 1 && part.widgets().first() == editorContent, "floating round trip keeps the tab");
 
+    // 反方向的第二条落位路径：编辑器页签被拖到侧区页签条上（ADS 走 addDockWidgetTabToArea，
+    // 目标是"已有侧栏视图的停靠区"）。对位 VSCode：侧栏不接编辑器页签，必须搬回编辑器组。
+    const int groupsBeforeTabDrop = part.groupCount();
+    layout.dock()->addDockWidgetTabToArea(editorTab, sideDock->dockAreaWidget());
+    QCoreApplication::processEvents();
+    for (int i = 0; i < 20 && editorTab->dockAreaWidget() == nullptr; ++i)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ads::CDockAreaWidget *afterTabDrop = editorTab->dockAreaWidget();
+    check(afterTabDrop != nullptr, "editor tab still docked after side tab-area drop");
+    check(part.isEditorArea(afterTabDrop), "editor tab bounced out of side area (tab-area drop)");
+    check(part.groupCount() == groupsBeforeTabDrop, "group count unchanged after tab-area drop");
+
     // 反方向：编辑器页签被投进侧区（用户把绘图页签往侧栏拖）。此时原编辑组一个页签都不剩，
     // ADS 把整条 area 连根摘掉、页签挂进侧区（区内还有侧栏视图），组 area 悬空后崩溃（[W29]）。
     // 守卫必须把页签搬回中央编辑器区，组与内容都不能丢，且不得与侧栏视图混在一条 area。
