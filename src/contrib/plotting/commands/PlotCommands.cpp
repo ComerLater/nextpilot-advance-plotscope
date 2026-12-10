@@ -48,6 +48,8 @@ struct PlotAction
     // 是否允许"没有活动绘图时自动新建一份"。文档级动作（撤销）不该凭空造出文档，
     // 无对象时保持无操作。
     bool autoCreate = true;
+    // 非空 = 本项是宿主按钮的下拉项（值为宿主 actionId），与宿主同组声明。
+    const char *submenuHost = nullptr;
 };
 
 struct PlotChartType
@@ -229,9 +231,9 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          [](PlotEditorWidget *w) { w->stepForward(); }},
         {"plot.play.loop", "循环", "ribbon.group.plot.playback", "loop", 3, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setLooping(!w->isLooping()); }},
-        // 导出组（文件页）：截图进「截图」组（与工作台整窗截图同名，故标「绘图截图」区分），
-        // PNG/CSV 进「导出」组，排在骨架条目之后。
-        {"plot.screenshot", "绘图截图", "ribbon.group.file.screenshot", "screenshot_plot", 1, false, false, nullptr,
+        // 导出组（文件页）：截图组是「整个窗口」按钮 + 下拉，下拉项「当前画布」抓当前画布原样
+        // （含悬停读数/A-B 浮层）。PNG 才是清干净导出的那张，与本组语义不同。
+        {"plot.screenshot", "当前画布", "ribbon.group.file.screenshot", "screenshot_plot", 1, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
                  return;
@@ -241,7 +243,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
              const std::optional<foundation::URI> picked = dialogs->showSaveDialog(options);
              if (picked && !picked->path().isEmpty())
                  w->screenshot(picked->path());
-         }},
+         },
+         false, true, "file.screenshot"},
         {"plot.export.png", "导出 PNG", "ribbon.group.file.export", "export", 2, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
@@ -339,7 +342,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
                            int order, bool large, bool checkable, const QString &gallery,
                            std::function<void(PlotEditorWidget *)> handler, bool createdDocumentSatisfies = false,
-                           bool autoCreate = true) {
+                           bool autoCreate = true, const QString &submenuHost = QString()) {
         // 命令元数据（供 Ribbon 取标题/图标 + 命令面板）。
         CommandPresentation meta;
         meta.id = id;
@@ -384,7 +387,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         // 菜单项：menubar/<page> / group / commandId。page 由组归属推出。
         auto item = menus.appendMenuItem(workbench::MenuId::menubar(pageOfGroup(group)),
                                          workbench::RibbonMenuItem(id, group, QString(), QVariant(), order, owner,
-                                                                   label, icon, id, checkable, large, gallery));
+                                                                   label, icon, id, checkable, large, gallery,
+                                                                   QString(), false, submenuHost));
         if (item)
             tokens.push_back(std::move(item));
         // 命令面板贡献（对位基准 registerAction2 的 f1=true → appendMenuItem(MenuId.CommandPalette)）：
@@ -399,7 +403,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         registerOne(QString::fromLatin1(a.id), QString::fromUtf8(a.label), QString::fromLatin1(a.group),
                     QString::fromLatin1(a.icon), a.order, a.large, a.checkable,
                     a.gallery ? QString::fromLatin1(a.gallery) : QString(), a.handler, a.createdDocumentSatisfies,
-                    a.autoCreate);
+                    a.autoCreate, a.submenuHost ? QString::fromLatin1(a.submenuHost) : QString());
     for (const PlotChartType &t : kChartTypes)
     {
         const QString kind = QString::fromLatin1(t.kind);

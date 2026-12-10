@@ -87,15 +87,20 @@ struct RibbonMenuItem : public IMenuItem
     bool checkable = false; // 切换态按钮（网格/边框/图例/工具模式）
     bool large = false;     // 显式声明主入口（Ribbon 大按钮）
     QString galleryGroup;   // 非空则进图库，按组名聚合
+    // 非空 = 本项是宿主动作按钮的下拉菜单项（值是宿主 actionId），不进分组按钮区。
+    // 与宿主必须声明在同一 ribbon 组，跨组不装配。
+    QString submenuHost;
 
     // 构造函数：基准基类字段 + Ribbon 扩展字段（C++ 聚合初始化不支持跨继承平铺，改用显式构造）。
     RibbonMenuItem(QString command_, QString group_, QString when_, QVariant value_, int order_, QString owner_,
                    QString label_ = {}, QString icon_ = {}, QString actionId_ = {}, bool checkable_ = false,
-                   bool large_ = false, QString galleryGroup_ = {}, QString alt_ = {}, bool isHiddenByDefault_ = false)
+                   bool large_ = false, QString galleryGroup_ = {}, QString alt_ = {}, bool isHiddenByDefault_ = false,
+                   QString submenuHost_ = {})
         : IMenuItem{std::move(command_), std::move(alt_), std::move(when_),
                     std::move(group_),   order_,          isHiddenByDefault_},
           value(std::move(value_)), owner(std::move(owner_)), label(std::move(label_)), icon(std::move(icon_)),
-          actionId(std::move(actionId_)), checkable(checkable_), large(large_), galleryGroup(std::move(galleryGroup_))
+          actionId(std::move(actionId_)), checkable(checkable_), large(large_), galleryGroup(std::move(galleryGroup_)),
+          submenuHost(std::move(submenuHost_))
     {
     }
 };

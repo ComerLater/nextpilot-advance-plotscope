@@ -354,6 +354,7 @@ void BrowserTitlebarPart::rebuild()
             QHash<QString, QList<QAction *>> galleryActions; // 组名 -> 项
             QHash<QString, QString> galleryTitles;           // 组名 -> 所在分组标题
             QStringList galleryOrder;                        // 组出现顺序
+            QHash<QString, QList<QAction *>> submenuActions; // 宿主 actionId -> 下拉项
             int ordinaryIndex = 0;
             bool hasDeclaredLarge = false;
             for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
@@ -440,7 +441,12 @@ void BrowserTitlebarPart::rebuild()
 
                 registerAction(actionId, action);
 
-                if (!item.galleryGroup.isEmpty())
+                if (!item.submenuHost.isEmpty())
+                {
+                    // 下拉项：不进按钮区，挂到宿主按钮的菜单上（组尾统一装配）。
+                    submenuActions[item.submenuHost].append(action);
+                }
+                else if (!item.galleryGroup.isEmpty())
                 {
                     if (!galleryActions.contains(item.galleryGroup))
                     {
@@ -457,19 +463,26 @@ void BrowserTitlebarPart::rebuild()
                     else
                         panel->addSmallAction(action);
                     ++ordinaryIndex;
+                }
+            }
 
-                    QMenu *menu = actionMenu(actionId);
-                    if (menu)
-                    {
-                        for (SARibbonToolButton *btn : panel->findChildren<SARibbonToolButton *>())
-                        {
-                            if (btn->defaultAction() != action)
-                                continue;
-                            btn->setMenu(menu);
-                            btn->setPopupMode(QToolButton::InstantPopup);
-                            break;
-                        }
-                    }
+            // 下拉按钮：主区点宿主自己的动作，箭头弹全部子项。
+            for (auto it = submenuActions.constBegin(); it != submenuActions.constEnd(); ++it)
+            {
+                QAction *host = action(it.key());
+                if (!host || it.value().isEmpty())
+                    continue;
+                QMenu *menu = new QMenu(panel);
+                menu->addAction(host);
+                for (QAction *child : it.value())
+                    menu->addAction(child);
+                for (SARibbonToolButton *btn : panel->findChildren<SARibbonToolButton *>())
+                {
+                    if (btn->defaultAction() != host)
+                        continue;
+                    btn->setMenu(menu);
+                    btn->setPopupMode(QToolButton::MenuButtonPopup);
+                    break;
                 }
             }
 

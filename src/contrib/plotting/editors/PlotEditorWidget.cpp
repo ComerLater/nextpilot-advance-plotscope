@@ -1020,8 +1020,10 @@ bool PlotEditorWidget::exportCsv(const QString &path)
 
 bool PlotEditorWidget::screenshot(const QString &path)
 {
-    // 截图 = PNG 另存，走 fastplot 所见即所得离屏渲染。
-    return exportPng(path);
+    // 截图 = 原样抓当前画布（悬停读数、A-B 浮层等在画则拍下来）；
+    // 要清干净出图用 exportPng，两者语义不同不共用实现。
+    fastplot::Axes *axes = currentAxes();
+    return axes && axes->grabImage().save(path);
 }
 
 bool PlotEditorWidget::isInstrumentType(const QString &viewType)

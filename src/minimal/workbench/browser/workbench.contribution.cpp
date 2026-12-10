@@ -214,8 +214,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("ribbon.group.file.export"), QStringLiteral("file.exportSettings"), QStringLiteral("export_cfg"),
         QString(), 1, QStringLiteral("app.shell"));
 
-    // 文件页 · 截图组：截图(0)
-    add(QStringLiteral("file.screenshot"), QStringLiteral("截图"), QStringLiteral("ribbon.group.file.screenshot"),
+    // 文件页 · 截图组：整个窗口(0)——本组按钮即整窗原样抓，下拉项另见绘图贡献的「当前画布」
+    add(QStringLiteral("file.screenshot"), QStringLiteral("整个窗口"), QStringLiteral("ribbon.group.file.screenshot"),
         QStringLiteral("file.screenshot"), QStringLiteral("screenshot"), QString(), 0, QStringLiteral("app.shell"));
 
     // 文件页 · 帮助组：关于(0)

@@ -92,6 +92,7 @@ TEST_CASE("test actions")
                             QStringLiteral("action"), true, true, QStringLiteral("gallery"));
         item.alt = QStringLiteral("cmd.alt");
         item.isHiddenByDefault = true;
+        item.submenuHost = QStringLiteral("host.id");
         const IMenuItem &asBase = item; // 向上转型：基类即基准契约面
         OK(asBase.command == QStringLiteral("cmd.id") && asBase.alt == QStringLiteral("cmd.alt") &&
                asBase.when == QStringLiteral("cond") && asBase.group == QStringLiteral("nav") && asBase.order == 3 &&
@@ -99,8 +100,10 @@ TEST_CASE("test actions")
            "IMenuItem 基类字段=基准契约(command/alt/when/group/order/isHiddenByDefault)");
         OK(item.value.toInt() == 7 && item.owner == QStringLiteral("owner") && item.label == QStringLiteral("标题") &&
                item.icon == QStringLiteral("icon") && item.actionId == QStringLiteral("action") && item.checkable &&
-               item.large && item.galleryGroup == QStringLiteral("gallery"),
-           "RibbonMenuItem 派生字段=Ribbon 扩展(value/owner/label/icon/actionId/checkable/large/galleryGroup)");
+               item.large && item.galleryGroup == QStringLiteral("gallery") &&
+               item.submenuHost == QStringLiteral("host.id"),
+           "RibbonMenuItem 派生字段=Ribbon 扩展(value/owner/label/icon/actionId/checkable/large/galleryGroup/"
+           "submenuHost)");
     }
 
     // ActionBar（有状态容器，对位 actionbar.ts:67）：push/getAction/hasAction/pull/clear/dispose

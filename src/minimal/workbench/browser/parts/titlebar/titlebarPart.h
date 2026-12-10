@@ -89,15 +89,7 @@ public:
 
     // --- 动作生命周期（VSCode `ActionBar` 接管面）---
     // 页内按钮的 QAction 由本部件持有并登记：就地改图标/文字、按 id 触发、
-    // 触发计数（测试口径）、下拉菜单来源都归这里，绑定器只做转发。
-    using ActionMenuProvider = std::function<QMenu *(const QString &actionId)>;
-
-    void setActionMenuProvider(ActionMenuProvider provider) { m_actionMenuProvider = std::move(provider); }
-    QMenu *actionMenu(const QString &actionId) const
-    {
-        return m_actionMenuProvider ? m_actionMenuProvider(actionId) : nullptr;
-    }
-
+    // 触发计数（测试口径）都归这里，绑定器只做转发。
     void registerAction(const QString &actionId, QAction *action) { m_actionById.insert(actionId, action); }
     QAction *action(const QString &actionId) const { return m_actionById.value(actionId, nullptr); }
     void clearActions() { m_actionById.clear(); }
@@ -147,7 +139,6 @@ private:
     QHash<QString, std::function<bool()>> m_enabledStateById;
     QHash<QString, QString> m_disabledReasonById;
     QHash<QString, QString> m_baseToolTipById; // 未禁用时的 tooltip 原文，恢复用
-    ActionMenuProvider m_actionMenuProvider;   // 下拉菜单来源（可为空）
 };
 
 } // namespace nextpilot::plotscope::workbench
