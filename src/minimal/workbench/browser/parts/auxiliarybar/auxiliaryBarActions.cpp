@@ -38,7 +38,9 @@ QVariant ToggleAuxiliaryBarAction::run(const instantiation::ServicesAccessor &ac
         throw std::runtime_error("IWorkbenchLayoutService unavailable");
     const bool visible = layout->isVisible(Parts::AuxiliaryBar);
     layout->setPartHidden(visible, Parts::AuxiliaryBar);
-    return QVariant(!visible);
+    // 返回值取真实状态：辅助栏还没有视图容器（空壳）时显隐不会发生，
+    // 这里若仍报 !visible 会让上层以为"已显示"，屏幕上却什么都没有。
+    return QVariant(layout->isVisible(Parts::AuxiliaryBar) != visible);
 }
 
 void registerAuxiliaryBarActions(commands::CommandsRegistry &commands, MenuRegistry &menus,

@@ -32,6 +32,9 @@ public:
     bool isVisible() const;
     bool toggle();
 
+    // 该位置是否已有视图容器（dock）。空壳时显隐无从谈起：没有容器就没有可渲染的区域。
+    bool hasViewContainer() const;
+
 protected:
     QWidget *createContent(QWidget *parent) override;
 

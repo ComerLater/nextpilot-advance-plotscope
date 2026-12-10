@@ -1107,14 +1107,23 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
             break;
         }
         case Parts::AuxiliaryBar:
-            if (m_parts.auxiliaryBar)
-                (void)m_parts.auxiliaryBar->toggle();
+            if (!m_parts.auxiliaryBar)
+                return false;
+            // 本仓特例：辅助栏位置没有任何视图容器时（空壳），"显示"没有可渲染的区域。
+            // 这里不 toggle、直接说明原因，否则会"报已显示、屏幕上什么都没有"。
+            if (target && !m_parts.auxiliaryBar->hasViewContainer())
+            {
+                if (m_parts.statusbar)
+                    m_parts.statusbar->showMessage(QStringLiteral("辅助栏没有视图可显示"));
+                return false;
+            }
+            (void)m_parts.auxiliaryBar->toggle();
             break;
         default: return false;
     }
     // 本仓 UX 反馈（VSCode 用 screen-reader alert，本仓用 statusbar）：随服务实现给出，
     // 不进 IWorkbenchLayoutService 接口——Action2 层保持 1:1，不含本仓私有反馈。
-    if (m_parts.statusbar)
+    if (m_parts.statusbar && isVisible(part) == target)
     {
         const char *label = part == Parts::Sidebar        ? "侧栏"
                             : part == Parts::Panel        ? "底部面板"

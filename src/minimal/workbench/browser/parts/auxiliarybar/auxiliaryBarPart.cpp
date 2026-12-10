@@ -44,6 +44,11 @@ bool AuxiliaryBarPart::isVisible() const
     return areaVisible(m_dockOf ? m_dockOf(reg::ViewContainerLocation::AuxiliaryBar) : nullptr);
 }
 
+bool AuxiliaryBarPart::hasViewContainer() const
+{
+    return m_dockOf && m_dockOf(reg::ViewContainerLocation::AuxiliaryBar) != nullptr;
+}
+
 bool AuxiliaryBarPart::toggle()
 {
     return toggleArea(m_dockOf ? m_dockOf(reg::ViewContainerLocation::AuxiliaryBar) : nullptr);

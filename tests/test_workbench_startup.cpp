@@ -119,6 +119,23 @@ TEST_CASE("test workbench startup")
         CHECK(actionOk);
     }
 
+    // 视图页「显示/隐藏辅助栏」的返回值必须等于真实状态变化：辅助栏还没有视图容器
+    // （空壳）时显隐不会发生，命令不能"报已显示"，屏幕上却什么都没有。
+    {
+        const bool auxBefore = window->isVisible(nextpilot::plotscope::workbench::Parts::AuxiliaryBar);
+        QString auxError;
+        const QVariant auxResult = window->commandRegistry()->executeById(
+            QStringLiteral("workbench.action.toggleAuxiliaryBar"), QVariantMap(), &auxError);
+        if (!auxError.isEmpty())
+            fprintf(stderr, "[FAIL] toggleAuxiliaryBar: %s\n", qPrintable(auxError));
+        CHECK(auxError.isEmpty());
+        CHECK(auxResult.isValid());
+        const bool auxChanged = window->isVisible(nextpilot::plotscope::workbench::Parts::AuxiliaryBar) != auxBefore;
+        if (auxResult.toBool() != auxChanged)
+            fprintf(stderr, "[FAIL] toggleAuxiliaryBar 返回值与真实显隐不一致\n");
+        CHECK(auxResult.toBool() == auxChanged);
+    }
+
     // Ribbon 是 Command 背后 UI 的展示面：删掉旧 workbenchActions 的手工菜单项后，
     // 三条显隐动作仍须由各自 Action2 descriptor 经 MenuRegistry 挂进视图页面板组。
     auto *menus = &nextpilot::plotscope::workbench::menuRegistry();
