@@ -15,6 +15,7 @@
 #include "SARibbonGallery.h"
 #include "SARibbonGalleryGroup.h"
 #include "SARibbonPanel.h"
+#include "SARibbonTabBar.h"
 #include "SARibbonToolButton.h"
 
 #include <QAction>
@@ -44,14 +45,44 @@ void BrowserTitlebarPart::applyTheme(const nextpilot::plotscope::workbench::IThe
         return;
     const QString panel = theme.color(QStringLiteral("dropdown.background")).name();
     const QString border = theme.color(QStringLiteral("tree.indentGuidesStroke")).name();
-    const QString textDim = theme.color(QStringLiteral("descriptionForeground")).name();
+    // 分组标题（面板名）必须用不透明前景色：descriptionForeground 在深色下是
+    // #CCCCCCB3（70% 透明），压在 #252526 上会洗成灰、分辨不出（[W5]）。
+    const QString textDim = theme.color(QStringLiteral("foreground")).name();
     const QString text = theme.color(QStringLiteral("foreground")).name();
     const QString accent = theme.color(QStringLiteral("focusBorder")).name();
     const QString accentText = theme.color(QStringLiteral("button.foreground")).name();
+    // SARibbon 自己用 palette 画页签文字与分隔，QSS 管不到那层；这里把 token 色直接灌进
+    // palette，深色/浅色切换时页签文字、按钮文字才有稳定对比。
+    QPalette ribbonPalette = m_bar->palette();
+    ribbonPalette.setColor(QPalette::WindowText, QColor(text));
+    ribbonPalette.setColor(QPalette::Text, QColor(text));
+    ribbonPalette.setColor(QPalette::ButtonText, QColor(text));
+    ribbonPalette.setColor(QPalette::Highlight, QColor(accent));
+    ribbonPalette.setColor(QPalette::HighlightedText, QColor(accentText));
+    ribbonPalette.setColor(QPalette::Window, QColor(panel));
+    m_bar->setPalette(ribbonPalette);
+    // 页签文字由 QTabBar 风格绘制，吃的是 tab bar 自己的 palette（父级 palette 传不到已被
+    // SARibbon 显式设过 palette 的子控件），所以单独再灌一遍。
+    if (SARibbonTabBar *tabs = m_bar->ribbonTabBar())
+    {
+        QPalette tabsPalette = tabs->palette();
+        tabsPalette.setColor(QPalette::WindowText, QColor(text));
+        tabsPalette.setColor(QPalette::ButtonText, QColor(text));
+        tabsPalette.setColor(QPalette::Text, QColor(text));
+        tabs->setPalette(tabsPalette);
+        tabs->update();
+    }
     // SARibbon 专属覆盖：设给 SARibbonBar 自身（它自绘，全局 QSS 压不住）。
     // 选择器归本部件，WorkbenchThemeService 只提供 token 实色。
     m_bar->setStyleSheet(QStringLiteral(R"(
-SARibbonBar { background: %1; }
+SARibbonBar { background: %1; color: %4; }
+SARibbonTabBar { background: transparent; color: %4; }
+/* SARibbon 自带主题把未选中页签写成 text-disabled（深色下就是灰），必须用同等
+   具体度的选择器覆盖，否则页签名在深色底上分辨率不足（[W5]）。 */
+SARibbonTabBar::tab { color: %4; }
+SARibbonTabBar::tab:!selected { color: %4; border: 1px solid transparent; }
+SARibbonTabBar::tab:selected { color: %4; }
+SARibbonTabBar::tab:hover:!selected { color: %4; }
 SARibbonCategory { background: %1; }
 SARibbonCategory > QWidget { background: transparent; }
 SARibbonPanel { background: %1; border-right: 1px solid %2; }
