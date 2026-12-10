@@ -89,7 +89,9 @@ CommandPalette::CommandPalette(QWidget *parent) : QWidget(parent)
     m_list = new QTreeWidget(this);
     m_list->setObjectName(QStringLiteral("commandPalette.list"));
     m_list->setColumnCount(3);
-    m_list->setHeaderLabels({QStringLiteral("命令"), QStringLiteral("快捷键"), QStringLiteral("说明")});
+    // 对位基准 quick pick：列表只有条目行，没有表头行（表头会把首项顶成「表格第一行」，
+    // 与其余条目看起来不是同一套格式）。三列仍保留：命令 / 快捷键 / 说明。
+    m_list->setHeaderHidden(true);
     m_list->setRootIsDecorated(false);
     m_list->setAlternatingRowColors(false);
     m_list->setUniformRowHeights(true);
@@ -302,9 +304,13 @@ void CommandPalette::rebuild()
     {
         const Item &item = entry.item;
         m_items.append(item);
+        // 类别前缀对位基准 commandsQuickAccess.ts getGlobalCommandPicks()：
+        //   label = category ? localize('commandWithCategory', "{0}: {1}", category, label) : label;
+        // 全行同一分隔符（冒号）：面板是唯一拼接点，任何一条命令都不许自带前缀，
+        // 否则会出现「首选项：打开设置」与「视图 · 命令面板」两种格式并存。
         QString title = item.title;
         if (!item.category.isEmpty())
-            title = QStringLiteral("%1 · %2").arg(item.category, item.title);
+            title = QStringLiteral("%1: %2").arg(item.category, item.title);
         auto *row = new QTreeWidgetItem(m_list, {title, item.shortcut, item.reason});
         row->setData(0, kIdRole, item.id);
         if (!item.reason.isEmpty())
