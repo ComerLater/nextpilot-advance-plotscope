@@ -62,7 +62,13 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
 
     nextpilot::plotscope::product::IProductConfiguration spec;
-    spec.id = QStringLiteral("minimal");
+    // 应用身份取产品名，不再写死 minimal：`QStandardPaths::AppConfigLocation` 直接拿
+    // applicationName 当目录名，写死 minimal 会让设置落到 %LOCALAPPDATA%\minimal（[W10]）。
+    // 与 CLI 同一套口径：产品名由 CMake 的 PS_PRODUCT_NAME 注入（cli.cpp 已如此）。
+#ifndef PS_PRODUCT_NAME
+#define PS_PRODUCT_NAME "plotscope"
+#endif
+    spec.id = QString::fromLatin1(PS_PRODUCT_NAME);
     spec.displayName = QStringLiteral("PlotScope Minimal");
     spec.version = QStringLiteral("0.1.0");
     spec.defaultPanels = {{nextpilot::plotscope::workbench::files::fileExplorerViewId(), QString(), true}};
