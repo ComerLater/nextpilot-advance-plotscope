@@ -53,7 +53,7 @@ def main() -> int:
     # 构建矩阵：全量 Release/Debug + 工作台最小闭包（Debug）。工作台模式此前无 CI
     # 覆盖，编译断裂与测试回归均无法暴露（实际发生过），故单列一个构建轴。
     # 每项：(目录后缀, CMAKE_BUILD_TYPE, 额外 cmake 参数)。
-    matrix = (
+    matrix: tuple[tuple[str, str, list[str]], ...] = (
         ("Release", "Release", []),
         ("Debug", "Debug", []),
         ("wb", "Debug", ["-DPS_WORKBENCH_ONLY=ON"]),
