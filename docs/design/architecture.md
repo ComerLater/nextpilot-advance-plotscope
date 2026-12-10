@@ -1249,6 +1249,9 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 - 侧栏默认宽度 240px，可拖拽范围 170–360px；`Layout` 的初始区域尺寸、内容
   `maximumWidth` 与 `SidebarPart::setWidth()` 共用同一上限，历史配置超限时夹到 360。
 - 文件页“设置”沿用齿轮，`help.about` 使用独立 `info.svg`。
+- 区域显隐（`Ctrl+B` / `Ctrl+J` / `Ctrl+Alt+B`）由 `Workbench::setPartHidden` 下发状态栏
+  反馈：只有显隐确实发生后才报“已显示/已隐藏”；辅助栏位置没有视图容器（空壳）时
+  不执行显隐，提示“辅助栏没有视图可显示”。
 
 ## 7. 视图层：可插拔，而非模式枚举
 
