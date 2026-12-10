@@ -41,6 +41,11 @@ public:
     // 底部 Panel（Ctrl+J）。右侧辅助栏已拆到独立 AuxiliaryBarPart（对位 VSCode 分 Part）。
     bool bottomPanelVisible() const;
     bool toggleBottomPanel();
+    // 显式设置底部面板显隐：显示时保证最小可见高度，避免只露出页签条。
+    bool setBottomPanelVisible(bool visible);
+    // 高度：优先读实际停靠区，未显示时退回收起前记录。
+    int panelHeight() const;
+    void setPanelHeight(int height);
 
     int panelCount() const { return m_panelCount ? m_panelCount() : 0; }
     void setPanelCount(std::function<int()> count) { m_panelCount = std::move(count); }
@@ -60,6 +65,7 @@ private:
     DockLookup m_dockOf;
     DocksLookup m_docksOf;
     std::function<int()> m_panelCount;
+    int m_lastHeight = 0; // 收起前的高度，复原时用
 };
 
 } // namespace nextpilot::plotscope::workbench

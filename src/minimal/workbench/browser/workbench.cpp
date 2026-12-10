@@ -1018,6 +1018,14 @@ void Workbench::applyWorkspaceUiConfig()
     const QVariant sideWidth = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.width"));
     if (sideWidth.isValid())
         m_parts.sidebar->setWidth(sideWidth.toInt());
+
+    // 底部面板：可见性与高度（与 activityBar/sideBar 同口径，缺键时保持默认布局）。
+    const QVariant panelVisible = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.panel.visible"));
+    if (panelVisible.isValid())
+        m_parts.panel->setBottomPanelVisible(panelVisible.toBool());
+    const QVariant panelSize = settings.scopedValue(ConfigurationScope::Window, QStringLiteral("ui.panel.size"));
+    if (panelSize.isValid() && panelSize.toInt() > 0)
+        m_parts.panel->setPanelHeight(panelSize.toInt());
 }
 
 void Workbench::saveWorkspaceUiConfig()
@@ -1032,6 +1040,9 @@ void Workbench::saveWorkspaceUiConfig()
     settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.visible"),
                             m_parts.sidebar->visible());
     settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.sideBar.width"), m_parts.sidebar->width());
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.panel.visible"),
+                            m_parts.panel->bottomPanelVisible());
+    settings.setScopedValue(ConfigurationScope::Window, QStringLiteral("ui.panel.size"), m_parts.panel->panelHeight());
     saveKeybindingConfig();
 }
 
