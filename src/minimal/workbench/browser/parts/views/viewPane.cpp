@@ -4,6 +4,7 @@
 #include "platform/actions/common/actions.h"
 #include "base/browser/ui/actionbar/actionbar.h"
 #include "platform/commands/common/commands.h"
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 
 #include <QAction>
 #include <QHash>
@@ -55,7 +56,7 @@ QList<QAction *> ViewPane::titleActions(QWidget *parent, const QString &viewId)
         const QString text = item.label.isEmpty() ? meta->title : item.label;
         const QString iconName = item.icon.isEmpty() ? meta->icon : item.icon;
         QIcon icon = iconName.isEmpty() ? (parent ? parent->style()->standardIcon(QStyle::SP_BrowserReload) : QIcon())
-                                        : QIcon(QStringLiteral(":/icons/%1.svg").arg(iconName));
+                                        : WorkbenchThemeService::iconFor({iconName});
 
         // 对位基准 ActionBar.push()：登记视图标题栏动作视图项（QAction parent = dock 宿主）。
         base::IAction spec;

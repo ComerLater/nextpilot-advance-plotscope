@@ -7,12 +7,14 @@
 #include "workbench/services/themes/common/workbenchThemeService.h"
 #include "workbench/services/themes/common/themeExtensionPoints.h"
 #include "base/common/errors.h"
+#include "base/common/themables.h"
 #include "editor/browser/services/contribution.h"
 #include "workbench/common/contributions.h"
 
 #include <optional>
 
 #include <QColor>
+#include <QIcon>
 #include <QMap>
 #include <QObject>
 #include <QPalette>
@@ -110,6 +112,9 @@ public:
     // 解析后的语义色：内置表优先，未命中查模块/包声明的扩展 token 兜底色。
     // 供上层绘制代码（如 AxesView）把 token 实色推给下层绘图库（验收 8 消费面）。
     static QColor resolvedColor(const QString &token);
+    // 图标取用入口：对位基准 `IWorkbenchThemeService.getProductIconTheme()` 的消费面。
+    // `ThemeIcon.color` 有值时按该 token 着色，否则用 `foreground`。
+    static QIcon iconFor(const nextpilot::plotscope::base::ThemeIcon &icon);
 
     // --- QSS 生成 ---
     // 全局样式（QApplication::setStyleSheet）。QSS 模板中的颜色全部来自 token。

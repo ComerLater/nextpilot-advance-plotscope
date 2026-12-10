@@ -21,6 +21,7 @@
 #include <QJsonDocument>
 #include <QFile>
 #include <QIcon>
+#include "workbench/services/themes/browser/workbenchThemeService.h"
 #include <QKeySequence>
 #include <QMenu>
 #include <QToolButton>
@@ -31,15 +32,8 @@ namespace nextpilot::plotscope::workbench {
 
 namespace {
 // 图标名 -> QIcon。资源由外壳统一管理（:/icons/<name>.svg）。
-QIcon iconFor(const QString &name)
-{
-    if (name.isEmpty())
-        return QIcon();
-    const QString path = QStringLiteral(":/icons/%1.svg").arg(name);
-    if (!QFile::exists(path))
-        return QIcon();
-    return QIcon(path);
-}
+// ribbon 按钮图标同样走 ThemeIcon + token：否则深色主题下图标仍是浅色主题的灰（[W5]）。
+QIcon iconFor(const QString &name) { return WorkbenchThemeService::iconFor({name}); }
 } // namespace
 
 BrowserTitlebarPart::BrowserTitlebarPart() : Part(QStringLiteral("workbench.titlebar")) {}
