@@ -4,7 +4,7 @@
 
 #include "ChannelMime.h"
 #include "DataDialogs.h"
-#include "DataService.h"
+#include "DatasetService.h"
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "ParserCatalog.h"
@@ -174,7 +174,7 @@ void pushRecentFile(IStorageService &storage, const QString &path)
 
 // 从当前数据源注册表导出工作区源清单（对位老 WorkspaceDataConfig::sources）。
 // 只落"可重放"的源条目：origin / kind / parserIds / 派生配方指纹。
-QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::IDataService *service)
+QJsonArray snapshotWorkspaceSources(::nextpilot::plotscope::data::IDatasetService *service)
 {
     QJsonArray arr;
     if (!service)
@@ -705,7 +705,7 @@ QVariant executeRemoveAllSources(const instantiation::ServicesAccessor &accessor
 // 派生 / 过滤 / 状态视图：1:1 复刻老 DataManagerPanel 的分析能力。
 // 内核全部在 dataload 包内（Dataset::readTimeRows/readColumnRows/applyFilter、
 // DerivedSeriesTable），只把老 intent 入口换成 VSCode 命令面。派生结果不写回
-// 原始 dataset，登记到 DataService 的会话期派生表，画布/数据树经派生名穿透读取。
+// 原始 dataset，登记到 DatasetService 的会话期派生表，画布/数据树经派生名穿透读取。
 // ---------------------------------------------------------------------------
 
 // 从 dataset 读一条通道的 (t, v)，两者行数对齐，返回实际点数。
@@ -1373,7 +1373,7 @@ struct ChannelTransformSpec
             o.value(QStringLiteral("column")).toString(), o.value(QStringLiteral("transform")).toObject()};
     }
 };
-QString resolveOrigin(const QVariantMap &args, ::nextpilot::plotscope::data::IDataService *service)
+QString resolveOrigin(const QVariantMap &args, ::nextpilot::plotscope::data::IDatasetService *service)
 {
     QString origin = args.value(QStringLiteral("origin")).toString();
     if (!origin.isEmpty())

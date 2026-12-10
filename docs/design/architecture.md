@@ -349,7 +349,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 > **现状更正（Workbench Contribution 迁移后）**：`AppContext` 已物理删除，本节是历史决策记录，
 > 不再描述当前持有者。进程级状态现由 `Workbench` 组合根装配、`DataContribution` 持有
-> `DataService`；`SettingsStore` 走工作台 settings 服务；数据访问走 `IDataService` 契约
+> `DatasetService`；`SettingsStore` 走工作台 settings 服务；数据访问走 `IDatasetService` 契约
 > （旧 `registryTree()` 全局注册树已退役）。
 > 旧的 `ctx.data()` / `ctx.host().settings()` 调用面已退役，不得按本节恢复 AppContext。
 
@@ -357,7 +357,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 
 | 层               | 内容                                                                                                                  | 归属                                                | 判据                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| **进程级运行态** | `DataService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
+| **进程级运行态** | `DatasetService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
 | 会话级           | （暂不建）多窗口/多工作区                                                                                             | 未来需要时再引入                                    | 需要「多实例并存」才有价值                                    |
 | 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                              | **保持全局静态**                                    | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
 | GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                         | **留在 GUI 层**                                     | 不可序列化、CLI 不需要；放上下文会污染 headless               |
@@ -753,7 +753,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - 需要键值存储，一律用 Qt 容器 `QMap<Key, T>` / `QList<T>`——标准、够用、无自研维护成本。
 - 值条目是纯 struct，不继承任何虚基类（`EntryBase` 已删）；身份是字段，不是虚函数。
 - 旧的"门牌 + 全局注册树"（`RegistryNode` / `RegistryTree`）与通用容器同批退役：
-  活对象不进全局树，跨模块读数据走 `IDataService` 契约 + `ServicesAccessor` 注入，
+  活对象不进全局树，跨模块读数据走 `IDatasetService` 契约 + `ServicesAccessor` 注入，
   模块之间不再通过全局树互相认识。
 
 | 层                     | 表                                                     | 容器本体                                    | 工作台保留的领域语义                                             |
@@ -763,7 +763,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 | **工作台声明**         | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）  |
 |                        | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单       |
 |                        | `TransformRegistry`                                    | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                      |
-| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDataService` 独占持有   |
+| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDatasetService` 独占持有   |
 |                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                      |
 |                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                  |
 
@@ -776,7 +776,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 
 - **键值存储用 `QMap`，序列用 `QList`**：不引入自研容器层；`find` 用 iterator，
   `remove` 用返回 count 判断是否命中。值条目是普通 struct，无虚基类。
-- **业务表是纯 `QObject` + 自有 `QMap`**，由 `IDataService` 独占持有并经契约显式传递；
+- **业务表是纯 `QObject` + 自有 `QMap`**，由 `IDatasetService` 独占持有并经契约显式传递；
   无生命周期的进程级能力表用函数内 static `QList` + register/unregister/find/ids。
 - 模块之间不互相认识：跨模块读数据走服务契约，不 include 别的实现头、不挂全局树、
   不继承已删除的 `AppContext`。
@@ -797,7 +797,7 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
   `ParserService` 的 C ABI 表已迁到函数内 static `QMap`，插件句柄单独 `QMap` 存放。
 - **libs 静态对象纪律**：libs 是库——只提供机制与类型，真实对象的实例化必须严谨：
   实例归组合根持有，构造期注入（`TransformRegistry` 由 `Workbench` 实例化、
-  `DataService` 由 `DataContribution` 持有，旧文档里的 `AppContext` 已删除）。
+  `DatasetService` 由 `DataContribution` 持有，旧文档里的 `AppContext` 已删除）。
   libs 里允许的静态真实对象仅限一种形态：**进程一份、无生命周期、自注册表**
   （`ParserService` 的 C ABI 表、录制格式/后端表），必须挂 `[静态纪律·合法]` 注释；
   有运行时生命周期的状态禁止放静态存储，一律由服务持有。
@@ -945,7 +945,7 @@ CMake 保证 CLI 只链 headless 那一半：`ldd` 验证 CLI 与 headless 测�
 数据集树双击 ──▶ data.table.open 命令 ──▶ openEditor(dataset:/<id>/<table>)
                             │
                             ▼
-                  表格编辑器从 DataService 的注册表取数据集/表
+                  表格编辑器从 DatasetService 的注册表取数据集/表
                             │
                             ▼
                   DataTableModel 按页懒加载 kernel typed 列 ──▶ 表格
@@ -1317,7 +1317,7 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 | ----------------------------------- | ------------------- | ------------------------------------------------ |
 | `data.load`                         | `core.dataLoad`     | `IngestOrchestrator` 按格式嗅探 + 扇出解析器落库 |
 | `data.load.pick`                    | `core.dataLoad`     | `QFileDialog` 选路径后转 `data.load`             |
-| `data.dataset.add/clear/list/count` | `core.data`         | `DataService` 进程级 `DatasetRegistry`           |
+| `data.dataset.add/clear/list/count` | `core.data`         | `DatasetService` 进程级 `DatasetRegistry`           |
 | `data.table.open`                   | `core.dataExplorer` | 按 `dataset:/<id>/<table>` 打开 customEditor     |
 
 铁律：**只实现底层有 API 支撑的能力，不造点了没反应的空按钮。**

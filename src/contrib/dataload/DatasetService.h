@@ -5,20 +5,20 @@
 // （live/file 同一"源+解析绑定+数据集"编排）；录制路归 ps_recording 模块
 // （DI 单例 rec::kRecordersService），本中枢只引用、不持有——dataload 只是引用。
 //
-// 装配形态（A3 契约化）：DataService 实现 IDataService 契约，由 DI 容器经
-// registerSingleton(kDataServiceId, ...) 持有生命周期；调用方统一经
-// ServicesAccessor::get(kDataServiceId) 取用，无进程级全局指针/双轨回退。
+// 装配形态（A3 契约化）：DatasetService 实现 IDatasetService 契约，由 DI 容器经
+// registerSingleton(kDatasetServiceId, ...) 持有生命周期；调用方统一经
+// ServicesAccessor::get(kDatasetServiceId) 取用，无进程级全局指针/双轨回退。
 
-#include "IDataService.h"
+#include "IDatasetService.h"
 
 namespace nextpilot::plotscope::data {
 
-class DataService final : public IDataService
+class DatasetService final : public IDatasetService
 {
 public:
     // recorders：录制旁路引用（ps_recording DI 单例），可空（独立测试/headless 无录制）。
-    explicit DataService(nextpilot::plotscope::rec::Recorders *recorders = nullptr);
-    ~DataService() override;
+    explicit DatasetService(nextpilot::plotscope::rec::Recorders *recorders = nullptr);
+    ~DatasetService() override;
 
     nextpilot::plotscope::dataset::DatasetTable &datasets() override { return m_datasets; }
     const nextpilot::plotscope::dataset::DatasetTable &datasets() const override { return m_datasets; }
@@ -39,9 +39,9 @@ private:
 
 // 命令 handler 取数口：纯 VSCode 契约——只从 ServicesAccessor 取容器服务，
 // 无进程级全局指针/双轨回退（那是对位 VSCode 时不该存在的私有机制）。
-inline IDataService *serviceFrom(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
+inline IDatasetService *serviceFrom(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
 {
-    return accessor.get(kDataServiceId);
+    return accessor.get(kDatasetServiceId);
 }
 
 } // namespace nextpilot::plotscope::data

@@ -1,7 +1,7 @@
 #pragma once
 
-// 数据领域取数口：对位 VSCode `registerSingleton(IDataService, ...)` +
-// `accessor.get(IDataService)`。它是 data 模块对工作台暴露的唯一入口，
+// 数据领域取数口：对位 VSCode `registerSingleton(IDatasetService, ...)` +
+// `accessor.get(IDatasetService)`。它是 data 模块对工作台暴露的唯一入口，
 // 内部持有的是运行时数据（打开的文档表 / 数据源实例 / 摄取编排 / 派生结果），
 // 这些是对位 VSCode model/service 的会话期数据，不是私有机制。
 //
@@ -91,10 +91,10 @@ private:
     QMap<QString, DerivedSeries> m_entries;
 };
 
-class IDataService
+class IDatasetService
 {
 public:
-    virtual ~IDataService() = default;
+    virtual ~IDatasetService() = default;
 
     virtual dataset::DatasetTable &datasets() = 0;
     virtual const dataset::DatasetTable &datasets() const = 0;
@@ -103,6 +103,6 @@ public:
     virtual DerivedSeriesTable &derived() = 0;
 };
 
-constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<IDataService> kDataServiceId{"data.service"};
+constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<IDatasetService> kDatasetServiceId{"dataset.service"};
 
 } // namespace nextpilot::plotscope::data

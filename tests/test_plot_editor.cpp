@@ -1,7 +1,7 @@
 // 绘图页 customEditor 契约：声明/注册/资源匹配/四语义/撤销/工作台运行。
 #include "PlotEditorProvider.h"
 #include "PlotEditorWidget.h"
-#include "DataService.h"
+#include "DatasetService.h"
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "DatasetTextModelProvider.h"
@@ -434,14 +434,14 @@ TEST_CASE("test plot editor")
     // dataset → ITextModelService → 绘图页的真实通道绑定（不再只靠注入假 provider）。
     {
         using namespace nextpilot::plotscope;
-        auto *dataService = new data::DataService();
+        auto *datasetService = new data::DatasetService();
         auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
         ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
         ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"),
                         QVector<double>{1.0, 2.0, 3.0});
-        const auto id = dataService->datasets().add(std::move(ds));
+        const auto id = datasetService->datasets().add(std::move(ds));
 
-        dataset::DatasetTextModelContentProvider textProvider(dataService);
+        dataset::DatasetTextModelContentProvider textProvider(datasetService);
         editor::TextModelResolverService modelService(nullptr, nullptr);
         for (const QString &scheme :
              {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
@@ -470,13 +470,13 @@ TEST_CASE("test plot editor")
         delete widget;
 
         (void)id;
-        delete dataService;
+        delete datasetService;
     }
 
     // file:/ 外部资源晚到：借条先挂起（回落 demo），ulg 摄取完成后自动重渲染成真实通道。
     {
         using namespace nextpilot::plotscope;
-        auto *lateService = new data::DataService();
+        auto *lateService = new data::DatasetService();
 
         dataset::DatasetTextModelContentProvider textProvider(lateService);
         editor::TextModelResolverService modelService(nullptr, nullptr);
@@ -524,7 +524,7 @@ TEST_CASE("test plot editor")
     // → ITextSnapshot 回读 → widget 错误横幅。证明两个新增契约都有真实生产消费端。
     {
         using namespace nextpilot::plotscope;
-        auto *emptyService = new data::DataService();
+        auto *emptyService = new data::DatasetService();
 
         dataset::DatasetTextModelContentProvider textProvider(emptyService);
         editor::TextModelResolverService modelService(nullptr, nullptr);

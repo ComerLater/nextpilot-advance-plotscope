@@ -9,7 +9,7 @@
 
 #include "doctest/doctest.h"
 
-#include "DataService.h"
+#include "DatasetService.h"
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "DatasetTextModel.h"
@@ -28,19 +28,19 @@ namespace {
 
 struct DataHub
 {
-    DataHub() : m_service(new data::DataService()) {}
+    DataHub() : m_service(new data::DatasetService()) {}
     ~DataHub() { delete m_service; }
-    data::DataService *operator->() { return m_service; }
-    data::DataService *service() { return m_service; }
+    data::DatasetService *operator->() { return m_service; }
+    data::DatasetService *service() { return m_service; }
 
 private:
-    data::DataService *m_service = nullptr;
+    data::DatasetService *m_service = nullptr;
 };
 
 // 组合被测契约：minimal resolver + dataset 领域 provider（与生产装配同一形状）。
 struct TextModelHub
 {
-    explicit TextModelHub(data::IDataService *service) : provider(service)
+    explicit TextModelHub(data::IDatasetService *service) : provider(service)
     {
         resolver.registerTextModelContentProvider(QStringLiteral("dataset"), &provider);
         resolver.registerTextModelContentProvider(QStringLiteral("file"), &provider);
