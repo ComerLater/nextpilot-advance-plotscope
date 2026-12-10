@@ -301,8 +301,9 @@ void ActivitybarPart::syncViews(const QString &activityId)
     {
         if (activityForPanel(it.key()) != activityId)
             continue;
-        it.value()->toggleView(true);
-        Layout::activateDock(it.value());
+        // 显隐一律走 Layout::setPageVisible：它会先把"停靠区已销毁"的 dock 挂回原位，
+        // 直接 toggleView(true) 会得到浮动窗口（[W14]）。
+        m_layout->setPageVisible(it.key(), true);
     }
     for (const QString &id : m_sidebar->pageKeys())
     {
@@ -310,11 +311,11 @@ void ActivitybarPart::syncViews(const QString &activityId)
         if (!dock)
             continue;
         if (!m_sidebar->visible() || m_sidebar->isCollapsed(id))
-            dock->toggleView(false);
+            m_layout->setPageVisible(id, false);
         else if (activityForPanel(id) == activityId)
-            dock->toggleView(true);
+            m_layout->setPageVisible(id, true);
         else if (leftHasActivity)
-            dock->toggleView(false);
+            m_layout->setPageVisible(id, false);
     }
 }
 
@@ -324,6 +325,19 @@ bool ActivitybarPart::activate(const QString &activityId)
     if (spec.id.isEmpty())
         return false;
     const auto binding = activityBinding(activityId);
+    // 切回被关掉的视图：ADS 隐藏页签会把 dock 从停靠区摘走，dockByKey 里随即失联，
+    // 只靠 syncViews 的 toggleView(true) 恢复不了（[W14] 活动栏点击不切换）。
+    // 按 VSCode 口径先 openView 补建实例（已开则内部复用），再由 syncViews 定显隐。
+    if (m_views && m_layout)
+    {
+        for (const QString &viewId : binding.panelTypes)
+            if (!m_layout->pageDock(viewId))
+                m_views->openView(viewId);
+        if (m_sidebar)
+            for (const QString &viewId : m_sidebar->pageKeys())
+                if (activityForPanel(viewId) == activityId && !m_layout->pageDock(viewId))
+                    m_views->openView(viewId);
+    }
     m_activeActivity = activityId;
     if (m_bar)
         m_bar->setActiveActivity(activityId);

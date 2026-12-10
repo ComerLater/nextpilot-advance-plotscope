@@ -541,7 +541,21 @@ bool Layout::setPageVisible(const QString &pageKey, bool visible)
     ads::CDockSplitter *rootHSplit = rootHorizontalSplitter();
     const QList<int> rootHSizes = rootHSplit ? rootHSplit->sizes() : QList<int>();
     // 旧布局可能把面板留成浮动窗口；打开时先收回所属停靠区，再切显隐。
-    if (visible && dock->isFloating())
+    // 页签被关掉（toggleView(false) 后所在停靠区随之销毁）的 dock 已经没有 area，
+    // 直接 toggleView(true) 会让 ADS 新建一个浮动窗口（[W14] 活动栏切回视图看不见）。
+    // 先按 m_docksByArea 记录的归属重新挂回停靠区。
+    if (visible && !dock->dockAreaWidget())
+    {
+        for (auto it = m_docksByArea.constBegin(); it != m_docksByArea.constEnd(); ++it)
+        {
+            if (it.value().contains(dock))
+            {
+                m_dock->addDockWidget(static_cast<ads::DockWidgetArea>(areaFor(it.key())), dock);
+                break;
+            }
+        }
+    }
+    else if (visible && dock->isFloating())
     {
         for (auto it = m_docksByArea.constBegin(); it != m_docksByArea.constEnd(); ++it)
         {
