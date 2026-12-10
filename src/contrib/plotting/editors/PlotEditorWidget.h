@@ -112,6 +112,8 @@ public:
     void addAxes();
     void removeAxes();
     void setGridLayout(int rows, int cols);
+    // 布局组只维护文档里的空坐标系数（page.layout.extraAxes），整页重渲染生效。
+    void setExtraAxesForPage(int pageIndex, int extraAxes);
     void splitHorizontal();
     void splitVertical();
     int axesCount() const;

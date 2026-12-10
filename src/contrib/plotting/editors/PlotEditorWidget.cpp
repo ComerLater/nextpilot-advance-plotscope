@@ -252,11 +252,24 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
             canvases.append(QJsonObject()); // 空布局也显示一个空坐标系
 
         // 页内格子：单画布 1×1；2 个横排；3 个以上按 2 列分两行（对位多绘图区直觉）。
-        const int cells = canvases.size();
+        // 布局组新增的空坐标系记在 page.layout.extraAxes，跟着文档落盘；
+        // 格子总数 = 数据画布数 + 额外空坐标系。
+        const int extraAxes =
+            qMax(0, page.value(QStringLiteral("layout")).toObject().value(QStringLiteral("extraAxes")).toInt(0));
+        const int cells = canvases.size() + extraAxes;
         const int gridRows = cells <= 2 ? 1 : (cells + 1) / 2;
         const int gridCols = cells <= 1 ? 1 : 2;
         for (int ci = 0; ci < canvases.size(); ++ci)
             renderView(figure, canvases.at(ci), pageIndex * 100 + ci, gridRows, gridCols, ci);
+        for (int ai = canvases.size(); ai < cells; ++ai)
+        {
+            figure->subplot(gridRows, gridCols, ai);
+            if (fastplot::Axes *added = figure->axesAt(ai))
+            {
+                pushSemanticColors(added);
+                added->setTitle(QStringLiteral("绘图区 %1").arg(ai + 1));
+            }
+        }
         for (int ai = 0; ai < figure->axesCount(); ++ai)
             figure->axesAt(ai)->replot();
 
@@ -804,55 +817,85 @@ void PlotEditorWidget::closeCurrentPage()
     markDirty(true);
 }
 
-// ---- 布局组：当前页 Figure 增删坐标系 / 网格布局 ----
+// 布局组改的是文档里的空坐标系数（page.layout.extraAxes），不直接动 Figure：
+// Figure 没有删除接口，只有把文档改了再整页重渲染，增删才落盘、重开还在。
+static int pageCanvasCountOf(const QJsonObject &doc, int pageIndex)
+{
+    const QJsonArray pages = doc.value(QStringLiteral("pages")).toArray();
+    if (pageIndex < 0 || pageIndex >= pages.size())
+        return 0;
+    const QJsonObject root = pages.at(pageIndex).toObject().value(QStringLiteral("root")).toObject();
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        return 1;
+    int count = 0;
+    for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+        if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+            ++count;
+    return count;
+}
+
+// 写回当前页的 extraAxes；clamp 到 0 以上（数据画布自己已占格子）。
+void PlotEditorWidget::setExtraAxesForPage(int pageIndex, int extraAxes)
+{
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex < 0 || pageIndex >= pages.size())
+        return;
+    QJsonObject page = pages.at(pageIndex).toObject();
+    QJsonObject layout = page.value(QStringLiteral("layout")).toObject();
+    const int next = qMax(0, extraAxes);
+    if (layout.value(QStringLiteral("extraAxes")).toInt(0) == next)
+        return;
+    pushDocumentUndo();
+    layout.insert(QStringLiteral("extraAxes"), next);
+    page.insert(QStringLiteral("layout"), layout);
+    pages.replace(pageIndex, page);
+    m_document.insert(QStringLiteral("pages"), pages);
+    renderDocument(m_document);
+    setCurrentPlotPage(pageIndex);
+    markDirty(true);
+}
+
 void PlotEditorWidget::addAxes()
 {
-    fastplot::Figure *figure = currentFigure();
-    if (!figure)
+    const int cur = currentPlotPage();
+    if (cur < 0)
         return;
-    // 新坐标系必须经 Figure::subplot 进网格：裸 addAxes 只造对象不进布局，
-    // 没有几何也就没有可见变化（按钮点了等于没点）。
-    const int count = figure->axesCount();
-    if (count <= 0)
-    {
-        figure->subplot(1, 1, 0);
-        return;
-    }
-    // 横向并排扩一列：1×count 的现有图 + 新增格。
-    const int cells = count + 1;
-    const int rows = cells <= 2 ? 1 : (cells + 1) / 2;
-    const int cols = cells <= 1 ? 1 : 2;
-    figure->subplot(rows, cols, count);
-    if (fastplot::Axes *added = figure->axesAt(count))
-    {
-        pushSemanticColors(added);
-        added->setTitle(QStringLiteral("绘图区 %1").arg(count + 1));
-        added->replot();
-    }
-    figure->update();
+    const int extra = m_document.value(QStringLiteral("pages"))
+                          .toArray()
+                          .at(cur)
+                          .toObject()
+                          .value(QStringLiteral("layout"))
+                          .toObject()
+                          .value(QStringLiteral("extraAxes"))
+                          .toInt(0);
+    setExtraAxesForPage(cur, qMax(0, extra) + 1);
 }
 
 void PlotEditorWidget::removeAxes()
 {
-    if (fastplot::Figure *figure = currentFigure())
-        if (figure->axesCount() > 1)
-        {
-            // Figure 无删除接口，整页重渲染回落为单坐标系（保持纯逻辑，不改库）。
-            renderDocument(m_document);
-        }
+    const int cur = currentPlotPage();
+    if (cur < 0)
+        return;
+    const int extra = m_document.value(QStringLiteral("pages"))
+                          .toArray()
+                          .at(cur)
+                          .toObject()
+                          .value(QStringLiteral("layout"))
+                          .toObject()
+                          .value(QStringLiteral("extraAxes"))
+                          .toInt(0);
+    if (extra <= 0)
+        return; // 数据画布占的格子不由布局组删除
+    setExtraAxesForPage(cur, extra - 1);
 }
 
 void PlotEditorWidget::setGridLayout(int rows, int cols)
 {
-    if (fastplot::Figure *figure = currentFigure())
-    {
-        const int need = rows * cols;
-        while (figure->axesCount() < need)
-            figure->addAxes();
-        for (int i = 0; i < figure->axesCount(); ++i)
-            figure->subplot(rows, cols, i);
-        figure->update();
-    }
+    const int cur = currentPlotPage();
+    if (cur < 0)
+        return;
+    // 整页划分成 rows×cols：数据画布先占格，差额由 extraAxes 补。
+    setExtraAxesForPage(cur, rows * cols - pageCanvasCountOf(m_document, cur));
 }
 
 int PlotEditorWidget::axesCount() const

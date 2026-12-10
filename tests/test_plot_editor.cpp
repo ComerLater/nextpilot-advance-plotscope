@@ -466,6 +466,15 @@ TEST_CASE("test plot editor")
         for (const QString &kind : {QStringLiteral("xy"), QStringLiteral("scatter")})
             execPlot(QStringLiteral("plot.type.") + kind);
 
+        // 布局组增删：改的是文档（page.layout.extraAxes）而不是只改 Figure，
+        // 加一格必须多一个坐标系并标脏，减一格必须回到原数。
+        const int axesBefore = plotWidget->axesCount();
+        execPlot(QStringLiteral("plot.layout.add"));
+        CHECK(plotWidget->axesCount() == axesBefore + 1);
+        CHECK(plotWidget->dirty());
+        execPlot(QStringLiteral("plot.layout.remove"));
+        CHECK(plotWidget->axesCount() == axesBefore);
+
         // 播放组：会话级时间游标 API + Ribbon 命令端到端。
         CHECK(plotWidget->playbackEngine() != nullptr);
         plotWidget->setPlaybackRange(0.0, 10.0);
