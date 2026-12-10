@@ -77,6 +77,12 @@ public:
     bool closeContent(QWidget *content);
 
     QWidget *content() const { return m_content; }
+    // 停靠归属判定（对位基准：编辑器页签只属于编辑器组，侧栏/面板视图不属于）：
+    // 判断某个停靠区是不是编辑器组、某个页签是不是编辑器页签，供停靠手势守卫用。
+    bool isEditorArea(const ads::CDockAreaWidget *area) const;
+    bool isEditorDock(const ads::CDockWidget *dock) const;
+    // 当前激活组所在的停靠区；无组返回 nullptr。
+    ads::CDockAreaWidget *activeGroupArea() const;
     // 以下页签接口按激活组寻址；跨组判定走 containsFocus。
     QList<QWidget *> widgets() const;
     QStringList titles() const;

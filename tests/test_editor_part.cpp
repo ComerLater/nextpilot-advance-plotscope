@@ -2,6 +2,7 @@
 // 旧实现只看 EditorPart::content()（首个中央内容画布）的祖先链，脚本页签恒被判 false。
 
 #include "parts/editor/editorPart.h"
+#include "workbench/browser/layout.h"
 #include "workbench/common/editor/editorGroupModel.h"
 #include "workbench/common/editor/editorInput.h"
 
@@ -156,5 +157,36 @@ TEST_CASE("test editor part")
         check(!model0->contains(inputA), "model no longer contains input A");
     }
 
-        std::fprintf(stdout, "editor_part: ALL PASS\n");
+    std::fprintf(stdout, "editor_part: ALL PASS\n");
+}
+
+// 停靠归属守卫：vendored ADS 只有停靠区级 setAllowedAreas，拖拽时目标区的
+// allowedAreas 会被当成"可接收落点"，侧栏视图因此能落进编辑器组。
+// Layout::installDockPlacementGuards 在 dockWidgetAdded 里把落进编辑器组的侧栏视图搬回侧区。
+TEST_CASE("test dock placement guards")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    QMainWindow window;
+    nextpilot::plotscope::workbench::Layout layout;
+    nextpilot::plotscope::workbench::EditorPart part;
+    layout.ensureDock(&window, &part);
+    part.install();
+
+    auto *panel = new QWidget;
+    layout.addDock(nextpilot::plotscope::workbench::ViewContainerLocation::Sidebar, QStringLiteral("资源管理器"), panel,
+                   QString(), QStringLiteral("test.explorer"));
+    ads::CDockWidget *sideDock = layout.pageDock(QStringLiteral("test.explorer"));
+    check(sideDock != nullptr, "side dock registered");
+    check(sideDock->dockAreaWidget() && !part.isEditorArea(sideDock->dockAreaWidget()),
+          "side dock lands outside editor area");
+
+    // 侧栏视图被投进编辑器区 → 守卫退回侧区（回弹是排队执行的，这里把事件循环转一圈）。
+    layout.dock()->addDockWidget(ads::CenterDockWidgetArea, sideDock);
+    QCoreApplication::processEvents();
+    check(sideDock->dockAreaWidget() != nullptr, "side dock still docked after center drop");
+    check(!part.isEditorArea(sideDock->dockAreaWidget()), "side dock bounced out of editor area");
 }

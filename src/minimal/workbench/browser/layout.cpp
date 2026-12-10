@@ -164,12 +164,18 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     ads::CDockManager::setConfigFlag(ads::CDockManager::MiddleMouseButtonClosesTab);
     ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaDynamicTabsMenuButtonVisibility);
     ads::CDockManager::setConfigFlag(ads::CDockManager::OpaqueSplitterResize);
+    // 关掉"双击标题栏/页签即脱开成浮窗"：DoubleClickUndocksWidget 在 ADS 的
+    // DefaultConfigFlags 里是默认开，双击稍偏就成了悬浮窗，随后恢复写盘还会把
+    // 布局改形（用户报"dock 稍微操作下就乱了"）。浮窗只能靠标题栏浮起按钮或
+    // 拖出窗口，双击一律不作数。
+    ads::CDockManager::setConfigFlag(ads::CDockManager::DoubleClickUndocksWidget, false);
     ads::CDockManager::setAutoHideConfigFlags(ads::CDockManager::DefaultAutoHideConfig);
     m_window = window;
     m_editor = editor;
     setDock(new ads::CDockManager(window));
     if (editor)
         editor->attach(m_dock);
+    installDockPlacementGuards();
     // 保留 ADS 构造时装上的内建样式表：换肤时以它为底再叠停靠区样式。
     // （内建表里有 ADS 必需的图标 url 规则，整体替换会把关闭/浮动按钮图标弄丢。）
     m_adsBaseQss = m_dock->styleSheet();
@@ -188,6 +194,51 @@ QWidget *Layout::dockHost(QMainWindow *window, EditorPart *editor)
     return m_dock;
 }
 
+void Layout::installDockPlacementGuards()
+{
+    // 为什么用"事后回弹"而不是配置 ADS：vendored ADS 只提供停靠区级的
+    // CDockAreaWidget::setAllowedAreas，没有按页签禁止落位的接口；拖拽时目标区
+    // 的 allowedAreas 会被当成"可接收的落点"（DockArea 只允许 Center 时，侧栏视图
+    // 反而正好能从中央落下）。要拦住"侧栏/面板视图拖进编辑器区、编辑器页签拖到侧栏"，
+    // 只能在 dockWidgetAdded 里按归属把页签搬回原处。
+    if (!m_dock || !m_editor)
+        return;
+    QObject::connect(m_dock, &ads::CDockManager::dockWidgetAdded, m_dock, [this](ads::CDockWidget *dock) {
+        if (!dock || m_bouncingDock)
+            return;
+        ads::CDockAreaWidget *area = dock->dockAreaWidget();
+        if (!area)
+            return;
+        const bool editorArea = m_editor->isEditorArea(area);
+        const bool editorDock = m_editor->isEditorDock(dock);
+        if (!editorArea || editorDock)
+            return; // 编辑器页签在编辑器组：合法；编辑器页签拖出编辑器区属另一件事，本单元不动
+        // 回弹要排队到本次停靠动作结束之后再动树：dockWidgetAdded 是 ADS 改树
+        // 中途发出的，就地再调 addDockWidgetTabToArea 会对同一棵树重入（实测崩溃）。
+        const QPointer<ads::CDockWidget> guarded(dock);
+        QTimer::singleShot(0, m_dock, [this, guarded]() {
+            ads::CDockWidget *target = guarded.data();
+            if (!target || m_bouncingDock)
+                return;
+            ads::CDockAreaWidget *now = target->dockAreaWidget();
+            if (!now || m_editor->isEditorDock(target) || !m_editor->isEditorArea(now))
+                return;
+            m_bouncingDock = true;
+            // 侧栏/面板视图被拖进编辑器组：按它注册的归属退回对应侧区。
+            for (auto it = m_docksByArea.constBegin(); it != m_docksByArea.constEnd(); ++it)
+            {
+                if (!it.value().contains(target))
+                    continue;
+                if (auto *back = m_lastArea.value(it.key()).data())
+                    m_dock->addDockWidgetTabToArea(target, back);
+                else
+                    m_dock->addDockWidget(adsAreaFor(it.key()), target);
+                break;
+            }
+            m_bouncingDock = false;
+        });
+    });
+}
 void Layout::applyDockTheme(const nextpilot::plotscope::workbench::IThemeService &theme)
 {
     const QString panel = theme.color(QStringLiteral("editor.background")).name();

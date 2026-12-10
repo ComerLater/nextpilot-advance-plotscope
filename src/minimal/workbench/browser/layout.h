@@ -152,6 +152,8 @@ private:
     // 根横向分割器（Sidebar | 编辑器 | AuxiliaryBar）：打开/关闭底部面板时
     // 以它做尺寸护栏，避免 ADS 重算把左右栏宽度改掉。
     ads::CDockSplitter *rootHorizontalSplitter() const;
+    // 停靠归属守卫：编辑器页签只能待在编辑器组，侧栏/面板视图不许进编辑器组。
+    void installDockPlacementGuards();
 
     QList<Part *> m_parts;
     QHash<int, IDimension> m_regionSizes;
@@ -170,6 +172,8 @@ private:
     // 面板内容 widget -> 持有它的 dock 页签（raisePanel 置前用）。
     QHash<QWidget *, ads::CDockWidget *> m_dockByWidget;
     int m_dockSeq = 0; // dock objectName 消歧序号
+    // 侧栏/面板视图上一次所在的停靠区：被拖进编辑器组时按它退回。
+    bool m_bouncingDock = false; // 守卫回弹重入保护（回弹本身会再触发 dockWidgetAdded）
     bool m_proportionsApplied = false;
     QMainWindow *m_window = nullptr; // 借用（宿主窗口）
     EditorPart *m_editor = nullptr;  // 借用（编辑器区，中央 dock 的参照）

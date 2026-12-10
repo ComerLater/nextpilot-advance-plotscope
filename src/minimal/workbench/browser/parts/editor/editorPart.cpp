@@ -393,6 +393,23 @@ int EditorPart::groupIndexOf(const ads::CDockAreaWidget *area) const
     return -1;
 }
 
+bool EditorPart::isEditorArea(const ads::CDockAreaWidget *area) const { return groupIndexOf(area) >= 0; }
+
+bool EditorPart::isEditorDock(const ads::CDockWidget *dock) const
+{
+    if (!dock)
+        return false;
+    const QString name = dock->objectName();
+    return name == kEditorDockObjectName || name.startsWith(kCentralTabObjectPrefix);
+}
+
+ads::CDockAreaWidget *EditorPart::activeGroupArea() const
+{
+    if (m_activeGroup < 0 || m_activeGroup >= m_groups.size())
+        return nullptr;
+    return m_groups[size_t(m_activeGroup)].area.data();
+}
+
 void EditorPart::watchTabClose(ads::CDockWidget *dock)
 {
     if (!dock)
