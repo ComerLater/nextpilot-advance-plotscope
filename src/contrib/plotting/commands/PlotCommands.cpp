@@ -191,15 +191,17 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         // 无活动绘图时不自动新建文档（撤销一个不存在的文档没有语义）。
         {"plot.document.undo", "撤销", "ribbon.group.home.data", "undo", 3, false, false, nullptr,
          [](PlotEditorWidget *w) { w->undoDocument(); }, false, false},
-        // 布局组：多格入口只留「网格…」（对整张 figure 划分 m×n）。
-        {"plot.layout.add", "添加", "ribbon.group.plot.layout", "axes_add", 0, false, false, nullptr,
+        // 布局组：多格入口只留「划分网格…」（对整张 figure 划分 m×n）。
+        // label 带对象名：命令面板里「添加/删除/网格」与显示组的「网格」同名会从标题上无法区分，
+        // 分别补上「子图」「网格线」限定，点击行为与命令 id 不变。
+        {"plot.layout.add", "添加子图", "ribbon.group.plot.layout", "axes_add", 0, false, false, nullptr,
          [](PlotEditorWidget *w) { w->addAxes(); }},
-        {"plot.layout.remove", "删除", "ribbon.group.plot.layout", "axes_remove", 1, false, false, nullptr,
+        {"plot.layout.remove", "删除子图", "ribbon.group.plot.layout", "axes_remove", 1, false, false, nullptr,
          [](PlotEditorWidget *w) { w->removeAxes(); }},
-        {"plot.layout.pickGrid", "网格…", "ribbon.group.plot.layout", "grid_pick", 2, false, false, nullptr,
+        {"plot.layout.pickGrid", "划分网格…", "ribbon.group.plot.layout", "grid_pick", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->pickGridLayout(); }},
         // 显示组：三个开关都是切换态，命令只翻"真实状态"，按钮勾选态由壳按状态回写。
-        {"plot.display.grid", "网格", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
+        {"plot.display.grid", "显示网格线", "ribbon.group.plot.display", "grid_lines", 0, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setGridVisible(!w->gridVisible()); }},
         {"plot.display.box", "边框", "ribbon.group.plot.display", "box", 1, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setBoxVisible(!w->boxVisible()); }},
