@@ -8,11 +8,8 @@
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "ParserCatalog.h"
-#include "ParserProviders.h"
 #include "IngestOrchestrator.h"
 #include "recording/Recorders.h"
-#include "recording/RecordingBackend.h"
-#include "recording/RecordingFormat.h"
 #include "XlsxWriter.h"
 #include "Source.h"
 #include "platform/commands/common/commands.h"
@@ -933,7 +930,7 @@ QVariant executeLiveConnect(const instantiation::ServicesAccessor &accessor, con
     if (url.isEmpty())
     {
         const QStringList parserIds =
-            context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : parser::parserProviders::ids();
+            context::ParserCatalog::suffixes().isEmpty() ? QStringList{} : context::ParserCatalog::ids();
         const auto picked = runLiveConnectDialog(parserIds, nullptr, fileDialogsFrom(accessor));
         if (!picked.accepted)
             return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("cancelled"), true}};
@@ -1040,16 +1037,18 @@ QVariant executeRecordStart(const instantiation::ServicesAccessor &accessor, con
         dlg.setWindowTitle(QStringLiteral("开始录制（sink）"));
         auto *lay = new QFormLayout(&dlg);
         auto *formatCombo = new QComboBox(&dlg);
-        for (const QString &id : RecordingFormatRegistry::ids())
+        for (const QVariant &v : recorders->formatOptions())
         {
-            const RecordingFormat *f = RecordingFormatRegistry::format(id);
-            formatCombo->addItem(f ? f->displayName : id, id);
+            const QVariantMap opt = v.toMap();
+            formatCombo->addItem(opt.value(QStringLiteral("displayName")).toString(),
+                                 opt.value(QStringLiteral("id")).toString());
         }
         auto *backendCombo = new QComboBox(&dlg);
-        for (const QString &id : RecordingBackendRegistry::ids())
+        for (const QVariant &v : recorders->backendOptions())
         {
-            const RecordingBackend *b = RecordingBackendRegistry::backend(id);
-            backendCombo->addItem(b ? b->displayName : id, id);
+            const QVariantMap opt = v.toMap();
+            backendCombo->addItem(opt.value(QStringLiteral("displayName")).toString(),
+                                  opt.value(QStringLiteral("id")).toString());
         }
         auto *endpointEdit = new QLineEdit(endpoint, &dlg);
         endpointEdit->setPlaceholderText(QStringLiteral("file: 路径  /  udp: host:port"));

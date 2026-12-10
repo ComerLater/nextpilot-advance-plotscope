@@ -73,6 +73,11 @@ public:
     // data.record.list：所有录制路快照（老面板 updateLiveStatus 的录制段）。
     QVariantList list() const;
 
+    // 可选录制格式/后端（供 UI 选择器）。每项 {id, displayName, description}。
+    // 注册表查询封在模块内，消费方只依赖本契约头。
+    QVariantList formatOptions() const;
+    QVariantList backendOptions() const;
+
     // 只读元信息。
     const RecorderInfo *info(int id) const;
 

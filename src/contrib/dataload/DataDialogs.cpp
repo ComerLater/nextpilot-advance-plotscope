@@ -1,6 +1,6 @@
 #include "DataDialogs.h"
 
-#include "ParserProviders.h"
+#include "ParserCatalog.h"
 #include "platform/dialogs/common/dialogs.h"
 
 #include <QCheckBox>
@@ -23,42 +23,21 @@
 namespace nextpilot::plotscope::contrib::data {
 namespace {
 
-// 解析器自述只取 PsParserInfo 稳定字段（id/display_name/extensions/can_sniff）。
-// schema/usage 的 C ABI 槽位属于另一套 PsMsgParserVtable，不在 parserProviders 注册表里，
-// 故导入对话框的字段区按"当前格式无可配置选项"降级（底座不支持，非 GUI 缺失）。
-QString displayNameOf(const QString &id)
-{
-    const auto *entry = parser::parserProviders::entry(id);
-    if (!entry)
-        return id;
-    const char *dn = entry->info.display_name;
-    return dn && *dn ? QString::fromUtf8(dn) : id;
-}
+// 解析器信息统一从 context 门面读取，本模块不直接依赖解析器实现。
+QString displayNameOf(const QString &id) { return context::ParserCatalog::displayNameOf(id); }
 
-QStringList extensionsOf(const QString &id)
-{
-    const auto *entry = parser::parserProviders::entry(id);
-    if (!entry || !entry->info.extensions)
-        return {};
-    return QString::fromUtf8(entry->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
-}
+QStringList extensionsOf(const QString &id) { return context::ParserCatalog::extensionsOf(id); }
 
-// 当前 parserProviders 注册表（PsParserVtable）不含 config_schema_json 槽位，
-// 故无 schema 字段可渲染；返回空让字段区走"无可配置选项"降级。
+// 门面不提供可配置 schema；返回空让字段区走"无可配置选项"降级。
 QString schemaOf(const QString &) { return QString(); }
 
-QString protocolNameOf(const QString &id)
-{
-    const auto *entry = parser::parserProviders::entry(id);
-    return entry ? displayNameOf(id) : id;
-}
+QString protocolNameOf(const QString &id) { return displayNameOf(id); }
 
 QString usageOf(const QString &id)
 {
-    const auto *entry = parser::parserProviders::entry(id);
-    if (!entry)
+    if (!context::ParserCatalog::ids().contains(id))
         return QString();
-    if (entry->info.can_sniff)
+    if (context::ParserCatalog::canSniff(id))
         return QStringLiteral("支持按内容嗅探识别；按扩展名 %1 加载。").arg(extensionsOf(id).join(QLatin1Char(' ')));
     return QStringLiteral("按扩展名 %1 加载。").arg(extensionsOf(id).join(QLatin1Char(' ')));
 }

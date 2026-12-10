@@ -60,5 +60,35 @@ QStringList patterns()
     return out;
 }
 
+QStringList ids()
+{
+    QStringList out;
+    for (const QString &id : parser::parserProviders::ids())
+        out << id;
+    return out;
+}
+
+QString displayNameOf(const QString &id)
+{
+    const auto *entry = parser::parserProviders::entry(id);
+    if (!entry || !entry->info.display_name || !*entry->info.display_name)
+        return id;
+    return QString::fromUtf8(entry->info.display_name);
+}
+
+QStringList extensionsOf(const QString &id)
+{
+    const auto *entry = parser::parserProviders::entry(id);
+    if (!entry || !entry->info.extensions)
+        return {};
+    return QString::fromUtf8(entry->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
+}
+
+bool canSniff(const QString &id)
+{
+    const auto *entry = parser::parserProviders::entry(id);
+    return entry && entry->info.can_sniff;
+}
+
 } // namespace ParserCatalog
 } // namespace nextpilot::plotscope::context

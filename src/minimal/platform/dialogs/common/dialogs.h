@@ -16,7 +16,7 @@
 //     模态对话框天然同步，结果语义一致（E8 豁免保留的正是这一条）。
 //   - Event<void> → 回调 + 撤销句柄（IDisposable），本仓统一事件承载形态。
 //   - IMarkdownString detail → QString（本仓无 Markdown 渲染，降级为纯文本；
-//     基准 dialogs.ts:32-37 亦允许 native handler 降级为纯文本）。
+//     基准 dialogs.ts 亦允许 native handler 降级为纯文本）。
 //   - CancellationToken / ICustomDialogOptions → 本仓无对应承载，暂不引入（无调用点）。
 //   - prompt<T> 泛型 → C++ 用非模板的 IPromptResult（result 为 int 序号），
 //     choice 的 T 由调用方在回调闭包里捕获，功能等价。
@@ -41,7 +41,7 @@ namespace nextpilot::plotscope::dialogs {
 
 using foundation::Severity;
 
-// 对位基准 dialogs.ts:186 DialogType。
+// 对位基准 dialogs.ts DialogType。
 enum class DialogType
 {
     None,
@@ -51,14 +51,14 @@ enum class DialogType
     Warning,
 };
 
-// 对位基准 dialogs.ts:188 ICheckbox。
+// 对位基准 dialogs.ts ICheckbox。
 struct ICheckbox
 {
     QString label;
     bool checked = false;
 };
 
-// 对位基准 dialogs.ts:193 ICheckboxResult。
+// 对位基准 dialogs.ts ICheckboxResult。
 struct ICheckboxResult
 {
     bool checkboxChecked = false; // 仅在请求带 checkbox 时有意义
@@ -68,7 +68,7 @@ struct ICheckboxResult
     bool hasCheckbox = false;
 };
 
-// 对位基准 dialogs.ts:23 IBaseDialogOptions。
+// 对位基准 dialogs.ts IBaseDialogOptions。
 struct IBaseDialogOptions
 {
     DialogType type = DialogType::None;
@@ -79,20 +79,20 @@ struct IBaseDialogOptions
     bool hasCheckbox = false; // checkbox 是否指定：决定结果里 checkboxChecked 是否有效
 };
 
-// 对位基准 dialogs.ts:63 IConfirmation（extends IBaseDialogOptions）。
+// 对位基准 dialogs.ts IConfirmation（extends IBaseDialogOptions）。
 struct IConfirmation : IBaseDialogOptions
 {
     QString primaryButton; // 默认 Yes
     QString cancelButton;  // 默认 Cancel
 };
 
-// 对位基准 dialogs.ts:76 IConfirmationResult。
+// 对位基准 dialogs.ts IConfirmationResult。
 struct IConfirmationResult : ICheckboxResult
 {
     bool confirmed = false;
 };
 
-// 对位基准 dialogs.ts:97 IInputElement。
+// 对位基准 dialogs.ts IInputElement。
 struct IInputElement
 {
     enum class Type
@@ -105,19 +105,19 @@ struct IInputElement
     QString placeholder;
 };
 
-// 对位基准 dialogs.ts:88 IInput（extends IConfirmation）。
+// 对位基准 dialogs.ts IInput（extends IConfirmation）。
 struct IInput : IConfirmation
 {
     QList<IInputElement> inputs;
 };
 
-// 对位基准 dialogs.ts:103 IInputResult。
+// 对位基准 dialogs.ts IInputResult。
 struct IInputResult : IConfirmationResult
 {
     QStringList values; // 对应 inputs 顺序
 };
 
-// 对位基准 dialogs.ts:115 IPromptBaseButton / 124 IPromptButton。
+// 对位基准 dialogs.ts IPromptBaseButton / IPromptButton。
 // C++ 承载：run(checkbox) 返回 int（按钮结果序号），调用方在闭包里携带自己的 T。
 struct IPromptButton
 {
@@ -125,14 +125,14 @@ struct IPromptButton
     std::function<int(const ICheckboxResult &)> run;
 };
 
-// 对位基准 dialogs.ts:128 IPromptCancelButton。
+// 对位基准 dialogs.ts IPromptCancelButton。
 struct IPromptCancelButton
 {
     QString label; // 默认 Cancel
     std::function<int(const ICheckboxResult &)> run;
 };
 
-// 对位基准 dialogs.ts:137 IPrompt<T>。
+// 对位基准 dialogs.ts IPrompt<T>。
 struct IPrompt : IBaseDialogOptions
 {
     QList<IPromptButton> buttons;     // 默认 OK
@@ -140,14 +140,14 @@ struct IPrompt : IBaseDialogOptions
     bool cancelConfigured = false;    // true 时展示取消按钮
 };
 
-// 对位基准 dialogs.ts:160 IPromptResult<T> / 168 IPromptResultWithCancel / 172 IAsyncPromptResult。
+// 对位基准 dialogs.ts IPromptResult<T> / IPromptResultWithCancel / IAsyncPromptResult。
 // C++ 承载：Promise<T> → int 结果（同步），无 distinction。
 struct IPromptResult : ICheckboxResult
 {
     int result = -1; // 被按按钮的序号；-1 表示无（等价基准 undefined）
 };
 
-// 对位基准 dialogs.ts:184 IDialogResult（联合类型）。C++ 用 variant 承载三种结果。
+// 对位基准 dialogs.ts IDialogResult（联合类型）。C++ 用 variant 承载三种结果。
 struct IDialogResult
 {
     enum class Kind
@@ -162,7 +162,7 @@ struct IDialogResult
     IPromptResult prompt;
 };
 
-// 对位基准 dialogs.ts:17 IDialogArgs（model.show 的入参变体）。
+// 对位基准 dialogs.ts IDialogArgs（model.show 的入参变体）。
 struct IDialogArgs
 {
     enum class Kind
@@ -178,7 +178,7 @@ struct IDialogArgs
     IInput input;
 };
 
-// 对位基准 dialogs.ts:477 IDialogService。
+// 对位基准 dialogs.ts IDialogService。
 //
 // 事件承载：onWillShowDialog / onDidShowDialog 的订阅返回撤销句柄（Event<void> → 回调+IDisposable）。
 class IDialogService

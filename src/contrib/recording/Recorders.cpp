@@ -148,6 +148,32 @@ void Recorders::stopAll()
     m_entries.clear();
 }
 
+QVariantList Recorders::formatOptions() const
+{
+    QVariantList out;
+    for (const QString &id : RecordingFormatRegistry::ids())
+    {
+        const auto *f = RecordingFormatRegistry::format(id);
+        out.append(QVariantMap{{QStringLiteral("id"), id},
+                               {QStringLiteral("displayName"), f ? f->displayName : id},
+                               {QStringLiteral("description"), f ? f->description : QString()}});
+    }
+    return out;
+}
+
+QVariantList Recorders::backendOptions() const
+{
+    QVariantList out;
+    for (const QString &id : RecordingBackendRegistry::ids())
+    {
+        const auto *b = RecordingBackendRegistry::backend(id);
+        out.append(QVariantMap{{QStringLiteral("id"), id},
+                               {QStringLiteral("displayName"), b ? b->displayName : id},
+                               {QStringLiteral("description"), b ? b->description : QString()}});
+    }
+    return out;
+}
+
 QVariantList Recorders::list() const
 {
     QVariantList rows;

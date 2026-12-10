@@ -28,6 +28,18 @@ QStringList suffixes();
 // 已登记后缀对应的收集 pattern（如 "*.csv" "*.ulg"）。
 QStringList patterns();
 
+// 已登记解析器 id（UI 选择器/来源画廊用）。
+QStringList ids();
+
+// 解析器的展示名；无登记或展示名为空时回退 id。
+QString displayNameOf(const QString &id);
+
+// 解析器声明的后缀（不带点的原始值）；无登记返回空。
+QStringList extensionsOf(const QString &id);
+
+// 解析器是否声明了内容嗅探。
+bool canSniff(const QString &id);
+
 } // namespace ParserCatalog
 
 } // namespace nextpilot::plotscope::context

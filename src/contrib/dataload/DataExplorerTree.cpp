@@ -11,7 +11,6 @@
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "ParserCatalog.h"
-#include "ParserProviders.h"
 #include "Source.h"
 #include "platform/commands/common/commands.h"
 #include "platform/dialogs/common/dialogs.h"
