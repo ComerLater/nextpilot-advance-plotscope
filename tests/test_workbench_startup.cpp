@@ -10,6 +10,7 @@
 #include "workbench/browser/layout.h"
 #include "product.h"
 #include "platform/instantiation/common/instantiationService.h"
+#include "platform/storage/common/storage.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/views/common/viewsService.h"
@@ -150,4 +151,35 @@ TEST_CASE("test workbench startup")
     }
 
     fprintf(stdout, "[ok] Workbench::startup 命令层与部件就位\n");
+}
+
+// 首帧显示口径（对位 VSCode 打开窗口那一刻）：没有几何快照的首次启动整窗最大化。
+// 判断只由 Workbench::showWindow 一处给出，入口不再自己 show()。
+// （"有快照沿用上次"这一支靠脚本实测：把窗口缩到 1100×700 后退出，再起进程仍在原位、非最大化。）
+TEST_CASE("test workbench first show is maximized")
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    static char _arg0[] = "workbench-show-window-test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication qtApp(_argc, _argv);
+
+    nextpilot::plotscope::product::IProductConfiguration spec;
+    spec.id = QStringLiteral("show-window-test");
+    spec.displayName = QStringLiteral("Show Window Test");
+    spec.workspaceFolder = QStringLiteral("/tmp/ps-show-window-root");
+    const QString kExtensionsRoot = QStringLiteral("/tmp/ps-show-window-extensions");
+
+    nextpilot::plotscope::workbench::Workbench workbench(spec, QString(), kExtensionsRoot);
+    workbench.startup();
+    // 制造"首次启动"现场：清掉历史几何快照（否则上次留下的快照会让本用例失真）。
+    auto *state = workbench.services()->accessor().get(nextpilot::plotscope::workbench::Extensions::StorageService);
+    REQUIRE(state != nullptr);
+    state->remove(QStringLiteral("windowsState"), nextpilot::plotscope::storage::StorageScope::Application);
+    state->flush();
+
+    workbench.showWindow();
+    CHECK(workbench.isMaximized());
+
+    fprintf(stdout, "[ok] 首次启动最大化\n");
 }

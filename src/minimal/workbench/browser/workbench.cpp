@@ -2413,11 +2413,24 @@ int Workbench::ribbonPage() const
     return m_parts.ribbon->bar() ? m_parts.ribbon->bar()->currentIndex() : m_parts.ribbon->currentPage();
 }
 
+void Workbench::showWindow()
+{
+    // 首次启动（没有几何快照）整窗最大化；有快照就按上次恢复出来的几何正常显示。
+    // 判断依据只有一处：applyWindowState 是否真的恢复过几何，入口不再自己猜。
+    if (m_windowStateRestored)
+        show();
+    else
+        showMaximized();
+}
+
 void Workbench::applyWindowState(const QJsonObject &state)
 {
     const QString geom = state.value(QStringLiteral("windowGeometry")).toString();
     if (!geom.isEmpty())
+    {
         restoreGeometry(QByteArray::fromBase64(geom.toLatin1()));
+        m_windowStateRestored = true;
+    }
     const QString ws = state.value(QStringLiteral("windowState")).toString();
     if (!ws.isEmpty())
         QMainWindow::restoreState(QByteArray::fromBase64(ws.toLatin1()));

@@ -168,7 +168,8 @@ int main(int argc, char *argv[])
 
     auto *window = &workbench;
 
-    window->show();
+    // 首次启动最大化、有几何快照沿用上次：判断与显示都归组合根宿主，入口只转发一句。
+    window->showWindow();
 
     if (smoke)
     {

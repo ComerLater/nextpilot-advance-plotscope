@@ -163,6 +163,10 @@ public:
     // 对位 vs/workbench/browser/workbench.ts 的 Workbench.startup()。
     void startup();
 
+    // 首次显示窗口（对位 VSCode 打开窗口的那一刻）：没有几何快照的首次启动整窗最大化，
+    // 有快照沿用上次恢复出来的位置与大小。入口不再自己判断，只调这一句。
+    void showWindow();
+
     // 扩展登记门面（从旧组合根迁入）：外部扩展在 startup 的 Starting 阶段前缓冲，
     // 之后统一 flush（防抢注：core 先 declare 占位）；内置专用入口允许 core.*/app.*。
     bool registerExtension(
@@ -401,6 +405,8 @@ private:
     std::function<void()> m_workspaceDataRestorer;
     // 服务缺失只诊断一次，避免 closeEvent/析构各报一遍。
     mutable bool m_storageWarned = false;
+    // 是否有过几何快照：首次启动为 false，showWindow() 据此走 showMaximized。
+    bool m_windowStateRestored = false;
     WorkbenchThemeService *m_theme = nullptr;
 
     // 壳内服务由根容器按 descriptor 创建并 dispose（对位 VSCode serviceCollection），这里只存取用指针。
