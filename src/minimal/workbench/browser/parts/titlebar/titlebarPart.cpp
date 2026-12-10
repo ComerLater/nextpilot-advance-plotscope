@@ -35,6 +35,22 @@ namespace {
 // 图标名 -> QIcon。资源由外壳统一管理（:/icons/<name>.svg）。
 // ribbon 按钮图标同样走 ThemeIcon + token：否则深色主题下图标仍是浅色主题的灰（[W5]）。
 QIcon iconFor(const QString &name) { return WorkbenchThemeService::iconFor({name}); }
+
+// 图库（SARibbonGalleryGroup 是 QListView）的底色吃 palette Base：不灌就会露出
+// 系统浅色底，即数据页「数据源」组那块白方块（[W9]）。条目文字另有 QSS `::item`
+// 管（见 applyTheme 的选择器），palette 的 Text 压不到那条绘制路径（[W16]）。
+void applyGalleryPalette(SARibbonGalleryGroup *group)
+{
+    if (!group)
+        return;
+    QPalette palette = group->palette();
+    const QColor base = WorkbenchThemeService::themeColor(QStringLiteral("dropdown.background"));
+    palette.setColor(QPalette::Base, base);
+    palette.setColor(QPalette::Disabled, QPalette::Base, base);
+    group->setPalette(palette);
+    if (group->viewport())
+        group->viewport()->update();
+}
 } // namespace
 
 BrowserTitlebarPart::BrowserTitlebarPart() : Part(QStringLiteral("workbench.titlebar")) {}
@@ -97,17 +113,24 @@ SARibbonPanelLabel { color: %3; background: transparent; }
 SARibbonToolButton { color: %4; background: transparent; border: 1px solid transparent; }
 SARibbonToolButton:hover { background: %7; color: %4; }
 SARibbonToolButton:checked { background: %5; color: %6; }
-/* 图库（数据源 / 应用）：SARibbonGalleryGroup 是 QListView，底色吃 palette Base，
-   深色主题下是系统浅色底——就是数据页「数据源」组那块白方块（[W9]）。
-   底色与边框改走 token，图库右侧的滚动箭头按钮不再留白块。 */
+/* 图库（数据源 / 应用）：SARibbonGalleryGroup 是 QListView，底色与条目文字都吃
+   palette（QSS 的 `color` 只落到 WindowText，压不住条目绘制用的 Text）。底色/前景
+   由 applyGalleryPalette() 灌，QSS 只留边框与圆角——带 background 的规则会把
+   palette 重新覆盖一遍，反而让条目文字回到 SARibbon 自带那套灰（[W9][W16]）。 */
 SARibbonGallery { background: transparent; border: none; }
-SARibbonGalleryGroup { background: %1; border: 1px solid %2; border-radius: 3px; }
+SARibbonGalleryGroup { border: 1px solid %2; border-radius: 3px; }
+/* 条目由 delegate 走 CE_ItemViewItem 绘制：只有 ::item 子控件的前景色能压到这条路径
+   （直接写在视图上的 `color` 只落到 WindowText，条目仍是黑字，深色下看不见）。 */
+SARibbonGalleryGroup::item { color: %4; }
 /* 右侧上/下/更多三个箭头是 SARibbonGalleryButton（QToolButton 子类），
    对象名是实例名，选择器必须写类名；底色不透明仍是系统浅色，会留白块。 */
 SARibbonGalleryButton { background: transparent; border: none; color: %4; }
 SARibbonGalleryButton:hover { background: %7; }
 )")
                              .arg(panel, panelBorder, textDim, text, accent, accentText, hoverBg));
+    // 已存在的图库（改主题时不重建的那批）补灌一次；重建路径在 rebuild() 里逐组补。
+    for (SARibbonGalleryGroup *group : m_bar->findChildren<SARibbonGalleryGroup *>())
+        applyGalleryPalette(group);
 }
 
 void BrowserTitlebarPart::attach(SARibbonBar *bar)
@@ -420,6 +443,7 @@ void BrowserTitlebarPart::rebuild()
                     grp->setDisplayRow(SARibbonGalleryGroup::DisplayOneRow);
                     grp->setGridMinimumWidth(88);
                     grp->setGridMaximumWidth(96);
+                    applyGalleryPalette(grp);
                     if (!firstGroup)
                         firstGroup = grp;
                 }

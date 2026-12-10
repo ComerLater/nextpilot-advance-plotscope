@@ -758,6 +758,10 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         m_serviceCollection->set(Extensions::ThemeService, static_cast<IThemeService *>(m_theme));
     QObject::connect(m_theme, &WorkbenchThemeService::themeChanged, this, [this](WorkbenchThemeService::Theme) {
         m_parts.ribbon->applyTheme(*m_theme);
+        // 图标是按当时主题的 `foreground` 烘焙成位图的（Qt 侧特例，见 themeIconRenderer），
+        // 只换 QSS/palette 不会重着色，必须重建一次动作才能拿到新色（[W16]）。
+        // rebuild() 与装配尾部同一条幂等入口，先铲旧 category 再重建，不会累积。
+        m_parts.ribbon->refresh();
         m_layout->applyDockTheme(*m_theme);
         // 语义色的消费由画布自己完成（验收 8）：AxesView 订阅 palette change 后
         // 从 WorkbenchThemeService 取实色重推；换肤经 themeChanged/palette 传播，
