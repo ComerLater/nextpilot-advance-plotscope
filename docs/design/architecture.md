@@ -1043,7 +1043,7 @@ QWidget *p = ui.openView("automotive.canBrowser");
 | `Layout::applyDockTheme` / `RibbonPart` QSS | 把 token QSS 套到 SARibbon / ADS                                                                                  | 绑定器是唯一知道 SARibbon 的地方；不碰 ThemeService 具体类型                                                            |
 | `AxesView`（fastplot 画布宿主）             | `changeEvent(PaletteChange)` 里调 `applyPalette()`，从 `palette()` 取色重设 fastplot 的画布/轴/标题               | fastplot 库内不认识主题、颜色在构造时定死；宿主侧用 palette 覆盖，库保持纯净；曲线色在 `pushToPlot` 时按当时 palette 取 |
 
-**三条设计判据**（都是踩过坑或守住红线的结果）：
+**四条设计判据**（都是踩过坑或守住红线的结果）：
 
 1. **三通道一起换肤，缺一不可**。只设 QSS 会漏掉自绘画布与 SARibbon 内部控件；
    必须 `Fusion style + 全局 palette + 全局 QSS` 三管齐下，再给 SARibbon 单独设
@@ -1055,6 +1055,12 @@ QWidget *p = ui.openView("automotive.canBrowser");
 3. **生命周期归工作台**。ThemeService 的 QObject parent 是 `MainWindow`（工作台内装配），与系统级
    handler 同生共死；`themeChanged` 信号驱动 ribbon 换肤，主题状态写入 `app/theme`（SettingsStore，
    跨工作区）。
+4. **烘焙成位图的图标必须重建，不能只换 QSS**。Qt 没有 `currentColor`，`renderThemeIcon()`
+   在动作注册那一刻就把 `foreground` 烧进 `QIcon` 位图（Qt 侧已批准的着色特例，VSCode 无此问题）。
+   因此 `themeChanged` 里除了 `applyTheme`（QSS + palette）还要 `ribbon->refresh()` 重建动作，
+   否则运行时切主题后图标仍是旧主题色（压在浅底上几乎不可见）。同理，图库这类走
+   `CE_ItemViewItem` 的代理绘制，只有 `::item` 子控件的前景色能压到条目上，视图级 `color`
+   无效；底色交给 palette `Base`，QSS 里不要再写 `background`（会把 palette 覆盖回去）。
 
 `test_gui` 钉死：双主题同 token 不同色、契约 token 齐全、未知 token 显洋红告警、曲线色
 随主题、`mapStyleSheet` 替换、意图切换改状态并发信号、全局 QSS/palette 落地。
