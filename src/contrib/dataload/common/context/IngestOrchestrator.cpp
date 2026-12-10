@@ -13,17 +13,6 @@
 
 namespace nextpilot::plotscope::context {
 
-namespace {
-ParseCacheCounters g_cacheCounters;
-}
-
-ParseCacheCounters &parseCacheCounters() { return g_cacheCounters; }
-void resetParseCacheCounters()
-{
-    g_cacheCounters.hits = 0;
-    g_cacheCounters.misses = 0;
-    g_cacheCounters.writes = 0;
-}
 namespace err = nextpilot::plotscope::foundation::err;
 namespace dataset = nextpilot::plotscope::dataset;
 using nextpilot::plotscope::dataset::Dataset;
@@ -281,7 +270,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
             {
                 m_datasetIds << existing;
                 addSourceDataset(sourceId, existing);
-                ++g_cacheCounters.hits;
+                ++m_cacheCounters.hits;
                 continue; // 整路复用，不缓存、不解析、不读字节
             }
         }
@@ -310,14 +299,14 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
                 m_datasetIds << dsId;
                 addSourceDataset(sourceId, dsId);
                 fromCache = true;
-                ++g_cacheCounters.hits;
+                ++m_cacheCounters.hits;
             }
         }
         if (fromCache)
             continue;
 
         toParse << pid;
-        ++g_cacheCounters.misses;
+        ++m_cacheCounters.misses;
 
         ParserBinding b;
         b.parserId = pid;
@@ -459,7 +448,7 @@ Result<int> IngestOrchestrator::ingest(IByteSource &source, const QStringList &p
             const QString cachePath = cachePathFor(origin, toParse.at(i));
             QString cacheErr;
             ds->saveCache(cachePath, contentSha, &cacheErr);
-            ++g_cacheCounters.writes;
+            ++m_cacheCounters.writes;
             // 缓存写失败不是致命错误：只是下次要重解析。
         }
     }

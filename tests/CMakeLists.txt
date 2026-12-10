@@ -476,6 +476,15 @@ target_link_libraries(ps_test_dataset_tables PRIVATE ps_test_main
 set_target_properties(ps_test_dataset_tables PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_dataset_tables TEST_PREFIX "ps_dataset_tables.")
 
+# 摄取链 P0 回归验收：unbindParser 通道/上下文配对 + 连接对象生命周期。
+# 最小闭包：ps_context（PUBLIC 传递 ps_dataset/ps_parser_core/Qt Network），不拖内置解析器。
+if(NOT PS_WORKBENCH_ONLY)
+add_executable(ps_test_ingest_pipeline test_ingest_pipeline.cpp)
+target_link_libraries(ps_test_ingest_pipeline PRIVATE ps_test_main ps_context Qt6::Core)
+set_target_properties(ps_test_ingest_pipeline PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_ingest_pipeline TEST_PREFIX "ps_ingest_pipeline.")
+endif()
+
 # 状态视图 golden 验收（对齐 PJ4 StateColors/StateSeriesAdapter/StateTransitionsView）。
 
 endif()
