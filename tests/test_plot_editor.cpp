@@ -492,6 +492,20 @@ TEST_CASE("test plot editor")
         CHECK(!plotWidget->canUndoView());
         execPlot(QStringLiteral("plot.tool.reset"));
         CHECK(!plotWidget->canUndoView());
+
+        // 播放组：范围要按样本 X 首末接线，播放头才会出现在画布上。
+        // 以前 setPlaybackRange 与 Axes::setPlayhead 都没有调用者 → 四个按钮全是死键。
+        CHECK(plotWidget->hasPlaybackRange());
+        CHECK(!plotWidget->isPlaying());
+        execPlot(QStringLiteral("plot.play.toggle"));
+        CHECK(plotWidget->isPlaying());
+        execPlot(QStringLiteral("plot.play.toggle"));
+        CHECK(!plotWidget->isPlaying());
+        execPlot(QStringLiteral("plot.play.replay"));
+        CHECK(plotWidget->playheadActive());
+        CHECK(qAbs(plotWidget->playheadTime()) < 1e-9);
+        execPlot(QStringLiteral("plot.play.step"));
+        CHECK(plotWidget->playheadTime() > 0.0);
         const int pagesBeforeClose = plotWidget->plotPageCount();
         execPlot(QStringLiteral("plot.page.close")); // 只有一页时应被门禁挡下，页数不变
         CHECK(plotWidget->plotPageCount() == pagesBeforeClose);

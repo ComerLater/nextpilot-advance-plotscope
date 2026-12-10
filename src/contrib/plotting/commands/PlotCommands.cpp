@@ -141,6 +141,11 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             return QStringLiteral("当前页是唯一一页，不能删除");
         if (id == QLatin1String("plot.bookmark.add") && w->currentSampleCount() <= 0)
             return QStringLiteral("当前页还没有可标记的数据");
+        // 播放组：没有时间范围就没有可扫过的数据，"播放/暂停/回到起点/单步"都无从下手。
+        if ((id == QLatin1String("plot.play.toggle") || id == QLatin1String("plot.play.replay") ||
+             id == QLatin1String("plot.play.step")) &&
+            !w->hasPlaybackRange())
+            return QStringLiteral("当前页没有可回放的时间数据");
         return {};
     };
 
@@ -163,6 +168,14 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             return QStringLiteral("已按数据范围重绘");
         if (id == QLatin1String("plot.view.undo"))
             return QStringLiteral("已撤销一步视图操作");
+        if (id == QLatin1String("plot.play.toggle"))
+            return w->isPlaying() ? QStringLiteral("播放中") : QStringLiteral("已暂停");
+        if (id == QLatin1String("plot.play.replay"))
+            return QStringLiteral("已回到起点");
+        if (id == QLatin1String("plot.play.step"))
+            return QStringLiteral("已前进一帧");
+        if (id == QLatin1String("plot.play.loop"))
+            return w->isLooping() ? QStringLiteral("循环已开启") : QStringLiteral("循环已关闭");
         return {};
     };
 
@@ -290,6 +303,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             QStringLiteral("plot.display.legend"),   QStringLiteral("plot.ab.toggle"),
             QStringLiteral("plot.tool.pan"),         QStringLiteral("plot.tool.zoomInMode"),
             QStringLiteral("plot.tool.zoomOutMode"), QStringLiteral("plot.play.loop"),
+            QStringLiteral("plot.play.toggle"),
         };
         if (!provider || !kStateful.contains(id))
             return {};
@@ -313,6 +327,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                 return w->tool() == QLatin1String("zoomOut");
             if (id == QLatin1String("plot.play.loop"))
                 return w->isLooping();
+            if (id == QLatin1String("plot.play.toggle"))
+                return w->isPlaying();
             return false;
         };
     };

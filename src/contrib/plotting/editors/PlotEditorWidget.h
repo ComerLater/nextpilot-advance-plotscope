@@ -142,6 +142,12 @@ public:
     bool isPlaying() const;
     bool isLooping() const;
     QObject *playbackEngine() const;
+    // 播放范围按样本 X 首末接线；样本不足两点时置无效范围（时间条隐藏、播放头熄灭）。
+    void syncPlaybackRange();
+    bool hasPlaybackRange() const;
+    // 当前页播放头的真实落点（无有效范围或无坐标系时为 false）。
+    bool playheadActive() const;
+    double playheadTime() const;
     // 视图撤销：视图范围状态的前进/回退（迁入的 ViewState 能力）。
     void recordViewState();
     // 指定坐标系进历史：交互缩放/平移可能发生在非活动坐标系上，按实际被改的那一格记。
@@ -205,6 +211,8 @@ private:
     // 当前页 Figure / 主 Axes（页签为空时返回 nullptr，命令优雅降级）。
     nextpilot::plotscope::fastplot::Figure *currentFigure() const;
     nextpilot::plotscope::fastplot::Axes *currentAxes() const;
+    // 把引擎当前时间写成各页的播放头（无有效范围时全部熄灭）。
+    void applyPlayheadToPages();
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QMetaObject::Connection m_themeConnection;

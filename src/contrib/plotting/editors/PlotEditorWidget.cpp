@@ -117,6 +117,8 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     m_timeline = new TimelineWidget(m_playback, this);
     m_timeline->setVisible(false);
     root->addWidget(m_timeline, 0);
+    // 游标一动就把播放头写到各页；范围由 syncPlaybackRange() 按样本接线（见下）。
+    connect(m_playback, &PlaybackEngine::currentTimeChanged, this, [this](double) { applyPlayheadToPages(); });
 
     m_sampleX.resize(64);
     m_sampleY.resize(64);
@@ -285,6 +287,8 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         m_viewStates.append(viewState);
         ++pageIndex;
     }
+    // 页重建后游标范围随数据走：新样本决定时间条与播放头的可见性。
+    syncPlaybackRange();
 }
 
 int PlotEditorWidget::plotPageCount() const { return m_pages.size(); }
@@ -359,7 +363,63 @@ void PlotEditorWidget::setLooping(bool looping) { m_playback->setLooping(looping
 void PlotEditorWidget::setPlaybackRate(double rate) { m_playback->setRate(rate); }
 bool PlotEditorWidget::isPlaying() const { return m_playback->isPlaying(); }
 bool PlotEditorWidget::isLooping() const { return m_playback->isLooping(); }
+
+// 播放范围按当前样本的 X 首末接线：范围不来自数据，"播放"就没有可扫过的时间轴。
+// 样本不足两点（空页/仪表页）时置零宽范围——时间条隐藏，播放头熄灭，命令层据此给原因。
+void PlotEditorWidget::syncPlaybackRange()
+{
+    if (!m_playback)
+        return;
+    if (m_sampleX.size() < 2)
+    {
+        m_playback->setRangeAndCurrentTime(0.0, 0.0, 0.0);
+    }
+    else
+    {
+        m_playback->setRangeAndCurrentTime(m_sampleX.first(), m_sampleX.last(), m_sampleX.first());
+    }
+    if (m_timeline)
+        m_timeline->setVisible(hasPlaybackRange());
+    applyPlayheadToPages();
+}
+
+bool PlotEditorWidget::hasPlaybackRange() const
+{
+    return m_playback && m_playback->rangeMax() > m_playback->rangeMin();
+}
+
+void PlotEditorWidget::applyPlayheadToPages()
+{
+    const double t = m_playback ? m_playback->currentTime() : 0.0;
+    const bool active = hasPlaybackRange();
+    for (fastplot::Figure *figure : m_pages)
+    {
+        if (!figure)
+            continue;
+        for (int i = 0; i < figure->axesCount(); ++i)
+        {
+            if (fastplot::Axes *axes = figure->axesAt(i))
+            {
+                axes->setPlayhead(t, active);
+                axes->replot();
+            }
+        }
+    }
+}
+
 QObject *PlotEditorWidget::playbackEngine() const { return m_playback; }
+
+bool PlotEditorWidget::playheadActive() const
+{
+    fastplot::Axes *axes = currentAxes();
+    return axes && axes->playheadActive();
+}
+
+double PlotEditorWidget::playheadTime() const
+{
+    fastplot::Axes *axes = currentAxes();
+    return axes ? axes->playheadX() : 0.0;
+}
 
 // ---- 视图撤销（迁入的 ViewState 能力，按页维护视口范围历史）----
 void PlotEditorWidget::recordViewState() { recordViewState(currentAxes()); }
