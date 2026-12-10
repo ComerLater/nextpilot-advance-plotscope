@@ -1,10 +1,18 @@
 # 由 ps_doctest_discover_tests 的 POST_BUILD 调用，只在构建期执行，不参与配置。
 #
 # 输入（均由 -D 传入）：TEST_TARGET / TEST_EXECUTABLE / TEST_EXECUTABLE_DIR /
-# TEST_PREFIX / TEST_SUFFIX / TEST_WORKING_DIR / SCRIPT_FILE
+# TEST_PATH_DIRS / TEST_PREFIX / TEST_SUFFIX / TEST_WORKING_DIR / SCRIPT_FILE
 
 if(NOT TEST_WORKING_DIR)
     set(TEST_WORKING_DIR "${TEST_EXECUTABLE_DIR}")
+endif()
+
+# 发现阶段要先把目标自身跑起来（--list-test-cases）。共享运行库不在 exe 旁边时，
+# Windows 只能靠 PATH 找到它们，缺一条就是 0xC0000135：进程直接死，发现失败，
+# 用例静默不进 ctest（[W11]）。这里只改本进程的 PATH，构建产物的环境不受影响。
+if(TEST_PATH_DIRS)
+    # TEST_PATH_DIRS 是 CMake 列表，展开后本身就是以 ; 分隔的 PATH 前缀。
+    set(ENV{PATH} "${TEST_PATH_DIRS};$ENV{PATH}")
 endif()
 
 # TIMEOUT：发现阶段要跑目标自身。若它在静态初始化里卡死（等锁、等 IO），

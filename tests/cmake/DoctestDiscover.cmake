@@ -34,16 +34,18 @@ function(ps_doctest_discover_tests TARGET)
             "# 占位清单：构建后由 ps_doctest_discover_tests 的 POST_BUILD 覆盖为真实用例清单。\n")
     endif()
 
-    # 不注入 PATH。Windows 上把 configure 期的整条 PATH 拼进 POST_BUILD，会被写进
-    # post-build.bat 的单行命令里；PATH 一长（CI 上超过 8K 字符）或含空格路径，
-    # 批处理直接失败（CI build (Windows) 实测：Batch file failed at line 3）。
-    # 构建进程与 ctest 继承同一份环境，Qt bin 本就在 PATH；万一跑不起来，
-    # Impl 侧会保留占位清单并告警，不会把构建打红。
+    # 不把 configure 期的整条 PATH 拼进 POST_BUILD 命令行：会写进 post-build.bat 的
+    # 单行命令里，PATH 一长（CI 上超过 8K 字符）或含空格路径，批处理直接失败
+    # （CI build (Windows) 实测：Batch file failed at line 3）。
+    # 但发现阶段必须能启动目标：它自己依赖的共享运行库（ads.dll、Qt6Sql.dll 等）
+    # 部署在目标目录与 <build>/src 两处，缺一就 0xC0000135、发现失败、用例静默丢失
+    # （[W11]）。交给 Impl 在进程内补 PATH 前缀，命令行仍是短参数。
     add_custom_command(TARGET ${TARGET} POST_BUILD
         COMMAND ${CMAKE_COMMAND}
             -D "TEST_TARGET=${TARGET}"
             -D "TEST_EXECUTABLE=$<TARGET_FILE:${TARGET}>"
             -D "TEST_EXECUTABLE_DIR=$<TARGET_FILE_DIR:${TARGET}>"
+            -D "TEST_PATH_DIRS=$<TARGET_FILE_DIR:${TARGET}>;${CMAKE_BINARY_DIR}/src"
             -D "TEST_PREFIX=${ARG_TEST_PREFIX}"
             -D "TEST_SUFFIX=${ARG_TEST_SUFFIX}"
             -D "TEST_WORKING_DIR=${ARG_WORKING_DIRECTORY}"
