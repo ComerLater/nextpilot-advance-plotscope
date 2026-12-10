@@ -212,7 +212,9 @@ void DataImportContribution::registerSourceGallery()
     const QString owner = QString::fromLatin1(kOwner);
     const QString page = QString::fromLatin1(kRibbonPage);
 
-    menus.registerMenuGroup(page, QString::fromLatin1(kGroupSources), QStringLiteral("数据源"), 1, owner);
+    // order 2：常用(0) 与绘图播放组(1) 之后。图库面板的 sizeHint 远大于其实绘宽度，
+    // 布局会把排在它后面的组推到页外，故图库组保持在数据页最后。
+    menus.registerMenuGroup(page, QString::fromLatin1(kGroupSources), QStringLiteral("数据源"), 2, owner);
 
     // 来源画廊：每个已注册解析器一个条目，value=解析器 id（作为 data.load 的 format 参数）。
     // 对位老 DataModule 的 data.source.<id>，但点击行为改走 data.load 命令（无 Intent）。

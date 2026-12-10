@@ -407,8 +407,11 @@ void BrowserTitlebarPart::rebuild()
                 auto *gallery = panel->addGallery();
                 gallery->setSingleRowMode(true);
                 SARibbonGalleryGroup *firstGroup = nullptr;
+                // 图库里没有图标的组（绘图图表类型）走 IconWithText，否则
+                // IconOnly 会把无图标的项画成一排空格子（页面上只剩一个空框）。
                 const bool semanticGallery = group.id == QLatin1String("ribbon.group.analysis.apps") ||
-                                             group.id == QLatin1String("ribbon.group.data.sources");
+                                             group.id == QLatin1String("ribbon.group.data.sources") ||
+                                             group.id == QLatin1String("ribbon.group.plot.type");
                 for (const QString &g : galleryOrder)
                 {
                     auto *grp = gallery->addCategoryActions(g, galleryActions.value(g));

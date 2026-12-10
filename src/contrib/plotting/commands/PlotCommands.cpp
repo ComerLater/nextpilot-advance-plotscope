@@ -13,6 +13,12 @@ namespace nextpilot::plotscope::plot {
 namespace {
 constexpr const char *kOwner = "core.plot";
 constexpr const char *kRibbonPage = "ribbon.page.plot";
+// 播放/截图导出不属绘图页：播放把会话级时间游标交给数据页，截图/导出把
+// 文件产物交给文件页（页/组容器由 app.skeleton 声明，这里只挂条目）。
+constexpr const char *kDataRibbonPage = "ribbon.page.data";
+constexpr const char *kFileRibbonPage = "ribbon.page.file";
+constexpr const char *kFileGroupExport = "ribbon.group.file.export";
+constexpr const char *kFileGroupScreenshot = "ribbon.group.file.screenshot";
 
 // 一个按钮 = 一条命令 + 一个菜单项；handler 对当前激活绘图页调用方法。
 struct PlotAction
@@ -47,7 +53,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     auto &commands = commands::commandsRegistry();
     const QString owner = QString::fromLatin1(kOwner);
 
-    // --- 页 + 7 组（对齐老架构的呈现分组，纯展示元数据）---
+    // --- 页 + 组（对齐老架构的呈现分组，纯展示元数据）---
+    // 绘图页只留绘图语义的组；播放组挂数据页、截图导出组挂文件页（W13）。
     menus.registerMenu(QString::fromLatin1(kRibbonPage), QStringLiteral("绘图"), 3, owner);
     struct Group
     {
@@ -58,13 +65,18 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     static const Group kGroups[] = {
         {"ribbon.group.plot.figure", "页面", 0},   {"ribbon.group.plot.layout", "布局", 1},
         {"ribbon.group.plot.display", "显示", 2},  {"ribbon.group.plot.tool", "交互", 3},
-        {"ribbon.group.plot.playback", "播放", 4}, {"ribbon.group.plot.action", "导出", 5},
-        {"ribbon.group.plot.type", "图表类型", 6}, {"ribbon.group.plot.series", "曲线与轴", 7},
+        {"ribbon.group.plot.type", "图表类型", 4}, {"ribbon.group.plot.series", "曲线与轴", 5},
     };
     for (const Group &g : kGroups)
         // g.label 是 UTF-8 中文字面量，必须 fromUtf8；fromLatin1 会逐字节解码成乱码。
         menus.registerMenuGroup(QString::fromLatin1(kRibbonPage), QString::fromLatin1(g.id), QString::fromUtf8(g.label),
                                 g.order, owner);
+
+    // 数据页 · 播放组（order 1，排在 常用 之后、数据源 之前）。
+    // 不排在数据源之后：数据源是图库组，SARibbon 的布局按图库面板 sizeHint 估算宽度
+    // （远大于它被 setMaximumWidth 夹住后的实绘宽度），排在它后面的组会被推到页外不可见。
+    menus.registerMenuGroup(QString::fromLatin1(kDataRibbonPage), QStringLiteral("ribbon.group.plot.playback"),
+                            QStringLiteral("播放"), 1, owner);
 
     // 当前激活绘图页；无页时命令优雅降级（handler 内自行判空）。
     auto active = [provider]() { return provider ? provider->activeEditor() : nullptr; };
@@ -132,8 +144,9 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
          [](PlotEditorWidget *w) { w->stepForward(); }},
         {"plot.play.loop", "循环", "ribbon.group.plot.playback", "loop", 3, false, true, nullptr,
          [](PlotEditorWidget *w) { w->setLooping(!w->isLooping()); }},
-        // 导出组
-        {"plot.screenshot", "截图", "ribbon.group.plot.action", "screenshot", 0, false, false, nullptr,
+        // 导出组（文件页）：截图进「截图」组（与工作台整窗截图同名，故标「绘图截图」区分），
+        // PNG/CSV 进「导出」组，排在骨架条目之后。
+        {"plot.screenshot", "绘图截图", "ribbon.group.file.screenshot", "screenshot", 1, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
                  return;
@@ -144,7 +157,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
              if (picked && !picked->path().isEmpty())
                  w->screenshot(picked->path());
          }},
-        {"plot.export.png", "导出 PNG", "ribbon.group.plot.action", "export", 1, false, false, nullptr,
+        {"plot.export.png", "导出 PNG", "ribbon.group.file.export", "export", 2, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
                  return;
@@ -155,7 +168,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
              if (picked && !picked->path().isEmpty())
                  w->exportPng(picked->path());
          }},
-        {"plot.export.csv", "导出 CSV", "ribbon.group.plot.action", "export_data", 2, false, false, nullptr,
+        {"plot.export.csv", "导出 CSV", "ribbon.group.file.export", "export_data", 3, false, false, nullptr,
          [dialogs](PlotEditorWidget *w) {
              if (!dialogs)
                  return;
@@ -173,6 +186,16 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         {"timeseries", "时间序列", 0}, {"xy", "XY 曲线", 1},      {"scatter", "散点图", 2},    {"traj3d", "3D 轨迹", 3},
         {"map", "GPS 地图", 4},        {"bar", "柱状图", 10},     {"histogram", "直方图", 11}, {"fft", "频谱 FFT", 12},
         {"surface3d", "3D 曲面", 20},  {"horizon", "地平仪", 30}, {"compass", "罗盘", 31},     {"gauge", "仪表盘", 32},
+    };
+
+    // 组 → 页：绘图页只收绘图语义组；播放组挂数据页；文件组（截图/导出）挂文件页。
+    // 组归属是数据面事实（RibbonMenuItem.group），页只是挂载点，故按组前缀判页。
+    auto pageOfGroup = [](const QString &group) -> QString {
+        if (group.startsWith(QLatin1String("ribbon.group.file.")))
+            return QString::fromLatin1(kFileRibbonPage);
+        if (group == QLatin1String("ribbon.group.plot.playback"))
+            return QString::fromLatin1(kDataRibbonPage);
+        return QString::fromLatin1(kRibbonPage);
     };
 
     auto registerOne = [&](const QString &id, const QString &label, const QString &group, const QString &icon,
@@ -195,8 +218,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             });
         if (reg)
             tokens.push_back(std::move(reg));
-        // 菜单项：menubar/<page> / group / commandId。
-        auto item = menus.appendMenuItem(workbench::MenuId::menubar(QString::fromLatin1(kRibbonPage)),
+        // 菜单项：menubar/<page> / group / commandId。page 由组归属推出。
+        auto item = menus.appendMenuItem(workbench::MenuId::menubar(pageOfGroup(group)),
                                          workbench::RibbonMenuItem(id, group, QString(), QVariant(), order, owner,
                                                                    label, icon, id, checkable, large, gallery));
         if (item)
