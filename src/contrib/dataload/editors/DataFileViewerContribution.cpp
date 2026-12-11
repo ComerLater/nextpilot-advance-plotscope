@@ -13,10 +13,11 @@ namespace {
 constexpr const char *kOwner = "core.dataFileViewer";
 constexpr const char *kViewType = "workbench.editor.dataFileViewer";
 
-// 后缀裁决与 provider::canOpen 同口径：这里只做声明，能否打开由 provider 再判一次。
+// 声明面必须与真实能力一致：只声明产品里真能解析的后缀。
+// ulog/ulg 的解析器（ps_toolbox_autopilot）还没链进 plotscope 目标，链进来之后再补声明。
 const QStringList &filenamePatterns()
 {
-    static const QStringList kPatterns{QStringLiteral("*.csv"), QStringLiteral("*.ulog"), QStringLiteral("*.ulg")};
+    static const QStringList kPatterns{QStringLiteral("*.csv")};
     return kPatterns;
 }
 } // namespace
@@ -39,8 +40,10 @@ DataFileViewerContribution::DataFileViewerContribution(
         selector.filenamePattern = pattern;
         editor.selector.append(selector);
     }
-    // 5：压过文本编辑器（0），低于 Scintilla（20，仅声明 *.py/*.lua，不冲突）。
-    editor.priority = 5;
+    // 对位 contributes.customEditors.priority = "option"：
+    // 默认仍由文本编辑器打开 csv，用户经 `Reopen Editor With...` 选中本查看器
+    // （选择写进 workbench.editorAssociations）后才由它接管。
+    editor.priority = workbench::EditorPriority::Option;
 
     m_provider = std::make_unique<DataFileViewerProvider>();
     m_registration = m_registry->registerEditor(editor, m_provider.get());

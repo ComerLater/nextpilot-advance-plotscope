@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QFileInfo>
 #include <QHeaderView>
+#include <QLabel>
 #include <QTableView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -108,28 +109,27 @@ private:
 
 } // namespace
 
-bool DataFileViewerProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
-{
-    const QString path = localPath(ref.resource);
-    if (path.isEmpty())
-        return false;
-    const QFileInfo info(path);
-    if (!info.isFile())
-        return false;
-    // 没有解析器的后缀不接管：仍由原文本编辑器打开，不出现空表格。
-    return !context::ParserCatalog::formatForPath(path).isEmpty();
-}
-
 QWidget *DataFileViewerProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                               QWidget *parent)
 {
     const QString path = localPath(ref.resource);
     if (path.isEmpty())
-        return nullptr;
+        return errorPage(parent, QStringLiteral("无法识别资源路径：%1").arg(ref.resource));
     const std::shared_ptr<CacheEntry> entry = acquire(path);
     if (!entry)
-        return nullptr;
+        // 对位基准：打不开时给出可见失败，不静默换编辑器（选型已由 selector 决定）。
+        return errorPage(parent, m_lastError.isEmpty() ? QStringLiteral("无法打开：%1").arg(path) : m_lastError);
     return new DataFileViewerView(entry, parent);
+}
+
+QWidget *DataFileViewerProvider::errorPage(QWidget *parent, const QString &message)
+{
+    auto *label = new QLabel(message, parent);
+    label->setObjectName(QStringLiteral("dataFileViewer.error"));
+    label->setAlignment(Qt::AlignCenter);
+    label->setWordWrap(true);
+    label->setMargin(24);
+    return label;
 }
 
 std::shared_ptr<DataFileViewerProvider::CacheEntry> DataFileViewerProvider::acquire(const QString &path)

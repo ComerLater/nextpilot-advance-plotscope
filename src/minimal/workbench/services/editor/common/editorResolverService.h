@@ -3,16 +3,17 @@
 // customEditor 的声明 + provider 注册 + resource→viewType 解析的**读回接口**。
 // 对位 VSCode `IEditorResolverService`
 // （`src/vs/workbench/services/editor/common/editorResolverService.ts`）：
-// `registerEditor(editor)` → `IDisposable`、`resolveEditor(input)`、`getEditors(resource)`。
+// `registerEditor(editor)` → `IDisposable`、`resolveEditor(input)`、`getEditors(resource)`、
+// `setEditorAssociation`。
 //
 // 实现在 `workbench/services/editor/browser/editorResolverService.h/.cpp`
 // （`EditorResolverService`），与 editorService 的 common 接口 + browser 实现同构。
 //
 // 仓内差异（写明白，避免当成 VSCode 全量能力）：
-// - 只处理 `contributes.customEditors`；不做默认编辑器关联（default editor association）
-//   与 `workbench.editorAssociations` 设置。
 // - `resolveEditor` 直接返回 viewType（字符串），不构造 `EditorInput` 对象：解析层与
 //   模型层分离，选中的 viewType 由 `IEditorService` 消费并建对应 `EditorInput`。
+// - 关联设置的物理落点由 `IConfigurationService` 承载（键 `workbench.editorAssociations`），
+//   与基准一致；`setEditorAssociation` 只写用户层。
 
 #include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
@@ -60,8 +61,23 @@ public:
     registerEditor(const QString &viewType, CustomTextEditorProvider *provider, const QString &owner) = 0;
     // 对位 `getEditors(resource)` 的注册面：按 viewType 取 provider（未注册返回 nullptr）。
     virtual CustomTextEditorProvider *providerFor(const QString &viewType) const = 0;
-    // 对位 `resolveEditor`：按 selector（mime / filenamePattern）与 priority 取 viewType。
+    // 对位 `resolveEditor`：按 selector（mime / filenamePattern / scheme）选择编辑器。
+    // 裁决顺序与基准一致：用户关联（workbench.editorAssociations）→ default 优先的
+    // customEditor → builtin 兜底；option 不参与默认裁决。
     virtual QString resolveEditor(const IResourceEditorInput &ref) const = 0;
+    // 对位 `resolveEditor({ resource, forceOpenAs })`：forceViewType 非空时按该 viewType
+    // 解析（option 也生效），用于 `Reopen Editor With...` 的当场切换。
+    virtual QString resolveEditor(const IResourceEditorInput &ref, const QString &forceViewType) const = 0;
+
+    // 对位 `getEditors(resource)`：列出该资源的候选编辑器（builtin → default → option），
+    // 供 `Reopen Editor With...` 的候选列表。只回声明了 selector 且 provider 在位的条目。
+    virtual QList<IWebviewEditor> getEditors(const IResourceEditorInput &ref) const = 0;
+
+    // 对位 `setEditorAssociation({ editorId, filePattern })`：把某个 glob 关联到编辑器
+    // （editorId 传 "default" 表示退回内置）。写入用户层 `workbench.editorAssociations`。
+    virtual bool setEditorAssociation(const QString &filePattern, const QString &editorId) = 0;
+    // 关联读回：命中返回编辑器 id（"default" 表示内置），未命中返回空串。
+    virtual QString editorAssociationFor(const IResourceEditorInput &ref) const = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -238,8 +238,8 @@ TEST_CASE("test scintilla editor")
     CHECK(input->save());
     CHECK(!input->isDirty());
 
-    // 编辑器解析优先级（产品决策）：.py/.lua 都归 Scintilla(priority 20)，
-    // 高于 Lua 编辑器(10)与内置文本编辑器(0)。验证 priority 降序选取。
+    // 编辑器选型（对位基准三档）：内置文本编辑器是 builtin 兜底，Scintilla 与 Lua 编辑器
+    // 同为 default，先声明的 default 命中即用——所以 .py/.lua 都落到 Scintilla。
     workbench::EditorResolverService resolver;
     workbench::IExtensionContributions builtin;
     workbench::IWebviewEditor textEditor;
@@ -247,6 +247,7 @@ TEST_CASE("test scintilla editor")
     workbench::ContributedEditorSelector textSel;
     textSel.mime = QStringLiteral("text/plain");
     textEditor.selector.append(textSel);
+    textEditor.priority = workbench::EditorPriority::Builtin;
     builtin.customEditors.append(textEditor);
     resolver.declare(builtin, QStringLiteral("core.workbench.files"));
 
@@ -259,19 +260,19 @@ TEST_CASE("test scintilla editor")
     workbench::ContributedEditorSelector sciLuaSel;
     sciLuaSel.filenamePattern = QStringLiteral("*.lua");
     scintillaEditor.selector.append(sciLuaSel);
-    scintillaEditor.priority = 20;
+    scintillaEditor.priority = workbench::EditorPriority::Default;
     doc.customEditors.append(scintillaEditor);
     workbench::IWebviewEditor luaEditor;
     luaEditor.viewType = QStringLiteral("editor.lua");
     workbench::ContributedEditorSelector luaSel;
     luaSel.filenamePattern = QStringLiteral("*.lua");
     luaEditor.selector.append(luaSel);
-    luaEditor.priority = 10;
+    luaEditor.priority = workbench::EditorPriority::Default;
     doc.customEditors.append(luaEditor);
     CHECK(resolver.validate(doc, QStringLiteral("core.scintillaEditor")));
     resolver.declare(doc, QStringLiteral("core.scintillaEditor"));
 
-    // 注册 provider（resolveEditor 要求 provider 在位且 canOpen 为真）。
+    // 注册 provider（resolveEditor 只认已注册 provider 的声明，不看 canOpen）。
     scintillaeditor::ScintillaEditorProvider resolverProvider(nullptr);
     auto registration = resolver.registerEditor(QStringLiteral("editor.scintilla"), &resolverProvider,
                                                 QStringLiteral("core.scintillaEditor"));

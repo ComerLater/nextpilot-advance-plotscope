@@ -4,6 +4,7 @@
 // 与 editorService 同构：接口在 services/editor/common，实现在 services/editor/browser。
 
 #include "workbench/services/editor/common/editorResolverService.h"
+#include "platform/configuration/common/configuration.h"
 #include "platform/instantiation/common/instantiation.h"
 
 #include <QHash>
@@ -16,6 +17,10 @@ namespace nextpilot::plotscope::workbench {
 class EditorResolverService final : public IEditorResolverService
 {
 public:
+    // 关联设置的物理承载（`workbench.editorAssociations`）。外壳在服务装配期注入；
+    // 未注入时关联读回为空、写入返回 false（独立测试可只测声明/解析）。
+    void setConfigurationService(IConfigurationService *service) { m_configuration = service; }
+
     bool validate(const IExtensionContributions &doc, const QString &owner) const override;
     void declare(const IExtensionContributions &doc, const QString &owner) override;
     void undeclare(const QString &owner) override;
@@ -31,6 +36,10 @@ public:
                                                       const QString &owner) override;
     CustomTextEditorProvider *providerFor(const QString &viewType) const override;
     QString resolveEditor(const IResourceEditorInput &ref) const override;
+    QString resolveEditor(const IResourceEditorInput &ref, const QString &forceViewType) const override;
+    QList<IWebviewEditor> getEditors(const IResourceEditorInput &ref) const override;
+    bool setEditorAssociation(const QString &filePattern, const QString &editorId) override;
+    QString editorAssociationFor(const IResourceEditorInput &ref) const override;
 
 private:
     struct ProviderEntry
@@ -40,8 +49,16 @@ private:
         bool disposed = false;
     };
 
+    // 该条声明的 selector 是否命中资源（mime / filenamePattern / scheme 任一路）。
+    static bool selectorMatches(const IWebviewEditor &editor, const IResourceEditorInput &ref);
+    // 资源 scheme：显式前缀（如 settings:）取前缀，否则按文件路径算 "file"。
+    static QString schemeOf(const IResourceEditorInput &ref);
+    // 解析优先级：用户关联 → default → builtin。
+    QString resolveWithoutAssociation(const IResourceEditorInput &ref) const;
+
     QList<IWebviewEditor> m_editors;
     QHash<QString, ProviderEntry> m_providers; // viewType -> provider + owner
+    IConfigurationService *m_configuration = nullptr;
 };
 
 } // namespace nextpilot::plotscope::workbench

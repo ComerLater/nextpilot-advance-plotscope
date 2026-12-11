@@ -63,10 +63,12 @@ IWebviewEditor textEditor()
     IWebviewEditor editor;
     editor.viewType = textEditorViewType();
     editor.displayName = QStringLiteral("文本编辑器");
+    // 内置文本编辑器对位基准：它是 file scheme 的兜底编辑器，不是按 mime 抢文件的自定义编辑器。
+    // priority 取 builtin —— default 优先的 customEditor 命中时让位，否则由它接住。
     ContributedEditorSelector selector;
-    selector.mime = QStringLiteral("text/plain");
+    selector.scheme = QStringLiteral("file");
     editor.selector << selector;
-    editor.priority = 0;
+    editor.priority = EditorPriority::Builtin;
     return editor;
 }
 
