@@ -67,10 +67,25 @@ QList<actions::MenuAction> collectActions(const QString &menuId, commands::Conte
                 continue;
         }
         actions::MenuAction action;
-        action.command = item.command;
-        action.label = item.label.isEmpty() ? item.command : item.label;
-        action.group = item.group;
-        action.order = item.order;
+        if (!item.submenuId.isEmpty())
+        {
+            // 对位基准 menuService.ts:221-224：遇 isISubmenuItem 递归 createMenuActionGroups，
+            // Separator.join(...groups.map(g => g[1])) 合并子项；C++ 承载把分组摊平，
+            // 直接递归收集子菜单项到 submenu（子项自身再递归，支持多层嵌套）。
+            action.submenu = collectActions(item.submenuId, context);
+            if (action.submenu.isEmpty())
+                continue; // 对位基准 `if (submenuActions.length > 0)`：空子菜单不出项。
+            action.label = item.label.isEmpty() ? item.submenuId : item.label;
+            action.group = item.group;
+            action.order = item.order;
+        }
+        else
+        {
+            action.command = item.command;
+            action.label = item.label.isEmpty() ? item.command : item.label;
+            action.group = item.group;
+            action.order = item.order;
+        }
         result.append(action);
     }
     std::stable_sort(result.begin(), result.end(), compareMenuItems);

@@ -32,26 +32,46 @@ namespace nextpilot::plotscope::workbench {
 MenuRegistry::MenuRegistry(QObject *parent) : QObject(parent) {}
 
 // 对位基准 appendMenuItem(menu, item): IDisposable。返回句柄 dispose 撤销本次登记。
+// 判别键对位基准 `isISubmenuItem ? item.submenu.id : item.command.id`（menuService.ts:496）：
+// submenu 项用 submenuId 作键，普通项用 actionId，二者互不冲突。
+static QString menuEntryKey(const RibbonMenuItem &item)
+{
+    // isISubmenuItem 判据 = submenu 非空（actions.ts:79）；C++ 承载里 submenuId 即该字段。
+    return !item.submenuId.isEmpty() ? item.submenuId : menuItemActionId(item);
+}
+
 std::unique_ptr<base::IDisposable> MenuRegistry::appendMenuItem(const QString &menuId, const RibbonMenuItem &item)
 {
-    if (menuId.isEmpty() || item.command.isEmpty())
+    const bool isSubmenu = !item.submenuId.isEmpty();
+    if (menuId.isEmpty() || (!isSubmenu && item.command.isEmpty()))
         return base::toDisposable([] {});
+    const QString key = menuEntryKey(item);
     for (const RibbonMenuItem &e : m_items.value(menuId))
-        if (menuItemActionId(e) == menuItemActionId(item))
+        if (menuEntryKey(e) == key)
             return base::toDisposable([] {}); // 先到者为准（同 action 键不重复出项）
     m_items[menuId].append(item);
     emit menuChanged(menuId);
-    const QString actionId = menuItemActionId(item);
-    return base::toDisposable([this, menuId, actionId]() {
+    return base::toDisposable([this, menuId, key]() {
         QList<RibbonMenuItem> &list = m_items[menuId];
         for (int i = list.size() - 1; i >= 0; --i)
-            if (menuItemActionId(list.at(i)) == actionId)
+            if (menuEntryKey(list.at(i)) == key)
             {
                 list.removeAt(i);
                 emit menuChanged(menuId);
                 break;
             }
     });
+}
+
+// 对位基准 appendMenuItem 的 ISubmenuItem 一支（actions.ts:519）：转 submenuId 非空的
+// RibbonMenuItem 存同一容器，label 取 title（基准 ISubmenuItem.title）。
+std::unique_ptr<base::IDisposable> MenuRegistry::appendMenuItem(const QString &menuId, const ISubmenuItem &item)
+{
+    if (!isISubmenuItem(item))
+        return base::toDisposable([] {});
+    RibbonMenuItem asItem(QString(), item.group, item.when, QVariant(), item.order, QString(), item.title);
+    asItem.submenuId = item.submenu;
+    return appendMenuItem(menuId, asItem);
 }
 
 std::unique_ptr<base::IDisposable> MenuRegistry::appendMenuItems(const QList<std::pair<QString, RibbonMenuItem>> &items)

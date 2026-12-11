@@ -40,18 +40,61 @@ void ContextViewWidget::render(const std::vector<base::IAction> &actions, Anchor
         delete item->widget();
 
     const QList<QAction *> qas = m_actions->push(QList<base::IAction>(actions.begin(), actions.end()));
-    for (QAction *qa : qas)
+    for (int i = 0; i < qas.size(); ++i)
     {
+        QAction *qa = qas.at(i);
+        const base::IAction &item = actions.at(i);
         // QToolButton 承载基准 ActionBar 的 viewItem（QAction 是数据+触发器，需可见视图项）。
         auto *btn = new QToolButton(this);
         btn->setDefaultAction(qa);
         btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
         btn->setAutoRaise(true);
         m_layout->addWidget(btn);
-        connect(qa, &QAction::triggered, this, [this]() { m_cancelled = false; });
+
+        if (base::isSubmenuAction(item))
+        {
+            // 对位基准 SubmenuEntryActionViewItem：submenu 项带展开箭头，点击弹子层 ContextView
+            // （不是直接触发 run——基准 SubmenuAction.run 为空，展开由 viewItem 承担）。
+            btn->setText(item.text + QStringLiteral(" \u25B8")); // ▸
+            const std::vector<base::IAction> children = *item.actions;
+            connect(btn, &QToolButton::clicked, this, [this, btn, children]() { showSubmenu(btn, children); });
+        }
+        else
+        {
+            // 对位基准 MenuEntryActionViewItem：触发后本项选中、关闭整条菜单链。
+            connect(qa, &QAction::triggered, this, [this]() {
+                ContextViewWidget *root = m_root ? m_root : this;
+                root->m_cancelled = false; // 选中项（含子层项）= 非取消；对位 onHide(didCancel=false)
+                root->close();
+            });
+        }
     }
     if (alignment == AnchorAlignment::RIGHT)
         setLayoutDirection(Qt::RightToLeft);
+}
+
+// 对位基准 DropdownMenuActionViewItem.show / SubmenuEntryActionViewItem：以按钮为锚点弹出
+// 子层 ContextView，渲染 SubmenuAction.actions；子层递归支持再下一层 submenu。
+void ContextViewWidget::showSubmenu(QToolButton *button, const std::vector<base::IAction> &children)
+{
+    closeSubView();
+    auto *sub = new ContextViewWidget(this);
+    sub->setRoot(m_root ? m_root : this);
+    sub->render(children, AnchorAlignment::LEFT);
+    m_subView = sub;
+    // 锚点 = 按钮右缘（对位基准菜单项 hover/click 在右侧展开子菜单）。
+    const QRect btnGeom = button->rect();
+    QPoint topLeft = button->mapToGlobal(btnGeom.topRight());
+    sub->showAt(QRect(topLeft, QSize(1, btnGeom.height())));
+}
+
+void ContextViewWidget::closeSubView()
+{
+    if (m_subView)
+    {
+        m_subView->close();
+        m_subView.clear();
+    }
 }
 
 void ContextViewWidget::showAt(const QRect &anchor)
@@ -94,6 +137,7 @@ void ContextViewWidget::keyPressEvent(QKeyEvent *event)
 
 void ContextViewWidget::closeEvent(QCloseEvent *event)
 {
+    closeSubView(); // 级联关闭子层（对位基准 dispose 递归销毁子菜单 view item）
     QWidget::closeEvent(event);
     Q_EMIT closed();
 }
@@ -161,6 +205,30 @@ ContextMenuService::ContextMenuService(actions::IMenuService *menuService,
 //   return delegate.getActions ? Separator.join(delegate.getActions(), target) : target
 // 本仓 MenuAction 摊平即 getFlatContextMenuActions 的结果；Separator 在 C++ 承载里
 // 不产生视图项（ActionBar 无 separator 实体），故直接拼接：extra 在前、menu 项在后。
+// 对位基准 createActionViewItem（menuEntryActionViewItem.ts:669）：MenuAction 递归转 IAction；
+// SubmenuItemAction（a.submenu 非空）转成 base::SubmenuAction，其 children 递归同构。
+static base::IAction toAction(const actions::MenuAction &a, commands::ICommandService *cmdSvc)
+{
+    if (!a.submenu.isEmpty())
+    {
+        std::vector<base::IAction> children;
+        children.reserve(a.submenu.size());
+        for (const auto &child : a.submenu)
+            children.push_back(toAction(child, cmdSvc));
+        return base::SubmenuAction(a.command.isEmpty() ? QStringLiteral("submenuitem.") + a.label : a.command, a.label,
+                                   std::move(children));
+    }
+    base::IAction action;
+    action.id = a.command;
+    action.text = a.label;
+    // 对位基准 MenuItemAction.run → commandService.executeCommand(command.id)。
+    action.trigger = [cmdSvc, id = a.command]() {
+        if (cmdSvc)
+            (void)cmdSvc->executeCommand(id, QVariantMap{});
+    };
+    return action;
+}
+
 std::vector<base::IAction> ContextMenuService::transformActions(const IContextMenuMenuDelegate &delegate) const
 {
     std::vector<base::IAction> result = delegate.getActions(); // prepend 额外项
@@ -168,18 +236,7 @@ std::vector<base::IAction> ContextMenuService::transformActions(const IContextMe
     if (m_menuService && !delegate.menuId().isEmpty())
     {
         for (const auto &a : m_menuService->getMenuActions(delegate.menuId(), m_contextKeyService))
-        {
-            base::IAction action;
-            action.id = a.command;
-            action.text = a.label;
-            // 对位基准 MenuItemAction.run → commandService.executeCommand(command.id)。
-            commands::ICommandService *cmdSvc = m_commandService;
-            action.trigger = [cmdSvc, id = a.command]() {
-                if (cmdSvc)
-                    (void)cmdSvc->executeCommand(id, QVariantMap{});
-            };
-            result.push_back(std::move(action));
-        }
+            result.push_back(toAction(a, m_commandService));
     }
     return result;
 }

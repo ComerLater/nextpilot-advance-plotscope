@@ -91,6 +91,20 @@ struct IMenuItem
     bool isHiddenByDefault = false; // VSCode `IMenuItem.isHiddenByDefault`
 };
 
+// 对位基准 ISubmenuItem（actions.ts:31）：菜单里可贡献一个 submenu 项（而非命令项）。
+// title/submenu/when/group/order 逐字段照抄；toggled/isSelection/图标等 DOM/键盘专属面，
+// 本仓 submenu 渲染只取标题与子项，不承载（C 类形式差异，不搬）。
+// 对位 actions.ts:79 isISubmenuItem 的判据：submenu id 非空即 submenu 项。
+struct ISubmenuItem
+{
+    QString title;   // ICommandActionTitle → C++ 承载为 label 串
+    QString submenu; // MenuId（不透明 id 值）
+    QString when;
+    QString group;
+    int order = 0;
+};
+inline bool isISubmenuItem(const ISubmenuItem &item) { return !item.submenu.isEmpty(); }
+
 // SARibbon 扩展对接（用户豁免）：呈现字段自成派生类，与基准契约严格分离。
 // value = 基准 ICommandAction.arguments 的 C++ 形态；owner = 基准 IDisposable 返回值的
 // C++ 形态；其余为 Ribbon renderer 的呈现面（标题/图标/按钮形态/图库归属）。
@@ -114,16 +128,21 @@ struct RibbonMenuItem : public IMenuItem
     // 按钮受宽度限制只能放短名（截图），下拉里可写完整说法（整个窗口）。
     QString submenuLabel;
 
+    // 对位基准 ISubmenuItem.submenu（actions.ts:33）：非空 = 本登记项是 submenu 项。
+    // C++ 承载把 union `IMenuItem | ISubmenuItem` 统一存进本结构（appendMenuItem 两个重载），
+    // 避免 MenuRegistry 内部再立 variant 容器；menuService 据此递归展开子菜单。
+    QString submenuId;
+
     // 构造函数：基准基类字段 + Ribbon 扩展字段（C++ 聚合初始化不支持跨继承平铺，改用显式构造）。
     RibbonMenuItem(QString command_, QString group_, QString when_, QVariant value_, int order_, QString owner_,
                    QString label_ = {}, QString icon_ = {}, QString actionId_ = {}, bool checkable_ = false,
                    bool large_ = false, QString galleryGroup_ = {}, QString alt_ = {}, bool isHiddenByDefault_ = false,
-                   QString submenuHost_ = {}, QString submenuLabel_ = {})
+                   QString submenuHost_ = {}, QString submenuLabel_ = {}, QString submenuId_ = {})
         : IMenuItem{std::move(command_), std::move(alt_), std::move(when_),
                     std::move(group_),   order_,          isHiddenByDefault_},
           value(std::move(value_)), owner(std::move(owner_)), label(std::move(label_)), icon(std::move(icon_)),
           actionId(std::move(actionId_)), checkable(checkable_), large(large_), galleryGroup(std::move(galleryGroup_)),
-          submenuHost(std::move(submenuHost_)), submenuLabel(std::move(submenuLabel_))
+          submenuHost(std::move(submenuHost_)), submenuLabel(std::move(submenuLabel_)), submenuId(std::move(submenuId_))
     {
     }
 };
@@ -142,13 +161,15 @@ inline QString menuItemActionId(const RibbonMenuItem &item)
 // 故接口归 actions.h（与 MenuId / IMenuItem / MenuRegistry 同文件），实现归 menuService.cpp。
 namespace actions {
 
-// 对位基准 IMenu.getActions() 返回的一项（MenuItemAction 的 C++ 最小面）。
+// 对位基准 IMenu.getActions() 返回的一项（MenuItemAction | SubmenuItemAction 的 C++ 最小面）。
+// submenu 非空 = 本项是 SubmenuItemAction（actions.ts:642），子项递归同构。
 struct MenuAction
 {
     QString command;
     QString label;
     QString group;
     int order = 0;
+    QList<MenuAction> submenu; // 对位基准 SubmenuItemAction.actions（actions.ts:643）
 };
 
 // 对位基准 IMenu（actions.ts:415）：getActions + onDidChange，IDisposable→RAII 析构。
@@ -240,6 +261,11 @@ public:
     // 撤销本次登记；item.owner 另用于卸载时整批撤销。同 menuId 同 id 先到者为准。
     // 存 RibbonMenuItem（含基准 IMenuItem 契约 + Ribbon 呈现扩展）。
     std::unique_ptr<base::IDisposable> appendMenuItem(const QString &menuId, const RibbonMenuItem &item);
+
+    // 对位基准 appendMenuItem(menu, item: IMenuItem | ISubmenuItem)（actions.ts:519）的
+    // ISubmenuItem 一支。C++ 承载：转成 submenuId 非空的 RibbonMenuItem 存同一容器，
+    // 语义等价于 union 的另一支；menuService 读 submenuId 递归展开。
+    std::unique_ptr<base::IDisposable> appendMenuItem(const QString &menuId, const ISubmenuItem &item);
 
     // 对位基准 appendMenuItems(items): IDisposable。
     std::unique_ptr<base::IDisposable> appendMenuItems(const QList<std::pair<QString, RibbonMenuItem>> &items);

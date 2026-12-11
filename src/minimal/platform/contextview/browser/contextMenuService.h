@@ -11,6 +11,7 @@
 #include <QCloseEvent>
 #include <QKeyEvent>
 #include <QObject>
+#include <QPointer>
 #include <QWidget>
 
 namespace nextpilot::plotscope::commands {
@@ -22,6 +23,7 @@ class IMenuService;
 }
 
 class QVBoxLayout;
+class QToolButton;
 
 namespace nextpilot::plotscope::workbench {
 
@@ -42,6 +44,10 @@ public:
     int actionCount() const;
     bool wasCancelled() const { return m_cancelled; } // Esc/外部点击=取消；选了项=非取消
 
+    // 对位基准 SubmenuEntryActionViewItem（menuEntryActionViewItem.ts:392）：本视图作为
+    // submenu 根时供子层回指，点子项后关闭整条链；子层由 render 递归创建。
+    void setRoot(ContextViewWidget *root) { m_root = root; }
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override; // blockMouse：菜单外点击关闭
     void keyPressEvent(QKeyEvent *event) override;              // Esc 关闭（对位基准 onKeyDown）
@@ -51,9 +57,15 @@ Q_SIGNALS:
     void closed(); // 视图关闭（handler 据此退事件回路）
 
 private:
+    // 对位基准 DropdownMenuActionViewItem 点击展开 dropdown：弹出子层 ContextView。
+    void showSubmenu(QToolButton *button, const std::vector<base::IAction> &children);
+    void closeSubView();
+
     base::ActionBar *m_actions = nullptr;
     QVBoxLayout *m_layout = nullptr;
     bool m_cancelled = true;
+    ContextViewWidget *m_root = nullptr;   // 根视图（自己为 nullptr 时即根）
+    QPointer<ContextViewWidget> m_subView; // 当前展开的子菜单（层层递归由子视图持有自己的）
 };
 
 // 对位基准 ContextMenuHandler（contextMenuHandler.ts:26）：负责宿主/定位/渲染/blockMouse，

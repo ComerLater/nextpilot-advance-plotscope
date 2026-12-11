@@ -7,6 +7,7 @@
 
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
+#include "platform/contextview/common/contextView.h" // Extensions::ContextMenuService
 #include "workbench/common/views.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -46,10 +47,12 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     auto *notify = notifierFrom(accessor);
     auto *fileDialogs = fileDialogsFrom(accessor);
+    auto *contextMenu = accessor.get(workbench::Extensions::ContextMenuService);
     m_viewRegistration = m_providers->registerProvider(
         QString::fromLatin1(kViewId),
-        [editors, service, notify, fileDialogs](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
-            return createDataSourceTree(editors, service, notify, fileDialogs, parent);
+        [editors, service, notify, fileDialogs, contextMenu](workbench::Workbench &, commands::ICommandService &,
+                                                             QWidget *parent) {
+            return createDataSourceTree(editors, service, notify, fileDialogs, contextMenu, parent);
         },
         QString::fromLatin1(kOwner));
     if (!m_viewRegistration)

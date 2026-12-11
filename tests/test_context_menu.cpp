@@ -233,3 +233,86 @@ TEST_CASE("contextMenu.editorContextFullMenu: 编辑区右键完整菜单（对�
     // 9_cutcopypaste 组居中；undo 组（1_undo）排最前（localeCompare '1_' < '9_'）。
     CHECK(items.first().group == QStringLiteral("1_undo"));
 }
+
+TEST_CASE(
+    "contextMenu.submenuContract: SubmenuAction 契约递归展开（对位 actions.ts:31/79/642 + menuService.ts:199-224）")
+{
+    (void)app();
+    const QString parentMenu = QStringLiteral("test/submenu/parent");
+    const QString childMenu = QStringLiteral("test/submenu/child");
+    const QString grandMenu = QStringLiteral("test/submenu/grand");
+
+    // 清理可能的上轮残留。
+    menuRegistry().removeMenuItems(parentMenu, QStringLiteral("test"));
+    menuRegistry().removeMenuItems(childMenu, QStringLiteral("test"));
+    menuRegistry().removeMenuItems(grandMenu, QStringLiteral("test"));
+
+    // 三层：parent 下有一个 submenu(child) 项 + 一个普通项；child 下有 submenu(grand) + 普通项。
+    auto dGrand = menuRegistry().appendMenuItem(
+        grandMenu, RibbonMenuItem(QStringLiteral("cmd.grand"), QStringLiteral("1_x"), QString(), QVariant(), 0,
+                                  QStringLiteral("test"), QStringLiteral("孙项")));
+    ISubmenuItem childSub;
+    childSub.title = QStringLiteral("孙菜单");
+    childSub.submenu = grandMenu;
+    childSub.group = QStringLiteral("2_sub");
+    auto dChildSub = menuRegistry().appendMenuItem(childMenu, childSub);
+    auto dChild = menuRegistry().appendMenuItem(
+        childMenu, RibbonMenuItem(QStringLiteral("cmd.child"), QStringLiteral("1_x"), QString(), QVariant(), 0,
+                                  QStringLiteral("test"), QStringLiteral("子项")));
+    ISubmenuItem parentSub;
+    parentSub.title = QStringLiteral("子菜单");
+    parentSub.submenu = childMenu;
+    parentSub.group = QStringLiteral("2_sub");
+    auto dParentSub = menuRegistry().appendMenuItem(parentMenu, parentSub);
+    auto dParent = menuRegistry().appendMenuItem(
+        parentMenu, RibbonMenuItem(QStringLiteral("cmd.parent"), QStringLiteral("1_x"), QString(), QVariant(), 0,
+                                   QStringLiteral("test"), QStringLiteral("父项")));
+
+    ci::ContextKeyService ctx;
+    MenuService svc;
+    const auto items = svc.getMenuActions(parentMenu, &ctx);
+
+    // 2 个顶层项：普通项 + submenu 项。
+    REQUIRE(items.size() == 2);
+    const MenuAction *subItem = nullptr;
+    for (const auto &a : items)
+        if (!a.submenu.isEmpty())
+            subItem = &a;
+    REQUIRE(subItem != nullptr);
+    CHECK(subItem->label == QStringLiteral("子菜单"));
+
+    // 递归第一层：child 有普通项 + submenu(grand) 项。
+    REQUIRE(subItem->submenu.size() == 2);
+    const MenuAction *grandItem = nullptr;
+    for (const auto &a : subItem->submenu)
+        if (!a.submenu.isEmpty())
+            grandItem = &a;
+    REQUIRE(grandItem != nullptr);
+    // 递归第二层：grand 有 1 个普通项（三层嵌套成立）。
+    REQUIRE(grandItem->submenu.size() == 1);
+    CHECK(grandItem->submenu.first().command == QStringLiteral("cmd.grand"));
+}
+
+TEST_CASE("contextMenu.submenuRenders: submenu 渲染为可展开项（对位 menuEntryActionViewItem.ts:392/669）")
+{
+    (void)app();
+    // base::SubmenuAction 判别（对位 instanceof SubmenuAction）。
+    std::vector<base::IAction> children;
+    base::IAction leaf;
+    leaf.id = QStringLiteral("cmd.leaf");
+    leaf.text = QStringLiteral("叶项");
+    children.push_back(leaf);
+    base::SubmenuAction sub(QStringLiteral("submenuitem.x"), QStringLiteral("展开菜单"), children);
+    CHECK(base::isSubmenuAction(sub));
+    CHECK_FALSE(base::isSubmenuAction(leaf));
+    REQUIRE(static_cast<bool>(sub.actions));
+    CHECK(sub.actions->size() == 1);
+
+    // ContextViewWidget 渲染 submenu 项：actionCount 仍是项数（submenu 自身算 1 项）。
+    std::vector<base::IAction> actions;
+    actions.push_back(sub);
+    actions.push_back(leaf);
+    ContextViewWidget view;
+    view.render(actions, AnchorAlignment::LEFT);
+    CHECK(view.actionCount() == 2);
+}
