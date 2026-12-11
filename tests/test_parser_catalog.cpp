@@ -1,24 +1,117 @@
 #include "ParserCatalog.h"
 
-#include <QStringList>
+#include "ParserProviders.h"
 
-#include <cstdio>
+#include <QFileInfo>
+#include <QStringList>
 
 #include "doctest_compat.h"
 
 /*
  * ParserCatalog 验收（M4 前置修的门面，被 modules 与 CLI 共用）：
- *   - 后缀 → 解析器 id 来自注册表，未登记返回空串（不猜默认格式）
+ *   - 后缀 → 解析器 id 来自**宿主注入的唯一索引**，未登记返回空串（不猜默认格式）
  *   - 后缀大小写不敏感；路径无后缀返回空串
  *   - suffixes()/patterns() 同源：pattern 恰为 "*" + 后缀，且无重复
- *   - 每次查询反映当前注册表（不缓存旧快照）
+ *   - 未安装索引（无工作台宿主）时发现查询一律空，门面不再自建第二张后缀表
+ *
+ * 产品里索引由 `FormatDiscoveryContribution` 装配：内置解析器元数据经
+ * `declareDatatypes` 投影进 `DatatypesRegistry`，再由 `FormatIndexAdapter` 作为
+ * `IFormatIndex` 装上。测试只验门面的委托语义，故用直读 parserProviders 的
+ * 等价实现，不拖整个工作台。
  */
 
 namespace ParserCatalog = nextpilot::plotscope::context::ParserCatalog;
 
+namespace {
+
+QStringList extensionsOf(const char *raw)
+{
+    if (!raw || !*raw)
+        return {};
+    QStringList out;
+    for (const QString &piece : QString::fromUtf8(raw).split(QLatin1Char(','), Qt::SkipEmptyParts))
+    {
+        const QString ext = piece.trimmed().toLower();
+        if (!ext.isEmpty())
+            out << (ext.startsWith(QLatin1Char('.')) ? ext : QLatin1Char('.') + ext);
+    }
+    return out;
+}
+
+// 测试索引：直读 parserProviders（= 产品里被投影进 DatatypesRegistry 的同一份元数据）。
+class ProviderBackedIndex final : public ParserCatalog::IFormatIndex
+{
+public:
+    QString idForSuffix(const QString &suffix) const override
+    {
+        QString normalized = suffix.trimmed().toLower();
+        if (!normalized.startsWith(QLatin1Char('.')))
+            normalized.prepend(QLatin1Char('.'));
+        const auto *entry = nextpilot::plotscope::parser::parserProviders::findByExtension(normalized);
+        return entry ? QString::fromUtf8(entry->info.id) : QString();
+    }
+
+    QString idForPath(const QString &path) const override
+    {
+        return idForSuffix(QStringLiteral(".") + QFileInfo(path).suffix().toLower());
+    }
+
+    QString idForFirstLine(const QByteArray &head) const override
+    {
+        const auto *entry = nextpilot::plotscope::parser::parserProviders::findBySniff(head);
+        return entry ? QString::fromUtf8(entry->info.id) : QString();
+    }
+
+    QStringList ids() const override
+    {
+        QStringList out;
+        for (const QString &id : nextpilot::plotscope::parser::parserProviders::ids())
+            out << id;
+        return out;
+    }
+
+    QStringList suffixes() const override
+    {
+        QStringList out;
+        for (const QString &id : ids())
+        {
+            const auto *entry = nextpilot::plotscope::parser::parserProviders::entry(id);
+            if (entry)
+                out << extensionsOf(entry->info.extensions);
+        }
+        out.removeDuplicates();
+        return out;
+    }
+
+    QString displayName(const QString &id) const override
+    {
+        const auto *entry = nextpilot::plotscope::parser::parserProviders::entry(id);
+        return entry && entry->info.display_name && *entry->info.display_name
+                   ? QString::fromUtf8(entry->info.display_name)
+                   : id;
+    }
+
+    QStringList extensions(const QString &id) const override
+    {
+        const auto *entry = nextpilot::plotscope::parser::parserProviders::entry(id);
+        return entry ? extensionsOf(entry->info.extensions) : QStringList();
+    }
+};
+
+} // namespace
+
 TEST_CASE("test parser catalog")
 {
-    // 已登记后缀必须能在注册表里映射到非空 id；大小写不敏感。
+    // 未安装索引：发现查询一律空（门面不再自建后缀表）。
+    OK(ParserCatalog::formatIndex() == nullptr, "默认未安装索引");
+    OK(ParserCatalog::suffixes().isEmpty(), "未安装索引时后缀为空");
+    OK(ParserCatalog::formatForSuffix(QStringLiteral(".csv")).isEmpty(), "未安装索引时不猜格式");
+
+    ProviderBackedIndex index;
+    const auto *previous = ParserCatalog::setFormatIndex(&index);
+    OK(previous == nullptr, "首次安装返回空前一索引");
+
+    // 已登记后缀必须能映射到非空 id；大小写不敏感。
     const QStringList suffixes = ParserCatalog::suffixes();
     OK(!suffixes.isEmpty(), "注册表至少登记一个后缀");
     for (const QString &ext : suffixes)
@@ -37,7 +130,7 @@ TEST_CASE("test parser catalog")
     OK(ParserCatalog::formatForPath(QStringLiteral("/tmp/a.CSV")) ==
            ParserCatalog::formatForSuffix(QStringLiteral(".csv")),
        "路径查询按最后一段后缀、大小写不敏感");
-    // 契约：前导点可省，与带点写法等价（评审改进项）。
+    // 契约：前导点可省，与带点写法等价。
     OK(ParserCatalog::formatForSuffix(QStringLiteral("csv")) == ParserCatalog::formatForSuffix(QStringLiteral(".csv")),
        "无前导点后缀与带点后缀等价");
     OK(ParserCatalog::formatForSuffix(QStringLiteral("CSV")) == ParserCatalog::formatForSuffix(QStringLiteral(".csv")),
@@ -52,4 +145,16 @@ TEST_CASE("test parser catalog")
     dedup.removeDuplicates();
     OK(dedup.size() == suffixes.size(), "后缀无重复");
 
+    // 展示名 / 后缀读回，与 ids() 同源。
+    const QStringList ids = ParserCatalog::ids();
+    OK(!ids.isEmpty(), "至少登记一个解析器 id");
+    for (const QString &id : ids)
+    {
+        OK(ParserCatalog::displayNameOf(id) == id || !ParserCatalog::displayNameOf(id).isEmpty(), "展示名可回退 id");
+        OK(ParserCatalog::extensionsOf(id) == ParserCatalog::extensionsOf(id), "后缀读回稳定");
+    }
+
+    // 撤销：还原到前一索引（nullptr），门面回到空表。
+    OK(ParserCatalog::setFormatIndex(previous) == &index, "撤销返回被撤销的索引");
+    OK(ParserCatalog::suffixes().isEmpty(), "撤销后后缀为空");
 }

@@ -24,6 +24,7 @@
 #include "platform/files/common/files.h"
 #include "platform/uriIdentity/common/uriIdentity.h"
 #include "workbench/services/textmodel/common/textModelResolverService.h"
+#include "editor/common/languageService.h"
 #include "workbench/services/output/common/output.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
@@ -178,6 +179,12 @@ void registerWorkbenchServices()
     registerSingleton(
         Extensions::EditorResolverService,
         SyncDescriptor<EditorResolverService>([](const ServicesAccessor &) { return new EditorResolverService(); }));
+
+    // 对位基准 `registerSingleton(ILanguageService, WorkbenchLanguageService, InstantiationType.Eager)`
+    // （languageService.ts:34）：语言注册 + 路径/首行 → languageId + files.associations 覆盖。
+    registerSingleton(Extensions::LanguageService, SyncDescriptor<LanguageService>([](const ServicesAccessor &a) {
+                          return new LanguageService(a.get(Extensions::ConfigSpecs));
+                      }));
 
     registerSingleton(Extensions::LogService,
                       SyncDescriptor<log::LogService>([](const ServicesAccessor &) { return new log::LogService(); }));

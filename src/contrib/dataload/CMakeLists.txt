@@ -27,6 +27,7 @@ add_library(ps_contrib_dataload OBJECT
     editors/DatasetTextModel.h editors/DatasetTextModel.cpp
     editors/DatasetTextModelProvider.h editors/DatasetTextModelProvider.cpp
     workbench/DataWorkbenchContribution.cpp workbench/DataWorkbenchContribution.h
+    workbench/FormatDiscoveryContribution.cpp workbench/FormatDiscoveryContribution.h
     io/XlsxWriter.cpp io/XlsxWriter.h
 )
 # 各分类目录进 include 路径：包内跨分类引用与外部消费者（tests/minimal 组合根）

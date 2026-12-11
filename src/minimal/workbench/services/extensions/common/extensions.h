@@ -103,6 +103,15 @@ public:
 
     // 已登记（静态表）的扩展描述，供诊断/CLI 枚举。
     virtual QList<nextpilot::plotscope::workbench::IExtensionDescription> getExtensions() const = 0;
+
+    // ── 以下三项是仓内扩展面（基准 `IExtensionService` 无对应方法）──────────────
+    // 数据格式发现（contributes.datatypes）的唯一索引：manifest 声明与内置解析器元数据
+    // 都汇总到这一份，业务侧不再自建第二张后缀表。登记见 docs/design/vscode-alignment.md §3.1。
+    virtual const DatatypesRegistry &datatypesRegistry() const = 0;
+    // 运行期声明数据格式（不伪装成扩展）：dataload 把内置解析器的运行期元数据投影进来。
+    virtual void declareDatatypes(const QString &owner,
+                                  const QList<nextpilot::plotscope::workbench::ILanguageContribution> &datatypes) = 0;
+    virtual void undeclareDatatypes(const QString &owner) = 0;
 };
 
 } // namespace nextpilot::plotscope::workbench

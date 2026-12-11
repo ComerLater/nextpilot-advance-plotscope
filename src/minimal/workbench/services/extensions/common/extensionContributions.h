@@ -133,21 +133,27 @@ struct ContributedStatus
     IStatusbarEntry entry;                                   // 基准内容契约
 };
 
-// contributes.languages[] —— VSCode 语言/格式声明（languagesExtensionPoint.ts 的
-// ILanguageExtensionPoint）。这是"某格式由谁提供"的声明层：扩展只声明 id + 后缀 +
-// 首行特征 + 别名，宿主按后缀/首行匹配到 language id，再找该 id 的 provider 执行解析。
-// 本仓用它承载数据格式（ulog/csv/mdf4/...）：FormatParser 的格式声明抬到本结构，
-// dataload 不 include 任何 toolbox、不 dlopen，只按声明发现"谁解析这种字节"。
-// 字段与 VSCode 1:1：id 唯一；extensions 带点小写（".ulg"）；firstLine 为正则串；
-// aliases 为展示别名。configuration 指向 language 配置文件（本仓留空，配置归 parser 契约）。
+// contributes.languages[] —— VSCode 语言声明（languagesExtensionPoint.ts 的
+// ILanguageExtensionPoint）。W50-5 起恢复基准语义：**编辑器语言**（python/lua/json/...），
+// 字段与基准逐项对位：id 唯一；extensions 带点（".py"）；filenames 精确文件名；
+// filenamePatterns 为 glob；mimetypes 为 MIME 列表；firstLine 为正则串；aliases 为展示别名；
+// configuration 为 language 配置文件路径；icon 为 {light, dark} 双主题图标。
+//
+// 数据格式声明（ulog/csv/mdf4/... 由哪个解析器提供）不再占用本键，迁到
+// `contributes.datatypes`（见 IExtensionContributions::datatypes 与 DatatypesRegistry）。
 struct ILanguageContribution
 {
-    QString id;             // 全局唯一格式 id（如 "ulog" / "mdf4"）
-    QStringList extensions; // 文件后缀，带点小写（".ulg" ".ulog"）
-    QString firstLine;      // 首行正则串，内容嗅探用（空=不嗅探）
-    QStringList aliases;    // 展示别名
-    QString configuration;  // language 配置文件路径（本仓通常为空）
-    QString provider;       // 声明者归属（mount 时 stamp；卸载按 provider 整批撤）
+    QString id;                   // 语言 id（如 "python" / "lua" / "json"）
+    QStringList extensions;       // 文件后缀，带点（".py" ".lua"）
+    QStringList filenames;        // 精确文件名（如 "Makefile" ".bashrc"）
+    QStringList filenamePatterns; // glob 模式（如 "*.py" "**/.config/*"）
+    QString firstLine;            // 首行正则串，内容嗅探用（空=不嗅探）
+    QStringList aliases;          // 展示别名（如 "Python"）
+    QStringList mimetypes;        // MIME 列表（空时按 "text/x-<id>" 派生）
+    QString configuration;        // language 配置文件路径（本仓通常为空）
+    QString iconLight;            // icon.light 主题图标 id（空=无）
+    QString iconDark;             // icon.dark 主题图标 id（空=无）
+    QString provider;             // 声明者归属（mount 时 stamp；卸载按 provider 整批撤）
 };
 
 // contributes.customEditors[] —— VSCode 自定义编辑器声明。
@@ -208,9 +214,16 @@ struct IExtensionContributions
     // M3-b 新增（M3-a 恒为空，向后兼容）。
     QList<IConfigurationNode> configurations;
 
-    // languages 声明（对位 VSCode contributes.languages）：格式声明层。
-    // 由 toolbox 扩展交出，ExtensionRegistry mount 后宿主按后缀/首行发现解析器。
+    // languages 声明（对位 VSCode contributes.languages）：编辑器语言（python/lua/...）。
+    // 语言判定与 Lexer/高亮选择经 ILanguageService 消费，不再承载数据格式。
     QList<ILanguageContribution> languages;
+
+    // datatypes 声明（仓内扩展点，基准 1.148.0 无此键、也无对位物：VSCode 里"某种字节用哪个
+    // 解析器"是各扩展内部实现，不构成宿主契约。登记见 docs/design/vscode-alignment.md §3.1）。
+    // 语义：**某数据格式由谁提供**——id + 后缀 + 首行特征 + 别名，宿主按后缀/首行发现
+    // 解析器。原承载在 contributes.languages，W50-5 语言层恢复基准语义后迁到本键，
+    // DatatypesRegistry 改为消费本键；dataload 仍不 include 任何 toolbox、不 dlopen。
+    QList<ILanguageContribution> datatypes;
 
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
@@ -227,15 +240,23 @@ struct IExtensionContributions
     {
         return commands.isEmpty() && commandPalette.isEmpty() && viewContainers.isEmpty() && views.isEmpty() &&
                menuItems.isEmpty() && colors.isEmpty() && customEditors.isEmpty() && configurations.isEmpty() &&
-               languages.isEmpty() && ribbonPages.isEmpty() && ribbonGroups.isEmpty() && actions.isEmpty() &&
-               activities.isEmpty() && themeTokens.isEmpty() && statuses.isEmpty();
+               languages.isEmpty() && datatypes.isEmpty() && ribbonPages.isEmpty() && ribbonGroups.isEmpty() &&
+               actions.isEmpty() && activities.isEmpty() && themeTokens.isEmpty() && statuses.isEmpty();
     }
 };
 
-// 格式声明目录（对位 VSCode `LanguagesRegistry`）：汇总所有扩展的
-// contributes.languages，按后缀/首行发现格式 id。纯数据、无业务依赖，
-// 宿主据此选解析器、dataload 据此发现"谁解析这种字节"，不再 include 任何 toolbox。
-class FormatCatalog
+// 数据格式注册表：汇总所有来源的 `contributes.datatypes`（manifest 声明 + 运行期投影），
+// 按后缀/首行发现格式 id。纯数据、无业务依赖，宿主据此选解析器、
+// dataload 据此发现"谁解析这种字节"，不再 include 任何 toolbox。
+//
+// 命名与对位：基准只有 `LanguagesRegistry`（收 `contributes.languages`），没有数据格式
+// 注册表，本类是仓内扩展点（见 docs/design/vscode-alignment.md §3.1）。取 `datatypes` +
+// `Registry` 的构词，与 `LanguagesRegistry` 平行但**不冒充**基准类型。
+// 消费源是 datatypes 而非 languages：languages 已归还编辑器语言语义（W50-5）。
+//
+// 冲突口径：同 id 后声明者覆盖内容，声明顺序保留首次出现的位次（对位基准
+// `LanguagesRegistry` 的 `registerLanguage` 覆盖语义 + 本仓 claimId 的"先占位"口径）。
+class DatatypesRegistry
 {
 public:
     // 从一份 contributes 声明聚合（owner 由 contributes.owner 携带）。

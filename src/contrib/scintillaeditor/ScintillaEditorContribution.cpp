@@ -4,6 +4,7 @@
 #include "ScintillaEditorWidget.h"
 #include "platform/commands/common/commands.h"
 #include "platform/files/common/files.h"
+#include "editor/common/languageService.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/contrib/debug/common/debugModel.h"
@@ -36,19 +37,27 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     if (!m_registry)
         return;
 
-    workbench::IWebviewEditor editor;
-    editor.viewType = QString::fromLatin1(kViewType);
-    editor.displayName = QStringLiteral("Scintilla Text Editor");
-    editor.owner = QString::fromLatin1(kOwner);
-    // .py/.lua 都由 Scintilla 接管；Lua lexer 由 Lexilla 提供（高亮/折叠/缩进）。
-    workbench::ContributedEditorSelector pySelector;
-    pySelector.filenamePattern = QStringLiteral("*.py");
-    editor.selector.append(pySelector);
-    workbench::ContributedEditorSelector luaSelector;
-    luaSelector.filenamePattern = QStringLiteral("*.lua");
-    editor.selector.append(luaSelector);
-    // default：命中后缀即接管（文本编辑器是 builtin 兜底，不按后缀抢文件）。
-    editor.priority = workbench::EditorPriority::Default;
+    // 语言声明（对位 VSCode contributes.languages）：Scintilla 是 python/lua 的唯一 lexer
+    // 提供者，语言声明随它走。后缀→languageId 的唯一事实源是 ILanguageService，
+    // lexer 工厂只按 languageId 造 lexer（W50-5：Scintilla 不再自持后缀表）。
+    m_languages = accessor.get(workbench::Extensions::LanguageService);
+    if (m_languages)
+    {
+        workbench::ILanguageContribution python;
+        python.id = QStringLiteral("python");
+        python.extensions = {QStringLiteral(".py")};
+        python.aliases = {QStringLiteral("Python")};
+        python.mimetypes = {QStringLiteral("text/x-python")};
+        m_languages->registerLanguage(python);
+        workbench::ILanguageContribution lua;
+        lua.id = QStringLiteral("lua");
+        lua.extensions = {QStringLiteral(".lua")};
+        lua.aliases = {QStringLiteral("Lua")};
+        lua.mimetypes = {QStringLiteral("text/x-lua")};
+        m_languages->registerLanguage(lua);
+    }
+
+    const workbench::IWebviewEditor editor = editorDeclaration();
 
     // 光标位置项：对位 VSCode editorStatus 贡献的全局项——addEntry(entry, id, alignment) 注册一次。
     // 原实现走具体类 StatusbarService::registerSpec（外壳实现），现改公开接口 addEntry：
@@ -67,8 +76,8 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
     auto *debug = accessor.get(workbench::Extensions::DebugService);
     // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
-    m_provider =
-        std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug, accessor.get(files::kFileService));
+    m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug, accessor.get(files::kFileService),
+                                                           m_languages);
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 对位 VSCode `editor.action.toggleWordWrap`（workbench/contrib/codeEditor/browser/toggleWordWrap.ts:55）：
@@ -109,6 +118,24 @@ ScintillaEditorContribution::ScintillaEditorContribution(
         });
 }
 
+workbench::IWebviewEditor ScintillaEditorContribution::editorDeclaration()
+{
+    workbench::IWebviewEditor editor;
+    editor.viewType = QString::fromLatin1(kViewType);
+    editor.displayName = QStringLiteral("Scintilla Text Editor");
+    editor.owner = QString::fromLatin1(kOwner);
+    // 所有本地文件都默认走 Scintilla（owner 裁定）：selector 只按 scheme 声明，
+    // 不再按后缀抢文件——哪种后缀配哪种语言完全由 ILanguageService 判
+    // （contributes.languages 声明 + files.associations 覆盖），Scintilla 只负责显示。
+    // minimal 的内置文本编辑器退为 builtin 兜底（只在 forceOpenAs/显式退回时用到）。
+    workbench::ContributedEditorSelector fileSelector;
+    fileSelector.scheme = QStringLiteral("file");
+    editor.selector.append(fileSelector);
+    // default：命中 selector 即默认接管；语言未注册时按纯文本显示（不装 lexer）。
+    editor.priority = workbench::EditorPriority::Default;
+    return editor;
+}
+
 void ScintillaEditorContribution::dispose()
 {
     // IDisposable 析构不自动触发撤销 lambda（对位 VSCode dispose 契约）：
@@ -126,6 +153,13 @@ void ScintillaEditorContribution::dispose()
         m_registration->dispose();
     m_registration.reset();
     m_provider.reset();
+    // 撤销本贡献声明的语言（对位基准 registerLanguage 返回的 IDisposable）。
+    if (m_languages)
+    {
+        m_languages->unregisterLanguage(QStringLiteral("python"));
+        m_languages->unregisterLanguage(QStringLiteral("lua"));
+        m_languages = nullptr;
+    }
     // 撤销 addEntry 登记的项（dispose 内部 deleteLater，不重复 delete）。
     if (m_cursorEntry)
         m_cursorEntry->dispose();

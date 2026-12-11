@@ -2,6 +2,7 @@
 
 #include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "editor/common/languageService.h"
 #include "platform/theme/common/themeService.h"
 #include "platform/files/common/files.h"
 #include "workbench/contrib/debug/common/debugModel.h"
@@ -71,7 +72,7 @@ constexpr StyleRule kPythonStyles[] = {
     {SCE_P_ATTRIBUTE, "keyword", "#9CDCFE"},
 };
 
-bool isPython(const char *language) { return language != nullptr && qstrcmp(language, "python") == 0; }
+bool isPython(const QString &languageId) { return languageId == QLatin1String("python"); }
 
 // 折叠标记共 7 个槽位（展开/收起/子层/尾部/中间尾/中部/末尾）。
 // 用 Scintilla 标准符号，颜色在 applyTheme 里随主题设置。
@@ -88,13 +89,29 @@ constexpr int kBreakpointMarker = 0; // SC_MARK_CIRCLE
 constexpr int kDebugLineMarker = 1;  // SC_MARK_ARROW / SC_MARK_BACKGROUND
 constexpr int kBreakpointMargin = 2; // 行号(0) / 折叠(1) 之后
 
+// 首行嗅探的输入：对位基准 `getAssociationByFirstline` 的 `firstLineText`——文档第一行
+// 文本，去掉行尾 `\r`（CRLF 文件），UTF-8 解码。语言服务再去 BOM 后逐条正则匹配。
+QString firstLineOf(const QByteArray &content)
+{
+    if (content.isEmpty())
+        return QString();
+    int end = content.indexOf('\n');
+    if (end < 0)
+        end = content.size();
+    QByteArray line = content.left(end);
+    if (line.endsWith('\r'))
+        line.chop(1);
+    return QString::fromUtf8(line);
+}
+
 } // namespace
 
 ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                                              const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                              QWidget *parent,
-                                             nextpilot::plotscope::workbench::IStatusbarService *statusbar)
-    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme), m_statusbar(statusbar)
+                                             nextpilot::plotscope::workbench::IStatusbarService *statusbar,
+                                             nextpilot::plotscope::workbench::ILanguageService *languages)
+    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme), m_statusbar(statusbar), m_languages(languages)
 {
     // UTF-8 文档；缩进用空格，符合 Lua/Python 习惯。
     send(SCI_SETCODEPAGE, SC_CP_UTF8);
@@ -115,19 +132,21 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
     send(SCI_MARKERDEFINE, kBreakpointMarker, SC_MARK_CIRCLE);
     send(SCI_MARKERDEFINE, kDebugLineMarker, SC_MARK_ARROW);
 
-    // 先装 lexer（SCI_SETILEXER 注入折叠计算能力）。
-    configureLexer();
     send(SCI_SETINDENTATIONGUIDES, SC_IV_REAL);
 
+    // 内容先就位：firstLine 嗅探要用首行，故 lexer 必须在 SETTEXT 之后装。
+    QByteArray content;
     QFile file(m_ref.resource);
     if (file.open(QIODevice::ReadOnly))
     {
-        const QByteArray content = file.readAll();
+        content = file.readAll();
         send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(content.constData()));
         // 记录初始内容：后续 fileChanged 只有内容真正变化才提示外部变更。
         m_knownContent = content;
         m_hasKnownContent = true;
     }
+    // 装 lexer（SCI_SETILEXER 注入折叠计算能力）：语言判定四级，首行由已装载内容提供。
+    configureLexer(firstLineOf(content));
     send(SCI_EMPTYUNDOBUFFER);
     send(SCI_SETSAVEPOINT);
     // 文本就位后再定义折叠 marker 并强制着色计算层级（SETTEXT 会重置折叠状态）。
@@ -196,18 +215,22 @@ ScintillaEditorWidget::~ScintillaEditorWidget()
         QObject::disconnect(m_themeConnection);
 }
 
-void ScintillaEditorWidget::configureLexer()
+void ScintillaEditorWidget::configureLexer(const QString &firstLine)
 {
-    m_language = languageForPath(m_ref.resource);
-    if (!m_language)
+    // languageId 由 ILanguageService 判（contributes.languages → files.associations 覆盖 →
+    // firstLine 内容嗅探 → plaintext），本 widget 不再自猜后缀（W50-5）。
+    // 语言未注册时按纯文本显示。
+    m_languageId =
+        m_languages ? m_languages->guessLanguageIdByFilepathOrFirstLine(m_ref.resource, firstLine) : QString();
+    if (m_languageId.isEmpty())
         return;
-    Scintilla::ILexer5 *lexer = createLexer(m_language);
+    Scintilla::ILexer5 *lexer = createLexer(m_languageId);
     if (!lexer)
         return;
     // SCI_SETILEXER 由 Scintilla 接管 lexer 所有权。
     send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(lexer));
     // Lua 关键字表；Python lexer 自带默认关键字。
-    if (qstrcmp(m_language, "lua") == 0)
+    if (m_languageId == QLatin1String("lua"))
     {
         const QByteArray keywords =
             "and break do else elseif end false for function goto if in local nil not or repeat return then true until while";
@@ -349,7 +372,7 @@ void ScintillaEditorWidget::onCharAdded(int ch)
     send(SCI_GETLINE, static_cast<uptr_t>(prevLine), reinterpret_cast<sptr_t>(prev.data()));
     const QByteArray trimmed = prev.trimmed();
 
-    const bool python = isPython(m_language);
+    const bool python = isPython(m_languageId);
     // 上一行开启新块 → 缩进加一级：Python 以 ':' 结尾；Lua 以 then/do/function/repeat/else/elseif 结尾。
     const bool opensBlock =
         python ? trimmed.endsWith(':')
@@ -421,9 +444,9 @@ void ScintillaEditorWidget::applyTheme()
     send(SCI_SETCARETLINEVISIBLE, 1);
     send(SCI_SETCARETLINEBACK, colorToScintilla(colorOr("editor.lineHighlightBackground", "#2A2A2A")));
 
-    const StyleRule *table = isPython(m_language) ? kPythonStyles : kLuaStyles;
-    const int count = isPython(m_language) ? static_cast<int>(sizeof(kPythonStyles) / sizeof(StyleRule))
-                                           : static_cast<int>(sizeof(kLuaStyles) / sizeof(StyleRule));
+    const StyleRule *table = isPython(m_languageId) ? kPythonStyles : kLuaStyles;
+    const int count = isPython(m_languageId) ? static_cast<int>(sizeof(kPythonStyles) / sizeof(StyleRule))
+                                             : static_cast<int>(sizeof(kLuaStyles) / sizeof(StyleRule));
     for (int i = 0; i < count; ++i)
         send(SCI_STYLESETFORE, table[i].style, colorToScintilla(colorOr(table[i].token, table[i].fallback)));
 }
@@ -537,11 +560,12 @@ bool ScintillaEditorWidget::saveAs(const nextpilot::plotscope::workbench::IResou
     m_ref = ref;
     // S2：另存为换了资源身份——语言可能变（.lua→.py），须重建 lexer 与折叠层级；
     // 文件监听须从旧路径改挂新路径，否则新文件外部变更永不提示、旧 lexer 残留。
-    const char *newLanguage = languageForPath(m_ref.resource);
-    if (newLanguage != m_language)
+    const QString firstLine = firstLineOf(content());
+    const QString newLanguageId =
+        m_languages ? m_languages->guessLanguageIdByFilepathOrFirstLine(m_ref.resource, firstLine) : QString();
+    if (newLanguageId != m_languageId)
     {
-        m_language = newLanguage;
-        configureLexer();
+        configureLexer(firstLine);
         configureFolding();
         applyTheme();
     }

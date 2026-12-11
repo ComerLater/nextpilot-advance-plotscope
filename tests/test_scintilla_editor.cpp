@@ -3,6 +3,7 @@
 #include "ScintillaEditorProvider.h"
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "editor/common/languageService.h"
 #include "platform/commands/common/commands.h"
 #include "platform/files/common/files.h"
 #include "platform/instantiation/common/instantiation.h"
@@ -112,6 +113,27 @@ public:
     int m_flashCount = 0;
 };
 
+// W50-5：Scintilla 不再自带后缀表，语言由 ILanguageService 判。本文件的产品路径都经它拿
+// languageId，故测试给一份只含 lua/python 的语言服务，语义与 ScintillaEditorContribution 一致。
+namespace {
+workbench::LanguageService *scintillaLanguages()
+{
+    static workbench::LanguageService *languages = [] {
+        auto *service = new workbench::LanguageService();
+        workbench::ILanguageContribution lua;
+        lua.id = QStringLiteral("lua");
+        lua.extensions = {QStringLiteral(".lua")};
+        service->registerLanguage(lua);
+        workbench::ILanguageContribution python;
+        python.id = QStringLiteral("python");
+        python.extensions = {QStringLiteral(".py")};
+        service->registerLanguage(python);
+        return service;
+    }();
+    return languages;
+}
+} // namespace
+
 TEST_CASE("test scintilla editor")
 {
     static char _arg0[] = "test";
@@ -119,17 +141,14 @@ TEST_CASE("test scintilla editor")
     int _argc = 1;
     QApplication app(_argc, _argv);
 
-    // 语言推断。
-    CHECK(scintillaeditor::languageForPath(QStringLiteral("a.lua")) != nullptr);
-    CHECK(scintillaeditor::languageForPath(QStringLiteral("A.PY")) != nullptr);
-    CHECK(scintillaeditor::languageForPath(QStringLiteral("readme.txt")) == nullptr);
-
-    // lexer 工厂：Lua / Python 生成 ILexer5，未知语言返回空。
-    Scintilla::ILexer5 *lua = scintillaeditor::createLexer("lua");
+    // lexer 工厂：只按 languageId 造（W50-5 起后缀→语言归 ILanguageService，
+    // 本工厂不再自带 languageForPath 后缀表）。Lua / Python 生成 ILexer5，未知语言返回空。
+    Scintilla::ILexer5 *lua = scintillaeditor::createLexer(QStringLiteral("lua"));
     CHECK(lua != nullptr);
-    Scintilla::ILexer5 *python = scintillaeditor::createLexer("python");
+    Scintilla::ILexer5 *python = scintillaeditor::createLexer(QStringLiteral("python"));
     CHECK(python != nullptr);
-    CHECK(scintillaeditor::createLexer("rust") == nullptr);
+    CHECK(scintillaeditor::createLexer(QStringLiteral("rust")) == nullptr);
+    CHECK(scintillaeditor::createLexer(QStringLiteral("plaintext")) == nullptr);
 
     // 编辑能力配置：折叠属性 + marker + 缩进引导线 + 括号高亮，均须真实下发到 Scintilla。
     {
@@ -142,7 +161,7 @@ TEST_CASE("test scintilla editor")
             CHECK(f.write("if x then\n  local y = 1\nend\n") > 0);
         }
         workbench::IResourceEditorInput cfgRef{cfgPath, QStringLiteral("text/plain"), QStringLiteral("fold.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(nullptr, cfgRef);
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, cfgRef, nullptr, nullptr, scintillaLanguages());
         CHECK(editor.send(SCI_GETINDENTATIONGUIDES) == SC_IV_REAL);
         CHECK(editor.send(SCI_GETMARGINTYPEN, 1) == SC_MARGIN_SYMBOL);
         CHECK(editor.send(SCI_GETMARGINSENSITIVEN, 1) == 1);
@@ -165,7 +184,7 @@ TEST_CASE("test scintilla editor")
         }
         FakeThemeService theme;
         workbench::IResourceEditorInput themeRef{themePath, QStringLiteral("text/plain"), QStringLiteral("theme.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(&theme, themeRef);
+        scintillaeditor::ScintillaEditorWidget editor(&theme, themeRef, nullptr, nullptr, scintillaLanguages());
         // 折行（对位 editor.action.toggleWordWrap）：默认关闭，切换后为 SC_WRAP_WORD。
         CHECK(!editor.isWordWrap());
         CHECK(editor.toggleWordWrap());
@@ -186,7 +205,7 @@ TEST_CASE("test scintilla editor")
     }
 
     // provider 只接 .lua/.py。
-    scintillaeditor::ScintillaEditorProvider provider(nullptr);
+    scintillaeditor::ScintillaEditorProvider provider(nullptr, nullptr, nullptr, nullptr, scintillaLanguages());
     workbench::IResourceEditorInput luaRef{QStringLiteral("x.lua"), QStringLiteral("text/plain"),
                                            QStringLiteral("x.lua")};
     workbench::IResourceEditorInput txtRef{QStringLiteral("x.txt"), QStringLiteral("text/plain"),
@@ -273,7 +292,7 @@ TEST_CASE("test scintilla editor")
     resolver.declare(doc, QStringLiteral("core.scintillaEditor"));
 
     // 注册 provider（resolveEditor 只认已注册 provider 的声明，不看 canOpen）。
-    scintillaeditor::ScintillaEditorProvider resolverProvider(nullptr);
+    scintillaeditor::ScintillaEditorProvider resolverProvider(nullptr, nullptr, nullptr, nullptr, scintillaLanguages());
     auto registration = resolver.registerEditor(QStringLiteral("editor.scintilla"), &resolverProvider,
                                                 QStringLiteral("core.scintillaEditor"));
     CHECK(registration != nullptr);
@@ -302,7 +321,7 @@ TEST_CASE("test scintilla editor")
             CHECK(f.write("local a = 1\n") > 0);
         }
         workbench::IResourceEditorInput syncRef{syncPath, QStringLiteral("text/plain"), QStringLiteral("sync.lua")};
-        scintillaeditor::ScintillaEditorProvider syncProvider(nullptr);
+        scintillaeditor::ScintillaEditorProvider syncProvider(nullptr, nullptr, nullptr, nullptr, scintillaLanguages());
         auto shared = syncProvider.createInput(syncRef);
         auto *view1 =
             static_cast<scintillaeditor::ScintillaEditorWidget *>(syncProvider.createView(shared, syncRef, nullptr));
@@ -341,7 +360,7 @@ TEST_CASE("test scintilla editor")
             CHECK(f.write("local a = 1\nlocal b = 2\n") > 0);
         }
         workbench::IResourceEditorInput findRef{findPath, QStringLiteral("text/plain"), QStringLiteral("find.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(nullptr, findRef);
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, findRef, nullptr, nullptr, scintillaLanguages());
         CHECK(editor.matchesCount(QStringLiteral("local"), 0) == 2);
         CHECK(editor.find(QStringLiteral("local"), false, 0));
         CHECK(editor.selectedText() == QStringLiteral("local"));
@@ -412,7 +431,7 @@ TEST_CASE("test scintilla editor")
         instantiation::InstantiationService services(collection);
 
         workbench::IResourceEditorInput guiRef{guiPath, QStringLiteral("text/plain"), QStringLiteral("gui.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(nullptr, guiRef);
+        scintillaeditor::ScintillaEditorWidget editor(nullptr, guiRef, nullptr, nullptr, scintillaLanguages());
         CHECK(editor.hasModel());
         editor.show();
         editor.setFocus();
@@ -447,7 +466,7 @@ TEST_CASE("test scintilla editor")
         FakeStatusbarService sb;
         FakeThemeService sbTheme;
         workbench::IResourceEditorInput sbRef{sbPath, QStringLiteral("text/plain"), QStringLiteral("status.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(&sbTheme, sbRef, nullptr, &sb);
+        scintillaeditor::ScintillaEditorWidget editor(&sbTheme, sbRef, nullptr, &sb, scintillaLanguages());
         // 构造时 updateCursorStatus：光标在 (0,0) → Ln 1, Col 1。
         CHECK(sb.m_updateCount > 0);
         CHECK(sb.m_lastId == QStringLiteral("editor.scintilla.cursor"));
@@ -473,7 +492,7 @@ TEST_CASE("test scintilla editor")
         FakeStatusbarService sb;
         FakeThemeService watchTheme;
         workbench::IResourceEditorInput watchRef{watchPath, QStringLiteral("text/plain"), QStringLiteral("watch.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb);
+        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb, scintillaLanguages());
 
         // 自身保存：不产生"外部变更"提示。
         CHECK(editor.save());
@@ -518,7 +537,7 @@ TEST_CASE("test scintilla editor")
         FakeThemeService watchTheme;
         workbench::IResourceEditorInput watchRef{watchPath, QStringLiteral("text/plain"),
                                                  QStringLiteral("contract_watch.lua")};
-        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb);
+        scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb, scintillaLanguages());
         editor.setFileService(&fileService);
 
         // 外部改写：IFileService.watch 感知 → onDidFilesChange → widget flash。

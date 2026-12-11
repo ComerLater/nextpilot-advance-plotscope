@@ -1,0 +1,269 @@
+// W50-5（IL27DJ）：语言层——contributes.languages + files.associations，Scintilla 让出
+// "后缀→语言"的所有权；编辑器归属则相反：产品里 Scintilla 是唯一的文本编辑器，
+// minimal 的内置文本编辑器只在没有 Default 编辑器时兜底（裸壳装配）。
+//
+// 断言名即验收项名，与 issue ⑦ 一一对应：
+//   languages.pythonHasExtensions / language.byExtension / language.associationOverride /
+//   scintilla.defaultEditor / textEditor.yieldsToDefaultEditor / textEditor.notCustomEditor
+#include "ScintillaEditorContribution.h"
+#include "editor/common/languageService.h"
+#include "platform/configuration/common/configurationService.h"
+#include "workbench/common/views.h"
+#include "workbench/contrib/files/browser/explorerFileContrib.h"
+#include "workbench/contrib/files/browser/textEditorFallbackContribution.h"
+#include "workbench/services/editor/browser/editorResolverService.h"
+#include "workbench/services/extensions/common/extensionContributions.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QString>
+#include <QVariantMap>
+
+#include "doctest_compat.h"
+
+using namespace nextpilot::plotscope;
+
+namespace {
+
+workbench::IResourceEditorInput makeRef(const QString &resource)
+{
+    workbench::IResourceEditorInput ref;
+    ref.resource = resource;
+    ref.mime = QStringLiteral("text/plain");
+    ref.label = resource;
+    return ref;
+}
+
+// 只做"provider 在位"的占位实现：resolver 的裁决只看声明 + provider 是否存在，
+// 不调用 provider 的方法，故空实现即可（对位基准 `editorInfo` 与工厂分离）。
+class StubProvider final : public workbench::CustomTextEditorProvider
+{
+public:
+    bool canOpen(const workbench::IResourceEditorInput &) const override { return true; }
+    QWidget *createEditor(const workbench::IResourceEditorInput &, QWidget *) override { return nullptr; }
+    std::shared_ptr<workbench::EditorInput> createInput(const workbench::IResourceEditorInput &) override
+    {
+        return nullptr;
+    }
+    QWidget *createView(const std::shared_ptr<workbench::EditorInput> &, const workbench::IResourceEditorInput &,
+                        QWidget *) override
+    {
+        return nullptr;
+    }
+    bool save(const workbench::IResourceEditorInput &) override { return true; }
+};
+
+// 声明面入口：与 ScintillaEditorContribution 的 ctor 共用同一份声明，不复刻字段。
+workbench::IExtensionContributions scintillaContributes()
+{
+    workbench::IExtensionContributions doc;
+    doc.owner = QStringLiteral("core.scintillaEditor");
+    doc.customEditors.append(scintillaeditor::ScintillaEditorContribution::editorDeclaration());
+    return doc;
+}
+
+} // namespace
+
+TEST_CASE("languages.pythonHasExtensions")
+{
+    // contributes.languages 解析：python 带 .py 后缀、别名与 mime，icon 双主题可缺省。
+    const auto parsed = workbench::parseManifestContributes(
+        QJsonDocument(QJsonObject{{QStringLiteral("languages"),
+                                   QJsonArray{QJsonObject{
+                                       {QStringLiteral("id"), QStringLiteral("python")},
+                                       {QStringLiteral("extensions"), QJsonArray{QStringLiteral(".py")}},
+                                       {QStringLiteral("aliases"), QJsonArray{QStringLiteral("Python")}},
+                                       {QStringLiteral("mimetypes"), QJsonArray{QStringLiteral("text/x-python")}}}}}})
+            .object(),
+        QStringLiteral("core.languages"));
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.doc.languages.size() == 1);
+    const workbench::ILanguageContribution &python = parsed.doc.languages.at(0);
+    CHECK(python.id == QStringLiteral("python"));
+    CHECK(python.extensions.contains(QStringLiteral(".py")));
+    CHECK(python.aliases.contains(QStringLiteral("Python")));
+    CHECK(python.mimetypes.contains(QStringLiteral("text/x-python")));
+    // 语言不再承载数据格式：解析结果里 datatypes 必须为空。
+    CHECK(parsed.doc.datatypes.isEmpty());
+}
+
+TEST_CASE("language.byExtension")
+{
+    // 语言判定三级的第一、二级：contributes.languages 的后缀/文件名命中。
+    workbench::LanguageService languages;
+    workbench::ILanguageContribution python;
+    python.id = QStringLiteral("python");
+    python.extensions = {QStringLiteral(".py")};
+    languages.registerLanguage(python);
+    workbench::ILanguageContribution lua;
+    lua.id = QStringLiteral("lua");
+    lua.extensions = {QStringLiteral(".lua")};
+    lua.filenames = {QStringLiteral("init.lua")};
+    languages.registerLanguage(lua);
+
+    // 后缀命中，大小写不敏感（对位基准 getAssociationByPath 的 endsWith 语义）。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/a.py")) == QStringLiteral("python"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/B.LUA")) == QStringLiteral("lua"));
+    // filenames 精确匹配优先于后缀。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/etc/init.lua")) == QStringLiteral("lua"));
+    // 全不中回落 plaintext（对位基准 _createAndGetLanguageIdentifier 的回落口径）。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/c.unknown")) ==
+          QString::fromLatin1(workbench::kPlaintextLanguageId));
+    // 未注册的 id 不算命中。
+    CHECK_FALSE(languages.isRegisteredLanguageId(QStringLiteral("rust")));
+}
+
+TEST_CASE("language.associationOverride")
+{
+    // 第三级之上的用户覆盖：files.associations 的显式映射优先于 contributes.languages。
+    configuration::ConfigurationService settings; // 内存存储，测试不落盘
+    workbench::settings::ConfigurationService configuration(settings);
+    workbench::LanguageService languages(&configuration);
+
+    workbench::ILanguageContribution python;
+    python.id = QStringLiteral("python");
+    python.extensions = {QStringLiteral(".py")};
+    languages.registerLanguage(python);
+    workbench::ILanguageContribution lua;
+    lua.id = QStringLiteral("lua");
+    lua.extensions = {QStringLiteral(".lua")};
+    languages.registerLanguage(lua);
+
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/b.lua")) == QStringLiteral("lua"));
+
+    // 用户把 *.lua 显式改成 python：第一级命中，压过后缀声明。
+    settings.setValue(QStringLiteral("files.associations"),
+                      QVariantMap{{QStringLiteral("*.lua"), QStringLiteral("python")}});
+    languages.updateMime();
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/b.lua")) == QStringLiteral("python"));
+
+    // 含路径分隔符的 pattern 匹配完整路径，否则只匹配文件名（对位基准 globMatchesResource）。
+    settings.setValue(QStringLiteral("files.associations"),
+                      QVariantMap{{QStringLiteral("*/special/*.lua"), QStringLiteral("python")}});
+    languages.updateMime();
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/special/b.lua")) == QStringLiteral("python"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/b.lua")) == QStringLiteral("lua"));
+}
+
+TEST_CASE("language.byFirstLine")
+{
+    // 第四级判定（对位基准 `getAssociationByFirstline`）：路径关联全不中时按首行内容嗅探。
+    workbench::LanguageService languages;
+    workbench::ILanguageContribution lua;
+    lua.id = QStringLiteral("lua");
+    lua.extensions = {QStringLiteral(".lua")};
+    lua.firstLine = QStringLiteral("^#!.*\\blua\\b");
+    languages.registerLanguage(lua);
+    workbench::ILanguageContribution python;
+    python.id = QStringLiteral("python");
+    python.extensions = {QStringLiteral(".py")};
+    python.firstLine = QStringLiteral("^#!.*\\bpython\\b");
+    languages.registerLanguage(python);
+
+    // 无后缀文件的脚本：靠首行 shebang 判出语言。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run"),
+                                                         QStringLiteral("#!/usr/bin/lua")) == QStringLiteral("lua"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(
+              QStringLiteral("/work/run"), QStringLiteral("#!/usr/bin/env python3")) == QStringLiteral("python"));
+    // 首行不匹配 / 无首行 → 仍回落 plaintext。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run"), QStringLiteral("echo hi")) ==
+          QString::fromLatin1(workbench::kPlaintextLanguageId));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run")) ==
+          QString::fromLatin1(workbench::kPlaintextLanguageId));
+    // 路径关联优先于首行嗅探：.lua 后缀命中后不再看首行。
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(
+              QStringLiteral("/work/a.lua"), QStringLiteral("#!/usr/bin/env python3")) == QStringLiteral("lua"));
+    // 坏正则不抛、直接跳过（对位基准 try/catch）。
+    workbench::ILanguageContribution broken;
+    broken.id = QStringLiteral("broken");
+    broken.firstLine = QStringLiteral("([");
+    languages.registerLanguage(broken);
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run"), QStringLiteral("whatever")) ==
+          QString::fromLatin1(workbench::kPlaintextLanguageId));
+}
+
+TEST_CASE("scintilla.defaultEditor")
+{
+    // owner 裁定：Scintilla 是 .py/.lua 的默认编辑器（default），文本编辑器是 builtin 兜底。
+    // 让位的是"后缀→语言"的所有权，不是编辑器归属。
+    workbench::EditorResolverService resolver;
+    StubProvider scintillaProvider;
+    StubProvider textProvider;
+
+    const auto scintillaHandle =
+        resolver.registerEditor(scintillaeditor::ScintillaEditorContribution::editorDeclaration(), &scintillaProvider);
+    REQUIRE(scintillaHandle != nullptr);
+    const auto textHandle = resolver.registerEditor(workbench::files::fileExplorerTextEditor(), &textProvider);
+    REQUIRE(textHandle != nullptr);
+
+    // 声明面：Scintilla 只按 scheme=file 声明（覆盖所有本地文件），优先级 default。
+    // 哪种后缀配哪种语言不写在 selector 里，归 ILanguageService。
+    const QList<workbench::IWebviewEditor> declared = resolver.customEditorsOf(QStringLiteral("core.scintillaEditor"));
+    REQUIRE(declared.size() == 1);
+    CHECK(declared.at(0).priority == workbench::EditorPriority::Default);
+    REQUIRE(declared.at(0).selector.size() == 1);
+    CHECK(declared.at(0).selector.at(0).scheme == QStringLiteral("file"));
+    CHECK(declared.at(0).selector.at(0).filenamePattern.isEmpty());
+
+    // .py 默认落到 Scintilla，而不是内置文本编辑器。
+    const workbench::IResourceEditorInput pyRef = makeRef(QStringLiteral("/work/a.py"));
+    CHECK(resolver.resolveEditor(pyRef) == QStringLiteral("editor.scintilla"));
+
+    // 候选列表：default 在前，builtin 兜底在后（对位基准 priorityToRank 降序）。
+    const QList<workbench::IWebviewEditor> candidates = resolver.getEditors(pyRef);
+    REQUIRE(candidates.size() == 2);
+    CHECK(candidates.at(0).viewType == QStringLiteral("editor.scintilla"));
+    CHECK(candidates.at(0).priority == workbench::EditorPriority::Default);
+    CHECK(candidates.at(1).viewType == workbench::files::textEditorViewType());
+    CHECK(candidates.at(1).priority == workbench::EditorPriority::Builtin);
+
+    // 所有本地文件都走 Scintilla：.txt 也不例外（语言未注册时按纯文本显示）。
+    CHECK(resolver.resolveEditor(makeRef(QStringLiteral("/work/readme.txt"))) == QStringLiteral("editor.scintilla"));
+    // 非 file scheme 不走 Scintilla（settings: 归设置页）。
+    CHECK(resolver.resolveEditor(makeRef(QStringLiteral("settings:"))) != QStringLiteral("editor.scintilla"));
+
+    // forceOpenAs：强开内置文本编辑器仍可用（Reopen Editor With... 的退回路径）。
+    CHECK(resolver.resolveEditor(pyRef, workbench::files::textEditorViewType()) ==
+          workbench::files::textEditorViewType());
+}
+
+TEST_CASE("textEditor.yieldsToDefaultEditor")
+{
+    // 产品装配的裁决（TextEditorFallbackContribution）：本地文件已有 Default 优先的编辑器
+    // （Scintilla 的 scheme=file 声明）时，内置文本编辑器不装配——一个产品里只有 Scintilla
+    // 这一个文本编辑器，`Reopen Editor With…` 里也不会出现第二个"文本编辑器"。
+    workbench::EditorResolverService resolver;
+    CHECK_FALSE(workbench::files::defaultFileEditorPresent(&resolver)); // 裸壳：无 Default，内置兜底
+
+    StubProvider scintillaProvider;
+    REQUIRE(resolver.registerEditor(scintillaeditor::ScintillaEditorContribution::editorDeclaration(),
+                                    &scintillaProvider) != nullptr);
+    CHECK(workbench::files::defaultFileEditorPresent(&resolver)); // 产品：Scintilla 已接管，让位
+
+    // 让位后本地文件的候选列表只剩 Scintilla 一条。
+    const QList<workbench::IWebviewEditor> candidates =
+        resolver.getEditors(makeRef(QStringLiteral("/work/readme.txt")));
+    REQUIRE(candidates.size() == 1);
+    CHECK(candidates.at(0).viewType == QStringLiteral("editor.scintilla"));
+}
+
+TEST_CASE("textEditor.notCustomEditor")
+{
+    // 内置文本编辑器不再出现在 contributes.customEditors 声明面里（它是 Workbench 内置编辑器，
+    // 对位基准 TextFileEditor）；声明面只剩 views/容器。
+    const workbench::IExtensionContributions doc = workbench::files::fileExplorerContributes();
+    CHECK(doc.customEditors.isEmpty());
+    CHECK_FALSE(doc.views.isEmpty());
+
+    // 但它的编辑器声明仍然可读：selector=file scheme、priority=builtin 兜底。
+    const workbench::IWebviewEditor text = workbench::files::fileExplorerTextEditor();
+    CHECK(text.viewType == workbench::files::textEditorViewType());
+    CHECK(text.priority == workbench::EditorPriority::Builtin);
+    REQUIRE(text.selector.size() == 1);
+    CHECK(text.selector.at(0).scheme == QStringLiteral("file"));
+    // 也不出现在 Scintilla 的声明里。
+    const workbench::IExtensionContributions scintilla = scintillaContributes();
+    REQUIRE(scintilla.customEditors.size() == 1);
+    CHECK(scintilla.customEditors.at(0).viewType != workbench::files::textEditorViewType());
+}

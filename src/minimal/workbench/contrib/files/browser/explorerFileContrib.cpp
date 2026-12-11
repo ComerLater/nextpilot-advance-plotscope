@@ -1,14 +1,8 @@
-#include "platform/theme/common/themeService.h"
 #include "explorerFileContrib.h"
 
 #include "explorerViewlet.h"
-#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 
 #include "platform/commands/common/commands.h"
-#include "platform/files/common/files.h"
-#include "platform/actions/common/actions.h"         // MenuId::editorContext
-#include "platform/contextview/common/contextView.h" // IContextMenuMenuDelegate / Extensions::ContextMenuService
-#include "platform/contextkey/browser/contextKeyService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/views.h"
@@ -61,21 +55,27 @@ IView fileView()
     return view;
 }
 
-IWebviewEditor textEditor()
+} // namespace
+
+IWebviewEditor fileExplorerTextEditor()
 {
     IWebviewEditor editor;
     editor.viewType = textEditorViewType();
     editor.displayName = QStringLiteral("文本编辑器");
-    // 内置文本编辑器对位基准：它是 file scheme 的兜底编辑器，不是按 mime 抢文件的自定义编辑器。
-    // priority 取 builtin —— default 优先的 customEditor 命中时让位，否则由它接住。
+    // 内置文本编辑器对位基准（`vs/workbench/contrib/files/browser/editors/textFileEditor.ts`）：
+    // 它是 file scheme 的兜底编辑器，不是按 mime/后缀抢文件的自定义编辑器。
+    // priority 取 builtin —— default 优先的 customEditor（如 Scintilla）命中时让位，否则由它接住。
+    //
+    // W50-5：本编辑器不再进 `contributes.customEditors` 声明面（基准里它也不是扩展点声明，
+    // 而是 Workbench 内置编辑器），改由 registerEditor 的完整形态直接登记到
+    // EditorResolverService；对外仍以 builtin 身份出现在候选列表兜底。
     ContributedEditorSelector selector;
     selector.scheme = QStringLiteral("file");
     editor.selector << selector;
     editor.priority = EditorPriority::Builtin;
+    editor.owner = fileExplorerOwner();
     return editor;
 }
-
-} // namespace
 
 QString fileExplorerViewId() { return QStringLiteral("workbench.explorer.fileView"); }
 QString fileExplorerActivityId() { return QStringLiteral("workbench.view.explorer"); }
@@ -89,7 +89,8 @@ IExtensionContributions fileExplorerContributes()
     doc.owner = fileExplorerOwner();
     doc.viewContainers << activityContainer() << sidebarContainer();
     doc.views << fileView();
-    doc.customEditors << textEditor();
+    // 文本编辑器不进 customEditors：它是内置编辑器（对位基准 TextFileEditor），
+    // provider 由 registerEditor 完整形态直接挂，声明面只留 views。
     return doc;
 }
 
@@ -120,7 +121,6 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     // 完成装配（原 initialize 逻辑并入构造）。声明面（views/customEditors）与运行层
     // provider 由 contribution 自包含地挂进各注册表。这些表在组合根早期就绪，早于
     // build——因此 contribution 走 BlockStartup(Starting) 阶段即可。
-    m_theme = accessor.get(Extensions::ThemeService);
     m_declarations = &viewsRegistry();
     m_providers = accessor.get(Extensions::ViewProviderService);
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
@@ -167,31 +167,9 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     }
 
     // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
-    // 编辑区右键（全 UI）：组合根注入 handler，经 DI 取 IContextMenuService 按 EditorContext 弹菜单。
-    auto *ctxMenuSvc = accessor.get(Extensions::ContextMenuService);
-    std::function<void(const QPoint &)> editorContextMenuHandler = [ctxMenuSvc](const QPoint &screenPos) {
-        if (!ctxMenuSvc)
-            return;
-        auto &ctx = nextpilot::plotscope::commands::contextKeyService();
-        ctx.set(nextpilot::plotscope::commands::ContextKeyScope::View, QStringLiteral("editorWritable"), true);
-        struct EditorDelegate final : IContextMenuMenuDelegate
-        {
-            QPoint screenPos;
-            QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
-            QString menuId() const override { return MenuId::editorContext(); }
-        } delegate;
-        delegate.screenPos = screenPos;
-        ctxMenuSvc->showContextMenu(delegate);
-    };
-    m_textProvider = std::make_unique<TextEditorProvider>(
-        m_theme, accessor.get(nextpilot::plotscope::files::kFileService), std::move(editorContextMenuHandler));
-    m_textRegistration = m_editorResolver->registerEditor(textEditorViewType(), m_textProvider.get(), owner);
-    if (!m_textRegistration)
-    {
-        m_textProvider.reset();
-        rollback(owner);
-        qWarning() << "files: 文本编辑器 provider 注册失败，已回滚声明";
-    }
+    // W50-5：内置文本编辑器 provider 的装配已拆到 TextEditorFallbackContribution
+    // （BlockRestore 阶段按"是否已有 Default 编辑器"裁决），这里不再挂文本编辑器——
+    // 本贡献只负责资源管理器视图。
 }
 
 void ExplorerViewletViewsContribution::rollback(const QString &owner)
@@ -213,10 +191,6 @@ void ExplorerViewletViewsContribution::dispose()
     if (m_viewRegistration)
         m_viewRegistration->dispose();
     m_viewRegistration.reset();
-    if (m_textRegistration)
-        m_textRegistration->dispose();
-    m_textRegistration.reset();
-    m_textProvider.reset();
     rollback(fileExplorerOwner());
 }
 

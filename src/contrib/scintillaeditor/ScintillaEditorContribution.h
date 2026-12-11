@@ -2,12 +2,14 @@
 
 #include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
+#include "workbench/services/extensions/common/extensionContributions.h"
 #include "platform/instantiation/common/instantiation.h"
 
 #include <memory>
 
 namespace nextpilot::plotscope::workbench {
 class EditorResolverService;
+class ILanguageService;
 class IStatusbarService;
 class IStatusbarEntryAccessor;
 }
@@ -29,10 +31,16 @@ public:
 
     void dispose() override;
 
+    // 声明面（对位基准 contributes.customEditors 的一条）：ctor 与单测共用同一份，
+    // 避免测试复刻字段后与产品声明漂移。
+    static nextpilot::plotscope::workbench::IWebviewEditor editorDeclaration();
+
 private:
     nextpilot::plotscope::workbench::EditorResolverService *m_registry = nullptr;
     // 只依赖 statusbar 公开接口（VSCode IStatusbarService），不碰外壳实现类型。
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
+    // 语言注册面（对位 VSCode ILanguageService）：python/lua 由本贡献声明，卸载时撤销。
+    nextpilot::plotscope::workbench::ILanguageService *m_languages = nullptr;
     nextpilot::plotscope::workbench::IStatusbarEntryAccessor *m_cursorEntry = nullptr;
     std::unique_ptr<ScintillaEditorProvider> m_provider;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_registration;

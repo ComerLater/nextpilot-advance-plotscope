@@ -1,7 +1,5 @@
 #include "ScintillaLexerFactory.h"
 
-#include <cstring>
-
 #include "ILexer.h"
 #include "LexerModule.h"
 
@@ -11,23 +9,14 @@ extern const Lexilla::LexerModule lmPython;
 
 namespace nextpilot::plotscope::scintillaeditor {
 
-Scintilla::ILexer5 *createLexer(const char *languageName)
+Scintilla::ILexer5 *createLexer(const QString &languageId)
 {
-    if (!languageName)
-        return nullptr;
-    if (std::strcmp(languageName, "lua") == 0)
+    // languageId 来自 ILanguageService（contributes.languages / files.associations 的 id），
+    // 本工厂只登记自己能造的两种语言；其余返回 nullptr（不装 lexer，按纯文本显示）。
+    if (languageId == QLatin1String("lua"))
         return lmLua.Create();
-    if (std::strcmp(languageName, "python") == 0)
+    if (languageId == QLatin1String("python"))
         return lmPython.Create();
-    return nullptr;
-}
-
-const char *languageForPath(const QString &path)
-{
-    if (path.endsWith(QStringLiteral(".lua"), Qt::CaseInsensitive))
-        return "lua";
-    if (path.endsWith(QStringLiteral(".py"), Qt::CaseInsensitive))
-        return "python";
     return nullptr;
 }
 

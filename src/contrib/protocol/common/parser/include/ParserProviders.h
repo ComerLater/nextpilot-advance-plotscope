@@ -7,8 +7,8 @@
 //   - 旧 parserProviders 是个 static class（静态全局表 + 全 static 方法），既不是
 //     DI service、无 provider 注册、也没有 accessor.get —— "Service" 名不副实。
 //   - 现在降为 namespace 自由函数注册点：模块用 PS_REGISTER_PARSER 宏自贡献
-//     provider 条目；宿主按 id / 后缀 / 首行取用。发现层另有 FormatCatalog
-//     （contributes.languages），本注册点只负责执行层 vtable 与元数据。
+//     provider 条目；宿主按 id / 后缀 / 首行取用。发现层另有 DatatypesRegistry
+//     （contributes.datatypes），本注册点只负责执行层 vtable 与元数据。
 //
 // 注册只发生在进程启动期（静态自注册；插件 dlopen 路径走 addPlugin），
 // 此后只读。进程一份的 provider 表是插件机制的必需形态（VSCode 亦如此）。

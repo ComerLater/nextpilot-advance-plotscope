@@ -226,6 +226,10 @@ add_subdirectory(minimal/workbench/services/textmodel)
 # 依赖 dataset/intent/recording/instantiation，故在这些地基库之后定义。
 add_subdirectory(minimal/workbench/common)
 
+# 语言服务（W50-5，对位 VSCode ILanguageService）：contributes.languages 注册 +
+# 路径/首行 → languageId + files.associations 覆盖。依赖 ps_contributions，故在 common 之后。
+add_subdirectory(minimal/editor/common)
+
 
 # === 协议逻辑库（顺序段协议解码内核）===
 # 纯逻辑（只 Qt Core），协议页与 SPI 解析器共用；工作台模式也编它，供协议页贡献使用。
@@ -278,7 +282,7 @@ add_library(ps_minimal INTERFACE)
 target_include_directories(ps_minimal INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ps_minimal INTERFACE
     ps_workbench_browser ps_workbench_theme ps_base_browser ps_workbench_actions
-    ps_configuration ps_log ps_statusbar ps_commands ps_contextkey ps_keybinding ps_product ps_actions ps_debug ps_contributions ps_views ps_workbench_common ps_contextview
+    ps_configuration ps_log ps_statusbar ps_commands ps_contextkey ps_keybinding ps_product ps_actions ps_debug ps_contributions ps_views ps_workbench_common ps_contextview ps_language_service
     ps_instantiation ps_foundation ps_editor_group_model
     ps_workspace ps_environment ps_storage ps_notification ps_dialogs ps_telemetry
     ads::ads SARibbonBar::SARibbonBar
