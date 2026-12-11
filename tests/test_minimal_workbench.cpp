@@ -29,6 +29,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLineEdit>
+#include <QLabel>
 #include <QHeaderView>
 #include <QTreeWidget>
 #include <QDir>
@@ -238,6 +239,20 @@ TEST_CASE("test minimal workbench")
         CHECK(editor->focusDiagnostic().contains(QStringLiteral("未找到")));
         CHECK(editor->focusSection(QStringLiteral("core.settings")));
         CHECK(editor->visibleSettingCount() > 0); // 组内无 category 也不能被过滤成空
+
+        // 对齐 VSCode 设置页呈现契约：结果计数 + 分层目录树 + 人类可读标题。
+        CHECK(editor->resultCountText().contains(QStringLiteral("项设置")));
+        auto *tocTree = editor->findChild<QTreeWidget *>();
+        REQUIRE(tocTree != nullptr);
+        CHECK(tocTree->topLevelItemCount() >= 2); // 「全部」+ core.settings 组
+        CHECK(tocTree->topLevelItem(0)->text(0) == QStringLiteral("全部"));
+        CHECK(tocTree->topLevelItem(1)->childCount() >= 1); // 组内按 category 细分节点
+        // 人类可读标题用 schema.description（"界面主题"），而非裸 key。
+        bool hasReadableTitle = false;
+        for (QLabel *label : editor->findChildren<QLabel *>())
+            if (label->text().contains(QStringLiteral("界面主题")))
+                hasReadableTitle = true;
+        CHECK(hasReadableTitle);
 
         // 分层写入不再互相冒充：workspace/document 各自落层，application 作用域不参与合并。
         settings::ConfigurationService layered(window->configuration());

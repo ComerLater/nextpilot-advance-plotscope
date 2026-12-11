@@ -7,7 +7,9 @@
 
 #include "platform/configuration/common/configurationRegistry.h" // parseScope / storageLayerFor（E9 7 值）
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -16,8 +18,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QPlainTextEdit>
+#include <QTreeWidget>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -32,8 +34,14 @@ namespace {
 using nextpilot::plotscope::workbench::IConfigurationPropertySchema;
 namespace wb = nextpilot::plotscope::workbench;
 
-// 行标题：● 标记（已修改）+ key。
-QString rowTitle(const QString &key, bool modified) { return modified ? QStringLiteral("● %1").arg(key) : key; }
+// 人类可读名：对位 VSCode displayLabel——优先 description（人写的可读标题），
+// 缺省退回 key。key 本身另起一行作副标题（对位 VSCode setting id 的次要展示）。
+QString displayNameOf(const IConfigurationPropertySchema &prop)
+{
+    return prop.description.isEmpty() ? prop.key : prop.description;
+}
+// 行标题：● 标记（已修改）+ 人类可读名。
+QString rowTitle(const QString &name, bool modified) { return modified ? QStringLiteral("● %1").arg(name) : name; }
 } // namespace
 
 // ================= SettingsEditorWidget =================
@@ -44,24 +52,32 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(8, 8, 8, 8);
 
-    // ---- 顶部：搜索 + Modified 过滤 + 层级提示 ----
+    // ---- 顶部：搜索 + 结果计数 + Modified 过滤 + 层级提示 + UI/JSON 切换 ----
     auto *top = new QHBoxLayout;
     m_search = new QLineEdit(this);
     m_search->setPlaceholderText(QStringLiteral("搜索设置（键名 / 描述）"));
+    m_countLabel = new QLabel(this); // 结果计数（对位 VSCode 的 countElement「N Settings Found」）
     m_modifiedOnly = new QCheckBox(QStringLiteral("Modified"), this);
     m_layerBanner = new QLabel(QStringLiteral("写入层级：user"), this);
+    m_viewToggle = new QPushButton(QStringLiteral("JSON"), this);
+    m_viewToggle->setToolTip(QStringLiteral("打开设置 JSON（对位 VSCode「Open Settings (JSON)」）"));
+    m_viewToggle->setCheckable(true);
     top->addWidget(m_search, 1);
+    top->addWidget(m_countLabel);
     top->addWidget(m_modifiedOnly);
     top->addWidget(m_layerBanner);
+    top->addWidget(m_viewToggle);
     root->addLayout(top);
 
-    // ---- 中部：左目录 + 右内容（属性表 / JSON 视图）----
+    // ---- 中部：左分层目录 + 右内容（属性表 / JSON 视图）----
+    // 对位 VSCode 的 TOCTree：全部 → 配置组 → category 子节点。每个节点在 UserRole
+    // 里带自身覆盖的 key 集合，选中即按集合过滤；新增组/分类自动分层，无需改控件。
     auto *body = new QHBoxLayout;
-    m_toc = new QListWidget(this);
-    m_toc->setMaximumWidth(180);
-    m_toc->addItem(QStringLiteral("全部"));
-    for (const auto &cfg : m_svc->configurations()) // configurations() 保持声明序；
-        m_toc->addItem(cfg.title);                  // 目录排序 (order,title) 归渲染层（§5）
+    m_toc = new QTreeWidget(this);
+    m_toc->setMaximumWidth(200);
+    m_toc->setHeaderHidden(true);
+    m_toc->setIndentation(14);
+    buildToc();
     body->addWidget(m_toc);
 
     m_jsonView = new QPlainTextEdit(this);
@@ -79,10 +95,45 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     // 信号接线（PIMPL 无关，直接 lambda）。
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &) { rebuild(); });
     connect(m_modifiedOnly, &QCheckBox::toggled, this, [this](bool) { rebuild(); });
-    connect(m_toc, &QListWidget::currentRowChanged, this, [this](int) { rebuild(); });
+    connect(m_toc, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *, QTreeWidgetItem *) { rebuild(); });
+    connect(m_viewToggle, &QPushButton::toggled, this, [this](bool on) { setJsonView(on); });
 
     rebuild();
     rebuildJson();
+}
+
+void SettingsEditorWidget::buildToc()
+{
+    m_toc->clear();
+    // 根节点「全部」：UserRole 留空字符串列表 = 不过滤。
+    auto *all = new QTreeWidgetItem(m_toc, QStringList(QStringLiteral("全部")));
+    all->setData(0, Qt::UserRole, QStringList());
+    m_toc->setCurrentItem(all);
+
+    for (const auto &cfg : m_svc->configurations())
+    {
+        QStringList groupKeys;
+        for (const auto &prop : cfg.properties)
+            groupKeys.append(prop.key);
+        const QString groupTitle = cfg.title.isEmpty() ? cfg.id : cfg.title;
+        auto *group = new QTreeWidgetItem(m_toc, QStringList(groupTitle));
+        group->setData(0, Qt::UserRole, groupKeys);
+
+        // 组内按 property.category 建子节点（对位 VSCode tocData.children 的细分）。
+        // 未声明 category 的属性归到「常规」子节点，保证组内每一项都能被树节点精确选中。
+        QHash<QString, QStringList> byCategory;
+        for (const auto &prop : cfg.properties)
+        {
+            const QString cat = prop.category.isEmpty() ? QStringLiteral("常规") : prop.category;
+            byCategory[cat].append(prop.key);
+        }
+        for (auto it = byCategory.constBegin(); it != byCategory.constEnd(); ++it)
+        {
+            auto *child = new QTreeWidgetItem(group, QStringList(it.key()));
+            child->setData(0, Qt::UserRole, it.value());
+        }
+        group->setExpanded(true);
+    }
 }
 
 void SettingsEditorWidget::setSearch(const QString &text)
@@ -97,11 +148,19 @@ void SettingsEditorWidget::setJsonView(bool on)
     m_jsonMode = on;
     m_jsonView->setVisible(on);
     m_scroll->setVisible(!on);
+    if (m_viewToggle->isChecked() != on)
+    {
+        const QSignalBlocker block(m_viewToggle);
+        m_viewToggle->setChecked(on);
+    }
+    m_viewToggle->setText(on ? QStringLiteral("属性表") : QStringLiteral("JSON"));
     if (on)
         rebuildJson();
 }
 
 QString SettingsEditorWidget::jsonText() const { return m_jsonView->toPlainText(); }
+
+QString SettingsEditorWidget::resultCountText() const { return m_countLabel ? m_countLabel->text() : QString(); }
 
 int SettingsEditorWidget::visibleSettingCount() const
 {
@@ -123,7 +182,7 @@ void SettingsEditorWidget::setSettingValue(const QString &key, const QJsonValue 
         if (row.key != key)
             continue;
         row.modifiedMarked = isModified(key);
-        row.keyLabel->setText(rowTitle(key, row.modifiedMarked));
+        row.keyLabel->setText(rowTitle(row.displayName, row.modifiedMarked));
         row.sourceLabel->setText(firstSetLayer(key));
         break;
     }
@@ -145,7 +204,8 @@ void SettingsEditorWidget::resetFiltersWithoutRebuild()
     const QSignalBlocker blockSearch(m_search);
     const QSignalBlocker blockToc(m_toc);
     m_search->clear();
-    m_toc->setCurrentRow(0);
+    if (m_toc->topLevelItemCount() > 0)
+        m_toc->setCurrentItem(m_toc->topLevelItem(0)); // 「全部」根节点
 }
 
 bool SettingsEditorWidget::focusSection(const QString &section)
@@ -234,10 +294,13 @@ QString SettingsEditorWidget::firstSetLayer(const QString &key) const
 
 bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &prop) const
 {
-    // 目录过滤：第 0 行 = 全部；否则按标题精确匹配所属组。
-    const int toc = m_toc->currentRow();
-    if (toc > 0 && m_ownerTitleByKey.value(prop.key) != m_toc->item(toc)->text())
-        return false;
+    // 目录过滤（分层树）：选中节点在 UserRole 带其覆盖的 key 集合；空集合 = 「全部」不过滤。
+    if (QTreeWidgetItem *sel = m_toc->currentItem())
+    {
+        const QStringList keys = sel->data(0, Qt::UserRole).toStringList();
+        if (!keys.isEmpty() && !keys.contains(prop.key))
+            return false;
+    }
     // 分组聚焦：有 key 集合时按精确 key（组内无 category 也成立）；否则按 category。
     if (!m_focusKeys.isEmpty())
     {
@@ -326,9 +389,34 @@ void SettingsEditorWidget::rebuild()
             auto *lay = new QHBoxLayout(row);
             lay->setContentsMargins(0, 0, 0, 0);
 
-            auto *keyLabel = new QLabel(rowTitle(prop.key, m_modifiedByKey.value(prop.key, false)), row);
-            keyLabel->setToolTip(prop.description.isEmpty() ? prop.markdownDescription : prop.description);
-            lay->addWidget(keyLabel, 0);
+            // 左列：对位 VSCode 的 setting-item —— 人类可读标题 + key 副标题 + 描述句。
+            // 三者竖排在标题容器里，控件/来源/工具按钮仍在右侧同行。
+            const QString displayName = displayNameOf(prop);
+            auto *titleBox = new QWidget(row);
+            auto *titleLay = new QVBoxLayout(titleBox);
+            titleLay->setContentsMargins(0, 0, 0, 0);
+            titleLay->setSpacing(0);
+
+            auto *keyLabel = new QLabel(rowTitle(displayName, m_modifiedByKey.value(prop.key, false)), titleBox);
+            keyLabel->setStyleSheet(QStringLiteral("font-weight: bold;"));
+            titleLay->addWidget(keyLabel);
+
+            auto *idLabel = new QLabel(prop.key, titleBox);
+            idLabel->setStyleSheet(QStringLiteral("color: palette(mid);"));
+            idLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            titleLay->addWidget(idLabel);
+
+            // 描述句：markdownDescription 优先，否则 description；标题已用 description 时改用 key 作标题的
+            // 场合才复用 description 作描述，避免标题与描述显示同一句。
+            const QString desc = displayName != prop.key ? prop.markdownDescription : prop.description;
+            if (!desc.isEmpty())
+            {
+                auto *descLabel = new QLabel(desc, titleBox);
+                descLabel->setStyleSheet(QStringLiteral("color: palette(mid);"));
+                descLabel->setWordWrap(true);
+                titleLay->addWidget(descLabel);
+            }
+            lay->addWidget(titleBox, 0);
 
             // 控件按元数据生成（§5）。
             const QJsonValue cur = m_svc->getValue(prop.key);
@@ -400,6 +488,13 @@ void SettingsEditorWidget::rebuild()
             auto *src = new QLabel(firstSetLayer(prop.key), row);
             lay->addWidget(src);
 
+            // 复制设置 ID（对位 VSCode setting toolbar 的 Copy Setting ID）。
+            auto *copyBtn = new QPushButton(QStringLiteral("复制 ID"), row);
+            copyBtn->setToolTip(QStringLiteral("复制 %1 的键名到剪贴板").arg(prop.key));
+            connect(copyBtn, &QPushButton::clicked, this,
+                    [key = prop.key]() { QApplication::clipboard()->setText(key); });
+            lay->addWidget(copyBtn);
+
             // 逐项 reset。
             auto *resetBtn = new QPushButton(QStringLiteral("重置"), row);
             resetBtn->setToolTip(QStringLiteral("恢复 %1 的默认值").arg(prop.key));
@@ -411,7 +506,7 @@ void SettingsEditorWidget::rebuild()
                     if (row.key != key)
                         continue;
                     row.modifiedMarked = m_modifiedByKey.value(key, isModified(key));
-                    row.keyLabel->setText(rowTitle(key, row.modifiedMarked));
+                    row.keyLabel->setText(rowTitle(row.displayName, row.modifiedMarked));
                     row.sourceLabel->setText(firstSetLayer(key));
                     if (m_modifiedOnly->isChecked())
                         row.widget->setVisible(false);
@@ -423,12 +518,14 @@ void SettingsEditorWidget::rebuild()
             lay->addWidget(resetBtn);
 
             form->addRow(row);
-            m_rows.append(Row{prop.key, row, src, keyLabel, m_modifiedByKey.value(prop.key, false)});
+            m_rows.append(Row{prop.key, displayName, row, src, keyLabel, m_modifiedByKey.value(prop.key, false)});
             row->setVisible(visible);
             if (visible && currentHeader)
                 currentHeader->setHidden(false);
         }
     }
+    // 结果计数（对位 VSCode countElement「N Settings Found」）：过滤后可见行数。
+    m_countLabel->setText(QStringLiteral("%1 项设置").arg(visibleSettingCount()));
     m_rebuilding = false;
 }
 

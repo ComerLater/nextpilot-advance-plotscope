@@ -5,15 +5,19 @@
 // 经 M3-a 的 registerEditorProvider 注册，工作台不特判；本控件只依赖 workbench 的
 // IConfigurationService（声明目录 + 分层读写 + reset），不碰 registry、不读配置文件。
 //
-// UI 规格：
-//   - 顶部：搜索（key + description 子串）、「Modified」过滤、JSON 视图切换；
-//   - 左目录：各 configuration 按 (order, title)，零 owner 也有 core.settings 的「通用」组；
-//   - 右侧：按属性元数据生成控件（bool→复选、enum→下拉、number→带 min/max、
-//     string→输入、editPresentation=multiline→多行）；逐项「重置」；层级提示（来源层）；
-//     已修改项左侧「●」标记（对位 VSCode 的 modified 蓝条）。
+// UI 规格（对位 VSCode 1.148.0 settings editor 的呈现形态）：
+//   - 顶部：搜索（key + description 子串）、结果计数「N 项设置」、「Modified」过滤、
+//     写入层级提示、UI/JSON 视图切换按钮；
+//   - 左目录：分层树（对位 VSCode TOCTree / ITOCEntry{id,label,children}）——
+//     顶层「全部」+ 每个 configuration 组（id/title）+ 组内按 property.category 细分；
+//     选中任一节点即按该节点覆盖的 key 集合过滤，新增组/分类无需改控件即可分层；
+//   - 右侧每个设置行：人类可读标题（● 已修改标记）+ key 副标题 + 描述句（对位 VSCode
+//     setting-item 的 label / id / description 三段），控件按属性元数据生成
+//     （bool→复选、enum→下拉、number→带 min/max、string→输入、multiline→多行）；
+//     每行「复制 ID」（对位 VSCode Copy Setting ID）、「重置」、层级提示（来源层）。
 //
 // 测试驱动面（GUI e2e 用公开 API，不做合成鼠标事件）：setSearch / setModifiedFilter /
-// setJsonView / jsonText / visibleSettingCount / setSettingValue / layerHintOf。
+// setJsonView / jsonText / visibleSettingCount / setSettingValue / layerHintOf / resultCountText。
 
 #include "platform/configuration/common/configuration.h"
 #include "workbench/common/editor/editorInput.h"
@@ -29,8 +33,10 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QPlainTextEdit;
+class QPushButton;
 class QScrollArea;
 
 namespace nextpilot::plotscope::workbench::settings {
@@ -63,8 +69,11 @@ public:
     IResourceEditorInput resource() const { return m_ref; }
     // 层级提示：默认 / user / workspace / document。
     QString layerHintOf(const QString &key) const;
+    // 结果计数文案（对位 VSCode「N Settings Found」），供测试断言过滤生效。
+    QString resultCountText() const;
 
 private:
+    void buildToc();                   // 构建分层目录树（全部 → 配置组 → category）
     void rebuild();                    // 按目录选择 + 搜索 + Modified 过滤重建属性表
     void resetFiltersWithoutRebuild(); // 清搜索与目录且不触发中间态 rebuild
     void rebuildJson();                // 重建 JSON 视图文本
@@ -78,14 +87,17 @@ private:
     bool m_rebuilding = false;
 
     QLineEdit *m_search = nullptr;
+    QLabel *m_countLabel = nullptr; // 结果计数（N 项设置）
     QCheckBox *m_modifiedOnly = nullptr;
-    QListWidget *m_toc = nullptr; // 目录（含「全部」）
+    QTreeWidget *m_toc = nullptr; // 分层目录树（全部 → 配置组 → category）
     QScrollArea *m_scroll = nullptr;
     QPlainTextEdit *m_jsonView = nullptr;
-    QLabel *m_layerBanner = nullptr; // 顶部层级提示（写哪层）
+    QLabel *m_layerBanner = nullptr;     // 顶部层级提示（写哪层）
+    QPushButton *m_viewToggle = nullptr; // UI / JSON 切换按钮
     struct Row
     {
         QString key;
+        QString displayName;       // 人类可读名（就地刷新「●」标记时复用）
         QWidget *widget = nullptr; // 行容器（可见性即过滤）
         QLabel *sourceLabel = nullptr;
         QLabel *keyLabel = nullptr;
