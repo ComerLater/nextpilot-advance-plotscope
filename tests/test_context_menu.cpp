@@ -162,6 +162,7 @@ TEST_CASE("contextMenu.explorerFullMenu: explorer/context 完整菜单项（对�
     // 清理前序用例在同一 menuId 上以 "test" owner 注册的残留（appendMenuItem 按 actionId 去重，
     // 残留的 explorer.openWith 会让本用例的贡献注册被"先到者为准"丢弃）。
     menuRegistry().removeMenuItems(MenuId::explorerContext(), QStringLiteral("test"));
+    menuRegistry().removeMenuItems(MenuId::editorTitleContext(), QStringLiteral("test"));
     // 构造 contribution 触发基准菜单项注册（默认 accessor → editor/dialog 服务空，不影响注册）。
     const nextpilot::plotscope::instantiation::ServicesAccessor accessor;
     files::FileActionsContribution contribution(accessor);
@@ -201,9 +202,27 @@ TEST_CASE("contextMenu.explorerFullMenu: explorer/context 完整菜单项（对�
 
     // editor/title/context：Save / Save As 基准项可见（对位 fileActions.contribution.ts:182-183）。
     ci::ContextKeyService editorCtx;
+    editorCtx.set(ci::ContextKeyScope::View, QStringLiteral("activeEditorAvailableEditorIds"), true);
     const auto editorItems = svc.getMenuActions(MenuId::editorTitleContext(), &editorCtx);
-    REQUIRE(editorItems.size() >= 2);
+    REQUIRE(editorItems.size() >= 3);
     CHECK(editorItems.first().command == QStringLiteral("workbench.action.files.save"));
+
+    // W50-4 menuPlaces：editor/title/context 的 Reopen Editor With...（对位 editor.contribution.ts:426）
+    // group 1_open / order 10 / when activeEditorAvailableEditorIds。
+    const actions::MenuAction *reopen = nullptr;
+    for (const auto &a : editorItems)
+        if (a.command == QStringLiteral("workbench.action.reopenWithEditor"))
+            reopen = &a;
+    REQUIRE(reopen != nullptr);
+    CHECK(reopen->group == QStringLiteral("1_open"));
+    CHECK(reopen->order == 10);
+
+    // when 不满足时重开项不出现（issue 目标：无候选不可用）。
+    ci::ContextKeyService noCandidatesCtx;
+    noCandidatesCtx.set(ci::ContextKeyScope::View, QStringLiteral("activeEditorAvailableEditorIds"), false);
+    const auto noReopen = svc.getMenuActions(MenuId::editorTitleContext(), &noCandidatesCtx);
+    for (const auto &a : noReopen)
+        CHECK(a.command != QStringLiteral("workbench.action.reopenWithEditor"));
 }
 
 TEST_CASE("contextMenu.editorContextFullMenu: 编辑区右键完整菜单（对位 clipboard.ts / editorExtensions.ts）")

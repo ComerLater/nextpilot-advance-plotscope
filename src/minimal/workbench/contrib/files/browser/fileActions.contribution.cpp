@@ -15,6 +15,9 @@
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/instantiation/common/extensions.h"
 #include "platform/files/common/files.h"
+#include "platform/quickinput/common/quickInput.h"                   // Extensions::QuickInputService
+#include "workbench/services/editor/browser/editorResolverService.h" // Extensions::EditorResolverService
+#include "workbench/services/editor/browser/openWithEditorPicker.h"  // W50-4 OpenWithEditorPicker
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h" // WorkbenchPhase
 #include "workbench/services/editor/common/editorService.h"
@@ -90,8 +93,13 @@ dialogs::IInputResult inputText(dialogs::IDialogService *svc, const QString &tit
 // 命令 handler 的共享状态：复制/剪切源 + 比较源（对位基准 ExplorerService 的 cut/copy/compare 暂存）。
 FileActionsContribution::FileActionsContribution(const inst::ServicesAccessor &accessor)
     : m_contextKeys(&ci::contextKeyService()), m_commands(&ci::commandsRegistry()), m_menus(&menuRegistry()),
-      m_editorService(accessor.get(Extensions::EditorService)), m_dialogService(accessor.get(Extensions::DialogService))
+      m_editorService(accessor.get(Extensions::EditorService)),
+      m_editorResolver(accessor.get(Extensions::EditorResolverService)),
+      m_quickInput(accessor.get(quickinput::Extensions::QuickInputService)),
+      m_dialogService(accessor.get(Extensions::DialogService))
 {
+    if (m_quickInput && m_editorResolver)
+        m_openWithPicker = std::make_unique<OpenWithEditorPicker>(m_quickInput, m_editorResolver);
     if (!m_contextKeys || !m_commands || !m_menus)
         return;
 
@@ -146,9 +154,10 @@ void FileActionsContribution::registerCommands()
         return QVariant();
     }));
 
-    // Open With...（W50-4 会替换为 QuickPick 编辑器选择）：当前走默认打开链路兜底。
+    // Open With...（W50-4）：OpenWithEditorPicker 选编辑器，选完以该编辑器打开，不改关联。
+    // 对位基准 fileCommands.ts:354-370（OPEN_WITH_EXPLORER_COMMAND_ID handler）。
     reg(m_commands->registerCommand(kOpenWith, [this](const QVariantMap &) {
-        openFocused();
+        openWithFocused();
         return QVariant();
     }));
     // Open to the Side：基准在侧组打开；本仓编辑器组由 IEditorService 统一打开。
@@ -342,6 +351,10 @@ void FileActionsContribution::registerMenus()
               QString());
     addEditor(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为..."),
               QStringLiteral("1_close_save"), 20, QString());
+    // W50-4：Reopen Editor With...（对位 editor.contribution.ts:426）
+    // group 1_open / order 10 / when activeEditorAvailableEditorIds。
+    addEditor(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("重新打开编辑器方式..."),
+              QStringLiteral("1_open"), 10, QStringLiteral("activeEditorAvailableEditorIds == true"));
 
     registerEditorContextMenus();
 }
@@ -397,6 +410,25 @@ void FileActionsContribution::openFocused() const
     if (viewType.isEmpty())
         viewType = QStringLiteral("workbench.editor.text");
     (void)m_editorService->openEditor(viewType, ref);
+}
+
+// W50-4 explorer.openWith：右键资源 → OpenWithEditorPicker.pick → 以选中 viewType 打开。
+// 对位基准 fileCommands.ts:358-367：picker.pick({resource}) 返回 options.override → openEditor。
+// 默认 pick 不写关联；只有 picker 内齿轮项才写（对位 openWithEditorPicker.ts:73-81）。
+void FileActionsContribution::openWithFocused() const
+{
+    const QString p = focusedPath(m_contextKeys);
+    if (p.isEmpty() || !m_editorService || !m_openWithPicker)
+        return;
+    const QFileInfo info(p);
+    if (!info.isFile())
+        return;
+    const QMimeType mime = QMimeDatabase().mimeTypeForFile(info, QMimeDatabase::MatchDefault);
+    const IResourceEditorInput ref{info.absoluteFilePath(), mime.name(), info.fileName()};
+    const QString currentViewType = m_editorService->editorViewTypeFor(ref);
+    const auto result = m_openWithPicker->pick(ref, {}, currentViewType);
+    if (!result.viewType.isEmpty())
+        (void)m_editorService->openEditor(result.viewType, ref);
 }
 
 // 进程级注册（对位基准 registerWorkbenchContribution2(FileActionsContribution, WorkbenchPhase.AfterRestored)）。

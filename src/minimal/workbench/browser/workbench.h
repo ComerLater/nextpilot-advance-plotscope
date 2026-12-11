@@ -82,6 +82,7 @@ class ExtensionService;
 class ViewsRegistry;
 class ViewProviderService;
 class EditorResolverService;
+class OpenWithEditorPicker;
 class IExtensionService;
 struct IExtensionDescription;
 } // namespace nextpilot::plotscope::workbench
@@ -358,6 +359,8 @@ private:
     nextpilot::plotscope::workbench::ViewsRegistry *m_viewsRegistry = nullptr;
     nextpilot::plotscope::workbench::ViewProviderService *m_viewProviderService = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
+    // W50-4：编辑器选型 QuickPick（对位基准 OpenWithEditorPicker，reopenWithEditor 与 explorer.openWith 共用选型语义）。
+    std::unique_ptr<nextpilot::plotscope::workbench::OpenWithEditorPicker> m_openWithPicker;
     // 服务面借用指针：命令执行归 CommandService、扩展生命周期归 IExtensionService。
     nextpilot::plotscope::commands::CommandService *m_commandService = nullptr;
     nextpilot::plotscope::workbench::IExtensionService *m_extensionService = nullptr;

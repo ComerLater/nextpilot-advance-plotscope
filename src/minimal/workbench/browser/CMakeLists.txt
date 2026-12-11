@@ -128,6 +128,10 @@ add_library(ps_workbench_browser OBJECT
     ../../editor/contrib/find/browser/findController.h
     ../services/editor/browser/editorService.cpp
     ../services/editor/browser/editorService.h
+    # W50-4 OpenWithEditorPicker（对位基准 services/editor/browser/openWithEditorPicker.ts）：
+    # 编辑器候选 QuickPick；与 QuickInput/editorResolverService 同目标避免跨库符号。
+    ../services/editor/browser/openWithEditorPicker.cpp
+    ../services/editor/browser/openWithEditorPicker.h
     # IHistoryService 导航历史（对位基准 workbench/services/history）：editorService 打开成功后
     # 经 notifyOpened 入栈，goBack/goForward 重开；与 editorService 同库避免跨库符号。
     ../services/history/common/historyService.cpp

@@ -109,10 +109,11 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // when 为空：基准 save 键位不挂 editorTextFocus（焦点在侧栏/绘图画布时照样保存活动编辑器）。
     declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+S"), QString());
-    // 重新打开编辑器（对位 VSCode `workbench.action.reopenWithEditor`）：列出候选编辑器，
-    // 选定后写 workbench.editorAssociations 并以所选编辑器重开当前页签。
+    // 重新打开编辑器（对位 VSCode `workbench.action.reopenWithEditor`，editorCommands.ts:935-1010）：
+    // 候选由 OpenWithEditorPicker（QuickPick）提供，选完当场切换、默认不改关联
+    // （W50-4；旧版 QInputDialog + 写关联已删）。when 对位 ActiveEditorAvailableEditorIdsContext。
     declareShell(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("重新打开编辑器..."),
-                 QStringLiteral("视图"), QString(), QStringLiteral("editorIsOpen"));
+                 QStringLiteral("视图"), QString(), QStringLiteral("activeEditorAvailableEditorIds == true"));
     // 另存为（对位 VSCode SAVE_FILE_AS_COMMAND_ID / Ctrl+Shift+S）：命令层取 activeEditor，
     // QFileDialog 取目标后经 IEditorService.saveAs 返回新资源身份的输入并替换（对位 fileCommands.ts）。
     declareShell(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为"), QStringLiteral("文件"),
