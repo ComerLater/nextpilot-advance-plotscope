@@ -1,5 +1,7 @@
 #include "GridPickPopup.h"
 
+#include "platform/theme/common/themeService.h"
+
 #include <QApplication>
 #include <QEventLoop>
 #include <QGuiApplication>
@@ -16,10 +18,23 @@
 namespace nextpilot::plotscope::plot {
 
 namespace {
-QColor token(const char *) { return QColor(0x5b, 0xc0, 0xf0); } // 固定强调色，去老门面依赖
+using workbench::IThemeService;
+
+// 取色只走主题服务：id 是 VSCode 的官方 color id，本仓在 ColorRegistry 里登记过
+// （dropdown.background / input.background / focusBorder / descriptionForeground /
+// tree.indentGuidesStroke）。未装配或 token 未登记时返回 fallback，绝不返回写死的强调色。
+// IThemeService::color 对未登记 token 返回洋红哨兵，这里一并当作"没取到"。
+QColor themeColor(IThemeService *theme, const char *id, const QColor &fallback)
+{
+    if (!theme)
+        return fallback;
+    const QColor color = theme->color(QString::fromLatin1(id));
+    const QColor sentinel(QStringLiteral("#FF00FF"));
+    return (color.isValid() && color != sentinel) ? color : fallback;
+}
 } // namespace
 
-GridPickGrid::GridPickGrid(QWidget *parent) : QWidget(parent)
+GridPickGrid::GridPickGrid(IThemeService *theme, QWidget *parent) : QWidget(parent), m_theme(theme)
 {
     // setMouseTracking 是这套交互的命门：不按下鼠标也要收 move 事件，才能"划过即预览"。
     setMouseTracking(true);
@@ -45,10 +60,10 @@ void GridPickGrid::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, false);
 
-    const QColor base = token("input.background");
-    const QColor border = token("tree.indentGuidesStroke");
-    const QColor accent = token("focusBorder");
-    const QColor dim = token("descriptionForeground");
+    const QColor base = themeColor(m_theme, "input.background", palette().color(QPalette::Base));
+    const QColor border = themeColor(m_theme, "tree.indentGuidesStroke", palette().color(QPalette::Mid));
+    const QColor accent = themeColor(m_theme, "focusBorder", palette().color(QPalette::Highlight));
+    const QColor dim = themeColor(m_theme, "descriptionForeground", palette().color(QPalette::WindowText));
 
     for (int r = 1; r <= kMax; ++r)
     {
@@ -101,7 +116,7 @@ void GridPickGrid::leaveEvent(QEvent *)
     update();
 }
 
-GridPickPopup::GridPickPopup(QWidget *parent) : QFrame(parent, Qt::Popup)
+GridPickPopup::GridPickPopup(IThemeService *theme, QWidget *parent) : QFrame(parent, Qt::Popup), m_theme(theme)
 {
     setObjectName(QStringLiteral("gridPickPopup"));
     setFrameShape(QFrame::NoFrame); // 边框自绘（用主题 token），不靠 QSS
@@ -110,17 +125,17 @@ GridPickPopup::GridPickPopup(QWidget *parent) : QFrame(parent, Qt::Popup)
     lay->setContentsMargins(8, 8, 8, 6);
     lay->setSpacing(6);
 
-    m_grid = new GridPickGrid(this);
+    m_grid = new GridPickGrid(m_theme, this);
     lay->addWidget(m_grid, 0, Qt::AlignCenter);
 
     m_hint = new QLabel(QStringLiteral("点击选择　·　Esc 取消"), this);
     m_hint->setAlignment(Qt::AlignCenter);
     m_hint->setObjectName(QStringLiteral("gridPickHint"));
-    // 次要信息色：提示不该和格子抢视觉焦点（主题切换时 palette 也会跟着变）。
-    QPalette pal = m_hint->palette();
-    pal.setColor(QPalette::WindowText, token("descriptionForeground"));
-    m_hint->setPalette(pal);
     lay->addWidget(m_hint);
+
+    applyTheme(); // 提示文字/弹层底色按当前主题着色
+    if (m_theme)
+        m_themeConnection = m_theme->onDidChangeTheme([this](const QString &) { applyTheme(); });
 
     connect(m_grid, &GridPickGrid::hovered, this, [this](int r, int c) { syncHint(r, c); });
     connect(m_grid, &GridPickGrid::picked, this, [this](int r, int c) {
@@ -129,6 +144,17 @@ GridPickPopup::GridPickPopup(QWidget *parent) : QFrame(parent, Qt::Popup)
         m_cols = c;
         hide(); // hideEvent 里统一发 finished
     });
+}
+
+void GridPickPopup::applyTheme()
+{
+    // 次要信息色：提示不该和格子抢视觉焦点（主题切换时重取，不缓存色值）。
+    QPalette pal = m_hint->palette();
+    pal.setColor(QPalette::WindowText,
+                 themeColor(m_theme, "descriptionForeground", palette().color(QPalette::WindowText)));
+    m_hint->setPalette(pal);
+    m_grid->update();
+    update();
 }
 
 void GridPickPopup::setSpec(int rows, int cols)
@@ -153,8 +179,8 @@ void GridPickPopup::paintEvent(QPaintEvent *)
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     QPainterPath path;
     path.addRoundedRect(r, 4, 4);
-    p.fillPath(path, token("dropdown.background"));
-    p.setPen(QPen(token("tree.indentGuidesStroke"), 1));
+    p.fillPath(path, themeColor(m_theme, "dropdown.background", palette().color(QPalette::Window)));
+    p.setPen(QPen(themeColor(m_theme, "tree.indentGuidesStroke", palette().color(QPalette::Mid)), 1));
     p.drawPath(path);
 }
 
@@ -178,10 +204,11 @@ void GridPickPopup::hideEvent(QHideEvent *e)
     }
 }
 
-bool execGridPick(QWidget *anchor, const QPoint &globalAnchor, int curRows, int curCols, int *outRows, int *outCols)
+bool execGridPick(workbench::IThemeService *theme, QWidget *anchor, const QPoint &globalAnchor, int curRows,
+                  int curCols, int *outRows, int *outCols)
 {
     QWidget *owner = anchor ? anchor->window() : QApplication::activeWindow();
-    GridPickPopup popup(owner);
+    GridPickPopup popup(theme, owner);
     popup.setSpec(curRows, curCols);
     popup.adjustSize();
 

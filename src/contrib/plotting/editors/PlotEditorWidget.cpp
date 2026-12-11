@@ -148,7 +148,6 @@ void PlotEditorWidget::applyTheme()
 {
     if (!m_theme)
         return;
-    const QColor background = m_theme->color(QStringLiteral("editor.background"));
     const QColor grid = m_theme->color(QStringLiteral("tree.indentGuidesStroke"));
 
     m_plotTabs->setStyleSheet(QStringLiteral("QTabWidget::pane{border:1px solid %1;}").arg(grid.name()));
@@ -159,11 +158,68 @@ void PlotEditorWidget::applyTheme()
                            : palette().color(QPalette::WindowText);
     m_loadErrorLabel->setStyleSheet(QStringLiteral("color:%1; padding:2px 4px;").arg(ink.name()));
     for (fastplot::Figure *page : m_pages)
-        if (page && page->axes())
+        applyThemeToFigure(page); // 全量坐标系，不只 page->axes()：子图/空坐标系同样跟主题
+}
+
+void PlotEditorWidget::applyThemeToFigure(fastplot::Figure *figure)
+{
+    if (!figure)
+        return;
+    const QColor background = m_theme ? m_theme->color(QStringLiteral("editor.background")) : QColor(0x10, 0x16, 0x1c);
+    for (int i = 0; i < figure->axesCount(); ++i)
+        if (fastplot::Axes *axes = figure->axesAt(i))
         {
-            page->axes()->setBackground(background);
-            pushSemanticColors(page->axes()); // 主题切换后重推语义色，游标/A-B/网格随主题走
+            axes->setBackground(background);
+            pushSemanticColors(axes); // 主题切换后重推语义色，游标/A-B/网格随主题走
+            // 曲线色由宿主决定（fastplot 只给默认值与 setter）：切换主题时一并刷，
+            // 否则深色下画的 #CCCCCC 曲线会在白底上几乎看不见。
+            const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);
+            if (ink.isValid() && ink != QColor(QStringLiteral("#FF00FF")))
+                applyCurveInk(axes, ink);
         }
+}
+
+void PlotEditorWidget::applyCurveInk(fastplot::Axes *axes, const QColor &ink)
+{
+    if (!axes || !ink.isValid())
+        return;
+    const int count = axes->curveCount();
+    if (count <= 0)
+        return;
+
+    // 全部已经是目标色就跳过：避免每次主题事件都重建曲线、丢掉 LOD 缓存。
+    bool needsRecolor = false;
+    for (int i = 0; i < count; ++i)
+        if (axes->curveAt(i).ink() != ink)
+        {
+            needsRecolor = true;
+            break;
+        }
+    if (!needsRecolor)
+        return;
+
+    // 先整批重建再替换：不能在遍历 curveAt 的同时 clearCurves。
+    // 曲线只持数据指针/三元组，这里沿用原指针，不复制采样数组。
+    QVector<fastplot::Line> rebuilt;
+    rebuilt.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const fastplot::Line &src = axes->curveAt(i);
+        fastplot::Line dst = src.isLod() ? fastplot::Line::fromLod(src.lod(), ink, src.lineWidth())
+                                         : fastplot::Line::fromData(src.data(), ink, src.lineWidth());
+        dst.setName(src.name());
+        dst.setVisible(src.isVisible());
+        dst.setScatter(src.scatter());
+        dst.setSymbol(src.symbol());
+        dst.setSymbolSize(src.symbolSize());
+        dst.setYAxis(src.yAxis());
+        rebuilt.push_back(dst);
+    }
+
+    axes->clearCurves();
+    for (fastplot::Line &curve : rebuilt)
+        axes->plot(curve);
+    axes->replot();
 }
 
 void PlotEditorWidget::pushSemanticColors(fastplot::Axes *axes)
@@ -281,6 +337,9 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
         }
         for (int ai = 0; ai < figure->axesCount(); ++ai)
             figure->axesAt(ai)->replot();
+        // 页面刚建好的坐标系（数据画布与额外空坐标系）统一按当前主题刷一遍：
+        // 主题切换只会重刷已存在的页，新建/恢复的页必须在这里拿色。
+        applyThemeToFigure(figure);
 
         const QString title = page.value(QStringLiteral("title")).toString();
         m_plotTabs->addTab(figure, title.isEmpty() ? QStringLiteral("页 %1").arg(pageIndex + 1) : title);
@@ -495,7 +554,7 @@ void PlotEditorWidget::pickGridLayout()
         cols = qMax(1, static_cast<int>(qCeil(qSqrt(static_cast<double>(n)))));
         rows = qMax(1, (n + cols - 1) / cols);
     }
-    if (execGridPick(this, QCursor::pos(), rows, cols, &rows, &cols))
+    if (execGridPick(m_theme, this, QCursor::pos(), rows, cols, &rows, &cols))
         setGridLayout(rows, cols);
 }
 

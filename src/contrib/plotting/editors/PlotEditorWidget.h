@@ -204,6 +204,12 @@ private:
     // 把主题里的 charts.* 语义色解析成实色推给一个 Axes（未登记 token 时不注入，
     // overlay 用自身历史兜底色）——对位老 AxesView::pushSemanticColors。
     void pushSemanticColors(nextpilot::plotscope::fastplot::Axes *axes);
+    // 对一个 Figure 里的**全部**坐标系刷主题（背景 + 语义色）。单页多子图/额外空坐标系
+    // 也是 Axes，必须一起刷，否则主题切换后只有主坐标系变、其余保持 Axes 默认深色。
+    void applyThemeToFigure(nextpilot::plotscope::fastplot::Figure *figure);
+    // 把一个 Axes 里已有曲线刷成当前主题前景色。fastplot 只提供 fromData/fromLod 与
+    // Line 样式 setter、没有"就地换色"入口，所以按原序重建同数据曲线（数据指针不拷贝）。
+    void applyCurveInk(nextpilot::plotscope::fastplot::Axes *axes, const QColor &ink);
     // 悬停读数：从曲线最近样本构造逐曲线读数行，喂给 Axes 的 CursorReadoutOverlay。
     void refreshReadout(nextpilot::plotscope::fastplot::Axes *axes, double x);
     // A/B 测量：按首条可见曲线在 [a,b] 上采样，填 Δy/斜率读数 + 直角三角形。

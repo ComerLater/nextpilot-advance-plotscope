@@ -1,11 +1,16 @@
 #pragma once
 
 #include <QFrame>
+#include <QMetaObject>
 #include <QWidget>
 
 class QLabel;
 class QKeyEvent;
 class QMouseEvent;
+
+namespace nextpilot::plotscope::workbench {
+class IThemeService;
+}
 
 namespace nextpilot::plotscope::plot {
 
@@ -19,7 +24,9 @@ class GridPickGrid : public QWidget
 {
     Q_OBJECT
 public:
-    explicit GridPickGrid(QWidget *parent = nullptr);
+    // theme 由调用方（PlotEditorWidget）注入：弹层所有取色走 IThemeService::color(token)，
+    // 与工作台同一张 ColorRegistry，主题切换后重取重绘；不在控件里保存任何色值。
+    explicit GridPickGrid(workbench::IThemeService *theme, QWidget *parent = nullptr);
 
     // 当前规格：用暗色外框单独描出，和鼠标 hover 的实色高亮区分开，
     // 这样"点之前我知道现在是什么"。
@@ -42,6 +49,8 @@ private:
     static constexpr int kStep = 20; // 每格步距：格 17px + 间隔 3px（实测 main 的 16px 格偏小，8×8 时难点准）
     static constexpr int kPad = 6;   // 四周留白
 
+    workbench::IThemeService *m_theme = nullptr;
+
     int m_hoverRows = 0; // 0 = 无 hover
     int m_hoverCols = 0;
     int m_curRows = 1;
@@ -54,7 +63,7 @@ class GridPickPopup : public QFrame
 {
     Q_OBJECT
 public:
-    explicit GridPickPopup(QWidget *parent = nullptr);
+    explicit GridPickPopup(workbench::IThemeService *theme, QWidget *parent = nullptr);
 
     void setSpec(int rows, int cols);
     bool picked() const { return m_picked; }
@@ -72,7 +81,11 @@ protected:
 
 private:
     void syncHint(int rows, int cols);
+    // 主题变更后重取色并重绘（token 全部来自 ColorRegistry，无本地色值）。
+    void applyTheme();
 
+    workbench::IThemeService *m_theme = nullptr;
+    QMetaObject::Connection m_themeConnection;
     GridPickGrid *m_grid = nullptr;
     QLabel *m_hint = nullptr;
     bool m_picked = false;
@@ -84,6 +97,8 @@ private:
 // 模态选格：以 globalAnchor（通常是点击时鼠标位置，正好落在「网格」按钮上）为锚点弹层。
 // 返回 true 表示用户真的选了规格；false 表示取消（Esc / 点外部）。
 // anchor 为空则退化为屏幕居中 —— 脚本调用不至于无处可弹。
-bool execGridPick(QWidget *anchor, const QPoint &globalAnchor, int curRows, int curCols, int *outRows, int *outCols);
+// theme 必传：弹层取色只认 IThemeService（对位基准的 themeService.getColorTheme().getColor(id)）。
+bool execGridPick(workbench::IThemeService *theme, QWidget *anchor, const QPoint &globalAnchor, int curRows,
+                  int curCols, int *outRows, int *outCols);
 
 } // namespace nextpilot::plotscope::plot
