@@ -22,6 +22,8 @@ add_library(ps_contrib_dataload OBJECT
     views/DataDialogs.cpp views/DataDialogs.h
     editors/DataTableEditorProvider.cpp editors/DataTableEditorProvider.h
     editors/DataTableEditorContribution.cpp editors/DataTableEditorContribution.h
+    editors/DataFileViewerProvider.cpp editors/DataFileViewerProvider.h
+    editors/DataFileViewerContribution.cpp editors/DataFileViewerContribution.h
     editors/DatasetTextModel.h editors/DatasetTextModel.cpp
     editors/DatasetTextModelProvider.h editors/DatasetTextModelProvider.cpp
     workbench/DataWorkbenchContribution.cpp workbench/DataWorkbenchContribution.h

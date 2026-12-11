@@ -269,6 +269,20 @@ add_executable(ps_test_file_explorer test_file_explorer.cpp)
     ps_doctest_discover_tests(ps_test_dataset_contribution TEST_PREFIX "dataset."
                               ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # 数据文件只读查看器：后缀裁决、真实 CSV 表格、同路径共用解析结果、只读与释放。
+    add_executable(ps_test_data_file_viewer test_data_file_viewer.cpp)
+    target_include_directories(ps_test_data_file_viewer PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/contrib/dataload)
+    target_compile_definitions(ps_test_data_file_viewer PRIVATE PS_TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixture")
+    # ulog/ulg 用例需要 ULog 解析器在表里：仅测试目标链入工具箱解析器，
+    # 产品目标的解析器链接面不在本单元范围内。
+    target_link_libraries(ps_test_data_file_viewer PRIVATE
+        ps_contrib_dataload ps_data_tablemodel ps_dataset ps_parsers_builtin ps_toolbox_autopilot ps_context ps_minimal
+        ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_data_file_viewer PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_data_file_viewer TEST_PREFIX "data_file_viewer."
+                              ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # 协议页作为 1:1 customEditor：声明 / 防冒名 / 资源匹配 / 四语义 / 撤销。
     add_executable(ps_test_protocol_editor test_protocol_editor.cpp)
     target_include_directories(ps_test_protocol_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/contrib/protocol)
