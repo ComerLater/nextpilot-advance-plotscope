@@ -108,6 +108,8 @@ include 只有一个根：`src/minimal`（由 `ps_foundation` 的 INTERFACE 传�
 
 > 产品级自创命令：`file.screenshot`（按钮「截图」/下拉项「整个窗口」，整窗截图）。基准 1.148.0 无整窗截图命令，本仓按用户裁定新增，属产品功能而非契约；壳侧实现只用基准契约——`IFileDialogService.showSaveDialog` 取目标、`ISaveDialogOptions.defaultUri` 载建议名、`INotificationService.info/error` 报结果，不新增服务或类型。
 
+> 同一通道也被「另存为」（`workbench.action.files.saveAs` 与 untitled 保存）与「导出设置」（`file.exportSettings`）沿用：壳内 shell 动作一律经 `IFileDialogService.showSaveDialog`，不再直连 `QFileDialog`；`QFileDialog` 只保留在 `setOpenHandler`/`setSaveHandler` 的渲染实现里。
+
 ### 3.1 C++ 承载形式差异（有基准对位物，仅形态不同；铁律允许的语言差异例外）
 
 以下两项基准有对位机制，但 C++/Qt 无对应能力，用承载形式实现，功能结果一致。登记在此避免后续审计按“基准无此名”重复误报：

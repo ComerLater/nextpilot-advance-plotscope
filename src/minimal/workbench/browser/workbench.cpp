@@ -1279,12 +1279,20 @@ bool Workbench::runShellAction(const QString &op, QString *error)
                 suggested += QLatin1Char('.') + suffix;
             candidate.resource = suggested;
         }
-        const QString target = QFileDialog::getSaveFileName(this, QStringLiteral("另存为"), candidate.resource);
-        if (target.isEmpty())
+        // 取目标走 IFileDialogService.showSaveDialog（同 file.screenshot）：defaultUri 承载建议文件名，
+        // 不直连 QFileDialog（对位 vs/workbench/contrib/files/browser/fileCommands.ts
+        // SAVE_FILE_AS_COMMAND_ID 经 IFileDialogService 取 saveUri）。
+        if (!m_fileDialogService)
+            return false;
+        dialogs::ISaveDialogOptions options;
+        options.title = QStringLiteral("另存为");
+        options.defaultUri = foundation::URI::file(candidate.resource);
+        const std::optional<foundation::URI> picked = m_fileDialogService->showSaveDialog(options);
+        if (!picked || picked->path().isEmpty())
             return false;
         *ref = candidate;
-        ref->resource = target;
-        ref->label = QFileInfo(target).fileName();
+        ref->resource = picked->path();
+        ref->label = QFileInfo(ref->resource).fileName();
         return true;
     };
 
@@ -1500,11 +1508,18 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     }
     if (op == QStringLiteral("file.exportSettings"))
     {
-        const QString path =
-            QFileDialog::getSaveFileName(this, QStringLiteral("导出设置"), m_spec.id + QStringLiteral("-settings.json"),
-                                         QStringLiteral("JSON (*.json)"));
-        if (path.isEmpty())
+        // 保存目标同样走 IFileDialogService.showSaveDialog：建议名 <spec.id>-settings.json，
+        // 过滤器 JSON (*.json)；取消静默。
+        if (!m_fileDialogService)
+            return false;
+        dialogs::ISaveDialogOptions options;
+        options.title = QStringLiteral("导出设置");
+        options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.json")}, QStringLiteral("JSON")}};
+        options.defaultUri = foundation::URI::file(m_spec.id + QStringLiteral("-settings.json"));
+        const std::optional<foundation::URI> picked = m_fileDialogService->showSaveDialog(options);
+        if (!picked || picked->path().isEmpty())
             return true;
+        const QString path = picked->path();
         QJsonObject root;
         const QStringList keys = configuration().keys();
         for (const QString &k : keys)
