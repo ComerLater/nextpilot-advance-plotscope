@@ -31,6 +31,18 @@ def tail(path: Path, lines: int) -> None:
         print("\n".join(text[-lines:]))
 
 
+def qt_plugin_dir(work: Path, fallback: Path) -> Path:
+    """Qt 平台插件目录：优先取 configure 落进 cache 的 PS_QT_DIR，取不到退回 PS_QT_DIR 环境值。"""
+    cache = work / "CMakeCache.txt"
+    prefix = fallback
+    if cache.is_file():
+        for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("PS_QT_DIR:PATH="):
+                prefix = Path(line.split("=", 1)[1].strip())
+                break
+    return prefix / "plugins" / "platforms"
+
+
 def main() -> int:
     global ROOT, WORK, TMP
     parser = argparse.ArgumentParser(add_help=True)
@@ -100,6 +112,11 @@ def main() -> int:
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["PATH"] = str(qt_prefix / "bin") + os.pathsep + env.get("PATH", "")
+    # 独立冒烟跑的是构建树里的 exe，不经 RuntimeDeploy 的 platforms/ 部署，
+    # 需显式指到 Qt 的插件目录（doc: docs/develop/build-acceleration.md 排错项）。
+    plugins = qt_plugin_dir(WORK, qt_prefix)
+    if plugins.is_dir():
+        env["QT_QPA_PLATFORM_PLUGIN_PATH"] = str(plugins)
     with run_log.open("wb") as handle:
         try:
             rc = subprocess.run(
