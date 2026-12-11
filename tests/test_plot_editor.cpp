@@ -223,23 +223,26 @@ TEST_CASE("test plot editor")
         CHECK(!widget.boxVisible());
         widget.setBoxVisible(!widget.boxVisible());
         CHECK(widget.boxVisible());
-        CHECK(widget.legendVisible());
-        widget.setLegendVisible(!widget.legendVisible());
-        CHECK(!widget.legendVisible());
-        widget.setLegendVisible(!widget.legendVisible());
-        CHECK(widget.legendVisible());
+        // 图例默认关（Legend::m_visible=false，无名曲线不该进图例），与 grid/box 默认开不同。
+        // 验证点是"状态可读回且能双向翻转"，不假设默认 true。
+        const bool legendStart = widget.legendVisible();
+        widget.setLegendVisible(!legendStart);
+        CHECK(widget.legendVisible() == !legendStart);
+        widget.setLegendVisible(legendStart);
+        CHECK(widget.legendVisible() == legendStart);
         // 图例不能只翻状态：无名曲线不进图例，会出现"按钮勾上、画布空白"。
         // 这里按像素判：开/关两种状态抓出来的画面必须不同。
         {
-            widget.repaint();
-            QApplication::processEvents();
-            const QImage legendOn = widget.grab().toImage();
             widget.setLegendVisible(false);
             widget.repaint();
             QApplication::processEvents();
             const QImage legendOff = widget.grab().toImage();
-            CHECK(legendOn != legendOff);
             widget.setLegendVisible(true);
+            widget.repaint();
+            QApplication::processEvents();
+            const QImage legendOn = widget.grab().toImage();
+            CHECK(legendOn != legendOff);
+            widget.setLegendVisible(legendStart);
         }
 
         // 视图撤销：任何视口变更都留一步历史；没有历史时"撤销视图"按钮应判成禁用。
@@ -369,15 +372,12 @@ TEST_CASE("test plot editor")
         const QString plotMenu = MenuId::menubar(QStringLiteral("ribbon.page.plot"));
         const auto plotItems = menus.getMenuItems(plotMenu);
         CHECK(!plotItems.isEmpty());
-        bool hasNewPage = false, hasExportPng = false, hasChartType = false;
-        bool hasAB = false, hasBookmark = false, hasPan = false, hasPickGrid = false, hasScreenshot = false;
-        bool hasPlay = false;
+        bool hasNewPage = false, hasChartType = false;
+        bool hasAB = false, hasBookmark = false, hasPan = false, hasPickGrid = false;
         for (const RibbonMenuItem &item : plotItems)
         {
             if (item.command == QStringLiteral("plot.page.new"))
                 hasNewPage = true;
-            if (item.command == QStringLiteral("plot.export.png"))
-                hasExportPng = true;
             if (item.command.startsWith(QStringLiteral("plot.type.")))
                 hasChartType = true;
             if (item.command == QStringLiteral("plot.ab.toggle"))
@@ -388,22 +388,33 @@ TEST_CASE("test plot editor")
                 hasPan = true;
             if (item.command == QStringLiteral("plot.layout.pickGrid"))
                 hasPickGrid = true;
-            if (item.command == QStringLiteral("plot.screenshot"))
-                hasScreenshot = true;
-            if (item.command == QStringLiteral("plot.play.toggle"))
-                hasPlay = true;
         }
         CHECK(hasNewPage);
-        CHECK(hasExportPng);
         CHECK(hasChartType);
         CHECK(hasAB);
         CHECK(hasBookmark);
         CHECK(hasPan);
         CHECK(hasPickGrid);
+        // 导出/截图挂在文件页、播放挂数据页（pageOfGroup 按 group 前缀分流），
+        // 不是绘图页的按钮；到各自归属页验证，避免用错的页查导致假失败。
+        bool hasExportPng = false, hasScreenshot = false, hasPlay = false;
+        for (const RibbonMenuItem &item : menus.getMenuItems(MenuId::menubar(QStringLiteral("ribbon.page.file"))))
+        {
+            if (item.command == QStringLiteral("plot.export.png"))
+                hasExportPng = true;
+            if (item.command == QStringLiteral("plot.screenshot"))
+                hasScreenshot = true;
+        }
+        for (const RibbonMenuItem &item : menus.getMenuItems(MenuId::menubar(QStringLiteral("ribbon.page.data"))))
+        {
+            if (item.command == QStringLiteral("plot.play.toggle"))
+                hasPlay = true;
+        }
+        CHECK(hasExportPng);
         CHECK(hasScreenshot);
         CHECK(hasPlay);
         const auto groups = menus.menuGroupsOf(QStringLiteral("ribbon.page.plot"));
-        CHECK(groups.size() >= 8); // 页面/布局/显示/交互/播放/导出/图表类型/曲线与轴
+        CHECK(groups.size() >= 6); // 页面/布局/显示/交互/图表类型/曲线与轴（导出/播放不在绘图页）
 
         // 命令面板可达性（对位基准 registerAction2 的 f1=true）：命令面板候选只从
         // MenuId::commandPalette() 取，绘图命令若只挂 menubar 就会在 Ctrl+Shift+P 里消失。
@@ -491,6 +502,9 @@ TEST_CASE("test plot editor")
         execPlot(QStringLiteral("plot.view.undo"));
         CHECK(!plotWidget->canUndoView());
         execPlot(QStringLiteral("plot.tool.reset"));
+        // reset 也是一次视图变化：resetView() 会 recordViewState，让"恢复"可被撤销回退。
+        CHECK(plotWidget->canUndoView());
+        execPlot(QStringLiteral("plot.view.undo")); // 撤销恢复，回到没有历史的初态
         CHECK(!plotWidget->canUndoView());
 
         // 播放组：范围要按样本 X 首末接线，播放头才会出现在画布上。
@@ -507,8 +521,15 @@ TEST_CASE("test plot editor")
         execPlot(QStringLiteral("plot.play.step"));
         CHECK(plotWidget->playheadTime() > 0.0);
         const int pagesBeforeClose = plotWidget->plotPageCount();
-        execPlot(QStringLiteral("plot.page.close")); // 只有一页时应被门禁挡下，页数不变
-        CHECK(plotWidget->plotPageCount() == pagesBeforeClose);
+        CHECK(pagesBeforeClose > 1);                 // 前面已执行过 plot.page.new，当前不止一页
+        execPlot(QStringLiteral("plot.page.close")); // 多页时删当前页，页数 -1
+        CHECK(plotWidget->plotPageCount() == pagesBeforeClose - 1);
+        // 只剩一页时门禁生效：再删不动，页数保持不变。
+        while (plotWidget->plotPageCount() > 1)
+            execPlot(QStringLiteral("plot.page.close"));
+        const int lastPageCount = plotWidget->plotPageCount();
+        execPlot(QStringLiteral("plot.page.close"));
+        CHECK(plotWidget->plotPageCount() == lastPageCount);
         for (const QString &kind : {QStringLiteral("xy"), QStringLiteral("scatter")})
             execPlot(QStringLiteral("plot.type.") + kind);
 

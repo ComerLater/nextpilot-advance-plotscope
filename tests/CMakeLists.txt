@@ -209,8 +209,16 @@ if(PS_WORKBENCH_ONLY)
         set_tests_properties(plotscope-minimal_contributions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 
-    # 内置 File Explorer：声明、QFileSystemModel 根、文本打开与无匹配诊断。
-    add_executable(ps_test_file_explorer test_file_explorer.cpp)
+    # 工作台测试集到此结束：下面的业务测试依赖 contrib 包，裸壳配置不编译，提前返回。
+    # 返回前也要走一遍 DLL 部署，否则 Windows 上 workbench-only 的 ctest 找不到 ads.dll
+    # 直接 0xc0000135（全量分支末尾同样有这条）。
+    ps_deploy_windows_runtime_all()
+    return()
+endif()
+
+# === 业务测试集：依赖 contrib / minimal，只在全量配置（WORKBENCH_ONLY=OFF）编译 ===
+# 内置 File Explorer：声明、QFileSystemModel 根、文本打开与无匹配诊断。
+add_executable(ps_test_file_explorer test_file_explorer.cpp)
     target_link_libraries(ps_test_file_explorer PRIVATE ps_test_main
         ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
         Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Test)
@@ -315,12 +323,9 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_dataset_text_model PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_dataset_text_model TEST_PREFIX "dataset_text_model.")
 
-    # Windows：工作台测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
-    # 测试目录必须在 return 前也走一遍部署，否则 ctest 直接 0xc0000135。
+    # Windows：业务测试里 ps_editor_part 链 ps_workbench_browser，需要 ads.dll 与 Qt DLL；
+    # 测试目录也要走一遍部署，否则 ctest 直接 0xc0000135。
     ps_deploy_windows_runtime_all()
-
-    return()
-endif()
 
 # zlib / sqlite3 由顶层 Dependencies 解析（ps_zlib / ps_sqlite3）。
 # 这里只做兜底：单独把 tests/ 当独立工程用时退回系统库。
