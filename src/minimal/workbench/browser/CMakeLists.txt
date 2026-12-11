@@ -102,6 +102,8 @@ add_library(ps_workbench_browser OBJECT
     # --- 内置 File Explorer（VSCode workbench/contrib/files 对位）---
     ../contrib/files/browser/explorerFileContrib.cpp
     ../contrib/files/browser/explorerFileContrib.h
+    ../contrib/files/browser/textEditorFallbackContribution.cpp
+    ../contrib/files/browser/textEditorFallbackContribution.h
     ../contrib/files/browser/explorerViewlet.cpp
     ../contrib/files/browser/explorerViewlet.h
     ../contrib/files/browser/fileActions.contribution.cpp

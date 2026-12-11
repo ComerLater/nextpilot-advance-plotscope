@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <QStringList>
 
@@ -10,11 +11,42 @@ namespace nextpilot::plotscope::context {
 // 只有 libs/context 能碰 libs/parser；模块/CLI 想知道"某个文件该用哪个格式、
 // 注册表里有哪些后缀"，一律走这里，不自己写扩展名表。
 //
-// 线程与生命周期契约：解析器注册只发生在进程启动期（编译期自注册在 main 之前完成；
-// parserProviders 的运行期 addPluginParser 当前无调用者），此后注册表按只读使用。
-// 因此 suffixes()/patterns() 在首次查询时冻结快照，任意线程只读均安全；
-// 若将来引入运行期热插拔，必须先在 parserProviders 层加读写锁并作废本快照。
+// 单一真相（W50-5 收敛）：格式声明只有一份索引——宿主 `DatatypesRegistry`
+// （manifest `contributes.datatypes` + dataload 投影的内置解析器元数据）。
+// 本门面不再自己扫 `parserProviders` 建后缀表，改为经下面的 `IFormatIndex` 窄口读宿主索引：
+//   - `ps_context` 是 L1，不能 include minimal 的 `DatatypesRegistry`（壳层），故以窄接口隔离；
+//   - 适配器由 dataload 启动期安装（`FormatIndexAdapter`），壳与业务互不反向依赖。
+// 未安装（无工作台宿主：纯 headless/单测）时各发现查询返回空；执行链仍走 `parserProviders`。
+//
+// 线程与生命周期契约：索引安装只发生在工作台启动期，此后按只读使用。
 namespace ParserCatalog {
+
+// 宿主格式索引的 L1 侧视图（不是新契约，只为隔离壳层类型）。
+class IFormatIndex
+{
+public:
+    virtual ~IFormatIndex() = default;
+
+    // 后缀 → 格式 id；带点/不带点等价、大小写不敏感；未登记返回空串。
+    virtual QString idForSuffix(const QString &suffix) const = 0;
+    // 路径后缀 → 格式 id。
+    virtual QString idForPath(const QString &path) const = 0;
+    // 首行字节嗅探 → 格式 id（空 = 未命中）。
+    virtual QString idForFirstLine(const QByteArray &head) const = 0;
+    // 全部已声明格式 id。
+    virtual QStringList ids() const = 0;
+    // 已声明后缀（带点小写、去重）。
+    virtual QStringList suffixes() const = 0;
+    // 格式展示名（无声明或未给别名时回退 id）。
+    virtual QString displayName(const QString &id) const = 0;
+    // 某格式声明的后缀（带点原始值）。
+    virtual QStringList extensions(const QString &id) const = 0;
+};
+
+// 安装宿主索引（宿主启动期调一次；nullptr 撤销）。返回上一次安装的指针，便于嵌套还原。
+const IFormatIndex *setFormatIndex(const IFormatIndex *index);
+// 当前安装的索引（未安装返回 nullptr）。
+const IFormatIndex *formatIndex();
 
 // 后缀 → 解析器 id；未登记返回空串。前导点可省（"csv" 与 ".csv" 等价），大小写不敏感。
 QString formatForSuffix(const QString &suffix);
@@ -22,7 +54,7 @@ QString formatForSuffix(const QString &suffix);
 // 路径的后缀 → 解析器 id；无后缀或未登记返回空串。
 QString formatForPath(const QString &path);
 
-// 已登记后缀，去重、带点小写（如 ".csv" ".ulg"）；启动期注册完成后首次查询冻结。
+// 已登记后缀，去重、带点小写（如 ".csv" ".ulg"）。
 QStringList suffixes();
 
 // 已登记后缀对应的收集 pattern（如 "*.csv" "*.ulg"）。
@@ -37,7 +69,7 @@ QString displayNameOf(const QString &id);
 // 解析器声明的后缀（不带点的原始值）；无登记返回空。
 QStringList extensionsOf(const QString &id);
 
-// 解析器是否声明了内容嗅探。
+// 解析器是否声明了内容嗅探（执行面能力位，不属声明索引）。
 bool canSniff(const QString &id);
 
 } // namespace ParserCatalog

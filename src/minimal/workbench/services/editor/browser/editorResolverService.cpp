@@ -293,12 +293,14 @@ QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref, co
 
 QList<IWebviewEditor> EditorResolverService::getEditors(const IResourceEditorInput &ref) const
 {
-    // 候选顺序对位基准 Reopen With 的列表：builtin → default → option。
+    // 候选顺序对位基准 `priorityToRank`（editorResolverService.ts:482-497，降序展示）：
+    // default(4) → builtin(3) → option(1)。默认编辑器排在兜底编辑器之前，
+    // option 只作 `Reopen Editor With...` 的末位备选。
     const auto rank = [](EditorPriority p) {
         switch (p)
         {
-            case EditorPriority::Builtin: return 0;
-            case EditorPriority::Default: return 1;
+            case EditorPriority::Default: return 0;
+            case EditorPriority::Builtin: return 1;
             case EditorPriority::Option: break;
         }
         return 2;

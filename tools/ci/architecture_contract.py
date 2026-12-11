@@ -84,6 +84,10 @@ LAYER_EXACT = {
     # ITextModelService 通用 resolver（对位 VSCode TextModelResolverService）：
     # workbench 服务族，注册在 workbench.common.main.cpp，领域 contrib 只注册 contentProvider。
     "ps_textmodel_resolver": 3,
+    # W50-5：ILanguageService（对位 VSCode WorkbenchLanguageService）。
+    # 与 textmodel_resolver 同属 workbench 服务族：注册在 workbench.common.main.cpp，
+    # 被 L4 的 scintillaeditor contrib 消费。
+    "ps_language_service": 3,
     "ps_telemetry": 3,
     "ps_workbench_browser": 5,
     "ps_workbench_theme": 3,

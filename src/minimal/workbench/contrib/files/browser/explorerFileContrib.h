@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workbench/common/contributions.h"
+#include "workbench/services/extensions/common/extensionContributions.h"
 #include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
 
@@ -11,7 +12,6 @@ class IDisposable;
 }
 namespace nextpilot::plotscope::workbench {
 class CustomTextEditorProvider;
-class IThemeService;
 class IWorkbenchContributionsRegistry;
 class ViewsRegistry;
 class ViewProviderService;
@@ -36,6 +36,15 @@ QString textEditorViewType();
 // 内置文件能力 owner（workbench contribution id）。
 QString fileExplorerOwner();
 
+// 内置文件能力的声明面（`contributes` 结构：views + 内置文本编辑器）。
+// W50-5：文本编辑器**不在** `customEditors` 里——它是内置编辑器（对位基准 TextFileEditor），
+// 本函数是"声明面不含文本编辑器"的验收入口。
+nextpilot::plotscope::workbench::IExtensionContributions fileExplorerContributes();
+
+// 内置文本编辑器的编辑器声明（selector=file scheme、priority=builtin 兜底）。
+// provider 由 `registerEditor(editor, provider)` 完整形态直接挂，不经扩展点声明。
+nextpilot::plotscope::workbench::IWebviewEditor fileExplorerTextEditor();
+
 // 只给 minimal 组合根使用的内置贡献：在工作区根上注册 File Explorer 视图 provider
 // 与文本编辑器 provider。完整产品不注册它，避免把 minimal 的文件能力带进业务产品。
 class ExplorerViewletViewsContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
@@ -57,9 +66,6 @@ private:
     nextpilot::plotscope::workbench::ViewsRegistry *m_declarations = nullptr;
     nextpilot::plotscope::workbench::ViewProviderService *m_providers = nullptr;
     nextpilot::plotscope::workbench::EditorResolverService *m_editorResolver = nullptr;
-    nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
-    std::unique_ptr<nextpilot::plotscope::workbench::CustomTextEditorProvider> m_textProvider;
-    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_textRegistration;
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_viewRegistration;
 };
 

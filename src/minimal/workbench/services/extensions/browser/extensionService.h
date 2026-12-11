@@ -40,15 +40,18 @@ public:
     QStringList getActivatedExtensions() const override;
     QList<IExtensionDescription> getExtensions() const override;
 
-    // 格式声明目录（对位 VSCode LanguagesRegistry 的数据面）：汇总所有登记的
-    // contributes.languages，供宿主按后缀/首行发现"谁解析这种字节"。
+    // 数据格式声明目录（仓内扩展点 contributes.datatypes 的汇总面；基准无对位物，
+    // 见 docs/design/vscode-alignment.md §3.1）：汇总所有登记的条目，
+    // 供宿主按后缀/首行发现"谁解析这种字节"。
     // 声明随 register/unregister 增量维护，无需 dataload 反查任何 toolbox。
-    const FormatCatalog &formatCatalog() const { return m_formatCatalog; }
+    const DatatypesRegistry &datatypesRegistry() const override { return m_datatypesRegistry; }
 
     // 运行期直接声明格式（不伪装成 extension）：dataload 把 SPI parser 的格式声明
     // 投影进来，ExtensionService 只做汇总。owner 用于撤销（对位按 owner 整批撤口径）。
-    void declareLanguages(const QString &owner, const QList<ILanguageContribution> &languages);
-    void undeclareLanguages(const QString &owner);
+    // 运行期直接声明数据格式（dataload 投影 SPI parser 格式声明的路径）。
+    // 对位物：无（仓内扩展键 contributes.datatypes，基准无此键；W50-5 从 languages 迁出）。
+    void declareDatatypes(const QString &owner, const QList<ILanguageContribution> &datatypes) override;
+    void undeclareDatatypes(const QString &owner) override;
 
     int registeredCount() const { return static_cast<int>(m_entries.size()); }
 
@@ -62,7 +65,7 @@ private:
 
     bool matchesActivationEvent(const IExtensionDescription &description, const QString &event) const;
     void bindContributedSurfaces(const IExtensionDescription &description);
-    void rebuildFormatCatalog(); // unregister 后按剩余登记顺序重建格式声明目录
+    void rebuildDatatypesRegistry(); // unregister 后按剩余登记顺序重建格式声明目录
     bool activateExtension(const QString &extensionId, const QStringList &disabledIds, QSet<QString> &stack,
                            QHash<QString, QString> &skipped);
 
@@ -71,8 +74,8 @@ private:
     QStringList m_order;
     QStringList m_activatedOrder;
     QSet<QString> m_boundSurfaces;
-    FormatCatalog m_formatCatalog;                                   // contributes.languages 汇总（格式发现数据面）
-    QHash<QString, QList<ILanguageContribution>> m_runtimeLanguages; // owner → 运行期直接声明
+    DatatypesRegistry m_datatypesRegistry;                           // contributes.datatypes 汇总（格式发现数据面）
+    QHash<QString, QList<ILanguageContribution>> m_runtimeDatatypes; // owner → 运行期直接声明
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -15,6 +15,7 @@
 class QFileSystemWatcher;
 
 namespace nextpilot::plotscope::workbench {
+class ILanguageService;
 class IThemeService;
 class IStatusbarService;
 class IDebugService;
@@ -39,7 +40,8 @@ class ScintillaEditorWidget final : public ScintillaEditBase, public workbench::
 public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
-                          nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr);
+                          nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
+                          nextpilot::plotscope::workbench::ILanguageService *languages = nullptr);
     ~ScintillaEditorWidget() override;
 
     // 注入 platform IFileService：外部变更监听改走契约 IFileService.watch/onDidFilesChange
@@ -102,7 +104,9 @@ private:
     ScintillaFindWidget *findWidget(bool create);
 
     void applyTheme();
-    void configureLexer();
+    // firstLine 参与语言判定的第四级（content sniffing）：由调用方从已装载内容取首行，
+    // 语言服务按 files.associations → 路径关联 → firstLine → plaintext 裁决。
+    void configureLexer(const QString &firstLine);
     void configureFolding();
     void onMarginClicked(Scintilla::Position position, Scintilla::KeyMod modifiers, int margin);
     void onCharAdded(int ch);
@@ -118,7 +122,10 @@ private:
 
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
-    const char *m_language = nullptr; // 由 languageForPath 返回，静态字符串，非拥有
+    // 当前 languageId（由 ILanguageService 判定，对位 VSCode editor 的 languageId）。
+    QString m_languageId;
+    // 语言判定面；空时按纯文本显示（不装 lexer，也不自猜后缀）。
+    nextpilot::plotscope::workbench::ILanguageService *m_languages = nullptr;
     QMetaObject::Connection m_themeConnection;
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;

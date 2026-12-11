@@ -43,6 +43,25 @@ IExtensionContributions settingsContributes()
     editor.selector.append(selector);
     doc.customEditors.append(editor);
 
+    // files.associations：文件 glob → 语言 id 的用户关联（对位基准
+    // files.contribution.ts:205-211 的 FILES_ASSOCIATIONS_CONFIG）。
+    // 与 workbench.editorAssociations 同层声明，由 ILanguageService.updateMime() 消费：
+    // 显式关联优先于 contributes.languages 的后缀声明（W50-5 语言判定第一级）。
+    {
+        IConfigurationPropertySchema schema;
+        schema.key = QStringLiteral("files.associations");
+        schema.type = QStringLiteral("object");
+        schema.scope = QStringLiteral("resource");
+        schema.description = QStringLiteral("把文件 glob 模式关联到语言（例如 \"*.py\": \"python\"）。"
+                                            "含路径分隔符的模式匹配完整路径，否则只匹配文件名。");
+        IConfigurationNode node;
+        node.id = QStringLiteral("files");
+        node.title = QStringLiteral("文件");
+        node.order = 1;
+        node.properties.append(schema);
+        doc.configurations.append(node);
+    }
+
     return doc;
 }
 
@@ -94,6 +113,8 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
     }
     declarations->declare(doc, owner);
     editorResolver->declare(doc, owner);
+    // 设置属性归 ConfigSpecs：files.associations 经它进设置页并可被 ILanguageService 读取。
+    m_configuration->declare(owner, doc.configurations);
     m_declarations = declarations;
     m_editorResolver = editorResolver;
 
@@ -104,6 +125,7 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
         // provider 失败不能留下已 declare 的半套状态；回滚声明后不再注册命令。
         m_declarations->undeclare(owner);
         m_editorResolver->undeclare(owner);
+        m_configuration->undeclare(owner);
         m_provider.reset();
         m_declarations = nullptr;
         m_editorResolver = nullptr;
@@ -163,6 +185,8 @@ void PreferencesActionsContribution::dispose()
         m_declarations->undeclare(QString::fromLatin1(kOwner));
     if (m_editorResolver)
         m_editorResolver->undeclare(QString::fromLatin1(kOwner));
+    if (m_configuration)
+        m_configuration->undeclare(QString::fromLatin1(kOwner));
     m_declarations = nullptr;
     m_editorResolver = nullptr;
 }

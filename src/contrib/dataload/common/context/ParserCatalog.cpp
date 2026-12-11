@@ -2,55 +2,33 @@
 
 #include "ParserProviders.h"
 
-#include <QFileInfo>
-
 namespace nextpilot::plotscope::context {
 namespace ParserCatalog {
 
 namespace {
-QStringList suffixesImpl()
-{
-    QStringList out;
-    for (const QString &id : parser::parserProviders::ids())
-    {
-        const auto *entry = parser::parserProviders::entry(id);
-        if (!entry || !entry->info.extensions)
-            continue;
-        for (const QString &piece :
-             QString::fromUtf8(entry->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts))
-        {
-            const QString ext = piece.trimmed().toLower();
-            if (ext.startsWith(QLatin1Char('.')))
-                out << ext;
-        }
-    }
-    out.removeDuplicates();
-    return out;
-}
+
+// 宿主索引只有一份，安装/撤销都在工作台启动/关闭期（单线程）；指针生命周期由安装方持有。
+const IFormatIndex *g_formatIndex = nullptr;
+
 } // namespace
+
+const IFormatIndex *setFormatIndex(const IFormatIndex *index)
+{
+    const IFormatIndex *previous = g_formatIndex;
+    g_formatIndex = index;
+    return previous;
+}
+
+const IFormatIndex *formatIndex() { return g_formatIndex; }
 
 QString formatForSuffix(const QString &suffix)
 {
-    QString normalized = suffix.trimmed().toLower();
-    if (!normalized.startsWith(QLatin1Char('.')))
-        normalized.prepend(QLatin1Char('.'));
-    const auto *entry = parser::parserProviders::findByExtension(normalized);
-    return entry ? QString::fromUtf8(entry->info.id) : QString();
+    return g_formatIndex ? g_formatIndex->idForSuffix(suffix) : QString();
 }
 
-QString formatForPath(const QString &path)
-{
-    const QString suffix = QStringLiteral(".") + QFileInfo(path).suffix().toLower();
-    return formatForSuffix(suffix);
-}
+QString formatForPath(const QString &path) { return g_formatIndex ? g_formatIndex->idForPath(path) : QString(); }
 
-QStringList suffixes()
-{
-    // 注册只在启动期完成，注册表此后只读：首次查询冻结快照。
-    // 函数内静态初始化由 C++11 保证线程安全；如将来支持运行期热插拔，需改回实时查询并加锁。
-    static const QStringList frozen = suffixesImpl();
-    return frozen;
-}
+QStringList suffixes() { return g_formatIndex ? g_formatIndex->suffixes() : QStringList(); }
 
 QStringList patterns()
 {
@@ -60,32 +38,21 @@ QStringList patterns()
     return out;
 }
 
-QStringList ids()
-{
-    QStringList out;
-    for (const QString &id : parser::parserProviders::ids())
-        out << id;
-    return out;
-}
+QStringList ids() { return g_formatIndex ? g_formatIndex->ids() : QStringList(); }
 
 QString displayNameOf(const QString &id)
 {
-    const auto *entry = parser::parserProviders::entry(id);
-    if (!entry || !entry->info.display_name || !*entry->info.display_name)
+    if (!g_formatIndex)
         return id;
-    return QString::fromUtf8(entry->info.display_name);
+    const QString name = g_formatIndex->displayName(id);
+    return name.isEmpty() ? id : name;
 }
 
-QStringList extensionsOf(const QString &id)
-{
-    const auto *entry = parser::parserProviders::entry(id);
-    if (!entry || !entry->info.extensions)
-        return {};
-    return QString::fromUtf8(entry->info.extensions).split(QLatin1Char(','), Qt::SkipEmptyParts);
-}
+QStringList extensionsOf(const QString &id) { return g_formatIndex ? g_formatIndex->extensions(id) : QStringList(); }
 
 bool canSniff(const QString &id)
 {
+    // 执行面能力位：是解析器实现自带的能力（PS_REGISTER_PARSER 元数据），不属声明索引。
     const auto *entry = parser::parserProviders::entry(id);
     return entry && entry->info.can_sniff;
 }

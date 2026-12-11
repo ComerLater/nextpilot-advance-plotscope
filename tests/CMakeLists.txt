@@ -184,6 +184,15 @@ if(PS_WORKBENCH_ONLY)
     set_target_properties(ps_test_scintilla_editor PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_scintilla_editor TEST_PREFIX "scintilla_editor." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # W50-5（IL27DJ）：语言层——contributes.languages + files.associations。
+    # 断言名即 issue ⑦ 的验收项名（TEST_PREFIX 留空，CTest 名 = TEST_CASE 名）。
+    add_executable(ps_test_language_association test_language_association.cpp)
+    target_link_libraries(ps_test_language_association PRIVATE ps_test_main
+        ps_workbench_browser ps_base_browser ps_contributions ps_views ps_language_service ps_configuration
+        ps_contrib_scintillaeditor Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_language_association PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_language_association ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # === A0-M7d 原生外部扩展（IKZ621）===
     # fixture 库：最小 native parser 示例 + 缺符号反例（MODULE = 运行时 dlopen，不链接）。
     # 产物名跨平台/跨配置统一为 lib*.so（禁 Debug "d" 后缀、禁平台前缀/后缀差异），

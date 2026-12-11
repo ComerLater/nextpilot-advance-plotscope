@@ -108,10 +108,51 @@ bool isKnownSelectorField(const QString &key)
 // languages 条目字段（对位 VSCode ILanguageExtensionPoint：id/extensions/firstLine/aliases/configuration）。
 bool isKnownLanguageField(const QString &key)
 {
+    static const QSet<QString> allowed = {QStringLiteral("id"),        QStringLiteral("extensions"),
+                                          QStringLiteral("filenames"), QStringLiteral("filenamePatterns"),
+                                          QStringLiteral("firstLine"), QStringLiteral("aliases"),
+                                          QStringLiteral("mimetypes"), QStringLiteral("configuration"),
+                                          QStringLiteral("icon")};
+    return allowed.contains(key);
+}
+
+// datatypes 条目字段（数据格式声明：无 filenames/filenamePatterns/mimetypes/icon，
+// 格式发现只靠后缀 + 首行特征）。
+bool isKnownDatatypeField(const QString &key)
+{
     static const QSet<QString> allowed = {QStringLiteral("id"), QStringLiteral("extensions"),
                                           QStringLiteral("firstLine"), QStringLiteral("aliases"),
                                           QStringLiteral("configuration")};
     return allowed.contains(key);
+}
+
+// contributes.languages[].icon 的逐字段校验（对位基准 `isValidLanguageExtensionPoint`：
+// icon 必须是含 light 与 dark 两个 string 的 object，缺一即整条语言拒收）。
+bool readLanguageIcon(const QJsonObject &obj, const QString &path, ILanguageContribution *out, ParseResult *result)
+{
+    if (!obj.contains(QStringLiteral("icon")))
+        return true;
+    const QJsonValue icon = obj.value(QStringLiteral("icon"));
+    if (!icon.isObject())
+    {
+        addIssue(*result, path + QStringLiteral(".icon"),
+                 QStringLiteral("icon 必须是含 light/dark 的 object，语言条目跳过"));
+        return false;
+    }
+    const QJsonObject iconObj = icon.toObject();
+    for (const char *field : {"light", "dark"})
+    {
+        const QJsonValue v = iconObj.value(QString::fromLatin1(field));
+        if (!v.isString() || v.toString().isEmpty())
+        {
+            addIssue(*result, path + QStringLiteral(".icon.") + QString::fromLatin1(field),
+                     QStringLiteral("icon 的 light/dark 必须是非空 string，语言条目跳过"));
+            return false;
+        }
+    }
+    out->iconLight = iconObj.value(QStringLiteral("light")).toString();
+    out->iconDark = iconObj.value(QStringLiteral("dark")).toString();
+    return true;
 }
 
 // configuration 条目字段（§4.1 白名单 + title/iconId/order/properties 容器字段）。
@@ -509,10 +550,52 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 ILanguageContribution lang;
                 lang.id = id;
                 lang.extensions = readStringList(obj, QStringLiteral("extensions"));
+                lang.filenames = readStringList(obj, QStringLiteral("filenames"));
+                lang.filenamePatterns = readStringList(obj, QStringLiteral("filenamePatterns"));
                 lang.firstLine = obj.value(QStringLiteral("firstLine")).toString();
                 lang.aliases = readStringList(obj, QStringLiteral("aliases"));
+                lang.mimetypes = readStringList(obj, QStringLiteral("mimetypes"));
                 lang.configuration = obj.value(QStringLiteral("configuration")).toString();
+                // icon 逐字段校验（对位基准 isValidLanguageExtensionPoint）：坏 icon 整条拒收。
+                if (!readLanguageIcon(obj, path, &lang, &result))
+                    continue;
                 result.doc.languages.append(lang);
+            }
+        }
+        // ---------- datatypes（数据格式声明层：W50-5 从 languages 迁出的新键）----------
+        else if (key == QLatin1String("datatypes"))
+        {
+            if (!top.value().isArray())
+            {
+                addIssue(result, key, QStringLiteral("datatypes 必须是数组，整条拒收"));
+                continue;
+            }
+            const QJsonArray arr = top.value().toArray();
+            for (int i = 0; i < arr.size(); ++i)
+            {
+                const QString path = QStringLiteral("datatypes[%1]").arg(i);
+                if (!arr.at(i).isObject())
+                {
+                    addIssue(result, path, QStringLiteral("数据格式条目必须是对象，跳过"));
+                    continue;
+                }
+                const QJsonObject obj = arr.at(i).toObject();
+                for (auto f = obj.constBegin(); f != obj.constEnd(); ++f)
+                    if (!isKnownDatatypeField(f.key()))
+                        addIssue(result, path + QLatin1Char('.') + f.key(),
+                                 QStringLiteral("数据格式条目未知字段，跳过"));
+                if (!requireId(obj, path, QStringLiteral("id"), result))
+                    continue;
+                const QString id = obj.value(QStringLiteral("id")).toString();
+                if (!claimId(id, path + QStringLiteral(".id")))
+                    continue;
+                ILanguageContribution datatype;
+                datatype.id = id;
+                datatype.extensions = readStringList(obj, QStringLiteral("extensions"));
+                datatype.firstLine = obj.value(QStringLiteral("firstLine")).toString();
+                datatype.aliases = readStringList(obj, QStringLiteral("aliases"));
+                datatype.configuration = obj.value(QStringLiteral("configuration")).toString();
+                result.doc.datatypes.append(datatype);
             }
         }
         // ---------- customEditors ----------
@@ -780,7 +863,7 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
     return result;
 }
 
-// === FormatCatalog：contributes.languages 的消费端（对位 VSCode LanguagesRegistry）===
+// === DatatypesRegistry：contributes.languages 的消费端（对位 VSCode LanguagesRegistry）===
 namespace {
 QString normalizeSuffix(QString suffix)
 {
@@ -791,20 +874,22 @@ QString normalizeSuffix(QString suffix)
 }
 } // namespace
 
-void FormatCatalog::declare(const IExtensionContributions &contributes)
+void DatatypesRegistry::declare(const IExtensionContributions &contributes)
 {
-    for (const ILanguageContribution &lang : contributes.languages)
+    // 消费 contributes.datatypes：数据格式声明已从 languages 迁出（W50-5），
+    // languages 归还编辑器语言语义后不再承载解析器发现。
+    for (const ILanguageContribution &lang : contributes.datatypes)
     {
         ILanguageContribution stamped = lang;
         if (stamped.provider.isEmpty())
             stamped.provider = contributes.owner;
         if (!m_byId.contains(stamped.id))
-            m_order.append(stamped.id); // 先声明者优先（对位 claimId 口径）
+            m_order.append(stamped.id); // 位次先占（同 id 后声明者覆盖内容，顺序不变）
         m_byId.insert(stamped.id, stamped);
     }
 }
 
-QString FormatCatalog::formatForSuffix(const QString &suffix) const
+QString DatatypesRegistry::formatForSuffix(const QString &suffix) const
 {
     const QString key = normalizeSuffix(suffix);
     if (key.isEmpty())
@@ -815,7 +900,7 @@ QString FormatCatalog::formatForSuffix(const QString &suffix) const
     return QString();
 }
 
-QString FormatCatalog::formatForPath(const QString &path) const
+QString DatatypesRegistry::formatForPath(const QString &path) const
 {
     const qsizetype dot = path.lastIndexOf(QLatin1Char('.'));
     const qsizetype slash = qMax(path.lastIndexOf(QLatin1Char('/')), path.lastIndexOf(QLatin1Char('\\')));
@@ -824,7 +909,7 @@ QString FormatCatalog::formatForPath(const QString &path) const
     return formatForSuffix(path.mid(dot));
 }
 
-QString FormatCatalog::sniffFormat(const QByteArray &firstLine) const
+QString DatatypesRegistry::sniffFormat(const QByteArray &firstLine) const
 {
     if (firstLine.isEmpty())
         return QString();
@@ -842,9 +927,9 @@ QString FormatCatalog::sniffFormat(const QByteArray &firstLine) const
     return QString();
 }
 
-QStringList FormatCatalog::formats() const { return m_order; }
+QStringList DatatypesRegistry::formats() const { return m_order; }
 
-QStringList FormatCatalog::suffixes() const
+QStringList DatatypesRegistry::suffixes() const
 {
     QStringList out;
     for (const QString &id : m_order)
@@ -857,13 +942,13 @@ QStringList FormatCatalog::suffixes() const
     return out;
 }
 
-const ILanguageContribution *FormatCatalog::entry(const QString &id) const
+const ILanguageContribution *DatatypesRegistry::entry(const QString &id) const
 {
     auto it = m_byId.constFind(id);
     return it == m_byId.constEnd() ? nullptr : &it.value();
 }
 
-void FormatCatalog::clear()
+void DatatypesRegistry::clear()
 {
     m_byId.clear();
     m_order.clear();

@@ -466,23 +466,74 @@ TEST_CASE("test contribution parser")
         CHECK(r.doc.views.size() + r.doc.viewContainers.size() == 1);
     }
 
-    // ===== languages（格式声明层，对位 VSCode contributes.languages）正常解析 =====
+    // ===== languages（编辑器语言，对位 VSCode contributes.languages）基准字段全解析 =====
     {
         ParseResult r = parseManifestContributes(fromJson(R"({
             "languages": [
+                {"id":"python","extensions":[".py"],"aliases":["Python"],"mimetypes":["text/x-python"]},
+                {"id":"makefile","filenames":["Makefile"],"filenamePatterns":["*.mk"],
+                 "configuration":"./makefile-language.json",
+                 "icon":{"light":"./make-light.svg","dark":"./make-dark.svg"}}
+            ]
+        })"),
+                                                 QStringLiteral("core.languages"));
+        CHECK(r.ok);
+        CHECK(r.issues.isEmpty());
+        CHECK(r.doc.languages.size() == 2);
+        CHECK(r.doc.languages.at(0).id == QLatin1String("python"));
+        CHECK(r.doc.languages.at(0).extensions.size() == 1);
+        CHECK(r.doc.languages.at(0).aliases.size() == 1);
+        CHECK(r.doc.languages.at(0).mimetypes.size() == 1);
+        CHECK(r.doc.languages.at(1).filenames.size() == 1);
+        CHECK(r.doc.languages.at(1).filenamePatterns.size() == 1);
+        CHECK(r.doc.languages.at(1).configuration == QLatin1String("./makefile-language.json"));
+        CHECK(r.doc.languages.at(1).iconLight == QLatin1String("./make-light.svg"));
+        CHECK(r.doc.languages.at(1).iconDark == QLatin1String("./make-dark.svg"));
+    }
+
+    // ===== languages 畸形：icon 缺 dark 整条拒收（对位基准 isValidLanguageExtensionPoint）=====
+    {
+        ParseResult r = parseManifestContributes(
+            fromJson(R"({"languages":[{"id":"broken","extensions":[".b"],"icon":{"light":"./l.svg"}}]})"),
+            QStringLiteral("bad.lang.icon"));
+        CHECK(!r.ok);
+        CHECK(r.doc.languages.isEmpty());
+    }
+
+    // ===== datatypes（数据格式声明层，W50-5 从 languages 迁出）正常解析 =====
+    {
+        ParseResult r = parseManifestContributes(fromJson(R"({
+            "datatypes": [
                 {"id":"ulog","extensions":[".ulg",".ulog"],"firstLine":"^ULog","aliases":["ULog"]},
-                {"id":"mdf4","extensions":[".mf4"],"configuration":"./mdf4-language.json"}
+                {"id":"mdf4","extensions":[".mf4"],"configuration":"./mdf4-datatype.json"}
             ]
         })"),
                                                  QStringLiteral("toolbox.formats"));
         CHECK(r.ok);
         CHECK(r.issues.isEmpty());
-        CHECK(r.doc.languages.size() == 2);
-        CHECK(r.doc.languages.at(0).id == QLatin1String("ulog"));
-        CHECK(r.doc.languages.at(0).extensions.size() == 2);
-        CHECK(r.doc.languages.at(0).firstLine == QLatin1String("^ULog"));
-        CHECK(r.doc.languages.at(0).aliases.size() == 1);
-        CHECK(r.doc.languages.at(1).configuration == QLatin1String("./mdf4-language.json"));
+        CHECK(r.doc.languages.isEmpty()); // 数据格式不再落 languages
+        CHECK(r.doc.datatypes.size() == 2);
+        CHECK(r.doc.datatypes.at(0).id == QLatin1String("ulog"));
+        CHECK(r.doc.datatypes.at(0).extensions.size() == 2);
+        CHECK(r.doc.datatypes.at(0).firstLine == QLatin1String("^ULog"));
+        CHECK(r.doc.datatypes.at(0).aliases.size() == 1);
+        CHECK(r.doc.datatypes.at(1).configuration == QLatin1String("./mdf4-datatype.json"));
+    }
+
+    // ===== datatypes 畸形：非数组整条拒收 + languages 专属字段被拒 =====
+    {
+        ParseResult r = parseManifestContributes(fromJson(R"({"datatypes":{"id":"bad"}})"), QStringLiteral("bad.dt1"));
+        CHECK(!r.ok);
+        CHECK(hasIssueContaining(r, QStringLiteral("datatypes 必须是数组")));
+        CHECK(r.doc.datatypes.isEmpty());
+
+        // filenames 是 languages 专属字段：datatypes 里出现按未知字段告警并跳过该字段。
+        ParseResult r2 = parseManifestContributes(
+            fromJson(R"({"datatypes":[{"id":"csv","extensions":[".csv"],"filenames":["x"]}]})"),
+            QStringLiteral("bad.dt2"));
+        CHECK(r2.doc.datatypes.size() == 1);
+        CHECK(r2.doc.datatypes.at(0).filenames.isEmpty());
+        CHECK(hasIssueContaining(r2, QStringLiteral("数据格式条目未知字段")));
     }
 
     // ===== languages 畸形：非数组整条拒收 =====
@@ -501,16 +552,16 @@ TEST_CASE("test contribution parser")
         CHECK(r.doc.languages.isEmpty());
     }
 
-    // ===== FormatCatalog：contributes.languages 的消费端（谁解析这种字节）=====
+    // ===== DatatypesRegistry：contributes.datatypes 的消费端（谁解析这种字节）=====
     {
         ParseResult r = parseManifestContributes(fromJson(R"({
-            "languages": [
+            "datatypes": [
                 {"id":"ulog","extensions":[".ulg",".ulog"],"firstLine":"ULog"},
                 {"id":"csv","extensions":[".csv"]}
             ]
         })"),
                                                  QStringLiteral("toolbox.formats"));
-        FormatCatalog catalog;
+        DatatypesRegistry catalog;
         catalog.declare(r.doc);
         CHECK(catalog.formats().size() == 2);
         CHECK(catalog.formatForSuffix(QLatin1String("ulg")) == QLatin1String("ulog"));

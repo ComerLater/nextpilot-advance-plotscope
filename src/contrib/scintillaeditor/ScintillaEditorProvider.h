@@ -7,6 +7,7 @@
 #include <QTimer>
 
 namespace nextpilot::plotscope::workbench {
+class ILanguageService;
 class IThemeService;
 class IStatusbarService;
 class IDebugService;
@@ -19,7 +20,8 @@ namespace nextpilot::plotscope::scintillaeditor {
 
 class ScintillaEditorWidget;
 
-// 把 Scintilla 编辑器注册为文本 customEditor（priority 20，接 .py/.lua；Lua lexer 高亮）。
+// 把 Scintilla 编辑器注册为文本 customEditor（priority option，接 .py/.lua；Lua lexer 高亮）。
+// 语言归属由 ILanguageService 判定（W50-5）：本 provider 只问"该资源是什么 languageId"。
 // 契约形状对齐 TextEditorProvider：provider 只负责创建（canOpen/createInput/createView），
 // 保存与脏态下沉到 ScintillaEditorInput（对位 VSCode EditorInput.save/isDirty/onDidChangeDirty）。
 class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
@@ -28,7 +30,8 @@ public:
     explicit ScintillaEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme,
                                      nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
                                      nextpilot::plotscope::workbench::IDebugService *debug = nullptr,
-                                     nextpilot::plotscope::files::IFileService *fileService = nullptr);
+                                     nextpilot::plotscope::files::IFileService *fileService = nullptr,
+                                     nextpilot::plotscope::workbench::ILanguageService *languages = nullptr);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
@@ -56,6 +59,8 @@ private:
     nextpilot::plotscope::workbench::IDebugService *m_debug = nullptr;
     // platform IFileService：文本读盘经它；空时回退本地 QFile（独立测试构造）。
     nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
+    // 语言判定面（对位 VSCode ILanguageService）；空时只认 MIME 兜底，不猜后缀。
+    nextpilot::plotscope::workbench::ILanguageService *m_languages = nullptr;
     // 资源键（resource + mime）→ 共享输入 + 视图（同资源多组视图共用一份模型）。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     QHash<QString, QList<QPointer<ScintillaEditorWidget>>> m_widgets;

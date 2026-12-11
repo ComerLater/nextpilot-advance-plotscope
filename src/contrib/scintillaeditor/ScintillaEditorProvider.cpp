@@ -3,6 +3,7 @@
 #include "ScintillaEditorWidget.h"
 #include "ScintillaLexerFactory.h"
 #include "base/common/uri.h"
+#include "editor/common/languageService.h"
 #include "platform/files/common/files.h"
 #include "workbench/common/editor/editorInput.h"
 
@@ -147,8 +148,9 @@ private:
 
 ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme,
                                                  workbench::IStatusbarService *statusbar,
-                                                 workbench::IDebugService *debug, files::IFileService *fileService)
-    : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService)
+                                                 workbench::IDebugService *debug, files::IFileService *fileService,
+                                                 workbench::ILanguageService *languages)
+    : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService), m_languages(languages)
 {
     // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
@@ -158,7 +160,10 @@ ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme
 
 bool ScintillaEditorProvider::canOpen(const workbench::IResourceEditorInput &ref) const
 {
-    return languageForPath(ref.resource) != nullptr;
+    // 所有本地文件都接：Scintilla 是内置文本编辑器的实现（W50-5 owner 裁定）。
+    // 语言只决定 lexer（高亮/折叠），不决定能不能打开——未注册语言按纯文本显示。
+    Q_UNUSED(ref);
+    return true;
 }
 
 ScintillaEditorProvider::ScintillaEditorInput *
@@ -190,7 +195,7 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     if (input == nullptr)
         return nullptr;
 
-    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar);
+    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar, m_languages);
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService：断点 decoration 由 DebugModel 驱动。
     editor->setDebugService(m_debug);
     // 对位 VSCode TextFileEditor：外部变更监听经 IFileService.watch/onDidFilesChange（老自管 watcher 退役）。
