@@ -12,6 +12,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/colorUtils.h"
 #include "parts/editor/editorPart.h"
+#include "parts/statusbar/statusbarPart.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -466,9 +467,17 @@ TEST_CASE("test plot editor")
         CHECK(plotWidget->abEnabled());
         execPlot(QStringLiteral("plot.ab.toggle"));
         CHECK(!plotWidget->abEnabled());
+        // O1/IL22V1：状态栏 flash 必须在命令 handler 里发出，使命令面板（无参 executeById）
+        // 与 Ribbon 按钮两条路径共用同一反馈。曾一度只在按钮层 flash，命令面板执行静默。
+        // 这里走 execPlot（命令面板等价路径），捕获 statusFlashed 断言反馈确实到达状态栏。
+        QStringList flashed;
+        QObject::connect(&workbench.statusbarService(),
+                         &nextpilot::plotscope::statusbar::StatusbarService::statusFlashed,
+                         [&](const QString &text) { flashed.append(text); });
         const int marksBefore = plotWidget->bookmarkCount();
         execPlot(QStringLiteral("plot.bookmark.add"));
         CHECK(plotWidget->bookmarkCount() == marksBefore + 1);
+        CHECK(flashed.contains(QStringLiteral("已在当前游标位置添加标记")));
         execPlot(QStringLiteral("plot.tool.pan"));
         CHECK(plotWidget->tool() == QStringLiteral("pan"));
         execPlot(QStringLiteral("plot.tool.zoomInMode"));
