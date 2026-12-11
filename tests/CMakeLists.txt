@@ -188,7 +188,7 @@ if(PS_WORKBENCH_ONLY)
     # 断言名即 issue ⑦ 的验收项名（TEST_PREFIX 留空，CTest 名 = TEST_CASE 名）。
     add_executable(ps_test_language_association test_language_association.cpp)
     target_link_libraries(ps_test_language_association PRIVATE ps_test_main
-        ps_workbench_browser ps_base_browser ps_contributions ps_views ps_language_service ps_configuration
+        ps_workbench_browser ps_workbench_theme ps_base_browser ps_contributions ps_views ps_language_service ps_configuration
         ps_contrib_scintillaeditor Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_language_association PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_language_association ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
