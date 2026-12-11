@@ -150,8 +150,13 @@ TEST_CASE("test parser catalog")
     OK(!ids.isEmpty(), "至少登记一个解析器 id");
     for (const QString &id : ids)
     {
-        OK(ParserCatalog::displayNameOf(id) == id || !ParserCatalog::displayNameOf(id).isEmpty(), "展示名可回退 id");
-        OK(ParserCatalog::extensionsOf(id) == ParserCatalog::extensionsOf(id), "后缀读回稳定");
+        const auto *entry = nextpilot::plotscope::parser::parserProviders::entry(id);
+        const QString expectedName = entry && entry->info.display_name && *entry->info.display_name
+                                         ? QString::fromUtf8(entry->info.display_name)
+                                         : id;
+        OK(ParserCatalog::displayNameOf(id) == expectedName, "展示名与索引登记一致，缺省回退 id");
+        const QStringList expectedExt = entry ? extensionsOf(entry->info.extensions) : QStringList();
+        OK(ParserCatalog::extensionsOf(id) == expectedExt, "后缀读回与索引登记一致");
     }
 
     // 撤销：还原到前一索引（nullptr），门面回到空表。
