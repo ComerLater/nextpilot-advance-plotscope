@@ -1390,21 +1390,25 @@ bool Workbench::runShellAction(const QString &op, QString *error)
         if (!pattern.isEmpty())
             (void)m_editorResolver->setEditorAssociation(pattern, associationId);
 
-        // 替换而不是并存：先关掉承载该资源的页签，再按所选编辑器打开（对位基准 replaceEditors）。
+        // 替换而不是并存：先按所选编辑器打开新页签，再关掉旧页签（对位基准 replaceEditors）。
+        // 顺序不能反：若旧页签是该停靠区的最后一个，先关会把整个编辑区（ADS dock area）销毁，
+        // 再新建的页签会落到错误的停靠位置，中央区布局被打散（侧栏被撑满、编辑区缩到角落）。
+        // 先开后关能保证任何时刻编辑区至少有一个页签，停靠区不会被回收。
         QWidget *existing = nullptr;
         for (QWidget *view : m_parts.editor->widgets())
         {
             QString viewType;
             IResourceEditorInput viewRef;
-            if (m_editorService->refForView(view, &viewType, &viewRef) && viewRef.resource == ref.resource)
+            if (m_editorService->refForView(view, &viewType, &viewRef) && viewRef.resource == ref.resource &&
+                viewType != picked.viewType)
             {
                 existing = view;
                 break;
             }
         }
-        if (existing)
+        QWidget *opened = m_editorService->openEditor(picked.viewType, ref);
+        if (existing && existing != opened)
             m_parts.editor->closeContent(existing);
-        m_editorService->openEditor(picked.viewType, ref);
         return true;
     }
     if (op == QStringLiteral("workbench.action.files.save"))
