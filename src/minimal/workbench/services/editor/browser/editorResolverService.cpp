@@ -1,14 +1,18 @@
 #include "workbench/services/editor/browser/editorResolverService.h"
 
-#include <limits>
-
 #include <QDebug>
+#include <QJsonObject>
+
+#include <algorithm>
 
 namespace nextpilot::plotscope::workbench {
 
 using base::IDisposable;
 
 namespace {
+constexpr const char *kEditorAssociationsKey = "workbench.editorAssociations";
+constexpr const char *kDefaultEditorId = "default";
+
 // 简单 glob：仅支持 '*'（任意段）与 '?'（单字符），大小写不敏感。
 bool globMatch(const QString &pattern, const QString &text)
 {
@@ -37,6 +41,17 @@ bool globMatch(const QString &pattern, const QString &text)
         return ti == t.size();
     };
     return match(match, 0, 0, pattern, text);
+}
+
+// 关联设置条目的键形态：有后缀的写成 "*.csv"（同一后缀的所有文件），无后缀写文件全名。
+QString associationPatternFor(const QString &resource)
+{
+    const int slash = qMax(resource.lastIndexOf(QLatin1Char('/')), resource.lastIndexOf(QLatin1Char('\\')));
+    const QString name = slash >= 0 ? resource.mid(slash + 1) : resource;
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    if (dot <= 0 || dot == name.size() - 1)
+        return name;
+    return QLatin1Char('*') + name.mid(dot);
 }
 } // namespace
 
@@ -152,39 +167,150 @@ CustomTextEditorProvider *EditorResolverService::providerFor(const QString &view
     return it == m_providers.constEnd() ? nullptr : it.value().provider;
 }
 
-QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref) const
+QString EditorResolverService::schemeOf(const IResourceEditorInput &ref)
 {
-    // priority 降序取第一个「有声明、运行层 provider 在位且 canOpen」的 viewType。
-    // 只看 selector 会让 settings 这类声明抢走普通 JSON 文件：它的 selector 是
-    // application/json，但 canOpen 只接 settings: URI。
-    // 哨兵必须是 int 最小值：-1 会把 priority < -1 的声明（如 settings -10）整段排除。
-    QString best;
-    int bestPriority = std::numeric_limits<int>::min();
-    for (const auto &e : m_editors)
+    // 显式带 scheme 的资源（settings:、untitled: 等）取前缀；文件路径没有前缀，一律 file。
+    const int colon = ref.resource.indexOf(QLatin1Char(':'));
+    if (colon <= 0)
+        return QStringLiteral("file");
+    // Windows 盘符（"D:\..." / "c:/..."）：单字母 + 冒号是驱动器，不是 scheme。
+    if (colon == 1 && ref.resource.at(0).isLetter())
+        return QStringLiteral("file");
+    const QString prefix = ref.resource.left(colon);
+    for (const QChar c : prefix)
+        if (!(c.isLetterOrNumber() || c == QLatin1Char('+') || c == QLatin1Char('-') || c == QLatin1Char('.')))
+            return QStringLiteral("file");
+    return prefix.toLower();
+}
+
+bool EditorResolverService::selectorMatches(const IWebviewEditor &editor, const IResourceEditorInput &ref)
+{
+    const QString scheme = schemeOf(ref);
+    for (const auto &sel : editor.selector)
     {
-        if (e.priority < bestPriority)
-            continue;
-        bool hit = false;
-        for (const auto &sel : e.selector)
+        if (!sel.scheme.isEmpty())
         {
-            if (!sel.mime.isEmpty() && sel.mime == ref.mime)
-            {
-                hit = true;
-                break;
-            }
-            if (!sel.filenamePattern.isEmpty() && globMatch(sel.filenamePattern, ref.resource))
-            {
-                hit = true;
-                break;
-            }
-        }
-        auto *provider = providerFor(e.viewType);
-        if (!hit || provider == nullptr || !provider->canOpen(ref))
+            if (sel.scheme.compare(scheme, Qt::CaseInsensitive) == 0)
+                return true;
             continue;
-        best = e.viewType;
-        bestPriority = e.priority;
+        }
+        if (!sel.mime.isEmpty() && sel.mime == ref.mime)
+            return true;
+        if (!sel.filenamePattern.isEmpty() && globMatch(sel.filenamePattern, ref.resource))
+            return true;
+    }
+    return false;
+}
+
+QString EditorResolverService::editorAssociationFor(const IResourceEditorInput &ref) const
+{
+    if (m_configuration == nullptr || ref.resource.isEmpty())
+        return QString();
+    const QJsonValue value = m_configuration->getValue(QString::fromLatin1(kEditorAssociationsKey));
+    if (!value.isObject())
+        return QString();
+    const QJsonObject associations = value.toObject();
+    // 命中多条时取最具体的规则：整条路径相等优先，其次文件名精确，再次通配。
+    QString best;
+    int bestScore = -1;
+    for (auto it = associations.constBegin(); it != associations.constEnd(); ++it)
+    {
+        if (!it.value().isString() || !globMatch(it.key(), ref.resource))
+            continue;
+        const bool hasWildcard = it.key().contains(QLatin1Char('*')) || it.key().contains(QLatin1Char('?'));
+        const int score = hasWildcard ? 1 : 2;
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = it.value().toString();
+        }
     }
     return best;
+}
+
+bool EditorResolverService::setEditorAssociation(const QString &filePattern, const QString &editorId)
+{
+    if (m_configuration == nullptr || filePattern.isEmpty() || editorId.isEmpty())
+        return false;
+    if (editorId != QLatin1String(kDefaultEditorId) && providerFor(editorId) == nullptr)
+        return false;
+    const QString key = QString::fromLatin1(kEditorAssociationsKey);
+    QJsonObject associations = m_configuration->getValue(key).toObject();
+    associations.insert(filePattern, editorId);
+    m_configuration->updateValue(key, QJsonValue(associations), ConfigurationTarget::User);
+    return true;
+}
+
+QString EditorResolverService::resolveWithoutAssociation(const IResourceEditorInput &ref) const
+{
+    // 与基准同序：default 优先的 customEditor 先接管，builtin 只做兜底，option 不参与。
+    QString defaultHit;
+    QString builtinHit;
+    for (const auto &e : m_editors)
+    {
+        if (providerFor(e.viewType) == nullptr || !selectorMatches(e, ref))
+            continue;
+        if (e.priority == EditorPriority::Default && defaultHit.isEmpty())
+            defaultHit = e.viewType;
+        else if (e.priority == EditorPriority::Builtin && builtinHit.isEmpty())
+            builtinHit = e.viewType;
+    }
+    return defaultHit.isEmpty() ? builtinHit : defaultHit;
+}
+
+QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref) const
+{
+    const QString associated = editorAssociationFor(ref);
+    if (!associated.isEmpty())
+    {
+        // "default" 表示用户显式退回内置编辑器。
+        if (associated == QLatin1String(kDefaultEditorId))
+        {
+            for (const auto &e : m_editors)
+                if (e.priority == EditorPriority::Builtin && providerFor(e.viewType) != nullptr &&
+                    selectorMatches(e, ref))
+                    return e.viewType;
+            return QString();
+        }
+        if (providerFor(associated) != nullptr)
+            return associated;
+    }
+    return resolveWithoutAssociation(ref);
+}
+
+QString EditorResolverService::resolveEditor(const IResourceEditorInput &ref, const QString &forceViewType) const
+{
+    if (forceViewType.isEmpty())
+        return resolveEditor(ref);
+    // forceOpenAs：跳过关联与优先级，只要该编辑器声明存在、provider 在位、selector 命中即可。
+    if (providerFor(forceViewType) == nullptr)
+        return QString();
+    for (const auto &e : m_editors)
+        if (e.viewType == forceViewType && selectorMatches(e, ref))
+            return forceViewType;
+    return QString();
+}
+
+QList<IWebviewEditor> EditorResolverService::getEditors(const IResourceEditorInput &ref) const
+{
+    // 候选顺序对位基准 Reopen With 的列表：builtin → default → option。
+    const auto rank = [](EditorPriority p) {
+        switch (p)
+        {
+            case EditorPriority::Builtin: return 0;
+            case EditorPriority::Default: return 1;
+            case EditorPriority::Option: break;
+        }
+        return 2;
+    };
+    QList<IWebviewEditor> hits;
+    for (const auto &e : m_editors)
+        if (providerFor(e.viewType) != nullptr && selectorMatches(e, ref))
+            hits.append(e);
+    std::stable_sort(hits.begin(), hits.end(), [&](const IWebviewEditor &a, const IWebviewEditor &b) {
+        return rank(a.priority) < rank(b.priority);
+    });
+    return hits;
 }
 
 QList<IWebviewEditor> EditorResolverService::customEditorsOf(const QString &owner) const

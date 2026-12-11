@@ -11,6 +11,7 @@
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
+#include "platform/configuration/common/configurationService.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -31,7 +32,6 @@
 
 namespace {
 
-
 // 跨视图同步有 150ms 防抖：断言前把事件循环推到定时器到点。
 void waitForSync(int timeoutMs = 800)
 {
@@ -40,7 +40,6 @@ void waitForSync(int timeoutMs = 800)
     while (timer.elapsed() < timeoutMs)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
-
 
 class RejectingProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
@@ -137,38 +136,94 @@ TEST_CASE("test file explorer")
         CHECK(large.resize(5LL * 1024 * 1024 + 1));
     }
 
-    // canOpen 是否在推荐链路生效：selector 命中但 canOpen=false 的声明不能抢走文件。
+    // 1:1 选型裁决：selector 命中后只看 priority 三档；canOpen=false 也不让位（canOpen 不是选型依据）。
     {
         using namespace nextpilot::plotscope::workbench;
         EditorResolverService resolver;
         IExtensionContributions doc;
-        doc.owner = QStringLiteral("test.rejecting");
-        IWebviewEditor editor;
-        editor.viewType = QStringLiteral("test.rejecting.editor");
-        editor.displayName = QStringLiteral("拒收");
-        editor.priority = 50;
-        editor.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
-        IWebviewEditor fallback;
-        fallback.viewType = QStringLiteral("test.fallback.editor");
-        fallback.displayName = QStringLiteral("低优先级");
-        fallback.priority = 0;
-        fallback.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
-        IWebviewEditor custom;
-        custom.viewType = QStringLiteral("test.custom.editor");
-        custom.displayName = QStringLiteral("高优先级");
-        custom.priority = 10;
-        custom.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
-        doc.customEditors << editor << fallback << custom;
+        doc.owner = QStringLiteral("test.priority");
+        IWebviewEditor builtin;
+        builtin.viewType = QStringLiteral("test.builtin.editor");
+        builtin.displayName = QStringLiteral("内置兜底");
+        builtin.priority = EditorPriority::Builtin;
+        builtin.selector << ContributedEditorSelector{QString(), QString(), QStringLiteral("file")};
+        IWebviewEditor option;
+        option.viewType = QStringLiteral("test.option.editor");
+        option.displayName = QStringLiteral("可选");
+        option.priority = EditorPriority::Option;
+        option.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
+        IWebviewEditor takeover;
+        takeover.viewType = QStringLiteral("test.default.editor");
+        takeover.displayName = QStringLiteral("默认接管");
+        takeover.priority = EditorPriority::Default;
+        takeover.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
+        doc.customEditors << builtin << option << takeover;
         CHECK(resolver.validate(doc, doc.owner));
         resolver.declare(doc, doc.owner);
+        AcceptingProvider builtinProvider;
+        AcceptingProvider optionProvider;
         RejectingProvider rejecting;
-        AcceptingProvider low;
-        AcceptingProvider high;
-        CHECK(resolver.registerEditor(editor.viewType, &rejecting, doc.owner) != nullptr);
-        CHECK(resolver.registerEditor(fallback.viewType, &low, doc.owner) != nullptr);
-        CHECK(resolver.registerEditor(custom.viewType, &high, doc.owner) != nullptr);
-        IResourceEditorInput text{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"), QStringLiteral("a.txt")};
-        CHECK(resolver.resolveEditor(text) == custom.viewType);
+        CHECK(resolver.registerEditor(builtin.viewType, &builtinProvider, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(option.viewType, &optionProvider, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(takeover.viewType, &rejecting, doc.owner) != nullptr);
+        const IResourceEditorInput text{QStringLiteral("/tmp/a.txt"), QStringLiteral("text/plain"),
+                                        QStringLiteral("a.txt")};
+        // default 抢过 builtin，option 不参与默认裁决。
+        CHECK(resolver.resolveEditor(text) == takeover.viewType);
+        // 候选顺序 builtin → default → option，供 Reopen Editor With... 列。
+        const QList<IWebviewEditor> editors = resolver.getEditors(text);
+        REQUIRE(editors.size() == 3);
+        CHECK(editors.at(0).viewType == builtin.viewType);
+        CHECK(editors.at(1).viewType == takeover.viewType);
+        CHECK(editors.at(2).viewType == option.viewType);
+        // forceOpenAs：Reopen With 当场切到 option。
+        CHECK(resolver.resolveEditor(text, option.viewType) == option.viewType);
+        CHECK(resolver.resolveEditor(text, builtin.viewType) == builtin.viewType);
+        // Windows 盘符不是 scheme："D:\..." 仍按 file 命中内置兜底（mime 留空，只走 scheme 这一路）。
+        const IResourceEditorInput drivePath{QStringLiteral("D:\\tmp\\a.txt"), QString(), QStringLiteral("a.txt")};
+        CHECK(resolver.resolveEditor(drivePath) == builtin.viewType);
+    }
+
+    // workbench.editorAssociations：用户钉住的编辑器优先于 priority；“default”退回内置。
+    {
+        using namespace nextpilot::plotscope::workbench;
+        nextpilot::plotscope::configuration::ConfigurationService settings;
+        nextpilot::plotscope::workbench::settings::ConfigurationService configuration(settings);
+        EditorResolverService resolver;
+        resolver.setConfigurationService(&configuration);
+        IExtensionContributions doc;
+        doc.owner = QStringLiteral("test.association");
+        IWebviewEditor builtin;
+        builtin.viewType = QStringLiteral("test.association.builtin");
+        builtin.displayName = QStringLiteral("内置兜底");
+        builtin.priority = EditorPriority::Builtin;
+        builtin.selector << ContributedEditorSelector{QString(), QString(), QStringLiteral("file")};
+        IWebviewEditor option;
+        option.viewType = QStringLiteral("test.association.option");
+        option.displayName = QStringLiteral("可选");
+        option.priority = EditorPriority::Option;
+        option.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
+        doc.customEditors << builtin << option;
+        CHECK(resolver.validate(doc, doc.owner));
+        resolver.declare(doc, doc.owner);
+        AcceptingProvider builtinProvider;
+        AcceptingProvider optionProvider;
+        CHECK(resolver.registerEditor(builtin.viewType, &builtinProvider, doc.owner) != nullptr);
+        CHECK(resolver.registerEditor(option.viewType, &optionProvider, doc.owner) != nullptr);
+        const IResourceEditorInput text{QStringLiteral("/tmp/b.txt"), QStringLiteral("text/plain"),
+                                        QStringLiteral("b.txt")};
+        CHECK(resolver.resolveEditor(text) == builtin.viewType);
+        CHECK(resolver.editorAssociationFor(text).isEmpty());
+        // 钉住 option 后默认裁决改走关联，不再受 priority 限制。
+        CHECK(resolver.setEditorAssociation(QStringLiteral("*.txt"), option.viewType));
+        CHECK(resolver.editorAssociationFor(text) == option.viewType);
+        CHECK(resolver.resolveEditor(text) == option.viewType);
+        // 关联写的是用户层设置键，键名与基准一致。
+        const QJsonObject associations = settings.value(QStringLiteral("workbench.editorAssociations")).toJsonObject();
+        CHECK(associations.value(QStringLiteral("*.txt")).toString() == option.viewType);
+        // “default” 退回内置。
+        CHECK(resolver.setEditorAssociation(QStringLiteral("*.txt"), QStringLiteral("default")));
+        CHECK(resolver.resolveEditor(text) == builtin.viewType);
     }
 
     // provider 选型：文件必须存在且是普通文件；扩展名可判定的纯文本直接接。
@@ -444,7 +499,7 @@ TEST_CASE("test file explorer")
         IWebviewEditor stub;
         stub.viewType = QStringLiteral("test.shared.editor.stub");
         stub.displayName = QStringLiteral("多实例桩");
-        stub.priority = 98;
+        stub.priority = EditorPriority::Default;
         stub.selector << ContributedEditorSelector{QStringLiteral("application/x-test-stub"), QString()};
         stubDoc.customEditors << stub;
         CHECK(resolver->validate(stubDoc, stubDoc.owner));
@@ -499,7 +554,7 @@ TEST_CASE("test file explorer")
         IWebviewEditor second;
         second.viewType = QStringLiteral("test.second.editor.text");
         second.displayName = QStringLiteral("第二文本");
-        second.priority = 99;
+        second.priority = EditorPriority::Default;
         second.selector << ContributedEditorSelector{QStringLiteral("text/plain"), QString()};
         doc.customEditors << second;
         CHECK(resolver->validate(doc, doc.owner));
@@ -530,5 +585,4 @@ TEST_CASE("test file explorer")
             CHECK(!secondEdit->toPlainText().contains(QStringLiteral("only in first")));
         }
     }
-
 }

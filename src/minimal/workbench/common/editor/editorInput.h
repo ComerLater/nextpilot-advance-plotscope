@@ -120,8 +120,14 @@ class CustomTextEditorProvider
 public:
     virtual ~CustomTextEditorProvider() = default;
 
-    // 能否打开该资源（selector 声明匹配之外的运行层裁决，扩展自定）。
-    virtual bool canOpen(const IResourceEditorInput &ref) const = 0;
+    // 能否打开该资源。**不是选型依据**：选型只看 selector 与 EditorPriority（对位基准，
+    // 基准的 custom editor 没有这个口）。provider 自己的容量/权限判断放在 createEditor 里，
+    // 打不开时由它给出可见的失败页面，而不是让解析层静默换一个编辑器。
+    virtual bool canOpen(const IResourceEditorInput &ref) const
+    {
+        Q_UNUSED(ref);
+        return true;
+    }
     // 创建编辑器控件；工作台只拿不透明 QWidget*（只对内置扩展有效，外置扩展归 A5b）。
     virtual QWidget *createEditor(const IResourceEditorInput &ref, QWidget *parent) = 0;
 

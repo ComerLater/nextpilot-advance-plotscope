@@ -38,7 +38,7 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     workbench::ContributedEditorSelector selector;
     selector.filenamePattern = QString::fromLatin1(kFilenamePattern);
     editor.selector.append(selector);
-    editor.priority = 10;
+    editor.priority = workbench::EditorPriority::Default;
 
     m_provider = std::make_unique<PlotEditorProvider>(theme);
     // ITextModelService 由 dataset 侧按 VSCode registerSingleton 注入；绘图只经 L3 契约取用。

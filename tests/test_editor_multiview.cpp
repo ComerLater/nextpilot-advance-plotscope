@@ -14,6 +14,8 @@
 
 #include <DockManager.h>
 
+#include <DockAreaWidget.h>
+
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -117,6 +119,50 @@ TEST_CASE("防抖窗口内连续编辑只同步一次")
     CHECK(editB->toPlainText().contains(QStringLiteral("line1\nabc")));
 }
 
+TEST_CASE("替换页签先开后关不产生第二个中央停靠区")
+{
+    qapp();
+
+    // 复现 Reopen With 的替换动作在中央区上的形态：同一份资源换编辑器 = 新页签先进、
+    // 旧页签后走。顺序反了（先关最后一个页签）会连带销毁 ADS 的中央 area，下一次
+    // addDockWidget 只能在容器里另建一条 area，屏幕上就是资源管理器跑到中间、
+    // 编辑区缩左下角的错位。这里用 Area 数量与编辑区宽度把这条不变量钉住。
+    QMainWindow window;
+    window.resize(1280, 800);
+    nextpilot::plotscope::workbench::EditorPart part;
+    nextpilot::plotscope::workbench::Layout layout;
+    layout.ensureDock(&window, &part);
+    part.install();
+    window.show();
+    spin();
+
+    auto *textView = new QLabel(QStringLiteral("text"), &window);
+    REQUIRE(part.setContent(textView, QStringLiteral("demo.csv"), QIcon()) != nullptr);
+    spin();
+    REQUIRE(window.findChildren<ads::CDockAreaWidget *>().size() == 1);
+
+    // 换编辑器：先开新页签。
+    auto *tableView = new QLabel(QStringLiteral("table"), &window);
+    REQUIRE(part.setContent(tableView, QStringLiteral("demo.csv"), QIcon()) != nullptr);
+    spin();
+    // 再关旧页签。
+    CHECK(part.closeContent(textView));
+    spin();
+
+    SUBCASE("中央只有一个停靠区")
+    {
+        CHECK(window.findChildren<ads::CDockAreaWidget *>().size() == 1);
+        CHECK(part.groupCount() == 1);
+    }
+    SUBCASE("剩下的页签是新的那份，且编辑区仍占住中央")
+    {
+        const QList<QWidget *> remaining = part.widgets();
+        REQUIRE(remaining.size() == 1);
+        CHECK(remaining.first() == tableView);
+        CHECK(tableView->width() * 2 > window.width());
+    }
+}
+
 TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
 {
     qapp();
@@ -136,7 +182,7 @@ TEST_CASE("无 createInput 的 provider 在第二组再打开不造副本")
     nextpilot::plotscope::workbench::IWebviewEditor editor;
     editor.viewType = QStringLiteral("test.noinput.editor");
     editor.displayName = QStringLiteral("无输入桩");
-    editor.priority = 97;
+    editor.priority = nextpilot::plotscope::workbench::EditorPriority::Default;
     editor.selector << nextpilot::plotscope::workbench::ContributedEditorSelector{
         QStringLiteral("application/x-noinput"), QString()};
     doc.customEditors << editor;

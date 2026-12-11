@@ -128,7 +128,7 @@ TEST_CASE("test contribution parser")
     {
         ParseResult r = parseManifestContributes(fromJson(R"({
             "customEditors": [
-                {"viewType":"canvas","displayName":"画布","priority":10,
+                {"viewType":"canvas","displayName":"画布","priority":"default",
                  "selector":[{"mime":"application/x-pschema"},{"filenamePattern":"*.pschema"}]}
             ]
         })"),
@@ -138,7 +138,7 @@ TEST_CASE("test contribution parser")
         const auto &e = r.doc.customEditors.at(0);
         CHECK(e.viewType == QLatin1String("canvas"));
         CHECK(e.displayName == QStringLiteral("画布"));
-        CHECK(e.priority == 10);
+        CHECK(e.priority == nextpilot::plotscope::workbench::EditorPriority::Default);
         CHECK(e.selector.size() == 2);
         CHECK(e.selector.at(0).mime == QLatin1String("application/x-pschema"));
         CHECK(e.selector.at(1).filenamePattern == QLatin1String("*.pschema"));

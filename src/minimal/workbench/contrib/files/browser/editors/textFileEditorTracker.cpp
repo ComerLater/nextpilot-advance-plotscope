@@ -90,6 +90,12 @@ public:
     bool isAvailable() const { return m_unavailable.isEmpty(); }
 
     void setText(const QString &text) { m_text = text; }
+    // 不可显示（非文本格式/读盘失败）：输入转只读并保留原因，视图据此渲染提示页。
+    void markUnavailable(const QString &message)
+    {
+        m_unavailable = message;
+        m_dirty = false;
+    }
     void setDirty(bool dirty)
     {
         if (m_dirty == dirty)
@@ -269,8 +275,12 @@ TextEditorProvider::createInput(const IResourceEditorInput &ref)
         return existing.value();
 
     auto input = std::make_shared<TextFileInput>(ref, m_fileService);
+    // 非文本资源不再靠 canOpen 把它让给别人（选型只认 selector/priority），
+    // 而是按基准做法在编辑器里给出可见提示：二进制文件不在文本编辑器显示。
+    if (!ref.mime.isEmpty() && !isTextMime(ref.mime))
+        input->markUnavailable(QStringLiteral("该文件不是文本格式，文本编辑器不显示：%1").arg(ref.resource));
     // load 失败时输入进入 unavailable 状态，createView 据此展示只读提示页，故此处只记日志。
-    if (!input->load())
+    else if (!input->load())
         qWarning() << "TextFileInput load failed:" << input->unavailable();
     input->setDirtyCallback([this](bool) { emitDirty(); });
     // 对位基准 FileWorkingCopyManager.registerWorkingCopy：输入创建即登记为 working copy，

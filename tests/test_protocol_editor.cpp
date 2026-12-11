@@ -42,7 +42,7 @@ IExtensionContributions protocolDoc()
     ContributedEditorSelector selector;
     selector.filenamePattern = QStringLiteral("*.psproto");
     editor.selector.append(selector);
-    editor.priority = 10;
+    editor.priority = EditorPriority::Default;
     doc.customEditors.append(editor);
     return doc;
 }
@@ -108,9 +108,9 @@ TEST_CASE("test protocol editor")
         // 协议页 provider 与 owner 由贡献注册。
         CHECK(resolver->providerFor(QString::fromLatin1(kViewType)) != nullptr);
         CHECK(resolver->editorOwner(QString::fromLatin1(kViewType)) == QString::fromLatin1(kOwner));
-        // *.psproto 解析到协议页；普通文件不误命中。
+        // *.psproto 解析到协议页；普通文件落到内置文本编辑器，不误命中协议页。
         CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/frame.psproto"))) == QString::fromLatin1(kViewType));
-        CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/notes.txt"))).isEmpty());
+        CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/notes.txt"))) != QString::fromLatin1(kViewType));
 
         const IResourceEditorInput protoRef = refFor(QStringLiteral("/tmp/frame.psproto"));
         QWidget *opened = workbench.editorService()->openEditor(QString::fromLatin1(kViewType), protoRef);

@@ -149,20 +149,38 @@ struct ILanguageContribution
 
 // contributes.customEditors[] —— VSCode 自定义编辑器声明。
 // viewType 全局唯一（先 parser 内去重、跨 owner 由 ExtensionRegistry mount 诊断）；
-// selector 按 mime 或 filenamePattern 匹配资源，工作台据此选编辑器，不解释业务。
+// selector 按 mime / filenamePattern / scheme 匹配资源，工作台据此选编辑器，不解释业务。
+// selector 三路对位基准 `EditorSelector`（editorResolverService.ts）：
+//   { filenamePattern } | { mime } | { scheme }，同一条只取一路。
 struct ContributedEditorSelector
 {
-    QString mime;            // 如 "application/x-pschema"；与 filenamePattern 二选一
+    QString mime;            // 如 "application/x-pschema"
     QString filenamePattern; // 如 "*.pschema"（简单 glob）
+    QString scheme;          // 如 "file" / "settings"（资源 scheme，不看路径）
 };
+
+// 编辑器优先级，对位基准 `EditorPriority`：扩展点只允许 default / option 两档，
+// builtin 留给内置编辑器（文本编辑器、设置页这类宿主自带编辑器）。
+// 语义：default = 命中 selector 即默认接管；option = 不参与默认裁决，只在
+// `Reopen Editor With...` 候选里出现；builtin = 内置兜底，仅在没有 default 命中时生效。
+enum class EditorPriority
+{
+    Builtin,
+    Default,
+    Option,
+};
+
+// 扩展点字符串 ↔ 枚举。builtin 不接受来自扩展声明（只由宿主代码使用），未知值返回 false。
+bool editorPriorityFromString(const QString &text, EditorPriority *out);
+QString editorPriorityToString(EditorPriority priority);
 
 struct IWebviewEditor
 {
     QString viewType; // 全局唯一，registerEditorProvider 的对位键
     QString displayName;
     QList<ContributedEditorSelector> selector;
-    int priority = 0; // 多个编辑器都能打开时，大者优先
-    QString owner;    // 声明者归属（parse 不填；EditorResolverService::declare 时写）
+    EditorPriority priority = EditorPriority::Default; // 对位 contributes.customEditors.priority
+    QString owner;                                     // 声明者归属（parse 不填；declare 时写）
 };
 
 // IConfigurationPropertySchema / IConfigurationNode 已按 1:1 归位到基准

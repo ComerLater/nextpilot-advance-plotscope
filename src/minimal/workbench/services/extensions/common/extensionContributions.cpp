@@ -2,6 +2,39 @@
 
 namespace nextpilot::plotscope::workbench {
 
+bool editorPriorityFromString(const QString &text, EditorPriority *out)
+{
+    if (out == nullptr)
+        return false;
+    if (text.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0)
+    {
+        *out = EditorPriority::Default;
+        return true;
+    }
+    if (text.compare(QLatin1String("option"), Qt::CaseInsensitive) == 0)
+    {
+        *out = EditorPriority::Option;
+        return true;
+    }
+    if (text.compare(QLatin1String("builtin"), Qt::CaseInsensitive) == 0)
+    {
+        *out = EditorPriority::Builtin;
+        return true;
+    }
+    return false;
+}
+
+QString editorPriorityToString(EditorPriority priority)
+{
+    switch (priority)
+    {
+        case EditorPriority::Builtin: return QStringLiteral("builtin");
+        case EditorPriority::Option: return QStringLiteral("option");
+        case EditorPriority::Default: break;
+    }
+    return QStringLiteral("default");
+}
+
 namespace {
 void addIssue(ParseResult &r, const QString &keyPath, const QString &msg)
 {
@@ -66,7 +99,8 @@ bool isKnownCustomEditorField(const QString &key)
 
 bool isKnownSelectorField(const QString &key)
 {
-    static const QSet<QString> allowed = {QStringLiteral("mime"), QStringLiteral("filenamePattern")};
+    static const QSet<QString> allowed = {QStringLiteral("mime"), QStringLiteral("filenamePattern"),
+                                          QStringLiteral("scheme")};
     return allowed.contains(key);
 }
 
@@ -518,7 +552,21 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 IWebviewEditor e;
                 e.viewType = id;
                 e.displayName = obj.value(QStringLiteral("displayName")).toString();
-                e.priority = readInt(obj, QStringLiteral("priority"));
+                // priority 对位扩展点 schema：字符串 "default" / "option"，缺省 default。
+                // builtin 只由宿主代码使用，扩展声明里出现即拒该字段（不静默当 default）。
+                const QJsonValue priorityValue = obj.value(QStringLiteral("priority"));
+                if (!priorityValue.isUndefined())
+                {
+                    EditorPriority parsed = EditorPriority::Default;
+                    if (!priorityValue.isString() || !editorPriorityFromString(priorityValue.toString(), &parsed) ||
+                        parsed == EditorPriority::Builtin)
+                    {
+                        addIssue(result, path + QStringLiteral(".priority"),
+                                 QStringLiteral("priority 只接受 \"default\" / \"option\"，跳过该字段"));
+                    }
+                    else
+                        e.priority = parsed;
+                }
                 const QJsonArray sels = obj.value(QStringLiteral("selector")).toArray();
                 for (int j = 0; j < sels.size(); ++j)
                 {
@@ -536,9 +584,10 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                     ContributedEditorSelector sel;
                     sel.mime = sobj.value(QStringLiteral("mime")).toString();
                     sel.filenamePattern = sobj.value(QStringLiteral("filenamePattern")).toString();
-                    if (sel.mime.isEmpty() && sel.filenamePattern.isEmpty())
+                    sel.scheme = sobj.value(QStringLiteral("scheme")).toString();
+                    if (sel.mime.isEmpty() && sel.filenamePattern.isEmpty() && sel.scheme.isEmpty())
                     {
-                        addIssue(result, selPath, QStringLiteral("selector 缺 mime 与 filenamePattern，跳过"));
+                        addIssue(result, selPath, QStringLiteral("selector 缺 mime / filenamePattern / scheme，跳过"));
                         continue;
                     }
                     e.selector.append(sel);

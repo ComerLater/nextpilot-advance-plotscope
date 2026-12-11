@@ -55,7 +55,7 @@ IExtensionContributions plotDoc()
     ContributedEditorSelector selector;
     selector.filenamePattern = QStringLiteral("*.psplot");
     editor.selector.append(selector);
-    editor.priority = 10;
+    editor.priority = EditorPriority::Default;
     doc.customEditors.append(editor);
     return doc;
 }
@@ -408,7 +408,8 @@ TEST_CASE("test plot editor")
         CHECK(resolver->providerFor(QString::fromLatin1(kViewType)) != nullptr);
         CHECK(resolver->editorOwner(QString::fromLatin1(kViewType)) == QString::fromLatin1(kOwner));
         CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/frame.psplot"))) == QString::fromLatin1(kViewType));
-        CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/notes.txt"))).isEmpty());
+        // 非本编辑器后缀不抢：.txt 落到内置文本编辑器（builtin, scheme=file），不是绘图页。
+        CHECK(resolver->resolveEditor(refFor(QStringLiteral("/tmp/notes.txt"))) != QString::fromLatin1(kViewType));
 
         // Ribbon「绘图」页按 VSCode contributes 契约就位：页/组在 MenuRegistry，
         // 按钮在 menubar/<page>，命令注册在 CommandsRegistry。

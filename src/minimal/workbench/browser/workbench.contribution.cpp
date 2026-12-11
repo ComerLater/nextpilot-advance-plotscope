@@ -109,6 +109,10 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // when 为空：基准 save 键位不挂 editorTextFocus（焦点在侧栏/绘图画布时照样保存活动编辑器）。
     declareShell(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("文件"),
                  QStringLiteral("Ctrl+S"), QString());
+    // 重新打开编辑器（对位 VSCode `workbench.action.reopenWithEditor`）：列出候选编辑器，
+    // 选定后写 workbench.editorAssociations 并以所选编辑器重开当前页签。
+    declareShell(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("重新打开编辑器..."),
+                 QStringLiteral("视图"), QString(), QStringLiteral("editorIsOpen"));
     // 另存为（对位 VSCode SAVE_FILE_AS_COMMAND_ID / Ctrl+Shift+S）：命令层取 activeEditor，
     // QFileDialog 取目标后经 IEditorService.saveAs 返回新资源身份的输入并替换（对位 fileCommands.ts）。
     declareShell(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为"), QStringLiteral("文件"),
@@ -256,6 +260,21 @@ workbench::IExtensionContributions shellContributes()
             container.order = spec.order;
             doc.viewContainers.append(container);
         });
+
+    // workbench.editorAssociations：对位基准同键设置（glob → editorId，"default" 表示内置）。
+    // 写入口是 `Reopen Editor With...`；设置页可直接编辑这一项。
+    {
+        workbench::IConfigurationPropertySchema schema;
+        schema.key = QStringLiteral("workbench.editorAssociations");
+        schema.type = QStringLiteral("object");
+        schema.scope = QStringLiteral("resource");
+        schema.description = QStringLiteral("把 glob 模式关联到编辑器（\"default\" 表示内置编辑器）。");
+        workbench::IConfigurationNode node;
+        node.id = QStringLiteral("workbench.editorAssociations");
+        node.title = QStringLiteral("编辑器关联");
+        node.properties.append(schema);
+        doc.configurations.append(node);
+    }
 
     // 诊断/问题面板只保留在底部 panel；VSCode 的 Problems 不在 Activity Bar。
     return doc;

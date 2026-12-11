@@ -21,9 +21,6 @@ namespace nextpilot::plotscope::scintillaeditor {
 namespace {
 constexpr const char *kOwner = "core.scintillaEditor";
 constexpr const char *kViewType = "editor.scintilla";
-// 高于 Lua 编辑器(10)与内置文本(0)：.py/.lua 统一由 Scintilla 接管（Lexilla Lua/Python lexer）。
-// 运行/调试按钮在后续 issue 迁到命令层；本期先把编辑面与保存契约统一。
-constexpr int kPriority = 20;
 } // namespace
 
 ScintillaEditorContribution::ScintillaEditorContribution(
@@ -50,7 +47,8 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     workbench::ContributedEditorSelector luaSelector;
     luaSelector.filenamePattern = QStringLiteral("*.lua");
     editor.selector.append(luaSelector);
-    editor.priority = kPriority;
+    // default：命中后缀即接管（文本编辑器是 builtin 兜底，不按后缀抢文件）。
+    editor.priority = workbench::EditorPriority::Default;
 
     // 光标位置项：对位 VSCode editorStatus 贡献的全局项——addEntry(entry, id, alignment) 注册一次。
     // 原实现走具体类 StatusbarService::registerSpec（外壳实现），现改公开接口 addEntry：

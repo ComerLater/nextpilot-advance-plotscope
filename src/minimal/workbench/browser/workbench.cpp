@@ -90,6 +90,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFileInfo>
 #include <QPointer>
 #include <QMimeDatabase>
@@ -410,6 +411,12 @@ void Workbench::startup()
     m_viewsRegistry = &workbench::viewsRegistry();
     m_viewProviderService = accessor.get(Extensions::ViewProviderService);
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
+    // 关联设置（workbench.editorAssociations）的读写落点：解析器只认接口，
+    // 物理存储是设置配置服务（Extensions::ConfigSpecs，对位 IConfigurationService）。
+    if (m_editorResolver)
+        if (auto *settingsConfiguration = accessor.get(Extensions::ConfigSpecs))
+            m_editorResolver->setConfigurationService(
+                static_cast<workbench::IConfigurationService *>(settingsConfiguration));
     m_contributionRegistry = &workbench::workbenchContributionsRegistry();
     m_configurationSpecs = accessor.get(Extensions::ConfigSpecs);
 
@@ -1337,6 +1344,73 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     };
 
     // shell 命令 op → GUI 动作的集中分派（D7：命令层无代码，这里是工作台的 UI 实现）。
+    if (op == QStringLiteral("workbench.action.reopenWithEditor"))
+    {
+        // 对位 VSCode `workbench.action.reopenWithEditor`：列出该资源的候选编辑器，
+        // 选定后写 workbench.editorAssociations 并用所选编辑器重开当前页签。
+        // 候选列表来自 getEditors(resource)（builtin → default → option），
+        // 选内置编辑器时关联值写 "default"。
+        if (!m_editorService || !m_editorResolver)
+            return false;
+        EditorGroupModel *model = m_parts.editor->activeGroupModel();
+        const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
+        if (!input)
+            return false;
+        const IResourceEditorInput ref = input->resource();
+        const QList<IWebviewEditor> candidates = m_editorResolver->getEditors(ref);
+        if (candidates.isEmpty())
+            return false;
+
+        const QString currentViewType = m_editorService->editorViewTypeFor(ref);
+        QStringList labels;
+        int current = 0;
+        for (int i = 0; i < candidates.size(); ++i)
+        {
+            labels << candidates.at(i).displayName;
+            if (candidates.at(i).viewType == currentViewType)
+                current = i;
+        }
+        bool accepted = false;
+        const QString chosen =
+            QInputDialog::getItem(this, QStringLiteral("重新打开编辑器"), QStringLiteral("以此编辑器打开："), labels,
+                                  current, false, &accepted);
+        if (!accepted)
+            return true; // 用户取消：命令已消费，不报错
+        const int index = labels.indexOf(chosen);
+        if (index < 0)
+            return true;
+        const IWebviewEditor picked = candidates.at(index);
+
+        // 关联键：有后缀的按 "*.ext" 记（同后缀所有文件生效），否则记文件名。
+        const QString fileName = QFileInfo(ref.resource).fileName();
+        const int dot = fileName.lastIndexOf(QLatin1Char('.'));
+        const QString pattern = dot > 0 ? QLatin1Char('*') + fileName.mid(dot) : fileName;
+        const QString associationId =
+            picked.priority == EditorPriority::Builtin ? QStringLiteral("default") : picked.viewType;
+        if (!pattern.isEmpty())
+            (void)m_editorResolver->setEditorAssociation(pattern, associationId);
+
+        // 替换而不是并存：先按所选编辑器打开新页签，再关掉旧页签（对位基准 replaceEditors）。
+        // 顺序不能反：若旧页签是该停靠区的最后一个，先关会把整个编辑区（ADS dock area）销毁，
+        // 再新建的页签会落到错误的停靠位置，中央区布局被打散（侧栏被撑满、编辑区缩到角落）。
+        // 先开后关能保证任何时刻编辑区至少有一个页签，停靠区不会被回收。
+        QWidget *existing = nullptr;
+        for (QWidget *view : m_parts.editor->widgets())
+        {
+            QString viewType;
+            IResourceEditorInput viewRef;
+            if (m_editorService->refForView(view, &viewType, &viewRef) && viewRef.resource == ref.resource &&
+                viewType != picked.viewType)
+            {
+                existing = view;
+                break;
+            }
+        }
+        QWidget *opened = m_editorService->openEditor(picked.viewType, ref);
+        if (existing && existing != opened)
+            m_parts.editor->closeContent(existing);
+        return true;
+    }
     if (op == QStringLiteral("workbench.action.files.save"))
     {
         // 对位 VSCode fileCommands.ts saveSelectedEditors：命令层取 activeGroup.activeEditor，
