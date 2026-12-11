@@ -1465,10 +1465,37 @@ bool Workbench::runShellAction(const QString &op, QString *error)
     }
     if (op == QStringLiteral("file.screenshot"))
     {
-        const QString path = QFileDialog::getSaveFileName(
-            this, QStringLiteral("截图"), m_spec.id + QStringLiteral(".png"), QStringLiteral("PNG 图片 (*.png)"));
-        if (!path.isEmpty())
-            grab().save(path);
+        // 保存目标走 IFileDialogService.showSaveDialog（对位基准 dialogs.ts ISaveDialogOptions.defaultUri
+        // 承载建议文件名），不直连 QFileDialog；默认名取 activeGroup.activeEditor 的资源 label
+        // （与上面 saveAs 同口径），无活动编辑器时退回命令自身 label「整个窗口」。
+        QWidget *focus = QApplication::focusWidget();
+        int group = focus && m_parts.editor->containsFocus(focus) ? m_parts.editor->groupIndexOfContent(focus)
+                                                                  : m_parts.editor->activeGroupIndex();
+        EditorGroupModel *model = group >= 0 ? m_parts.editor->groupModel(group) : nullptr;
+        const EditorInputPtr input = model ? model->activeEditor() : EditorInputPtr();
+        const QString label = input ? input->resource().label : QString();
+        const QString commandLabel = QStringLiteral("整个窗口");
+        const QString suggested =
+            (label.isEmpty() ? commandLabel : label + QStringLiteral(" - ") + commandLabel) + QStringLiteral(".png");
+        if (!m_fileDialogService)
+            return false;
+        dialogs::ISaveDialogOptions options;
+        options.title = QStringLiteral("截图");
+        options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.png")}, QStringLiteral("PNG 图片")}};
+        options.defaultUri = foundation::URI::file(suggested);
+        const std::optional<foundation::URI> picked = m_fileDialogService->showSaveDialog(options);
+        if (!picked || picked->path().isEmpty())
+            return true; // 用户取消：命令已消费，静默（对位基准 save cancelled）。
+        const QString target = picked->path();
+        const QString name = QFileInfo(target).fileName();
+        // 反馈走 INotificationService：成功 info、失败 error（对位基准 notify 通道；错误不落在状态栏）。
+        if (grab().save(target))
+        {
+            if (m_notificationService)
+                m_notificationService->info(QStringLiteral("已保存截图：%1").arg(name));
+        }
+        else if (m_notificationService)
+            m_notificationService->error(QStringLiteral("截图保存失败：%1").arg(name));
         return true;
     }
     if (op == QStringLiteral("file.exportSettings"))
