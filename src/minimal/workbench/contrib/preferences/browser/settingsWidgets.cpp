@@ -14,15 +14,18 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -86,23 +89,54 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(8, 8, 8, 8);
 
-    // ---- 顶部：搜索 + 结果计数 + Modified 过滤 + 层级提示 + UI/JSON 切换 ----
+    // ---- 顶部搜索框（对位 VSCode .settings-header > .search-container）----
+    // 搜索框右侧内嵌：filter 漏斗下拉 + 打开 JSON 图标按钮 + 结果计数徽章。
+    // 具体形态逐项对位 1.148.0：
+    //   · clearInputAction → QLineEdit 自带 clear button；
+    //   · filterAction（preferencesFilterIcon / settingsSearchMenu.ts）→ 漏斗 QToolButton，
+    //     菜单项 Modified / Setting ID / Tag 点选后往搜索框追加 @modified/@id:/@tag:；
+    //   · Open Settings (JSON)（preferencesOpenSettingsIcon / goToFile）→ 图标按钮；
+    //   · countElement（.settings-count-widget，"N Settings Found"，空时隐藏）→ 徽章 QLabel。
     auto *top = new QHBoxLayout;
     m_search = new QLineEdit(this);
     m_search->setPlaceholderText(QStringLiteral("搜索设置（键名 / 描述 / @modified / @id: / @tag:）"));
-    m_search->setClearButtonEnabled(true); // 对位 VSCode clearInputAction：一键清空搜索
-
-    m_countLabel = new QLabel(this); // 结果计数（对位 VSCode 的 countElement「N Settings Found」）
-    m_modifiedOnly = new QCheckBox(QStringLiteral("Modified"), this);
-    m_layerBanner = new QLabel(QStringLiteral("写入层级：user"), this);
-    m_viewToggle = new QPushButton(QStringLiteral("JSON"), this);
-    m_viewToggle->setToolTip(QStringLiteral("打开设置 JSON（对位 VSCode「Open Settings (JSON)」）"));
-    m_viewToggle->setCheckable(true);
+    m_search->setClearButtonEnabled(true);
     top->addWidget(m_search, 1);
-    top->addWidget(m_countLabel);
-    top->addWidget(m_modifiedOnly);
-    top->addWidget(m_layerBanner);
+
+    auto *filterBtn = new QToolButton(this);
+    filterBtn->setObjectName(QStringLiteral("settings.filterButton"));
+    filterBtn->setText(QStringLiteral("⚑")); // 漏斗/过滤标记，图标字体缺席时的可见字形
+    filterBtn->setToolTip(QStringLiteral("筛选设置（Filter Settings）"));
+    filterBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *filterMenu = new QMenu(filterBtn);
+    auto *modifiedAction = filterMenu->addAction(QStringLiteral("Modified"));
+    modifiedAction->setCheckable(true);
+    modifiedAction->setToolTip(QStringLiteral("添加或移除 Modified 过滤"));
+    connect(modifiedAction, &QAction::toggled, this, [this](bool on) {
+        m_modifiedOnly = on;
+        rebuild();
+    });
+    connect(filterMenu->addAction(QStringLiteral("Setting ID…")), &QAction::triggered, this, [this]() {
+        m_search->setText(m_search->text() + QStringLiteral(" @id:"));
+        m_search->setFocus();
+    });
+    connect(filterMenu->addAction(QStringLiteral("Tag…")), &QAction::triggered, this, [this]() {
+        m_search->setText(m_search->text() + QStringLiteral(" @tag:"));
+        m_search->setFocus();
+    });
+    filterBtn->setMenu(filterMenu);
+    top->addWidget(filterBtn);
+
+    m_viewToggle = new QPushButton(this);
+    m_viewToggle->setObjectName(QStringLiteral("settings.openJsonButton"));
+    m_viewToggle->setIcon(QIcon(QStringLiteral(":/icons/settings.svg"))); // goToFile 缺席时的齿轮图标
+    m_viewToggle->setToolTip(QStringLiteral("打开设置 JSON（Open Settings (JSON)）"));
+    m_viewToggle->setCheckable(true);
     top->addWidget(m_viewToggle);
+
+    m_countLabel = new QLabel(this); // countElement：N Settings Found，空时隐藏
+    m_countLabel->setObjectName(QStringLiteral("settings.countBadge"));
+    top->addWidget(m_countLabel);
     root->addLayout(top);
 
     // ---- 中部：左分层目录 + 右内容（属性表 / JSON 视图）----
@@ -144,7 +178,6 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
 
     // 信号接线（PIMPL 无关，直接 lambda）。
     connect(m_search, &QLineEdit::textChanged, this, [this](const QString &) { rebuild(); });
-    connect(m_modifiedOnly, &QCheckBox::toggled, this, [this](bool) { rebuild(); });
     connect(m_toc, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *, QTreeWidgetItem *) { rebuild(); });
     connect(m_viewToggle, &QPushButton::toggled, this, [this](bool on) { setJsonView(on); });
 
@@ -191,7 +224,18 @@ void SettingsEditorWidget::setSearch(const QString &text)
     m_search->setText(text); // 触发 textChanged → rebuild
 }
 
-void SettingsEditorWidget::setModifiedFilter(bool on) { m_modifiedOnly->setChecked(on); }
+void SettingsEditorWidget::setModifiedFilter(bool on)
+{
+    if (m_modifiedOnly == on)
+        return;
+    m_modifiedOnly = on;
+    // 同步 filter 下拉里的 Modified 勾态（对位 @modified toggle）。
+    if (auto *filterBtn = findChild<QToolButton *>(QStringLiteral("settings.filterButton")))
+        if (QMenu *menu = filterBtn->menu())
+            if (!menu->actions().isEmpty())
+                menu->actions().first()->setChecked(on); // 第 0 项 = Modified
+    rebuild();
+}
 
 void SettingsEditorWidget::setJsonView(bool on)
 {
@@ -205,7 +249,6 @@ void SettingsEditorWidget::setJsonView(bool on)
         const QSignalBlocker block(m_viewToggle);
         m_viewToggle->setChecked(on);
     }
-    m_viewToggle->setText(on ? QStringLiteral("属性表") : QStringLiteral("JSON"));
     if (on)
         rebuildJson();
     else
@@ -220,10 +263,13 @@ void SettingsEditorWidget::clearFilters()
 {
     // 清搜索 + Modified + 目录 + 聚焦，最后统一重建一次（对位 VSCode Clear Filters）。
     const QSignalBlocker blockSearch(m_search);
-    const QSignalBlocker blockModified(m_modifiedOnly);
     const QSignalBlocker blockToc(m_toc);
     m_search->clear();
-    m_modifiedOnly->setChecked(false);
+    m_modifiedOnly = false;
+    if (auto *filterBtn = findChild<QToolButton *>(QStringLiteral("settings.filterButton")))
+        if (QMenu *menu = filterBtn->menu())
+            if (!menu->actions().isEmpty())
+                menu->actions().first()->setChecked(false);
     if (m_toc->topLevelItemCount() > 0)
         m_toc->setCurrentItem(m_toc->topLevelItem(0));
     m_focusCategory.clear();
@@ -396,8 +442,8 @@ bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &pro
         if (!hay.contains(query.text.toLower()))
             return false;
     }
-    // Modified 复选框过滤（与 @modified 语法叠加，两者都要求时取交集）。
-    if (m_modifiedOnly->isChecked() && !m_modifiedByKey.value(prop.key, false))
+    // Modified 过滤（filter 下拉的 Modified 项，与 @modified 语法叠加取交集）。
+    if (m_modifiedOnly && !m_modifiedByKey.value(prop.key, false))
         return false;
     return true;
 }
@@ -564,46 +610,27 @@ void SettingsEditorWidget::rebuild()
             }
             lay->addWidget(ctl, 1);
 
-            // 层级提示（来源层）。
+            // 层级提示（来源层，轻提示；VSCode 在行尾用 modified 标记承载，本仓保留来源层文字）。
             auto *src = new QLabel(firstSetLayer(prop.key), row);
             lay->addWidget(src);
 
-            // 设置工具栏（对位 VSCode 的三个 Copy Setting* 动作）。
-            // Copy Setting ID：复制 key 原文。
-            auto *copyBtn = new QPushButton(QStringLiteral("复制 ID"), row);
-            copyBtn->setToolTip(QStringLiteral("复制 %1 的键名（Copy Setting ID）").arg(prop.key));
-            connect(copyBtn, &QPushButton::clicked, this,
-                    [key = prop.key]() { QApplication::clipboard()->setText(key); });
-            lay->addWidget(copyBtn);
+            // 行工具栏（严格对位 VSCode settingsTree.ts 的 settingActions + More Actions 菜单）：
+            // 一个齿轮按钮（settingsMoreActionIcon = Codicon.gear），点击弹菜单，顺序与基准一致：
+            //   Reset Setting ───────── Copy Setting ID / as JSON / as URL
+            // 不把这四个动作平铺成按钮（那是自造形态，VSCode 全部收在这个 ... 菜单里）。
+            auto *gear = new QToolButton(row);
+            gear->setObjectName(QStringLiteral("settings.moreActions"));
+            gear->setIcon(QIcon(QStringLiteral(":/icons/settings.svg")));
+            gear->setToolTip(QStringLiteral("更多操作（More Actions…）"));
+            gear->setPopupMode(QToolButton::InstantPopup);
+            auto *gearMenu = new QMenu(gear);
 
-            // Copy Setting as JSON：VSCode 格式为 `"key": <value JSON>`。
-            auto *copyJsonBtn = new QPushButton(QStringLiteral("复制 JSON"), row);
-            copyJsonBtn->setToolTip(QStringLiteral("复制 %1 的 JSON 值（Copy Setting as JSON）").arg(prop.key));
-            connect(copyJsonBtn, &QPushButton::clicked, this, [this, key = prop.key]() {
-                // 用单键对象序列化再剥掉外层花括号：对标量/对象/数组都得到 `"key": value`。
-                QJsonObject one;
-                one.insert(key, m_svc->getValue(key));
-                QString json = QString::fromUtf8(QJsonDocument(one).toJson(QJsonDocument::Compact));
-                if (json.size() >= 2 && json.startsWith(QLatin1Char('{')) && json.endsWith(QLatin1Char('}')))
-                    json = json.mid(1, json.size() - 2).trimmed();
-                QApplication::clipboard()->setText(json);
-            });
-            lay->addWidget(copyJsonBtn);
-
-            // Copy Setting as URL：VSCode 格式为 `<product>://settings/<key>`。
-            auto *copyUrlBtn = new QPushButton(QStringLiteral("复制 URL"), row);
-            copyUrlBtn->setToolTip(QStringLiteral("复制 %1 的设置链接（Copy Setting as URL）").arg(prop.key));
-            connect(copyUrlBtn, &QPushButton::clicked, this, [key = prop.key]() {
-                QApplication::clipboard()->setText(QStringLiteral("plotscope://settings/%1").arg(key));
-            });
-            lay->addWidget(copyUrlBtn);
-
-            // 逐项 reset。
-            auto *resetBtn = new QPushButton(QStringLiteral("重置"), row);
-            resetBtn->setToolTip(QStringLiteral("恢复 %1 的默认值").arg(prop.key));
-            connect(resetBtn, &QPushButton::clicked, this, [this, key = prop.key]() {
+            // Reset Setting（基准 settingActions 第 0 项）。
+            auto *resetAction = gearMenu->addAction(QStringLiteral("重置设置"));
+            resetAction->setToolTip(QStringLiteral("恢复 %1 的默认值（Reset Setting）").arg(prop.key));
+            connect(resetAction, &QAction::triggered, this, [this, key = prop.key]() {
                 m_svc->updateValue(key, QJsonValue::Undefined);
-                // 同样不重建：只更新该行；Modified 过滤下已回默认的行直接隐藏。
+                // 只更新该行；Modified 过滤下已回默认的行直接隐藏。
                 for (Row &row : m_rows)
                 {
                     if (row.key != key)
@@ -611,14 +638,42 @@ void SettingsEditorWidget::rebuild()
                     row.modifiedMarked = m_modifiedByKey.value(key, isModified(key));
                     row.keyLabel->setText(rowTitle(row.displayName, row.modifiedMarked));
                     row.sourceLabel->setText(firstSetLayer(key));
-                    if (m_modifiedOnly->isChecked())
+                    if (m_modifiedOnly)
                         row.widget->setVisible(false);
                     break;
                 }
                 if (m_jsonMode)
                     rebuildJson();
             });
-            lay->addWidget(resetBtn);
+            gearMenu->addSeparator(); // 对位基准 Reset 与 Copy* 之间的 Separator
+
+            // Copy Setting ID：复制 key 原文。
+            auto *copyIdAction = gearMenu->addAction(QStringLiteral("复制设置 ID"));
+            copyIdAction->setToolTip(QStringLiteral("复制 %1 的键名（Copy Setting ID）").arg(prop.key));
+            connect(copyIdAction, &QAction::triggered, this,
+                    [key = prop.key]() { QApplication::clipboard()->setText(key); });
+
+            // Copy Setting as JSON：VSCode 格式为 `"key": <value JSON>`。
+            auto *copyJsonAction = gearMenu->addAction(QStringLiteral("将设置复制为 JSON"));
+            copyJsonAction->setToolTip(QStringLiteral("复制 %1 的 JSON 值（Copy Setting as JSON）").arg(prop.key));
+            connect(copyJsonAction, &QAction::triggered, this, [this, key = prop.key]() {
+                QJsonObject one;
+                one.insert(key, m_svc->getValue(key));
+                QString json = QString::fromUtf8(QJsonDocument(one).toJson(QJsonDocument::Compact));
+                if (json.size() >= 2 && json.startsWith(QLatin1Char('{')) && json.endsWith(QLatin1Char('}')))
+                    json = json.mid(1, json.size() - 2).trimmed();
+                QApplication::clipboard()->setText(json);
+            });
+
+            // Copy Setting as URL：VSCode 格式为 `<product>://settings/<key>`。
+            auto *copyUrlAction = gearMenu->addAction(QStringLiteral("将设置复制为 URL"));
+            copyUrlAction->setToolTip(QStringLiteral("复制 %1 的设置链接（Copy Setting as URL）").arg(prop.key));
+            connect(copyUrlAction, &QAction::triggered, this, [key = prop.key]() {
+                QApplication::clipboard()->setText(QStringLiteral("plotscope://settings/%1").arg(key));
+            });
+
+            gear->setMenu(gearMenu);
+            lay->addWidget(gear);
 
             form->addRow(row);
             m_rows.append(Row{prop.key, displayName, row, src, keyLabel, m_modifiedByKey.value(prop.key, false)});
@@ -627,9 +682,11 @@ void SettingsEditorWidget::rebuild()
                 currentHeader->setHidden(false);
         }
     }
-    // 结果计数（对位 VSCode countElement「N Settings Found」）：过滤后可见行数。
+    // 结果计数徽章（对位 VSCode countElement / CSS :empty visibility:hidden）：
+    // 过滤后可见行数；无可显示项时置空并隐藏，而非平铺一个"0 项设置"标签。
     const int visibleCount = visibleSettingCount();
-    m_countLabel->setText(QStringLiteral("%1 项设置").arg(visibleCount));
+    m_countLabel->setText(visibleCount > 0 ? QStringLiteral("%1 项设置").arg(visibleCount) : QString());
+    m_countLabel->setVisible(visibleCount > 0);
     // 无结果提示（对位 VSCode noResultsMessage）：仅在属性表模式、有声明但零匹配时显示。
     m_noResults->setVisible(!m_jsonMode && m_totalSettingCount > 0 && visibleCount == 0);
     m_rebuilding = false;

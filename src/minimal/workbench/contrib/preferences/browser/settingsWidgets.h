@@ -5,18 +5,26 @@
 // 经 M3-a 的 registerEditorProvider 注册，工作台不特判；本控件只依赖 workbench 的
 // IConfigurationService（声明目录 + 分层读写 + reset），不碰 registry、不读配置文件。
 //
-// UI 规格（对位 VSCode 1.148.0 settings editor 的呈现形态）：
-//   - 顶部：搜索（自由文本 + @modified/@id:/@tag: 过滤语法，对位 VSCode parseQuery）、
-//     搜索框一键清除（clearInputAction）、结果计数「N 项设置」、「Modified」过滤、
-//     写入层级提示、UI/JSON 视图切换按钮；
+// UI 规格（严格对位 VSCode 1.148.0 settingsEditor2.ts / settingsTree.ts / media CSS）：
+//   - 顶部搜索框（search-container）：
+//     · 一键清除（clearInputAction，QLineEdit 自带 clear button）；
+//     · filter 漏斗下拉（preferencesFilterIcon / settingsSearchMenu.ts）——
+//       Modified / Setting ID / Tag 过滤项，点选后往搜索框追加 @modified/@id:/@tag:；
+//     · 结果计数徽章（countElement，".settings-count-widget"）——「N Settings Found」，
+//       空串时隐藏（CSS :empty visibility:hidden）；
+//     · 打开设置 JSON 的图标按钮（preferencesOpenSettingsIcon / goToFile）；
+//     顶栏不放"写入层级"文字——VSCode 用 User/Workspace 分段 tab（SettingsTargetsWidget），
+//     本仓单 user 层，该信息已在每行的来源层与底部状态呈现，不重复平铺文字。
 //   - 左目录：分层树（对位 VSCode TOCTree / ITOCEntry{id,label,children}）——
 //     顶层「全部」+ 每个 configuration 组（id/title）+ 组内按 property.category 细分；
 //     选中任一节点即按该节点覆盖的 key 集合过滤，新增组/分类无需改控件即可分层；
 //   - 右侧每个设置行：人类可读标题（● 已修改标记）+ key 副标题 + 描述句（对位 VSCode
 //     setting-item 的 label / id / description 三段），控件按属性元数据生成
 //     （bool→复选、enum→下拉、number→带 min/max、string→输入、multiline→多行）；
-//     每行「复制 ID / 复制 JSON / 复制 URL」（对位 VSCode 三个 Copy Setting*）、
-//     「重置」、层级提示（来源层）；
+//     行工具栏 = 齿轮图标（settingsMoreActionIcon = Codicon.gear，CSS 默认 opacity:0、
+//     hover/focus 才显），点击弹 More Actions 菜单：Reset Setting / 分隔线 /
+//     Copy Setting ID / Copy Setting as JSON / Copy Setting as URL（对位 SettingTreeRenderers
+//     .settingActions 的顺序）——不把四个动作平铺成按钮。来源层标在行内（轻提示）。
 //   - 无结果提示「未找到设置」+「清除过滤器」（对位 VSCode noResultsMessage + Clear Filters）。
 //
 // 测试驱动面（GUI e2e 用公开 API，不做合成鼠标事件）：setSearch / setModifiedFilter /
@@ -104,13 +112,12 @@ private:
     bool m_rebuilding = false;
 
     QLineEdit *m_search = nullptr;
-    QLabel *m_countLabel = nullptr; // 结果计数（N 项设置）
-    QCheckBox *m_modifiedOnly = nullptr;
-    QTreeWidget *m_toc = nullptr; // 分层目录树（全部 → 配置组 → category）
+    QLabel *m_countLabel = nullptr; // 结果计数徽章（N Settings Found，空时隐藏）
+    bool m_modifiedOnly = false;    // filter 下拉里的 Modified 开关（对位 @modified）
+    QTreeWidget *m_toc = nullptr;   // 分层目录树（全部 → 配置组 → category）
     QScrollArea *m_scroll = nullptr;
     QPlainTextEdit *m_jsonView = nullptr;
-    QLabel *m_layerBanner = nullptr;     // 顶部层级提示（写哪层）
-    QPushButton *m_viewToggle = nullptr; // UI / JSON 切换按钮
+    QPushButton *m_viewToggle = nullptr; // 打开设置 JSON 图标按钮（对位 goToFile）
     QWidget *m_noResults = nullptr;      // 无结果提示（label + 清除过滤器），过滤后无行时显示
     int m_totalSettingCount = 0;         // 属性总数（区分「无匹配」与「无声明」）
     struct Row

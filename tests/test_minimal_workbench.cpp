@@ -32,6 +32,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QHeaderView>
+#include <QMenu>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QDir>
 #include <QSqlDatabase>
@@ -285,12 +287,20 @@ TEST_CASE("test minimal workbench")
         CHECK(editor->visibleSettingCount() == 1);
         editor->clearFilters();
 
-        // G4 复制 JSON/URL（对位 VSCode Copy Setting as JSON/URL）：按钮存在。
-        bool hasCopyActions = false;
-        for (QPushButton *btn : editor->findChildren<QPushButton *>())
-            if (btn->text().contains(QStringLiteral("复制")))
-                hasCopyActions = true;
-        CHECK(hasCopyActions);
+        // G4 行工具栏（严格对位 VSCode settingsTree.ts 的 settingActions + More Actions 菜单）：
+        // 复制 ID/JSON/URL 与重置收在齿轮按钮的下拉菜单里，不再平铺成 QPushButton。
+        // 断言齿轮存在 + 菜单四项齐全（Reset / Copy ID / Copy JSON / Copy URL）。
+        auto *gearButton = editor->findChild<QToolButton *>(QStringLiteral("settings.moreActions"));
+        REQUIRE(gearButton != nullptr);
+        QMenu *gearMenu = gearButton->menu();
+        REQUIRE(gearMenu != nullptr);
+        QStringList actionTexts;
+        for (QAction *a : gearMenu->actions())
+            actionTexts.append(a->text());
+        CHECK(actionTexts.contains(QStringLiteral("重置设置")));
+        CHECK(actionTexts.contains(QStringLiteral("复制设置 ID")));
+        CHECK(actionTexts.contains(QStringLiteral("将设置复制为 JSON")));
+        CHECK(actionTexts.contains(QStringLiteral("将设置复制为 URL")));
 
         // 分层写入不再互相冒充：workspace/document 各自落层，application 作用域不参与合并。
         settings::ConfigurationService layered(window->configuration());
