@@ -248,6 +248,13 @@ TEST_CASE("test minimal workbench")
         CHECK(tocTree->topLevelItemCount() >= 2); // 「全部」+ core.settings 组
         CHECK(tocTree->topLevelItem(0)->text(0) == QStringLiteral("全部"));
         CHECK(tocTree->topLevelItem(1)->childCount() >= 1); // 组内按 category 细分节点
+        // category 用有意义分类（外观 / 启动与恢复），不再落占位「常规」。
+        QStringList tocChildNames;
+        for (int i = 0; i < tocTree->topLevelItem(1)->childCount(); ++i)
+            tocChildNames.append(tocTree->topLevelItem(1)->child(i)->text(0));
+        CHECK(tocChildNames.contains(QStringLiteral("外观")));
+        CHECK(tocChildNames.contains(QStringLiteral("启动与恢复")));
+        CHECK(!tocChildNames.contains(QStringLiteral("常规")));
         // 人类可读标题用 schema.description（"界面主题"），而非裸 key。
         bool hasReadableTitle = false;
         for (QLabel *label : editor->findChildren<QLabel *>())

@@ -229,6 +229,7 @@ IConfigurationNode builtinSpec()
     theme.defaultValue = QStringLiteral("light");
     theme.enumValues = {QStringLiteral("light"), QStringLiteral("dark")};
     theme.description = QStringLiteral("界面主题");
+    theme.category = QStringLiteral("外观");
     theme.scope = QStringLiteral("application");
     spec.properties.append(theme);
 
@@ -238,6 +239,7 @@ IConfigurationNode builtinSpec()
     recovery.defaultValue = QStringLiteral("layout");
     recovery.enumValues = {QStringLiteral("off"), QStringLiteral("layout"), QStringLiteral("full")};
     recovery.description = QStringLiteral("启动恢复档位");
+    recovery.category = QStringLiteral("启动与恢复");
     recovery.scope = QStringLiteral("application");
     spec.properties.append(recovery);
 
