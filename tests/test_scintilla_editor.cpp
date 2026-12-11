@@ -204,14 +204,14 @@ TEST_CASE("test scintilla editor")
         CHECK(editor.send(SCI_GETCARETLINEBACK) == 0xEEEEEE);
     }
 
-    // provider 只接 .lua/.py。
+    // W50-5：Scintilla 接管所有本地文件（scheme=file），语言只决定 lexer、不决定能否打开。
     scintillaeditor::ScintillaEditorProvider provider(nullptr, nullptr, nullptr, nullptr, scintillaLanguages());
     workbench::IResourceEditorInput luaRef{QStringLiteral("x.lua"), QStringLiteral("text/plain"),
                                            QStringLiteral("x.lua")};
     workbench::IResourceEditorInput txtRef{QStringLiteral("x.txt"), QStringLiteral("text/plain"),
                                            QStringLiteral("x.txt")};
     CHECK(provider.canOpen(luaRef));
-    CHECK(!provider.canOpen(txtRef));
+    CHECK(provider.canOpen(txtRef));
 
     // 真实文件读写：建临时 .lua，写入内容，加载后 save 往返。
     // 保存语义下沉到 EditorInput（对位 VSCode）：验证 createInput → input.save() → 落盘 → 清脏。
