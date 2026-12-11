@@ -51,14 +51,24 @@ struct RecordersServiceRegistrar
 };
 [[maybe_unused]] const RecordersServiceRegistrar g_recordersServiceRegistered;
 
+// 瞬时反馈走 IStatusbarService.flash，与绘图命令（PlotCommands.cpp 的 hintOf/guardReasonOf）
+// 同一套机制；headless 场景未注册 statusbar 时静默跳过，不影响命令返回值。
+void flashStatus(const instantiation::ServicesAccessor &accessor, const QString &text)
+{
+    if (auto *statusbar = accessor.get(workbench::Extensions::StatusbarService))
+        statusbar->flash(text);
+}
+
 QVariant executeDatasetAdd(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
     if (!service)
         return QVariant(false);
     const QString name = args.value(QStringLiteral("name")).toString();
-    dataset::Dataset ds(name.isEmpty() ? QStringLiteral("dataset") : name);
+    const QString label = name.isEmpty() ? QStringLiteral("dataset") : name;
+    dataset::Dataset ds(label);
     const dataset::DatasetId id = service->datasets().add(std::move(ds));
+    flashStatus(accessor, QStringLiteral("已新建数据集「%1」").arg(label));
     return QVariant(static_cast<qlonglong>(id));
 }
 
@@ -68,6 +78,7 @@ QVariant executeDatasetClear(const instantiation::ServicesAccessor &accessor, co
     if (!service)
         return QVariant(false);
     service->datasets().clear();
+    flashStatus(accessor, QStringLiteral("已清空全部数据集"));
     return QVariant(true);
 }
 
@@ -82,6 +93,7 @@ QVariant executeDatasetList(const instantiation::ServicesAccessor &accessor, con
         const dataset::Dataset *ds = service->datasets().get(id);
         lines.append(QStringLiteral("#%1 %2").arg(id).arg(ds ? ds->name() : QStringLiteral("?")));
     }
+    flashStatus(accessor, QStringLiteral("数据集共 %1 个").arg(lines.size()));
     return lines;
 }
 
@@ -189,6 +201,13 @@ void DataWorkbenchContribution::registerRibbon()
                                       QString::fromLatin1(a.icon), id, false, a.large, QString()));
         if (item)
             m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(item)));
+        // 命令面板贡献：与绘图命令 registerOne 同一套机制（对位 VSCode registerAction2
+        // 的 f1=true）。此前数据命令只挂 menubar，Ctrl+Shift+P 搜不到。
+        if (auto paletteItem = menus.appendMenuItem(workbench::MenuId::commandPalette(),
+                                                    workbench::RibbonMenuItem(id, QString(), QString(), QVariant(), 0,
+                                                                              owner, QString::fromUtf8(a.label),
+                                                                              QString::fromLatin1(a.icon), id)))
+            m_disposables.append(std::shared_ptr<base::IDisposable>(std::move(paletteItem)));
     }
 }
 
