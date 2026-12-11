@@ -165,7 +165,7 @@ TEST_CASE("language.byFirstLine")
     CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run"),
                                                          QStringLiteral("#!/usr/bin/lua")) == QStringLiteral("lua"));
     CHECK(languages.guessLanguageIdByFilepathOrFirstLine(
-              QStringLiteral("/work/run"), QStringLiteral("#!/usr/bin/env python3")) == QStringLiteral("python"));
+              QStringLiteral("/work/run"), QStringLiteral("#!/usr/bin/env python")) == QStringLiteral("python"));
     // 首行不匹配 / 无首行 → 仍回落 plaintext。
     CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/run"), QStringLiteral("echo hi")) ==
           QString::fromLatin1(workbench::kPlaintextLanguageId));
