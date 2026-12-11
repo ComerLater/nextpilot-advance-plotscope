@@ -145,7 +145,8 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 由工作台统一挂路由，其余归骨架 owner。
     auto add = [&menus, &commands, &pageOf, &owner](const QString &id, const QString &label, const QString &group,
                                                     const QString &op, const QString &icon, const QString &shortcut,
-                                                    int order, const QString &provider, bool large = false) {
+                                                    int order, const QString &provider, bool large = false,
+                                                    const QString &submenuLabel = QString()) {
         const QString pageId = pageOf(group);
         if (pageId.isEmpty())
             return;
@@ -163,7 +164,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/actionId/icon/large）。
         // actionId 与命令 id 分离，避免共享命令被菜单去重；icon/large 为 Ribbon 呈现面。
         workbench::RibbonMenuItem item(op, group, QString(), QVariant(), order, owner, QString(), icon, id, false,
-                                       large);
+                                       large, QString(), QString(), false, QString(), submenuLabel);
         (void)menus.appendMenuItem(workbench::MenuId::menubar(pageId), item);
         // 对位基准：操作命令显式贡献到 MenuId.CommandPalette，命令面板按贡献点收集。
         (void)menus.appendMenuItem(workbench::MenuId::commandPalette(),
@@ -214,9 +215,11 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
         QStringLiteral("ribbon.group.file.export"), QStringLiteral("file.exportSettings"), QStringLiteral("export_cfg"),
         QString(), 1, QStringLiteral("app.shell"));
 
-    // 文件页 · 截图组：整个窗口(0)——本组按钮即整窗原样抓，下拉项另见绘图贡献的「当前画布」
-    add(QStringLiteral("file.screenshot"), QStringLiteral("整个窗口"), QStringLiteral("ribbon.group.file.screenshot"),
-        QStringLiteral("file.screenshot"), QStringLiteral("screenshot"), QString(), 0, QStringLiteral("app.shell"));
+    // 文件页 · 截图组：截图(0)——按钮受宽度限制用短名，下拉首项写完整说法「整个窗口」；
+    // 同组下拉项「当前画布」由绘图贡献声明。
+    add(QStringLiteral("file.screenshot"), QStringLiteral("截图"), QStringLiteral("ribbon.group.file.screenshot"),
+        QStringLiteral("file.screenshot"), QStringLiteral("screenshot"), QString(), 0, QStringLiteral("app.shell"),
+        false, QStringLiteral("整个窗口"));
 
     // 文件页 · 帮助组：关于(0)
     add(QStringLiteral("workbench.action.showAboutDialog"), QStringLiteral("关于"),

@@ -90,17 +90,20 @@ struct RibbonMenuItem : public IMenuItem
     // 非空 = 本项是宿主动作按钮的下拉菜单项（值是宿主 actionId），不进分组按钮区。
     // 与宿主必须声明在同一 ribbon 组，跨组不装配。
     QString submenuHost;
+    // 仅宿主动作用：本动作在下拉菜单里的文案；空 = 与按钮同名。
+    // 按钮受宽度限制只能放短名（截图），下拉里可写完整说法（整个窗口）。
+    QString submenuLabel;
 
     // 构造函数：基准基类字段 + Ribbon 扩展字段（C++ 聚合初始化不支持跨继承平铺，改用显式构造）。
     RibbonMenuItem(QString command_, QString group_, QString when_, QVariant value_, int order_, QString owner_,
                    QString label_ = {}, QString icon_ = {}, QString actionId_ = {}, bool checkable_ = false,
                    bool large_ = false, QString galleryGroup_ = {}, QString alt_ = {}, bool isHiddenByDefault_ = false,
-                   QString submenuHost_ = {})
+                   QString submenuHost_ = {}, QString submenuLabel_ = {})
         : IMenuItem{std::move(command_), std::move(alt_), std::move(when_),
                     std::move(group_),   order_,          isHiddenByDefault_},
           value(std::move(value_)), owner(std::move(owner_)), label(std::move(label_)), icon(std::move(icon_)),
           actionId(std::move(actionId_)), checkable(checkable_), large(large_), galleryGroup(std::move(galleryGroup_)),
-          submenuHost(std::move(submenuHost_))
+          submenuHost(std::move(submenuHost_)), submenuLabel(std::move(submenuLabel_))
     {
     }
 };

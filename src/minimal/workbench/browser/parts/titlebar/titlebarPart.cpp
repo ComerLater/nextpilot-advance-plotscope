@@ -355,6 +355,7 @@ void BrowserTitlebarPart::rebuild()
             QHash<QString, QString> galleryTitles;           // 组名 -> 所在分组标题
             QStringList galleryOrder;                        // 组出现顺序
             QHash<QString, QList<QAction *>> submenuActions; // 宿主 actionId -> 下拉项
+            QHash<QString, QString> submenuHostLabels;       // 宿主 actionId -> 下拉里的宿主文案
             int ordinaryIndex = 0;
             bool hasDeclaredLarge = false;
             for (const nextpilot::plotscope::workbench::RibbonMenuItem &item : actions)
@@ -405,6 +406,8 @@ void BrowserTitlebarPart::rebuild()
                     action->setToolTip(tooltip);
                 action->setData(actionId);
                 m_baseToolTipById.insert(actionId, action->toolTip());
+                if (!item.submenuLabel.isEmpty())
+                    submenuHostLabels.insert(actionId, item.submenuLabel);
                 // 可执行态：命令声明了前置状态就登记，未声明视为始终可点。
                 if (meta->enabledState)
                 {
@@ -473,7 +476,18 @@ void BrowserTitlebarPart::rebuild()
                 if (!host || it.value().isEmpty())
                     continue;
                 QMenu *menu = new QMenu(panel);
-                menu->addAction(host);
+                // 首项=宿主动作本身；宿主另声明了菜单文案时，菜单里用完整说法（按钮受宽度
+                // 限制只能放短名），触发仍走同一动作。
+                const QString hostLabel = submenuHostLabels.value(it.key());
+                if (hostLabel.isEmpty())
+                {
+                    menu->addAction(host);
+                }
+                else
+                {
+                    QAction *entry = menu->addAction(host->icon(), hostLabel);
+                    QObject::connect(entry, &QAction::triggered, host, [host] { host->trigger(); });
+                }
                 for (QAction *child : it.value())
                     menu->addAction(child);
                 for (SARibbonToolButton *btn : panel->findChildren<SARibbonToolButton *>())
