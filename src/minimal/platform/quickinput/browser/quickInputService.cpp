@@ -1,0 +1,22 @@
+#include "platform/quickinput/browser/quickInputService.h"
+
+namespace nextpilot::plotscope::quickinput {
+
+QuickInputService::QuickInputService(QuickInputController *controller) : m_controller(controller) {}
+
+QuickInputService::~QuickInputService() = default;
+
+// 对位基准 quickInputService.ts:172 —— 委托给 controller.createQuickPick(options)。
+std::unique_ptr<IQuickPick> QuickInputService::createQuickPick(bool useSeparators)
+{
+    return m_controller ? m_controller->createQuickPick(useSeparators) : nullptr;
+}
+
+// 对位基准 quickInputService.ts:163 —— 委托给 controller.pick(picks, options)。
+std::vector<IQuickPickItem> QuickInputService::pick(const std::vector<QuickPickInput> &picks,
+                                                    const PickOptions &options)
+{
+    return m_controller ? m_controller->pick(picks, options) : std::vector<IQuickPickItem>{};
+}
+
+} // namespace nextpilot::plotscope::quickinput

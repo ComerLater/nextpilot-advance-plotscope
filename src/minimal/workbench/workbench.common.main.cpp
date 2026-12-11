@@ -27,6 +27,9 @@
 #include "workbench/services/output/common/output.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
+// W50-2（IL27DG）：QuickInputService 装配（overlay 宿主 + createQuickPick 委托）。
+#include "platform/quickinput/browser/quickInputController.h"
+#include "platform/quickinput/browser/quickInputService.h"
 #include "platform/progress/common/progress.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "platform/storage/common/storage.h"
@@ -82,6 +85,16 @@ void registerWorkbenchServices()
     registerSingleton(Extensions::NotificationService,
                       SyncDescriptor<notification::INotificationService>(
                           [](const ServicesAccessor &) { return new notification::NotificationService(); }));
+
+    // 对位基准 `registerSingleton(IQuickInputService, QuickInputService)`（quickInputService.ts）：
+    // QuickInputService 内部 createController() 造 QuickInputController（overlay 为独立 Qt::Tool
+    // 窗口，无需父窗），createQuickPick/pick 委托 controller——service 只做薄委托。
+    registerSingleton(
+        nextpilot::plotscope::quickinput::Extensions::QuickInputService,
+        SyncDescriptor<nextpilot::plotscope::quickinput::IQuickInputService>([](const ServicesAccessor &) {
+            auto *controller = new nextpilot::plotscope::quickinput::QuickInputController();
+            return new nextpilot::plotscope::quickinput::QuickInputService(controller);
+        }));
 
     // 对位基准 `registerSingleton(IFileService, FileService)`（fileService.ts）：
     // platform 级服务，实现与注册都归 minimal——contrib 只有使用权，不得自注册。

@@ -1,0 +1,143 @@
+#pragma once
+
+// quickInput.h —— 对位 VSCode src/vs/platform/quickinput/common/quickInput.ts。
+// 定义 IQuickInputService / IQuickPick / IQuickPickItem / IQuickInputButton 的 C++ 契约。
+// W50-4 的 OpenWithEditorPicker 直接建在 IQuickPick 上，不再用 QInputDialog。
+//
+// 命名与语义严格照基准：字段用基准原名（label / description / detail / buttons /
+// canAcceptInBackground / matchOnDescription / selectedItems / value ...），
+// 事件用 foundation::Event<T>（对位 Event<T>），生命周期用 RAII（对位 IDisposable）。
+// 基准 TS 联合类型 QuickPickInput<T> = T | IQuickPickSeparator 在 C++ 用
+// std::variant 承载（见 minimal/AGENTS.md 豁免 6：语言差异只豁免实现形式）。
+
+#include "base/common/event.h"
+#include "base/common/lifecycle.h"
+#include "platform/instantiation/common/instantiation.h"
+
+#include <QString>
+#include <functional>
+#include <memory>
+#include <variant>
+#include <vector>
+
+namespace nextpilot::plotscope::quickinput {
+
+// 对位基准 IQuickInputButton（quickInput.ts:834）：iconClass / tooltip / label / alwaysVisible。
+struct IQuickInputButton
+{
+    QString iconClass; // 图标名（本仓 Qt）：对位基准 iconClass/iconPath
+    QString tooltip;
+    QString label;
+    bool alwaysVisible = false;
+};
+
+// 对位基准 IQuickItem（quickInput.ts:35）+ IQuickPickItem（quickInput.ts:72）。
+struct IQuickPickItem
+{
+    QString id;
+    QString label;
+    QString ariaLabel;
+    QString description;
+    QString detail; // IQuickPickItem.detail（第二行），基准 76
+    QString tooltip;
+    QString iconClass; // IQuickItem.iconClass，基准 quickInput.ts:45
+    std::vector<IQuickInputButton> buttons;
+    bool picked = false;     // IQuickPickItem.picked，基准 92
+    bool alwaysShow = false; // IQuickPickItem.alwaysShow，基准 96
+    bool pickable = true;    // IQuickPickItem.pickable，基准 100
+};
+
+// 对位基准 IQuickPickSeparator（quickInput.ts:106）：useSeparators 时的分隔项。
+struct IQuickPickSeparator
+{
+    QString type = QStringLiteral("separator");
+    QString id;
+    QString label;
+    QString description;
+    QString tooltip;
+    std::vector<IQuickInputButton> buttons;
+};
+
+// 对位基准 QuickPickInput<T>（quickInput.ts:30）。
+using QuickPickInput = std::variant<IQuickPickItem, IQuickPickSeparator>;
+
+// 对位基准 IQuickPickItemButtonEvent<T>（quickInput.ts:885）：button + item——
+// W50-4 的齿轮「Configure default editor」据此拿到 button.id / item.id。
+struct IQuickPickItemButtonEvent
+{
+    IQuickInputButton button;
+    IQuickPickItem item;
+};
+
+// 对位基准 IQuickPick（quickInput.ts:523）的 C++ 最小契约。字段写/读后立即作用于 UI；
+// 事件 fire 时机与基准一致：onDidAccept 在 accept 时，onDidHide 在 hide 时，
+// onDidChangeValue 在 value 变化时，onDidChangeActive 在 activeItems 变化时，
+// onDidTriggerItemButton 在项内按钮点击时。
+class IQuickPick
+{
+public:
+    virtual ~IQuickPick() = default;
+
+    // ---- 可写属性（写入立即生效，对位基准同名字段）----
+    virtual void setItems(const std::vector<QuickPickInput> &items) = 0;
+    virtual void setPlaceholder(const QString &placeholder) = 0;
+    virtual void setValue(const QString &value) = 0;
+    virtual void setSelectedItems(const std::vector<IQuickPickItem> &items) = 0;
+    virtual void setCanAcceptInBackground(bool can) = 0;
+    virtual void setMatchOnDescription(bool on) = 0;
+    virtual void setUseSeparators(bool on) = 0;
+
+    // ---- 只读回（测试/消费方）----
+    virtual std::vector<QuickPickInput> items() const = 0;
+    virtual QString value() const = 0;
+    virtual QString placeholder() const = 0;
+    virtual std::vector<IQuickPickItem> selectedItems() const = 0;
+    virtual bool canAcceptInBackground() const = 0;
+    virtual bool matchOnDescription() const = 0;
+    virtual bool useSeparators() const = 0;
+    virtual bool isVisible() const = 0;
+
+    // ---- 事件（对位基准 Event<T> 同名字段）----
+    virtual foundation::Event<IQuickPickItem> onDidAccept() = 0;
+    virtual foundation::Event<void> onDidHide() = 0;
+    virtual foundation::Event<QString> onDidChangeValue() = 0;
+    virtual foundation::Event<std::vector<IQuickPickItem>> onDidChangeActive() = 0;
+    virtual foundation::Event<IQuickPickItemButtonEvent> onDidTriggerItemButton() = 0;
+
+    // ---- 生命周期 ----
+    virtual void show() = 0;
+    virtual void hide() = 0;
+    virtual void dispose() = 0;
+};
+
+// 对位基准 IQuickInputService（quickInput.ts:967）的 C++ 最小面：
+// createQuickPick —— W50-2 的核心入口；pick —— 一次性选择（W50-4 用）。
+class IQuickInputService
+{
+public:
+    virtual ~IQuickInputService() = default;
+
+    // createQuickPick(options?: { useSeparators: boolean })：对位基准 1017-1018 重载。
+    virtual std::unique_ptr<IQuickPick> createQuickPick(bool useSeparators = false) = 0;
+
+    // pick(picks, options?)：对位基准 IPickOptions 的 placeHolder / title / canPickMany / matchOnDescription。
+    // canPickMany=true 时返回全部选中项；用户取消返回空。
+    struct PickOptions
+    {
+        QString placeHolder;
+        QString title;
+        bool canPickMany = false;
+        bool matchOnDescription = false;
+    };
+    virtual std::vector<IQuickPickItem> pick(const std::vector<QuickPickInput> &picks, const PickOptions &options) = 0;
+    // 对位基准 options? 可选重载。
+    std::vector<IQuickPickItem> pick(const std::vector<QuickPickInput> &picks) { return pick(picks, PickOptions{}); }
+};
+
+// 服务标识（对位基准 IQuickInputService 的 ServiceIdentifier；本仓 Extensions 命名约定）。
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<IQuickInputService> QuickInputService{
+    "quickInputService"};
+} // namespace Extensions
+
+} // namespace nextpilot::plotscope::quickinput

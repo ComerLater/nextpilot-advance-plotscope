@@ -1,0 +1,72 @@
+#pragma once
+
+// quickInputController.h —— 对位 VSCode src/vs/platform/quickinput/browser/quickInputController.ts。
+// 只做 QuickPick 的 overlay 宿主：一个置顶 QWidget（搜索框 + 列表），键盘导航，
+// 项内按钮点击转发。不做业务裁决——候选由 QuickPick 提供，accept/hide 回调 QuickPick。
+
+#include "platform/quickinput/common/quickInput.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <memory>
+#include <vector>
+
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QWidget;
+class QVBoxLayout;
+
+namespace nextpilot::plotscope::quickinput {
+
+class QuickPick;
+
+// 对位基准 QuickInputController：管理当前显示的 QuickPick、overlay 定位、键盘路由。
+class QuickInputController : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit QuickInputController(QWidget *parent = nullptr);
+    ~QuickInputController() override;
+
+    // 对位基准 QuickInputController.createQuickPick(options)（quickInputController.ts:700）：
+    // controller 负责造 QuickPick（getUI + new QuickPick），service 只委托。
+    std::unique_ptr<IQuickPick> createQuickPick(bool useSeparators = false);
+
+    // 对位基准 QuickInputController.pick(...)（quickInputController.ts:504）：
+    // 内部 createQuickPick({useSeparators:true}) + 事件回路同步得到结果。
+    std::vector<IQuickPickItem> pick(const std::vector<QuickPickInput> &picks,
+                                     const IQuickInputService::PickOptions &options);
+
+    // 显示/隐藏（由 QuickPick::show/hide 调用）。
+    void showQuickPick(QuickPick *pick);
+    void hideQuickPick(QuickPick *pick);
+    bool isShowing(const QuickPick *pick) const;
+
+    // QuickPick 属性变化后重绘（由 QuickPick::setXxx 调用）。
+    void onQuickPickChanged(QuickPick *pick);
+
+    // 键盘路由：Up/Down 移动、Enter 接受、Esc 关闭（对位基准 controller.onKeyDown）。
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+    // 项内按钮点击转发（供 delegate/测试触发，非 GUI 布局依赖）。
+    void onItemButtonClicked(int row);
+
+private slots:
+    void onTextChanged(const QString &text);
+    void onCurrentRowChanged(int row);
+    void onItemActivated(QListWidgetItem *item);
+
+private:
+    void rebuildList(QuickPick *pick);
+    void positionOverlay();
+
+    QPointer<QWidget> m_overlay;
+    QLineEdit *m_input = nullptr;
+    QListWidget *m_list = nullptr;
+    QuickPick *m_current = nullptr; // 当前显示的 pick（QuickPick 非 QObject，裸指针；hide 时置空）
+};
+
+} // namespace nextpilot::plotscope::quickinput

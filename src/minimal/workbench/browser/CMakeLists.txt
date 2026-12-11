@@ -156,6 +156,14 @@ add_library(ps_workbench_browser OBJECT
     parts/views/viewsViewlet.h
     ../../platform/quickinput/browser/commandsQuickAccess.cpp
     ../../platform/quickinput/browser/commandsQuickAccess.h
+    # W50-2（IL27DG）：QuickInputService / IQuickPick 按基准落地（Open With 候选列表地基）。
+    ../../platform/quickinput/common/quickInput.h
+    ../../platform/quickinput/browser/quickPick.cpp
+    ../../platform/quickinput/browser/quickPick.h
+    ../../platform/quickinput/browser/quickInputController.cpp
+    ../../platform/quickinput/browser/quickInputController.h
+    ../../platform/quickinput/browser/quickInputService.cpp
+    ../../platform/quickinput/browser/quickInputService.h
     ../../base/common/fuzzyScorer.cpp
     ../../base/common/fuzzyScorer.h
     ../../platform/quickinput/common/quickAccess.h

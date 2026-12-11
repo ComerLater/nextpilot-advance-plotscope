@@ -31,6 +31,15 @@ endif()
 # case 级 CTest 粒度：构建后跑 --list-test-cases，每个 TEST_CASE 注册一条记录。
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DoctestDiscover.cmake)
 
+# W50-2（IL27DG）：QuickPick / IQuickInputService 契约验收（Open With 候选列表地基）。
+# 放公共区：quickinput 属壳平台层，workbench-only 与 full 两种配置都要覆盖。
+add_executable(ps_test_quick_input test_quick_input.cpp)
+target_link_libraries(ps_test_quick_input PRIVATE ps_test_main
+    ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
+    Qt6::Widgets Qt6::Gui Qt6::Core)
+set_target_properties(ps_test_quick_input PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_quick_input TEST_PREFIX "quickinput." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # === 工作台模式（PS_WORKBENCH_ONLY=ON）：只建 src/minimal 的测试 ===
 # contrib / toolbox 在裸壳阶段不参与编译与测试；下方历史用例大量引用业务模块与已退役概念，
 # 在工作台模式下会把 generation 直接打断（例如已删除的 ActionBar.cpp、ps_context）。
