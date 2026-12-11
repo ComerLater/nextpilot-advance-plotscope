@@ -170,11 +170,11 @@ TEST_CASE("test file explorer")
                                         QStringLiteral("a.txt")};
         // default 抢过 builtin，option 不参与默认裁决。
         CHECK(resolver.resolveEditor(text) == takeover.viewType);
-        // 候选顺序 builtin → default → option，供 Reopen Editor With... 列。
+        // 候选顺序按基准 priorityToRank 降序：default → builtin → option，供 Reopen Editor With... 列。
         const QList<IWebviewEditor> editors = resolver.getEditors(text);
         REQUIRE(editors.size() == 3);
-        CHECK(editors.at(0).viewType == builtin.viewType);
-        CHECK(editors.at(1).viewType == takeover.viewType);
+        CHECK(editors.at(0).viewType == takeover.viewType);
+        CHECK(editors.at(1).viewType == builtin.viewType);
         CHECK(editors.at(2).viewType == option.viewType);
         // forceOpenAs：Reopen With 当场切到 option。
         CHECK(resolver.resolveEditor(text, option.viewType) == option.viewType);

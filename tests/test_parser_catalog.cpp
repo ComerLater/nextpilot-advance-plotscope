@@ -12,7 +12,8 @@
  *   - 后缀 → 解析器 id 来自**宿主注入的唯一索引**，未登记返回空串（不猜默认格式）
  *   - 后缀大小写不敏感；路径无后缀返回空串
  *   - suffixes()/patterns() 同源：pattern 恰为 "*" + 后缀，且无重复
- *   - 未安装索引（无工作台宿主）时发现查询一律空，门面不再自建第二张后缀表
+ *   - 未安装宿主索引（无工作台宿主：headless/单测）时直读 parserProviders 兜底，
+ *     保证无工作台装配的路径也能解析；有索引时统一走宿主唯一索引，不自建第二张表
  *
  * 产品里索引由 `FormatDiscoveryContribution` 装配：内置解析器元数据经
  * `declareDatatypes` 投影进 `DatatypesRegistry`，再由 `FormatIndexAdapter` 作为
@@ -102,10 +103,10 @@ public:
 
 TEST_CASE("test parser catalog")
 {
-    // 未安装索引：发现查询一律空（门面不再自建后缀表）。
-    OK(ParserCatalog::formatIndex() == nullptr, "默认未安装索引");
-    OK(ParserCatalog::suffixes().isEmpty(), "未安装索引时后缀为空");
-    OK(ParserCatalog::formatForSuffix(QStringLiteral(".csv")).isEmpty(), "未安装索引时不猜格式");
+    // 未安装宿主索引（headless/单测）：直读 parserProviders 兜底，查询语义与有索引时一致。
+    OK(ParserCatalog::formatIndex() == nullptr, "默认未安装宿主索引");
+    OK(!ParserCatalog::suffixes().isEmpty(), "无索引时兜底仍报出已登记后缀");
+    OK(!ParserCatalog::formatForSuffix(QStringLiteral(".csv")).isEmpty(), "无索引时兜底仍能识别已登记后缀");
 
     ProviderBackedIndex index;
     const auto *previous = ParserCatalog::setFormatIndex(&index);
@@ -161,5 +162,5 @@ TEST_CASE("test parser catalog")
 
     // 撤销：还原到前一索引（nullptr），门面回到空表。
     OK(ParserCatalog::setFormatIndex(previous) == &index, "撤销返回被撤销的索引");
-    OK(ParserCatalog::suffixes().isEmpty(), "撤销后后缀为空");
+    OK(!ParserCatalog::suffixes().isEmpty(), "撤销后回到 parserProviders 兜底，仍有后缀");
 }
