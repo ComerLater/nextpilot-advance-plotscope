@@ -44,13 +44,14 @@ void addIssue(ParseResult &r, const QString &keyPath, const QString &msg)
 }
 
 // 顶层已知键：M1 两键 + M2 五键 + M3-a 的 customEditors + M3-b 的 configuration
-// + languages（格式声明层，对位 VSCode contributes.languages）。
+// + languages（编辑器语言层，对位 VSCode contributes.languages）+ datatypes（数据格式声明层）。
 bool isKnownTopKey(const QString &key)
 {
-    static const QSet<QString> allowed = {
-        QStringLiteral("commands"),      QStringLiteral("menus"),         QStringLiteral("viewsContainers"),
-        QStringLiteral("views"),         QStringLiteral("colors"),        QStringLiteral("statusbar"),
-        QStringLiteral("customEditors"), QStringLiteral("configuration"), QStringLiteral("languages")};
+    static const QSet<QString> allowed = {QStringLiteral("commands"),        QStringLiteral("menus"),
+                                          QStringLiteral("viewsContainers"), QStringLiteral("views"),
+                                          QStringLiteral("colors"),          QStringLiteral("statusbar"),
+                                          QStringLiteral("customEditors"),   QStringLiteral("configuration"),
+                                          QStringLiteral("languages"),       QStringLiteral("datatypes")};
     return allowed.contains(key);
 }
 
@@ -521,7 +522,7 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 result.doc.statuses.append(s);
             }
         }
-        // ---------- languages（格式声明层，对位 VSCode contributes.languages）----------
+        // ---------- languages（编辑器语言层，对位 VSCode contributes.languages）----------
         else if (key == QLatin1String("languages"))
         {
             if (!top.value().isArray())
