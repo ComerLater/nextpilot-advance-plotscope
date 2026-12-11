@@ -466,6 +466,19 @@ void BrowserTitlebarPart::rebuild()
                     else
                         panel->addSmallAction(action);
                     ++ordinaryIndex;
+
+                    QMenu *menu = actionMenu(actionId);
+                    if (menu)
+                    {
+                        for (SARibbonToolButton *btn : panel->findChildren<SARibbonToolButton *>())
+                        {
+                            if (btn->defaultAction() != action)
+                                continue;
+                            btn->setMenu(menu);
+                            btn->setPopupMode(QToolButton::InstantPopup);
+                            break;
+                        }
+                    }
                 }
             }
 
