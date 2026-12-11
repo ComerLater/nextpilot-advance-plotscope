@@ -30,6 +30,7 @@
 #include <QJsonValue>
 #include <QLineEdit>
 #include <QLabel>
+#include <QPushButton>
 #include <QHeaderView>
 #include <QTreeWidget>
 #include <QDir>
@@ -253,6 +254,36 @@ TEST_CASE("test minimal workbench")
             if (label->text().contains(QStringLiteral("界面主题")))
                 hasReadableTitle = true;
         CHECK(hasReadableTitle);
+
+        // G3 搜索过滤语法（对位 VSCode parseQuery）：@id: 按 key 子串。
+        editor->clearFilters(); // 先清掉 focusSection 留下的聚焦过滤
+        const int totalBefore = editor->visibleSettingCount();
+        editor->setSearch(QStringLiteral("@id:theme"));
+        CHECK(editor->visibleSettingCount() == 1);
+        CHECK(editor->resultCountText().startsWith(QStringLiteral("1 ")));
+        // G1 无结果提示 + 清除过滤器：搜不到时零行，清除后恢复。
+        editor->setSearch(QStringLiteral("绝对不存在的键xyz"));
+        CHECK(editor->visibleSettingCount() == 0);
+        CHECK(editor->hasNoResults());
+        editor->clearFilters();
+        CHECK(editor->visibleSettingCount() == totalBefore);
+        CHECK(!editor->hasNoResults());
+        // G3 @modified：未改过时零行；改一项后命中一项。
+        // 先清过滤再改值（真实操作顺序：隐藏行不可见、用户无法在过滤态改它），改后重建可见。
+        editor->setSearch(QStringLiteral("@modified"));
+        CHECK(editor->visibleSettingCount() == 0);
+        editor->clearFilters();
+        editor->setSettingValue(QStringLiteral("app/theme"), QStringLiteral("dark"));
+        editor->setSearch(QStringLiteral("@modified"));
+        CHECK(editor->visibleSettingCount() == 1);
+        editor->clearFilters();
+
+        // G4 复制 JSON/URL（对位 VSCode Copy Setting as JSON/URL）：按钮存在。
+        bool hasCopyActions = false;
+        for (QPushButton *btn : editor->findChildren<QPushButton *>())
+            if (btn->text().contains(QStringLiteral("复制")))
+                hasCopyActions = true;
+        CHECK(hasCopyActions);
 
         // 分层写入不再互相冒充：workspace/document 各自落层，application 作用域不参与合并。
         settings::ConfigurationService layered(window->configuration());
