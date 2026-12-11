@@ -6,6 +6,9 @@
 
 #include "platform/commands/common/commands.h"
 #include "platform/files/common/files.h"
+#include "platform/actions/common/actions.h"         // MenuId::editorContext
+#include "platform/contextview/common/contextView.h" // IContextMenuMenuDelegate / Extensions::ContextMenuService
+#include "platform/contextkey/browser/contextKeyService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "workbench/common/views.h"
@@ -164,8 +167,24 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     }
 
     // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
-    m_textProvider =
-        std::make_unique<TextEditorProvider>(m_theme, accessor.get(nextpilot::plotscope::files::kFileService));
+    // 编辑区右键（全 UI）：组合根注入 handler，经 DI 取 IContextMenuService 按 EditorContext 弹菜单。
+    auto *ctxMenuSvc = accessor.get(Extensions::ContextMenuService);
+    std::function<void(const QPoint &)> editorContextMenuHandler = [ctxMenuSvc](const QPoint &screenPos) {
+        if (!ctxMenuSvc)
+            return;
+        auto &ctx = nextpilot::plotscope::commands::contextKeyService();
+        ctx.set(nextpilot::plotscope::commands::ContextKeyScope::View, QStringLiteral("editorWritable"), true);
+        struct EditorDelegate final : IContextMenuMenuDelegate
+        {
+            QPoint screenPos;
+            QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
+            QString menuId() const override { return MenuId::editorContext(); }
+        } delegate;
+        delegate.screenPos = screenPos;
+        ctxMenuSvc->showContextMenu(delegate);
+    };
+    m_textProvider = std::make_unique<TextEditorProvider>(
+        m_theme, accessor.get(nextpilot::plotscope::files::kFileService), std::move(editorContextMenuHandler));
     m_textRegistration = m_editorResolver->registerEditor(textEditorViewType(), m_textProvider.get(), owner);
     if (!m_textRegistration)
     {

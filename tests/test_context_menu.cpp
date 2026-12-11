@@ -205,3 +205,31 @@ TEST_CASE("contextMenu.explorerFullMenu: explorer/context 完整菜单项（对�
     REQUIRE(editorItems.size() >= 2);
     CHECK(editorItems.first().command == QStringLiteral("workbench.action.files.save"));
 }
+
+TEST_CASE("contextMenu.editorContextFullMenu: 编辑区右键完整菜单（对位 clipboard.ts / editorExtensions.ts）")
+{
+    (void)app();
+    menuRegistry().removeMenuItems(MenuId::editorContext(), QStringLiteral("test"));
+    menuRegistry().removeMenuItems(MenuId::editorContext(), QStringLiteral("core.workbench.files"));
+    const nextpilot::plotscope::instantiation::ServicesAccessor accessor;
+    files::FileActionsContribution contribution(accessor);
+
+    ci::ContextKeyService ctx;
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("editorWritable"), true);
+    MenuService svc;
+    const auto items = svc.getMenuActions(MenuId::editorContext(), &ctx);
+
+    // 对位 clipboard.ts:42/79/119 + editorExtensions.ts:703 + EditorAction 撤销/重做。
+    REQUIRE(items.size() == 6);
+    QStringList ids;
+    for (const auto &a : items)
+        ids << a.command;
+    CHECK(ids.contains(QStringLiteral("undo")));
+    CHECK(ids.contains(QStringLiteral("redo")));
+    CHECK(ids.contains(QStringLiteral("editor.action.clipboardCutAction")));
+    CHECK(ids.contains(QStringLiteral("editor.action.clipboardCopyAction")));
+    CHECK(ids.contains(QStringLiteral("editor.action.clipboardPasteAction")));
+    CHECK(ids.contains(QStringLiteral("editor.action.selectAll")));
+    // 9_cutcopypaste 组居中；undo 组（1_undo）排最前（localeCompare '1_' < '9_'）。
+    CHECK(items.first().group == QStringLiteral("1_undo"));
+}

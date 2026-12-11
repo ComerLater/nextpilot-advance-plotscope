@@ -78,6 +78,11 @@ public:
     // VSCode 契约注入：ITextModelService 把 dataset 通道虚拟文档解析成 ITextModel，
     // provider 由此构造 DataProvider；绘图页不认识 dataset 门面。
     void setTextModelService(nextpilot::plotscope::editor::ITextModelService *service) { m_textModelService = service; }
+    // 右键菜单注入（全 UI 统一机制）：经 IContextMenuService 弹 ContextView 菜单。
+    void setContextMenuHandler(std::function<void(const QPoint &, std::vector<base::IAction>)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+    }
 
     // 未落盘文档（untitled:）的初始内容：openEditor 之前按资源登记，createEditor
     // 取用一次后即从表里删除。对位 VSCode 新建 customEditor 时先给模型内容再开编辑器。
@@ -104,6 +109,7 @@ private:
     PlotEditorWidget::DataProvider m_dataProvider;
     QHash<QString, QJsonObject> m_initialDocuments;
     nextpilot::plotscope::editor::ITextModelService *m_textModelService = nullptr;
+    std::function<void(const QPoint &, std::vector<base::IAction>)> m_contextMenuHandler;
     // 未解析的借条由 provider 持有，避免 resolveSamples 返回后借条析构=取消等待。
     std::vector<HeldReference> m_modelReferences;
 };

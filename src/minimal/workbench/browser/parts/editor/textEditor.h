@@ -5,8 +5,10 @@
 
 #include <memory>
 
+class QContextMenuEvent;
 class QKeyEvent;
 class QPaintEvent;
+class QPoint;
 class QResizeEvent;
 
 namespace nextpilot::plotscope::workbench {
@@ -56,9 +58,17 @@ public:
     void layoutFindWidget();
     FindController *findController() const { return m_findController.get(); }
 
+    // 编辑区右键（W50 全 UI）：注入 handler，把右键交给工作台 IContextMenuService
+    // 按 EditorContext 弹菜单（Editor 部件/编辑器本身无 DI 访问器，沿用组合根注入模式）。
+    void setContextMenuHandler(std::function<void(const QPoint &screenPos)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+    }
+
 protected:
     void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
     QColor colorOf(const QString &token) const;
@@ -76,6 +86,8 @@ private:
     FindWidget *m_findWidget = nullptr;
     // 值语义所有权：FindController 不是 QObject，不随父对象析构，必须由编辑器持有。
     std::unique_ptr<FindController> m_findController;
+    // 编辑区右键落点（组合根注入：按 EditorContext 弹菜单）。
+    std::function<void(const QPoint &screenPos)> m_contextMenuHandler;
 };
 
 } // namespace nextpilot::plotscope::workbench::files

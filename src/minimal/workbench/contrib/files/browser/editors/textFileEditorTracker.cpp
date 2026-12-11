@@ -220,8 +220,9 @@ bool TextEditorProvider::canOpen(const IResourceEditorInput &ref) const
     return byFile.isValid() && byFile.inherits(QStringLiteral("text/plain"));
 }
 
-TextEditorProvider::TextEditorProvider(IThemeService *theme, psfiles::IFileService *fileService)
-    : m_theme(theme), m_fileService(fileService)
+TextEditorProvider::TextEditorProvider(IThemeService *theme, psfiles::IFileService *fileService,
+                                       std::function<void(const QPoint &)> contextMenuHandler)
+    : m_theme(theme), m_fileService(fileService), m_contextMenuHandler(std::move(contextMenuHandler))
 {
     m_syncTimer.setSingleShot(true);
     m_syncTimer.setInterval(150);
@@ -304,6 +305,7 @@ QWidget *TextEditorProvider::createView(const std::shared_ptr<nextpilot::plotsco
         return nullptr;
 
     auto *editor = new TextFileEditor(ref, parent, m_theme);
+    editor->setContextMenuHandler(m_contextMenuHandler);
     if (input->isAvailable())
         editor->applyModelText(input->text());
     else

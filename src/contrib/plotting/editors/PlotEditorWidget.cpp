@@ -30,8 +30,6 @@
 #include <QEvent>
 #include <QFile>
 #include <QFocusEvent>
-#include <QMenu>
-#include <QAction>
 #include <QCursor>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -635,32 +633,36 @@ bool PlotEditorWidget::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
-// 右键上下文菜单：对位老架构 AxesView 的右键操作，全部调本 widget 的命令方法，
-// 不经过 Intent/门面；菜单项是视图内部行为，与 Ribbon 命令共享同一套底层能力。
+// 右键上下文菜单（全 UI 统一机制）：菜单项是视图内部行为（对位老架构 AxesView），
+// 组装成 base::IAction[] 交给组合根注入的 handler，经 IContextMenuService 弹
+// ContextView widget + ActionBar（基准 getActions() 自定义 delegate 形态），不再各自 QMenu::exec。
 void PlotEditorWidget::contextMenuEvent(QContextMenuEvent *event)
 {
     if (m_rebuilding)
         return;
-    QMenu menu(this);
-    auto add = [&menu](const QString &label, auto slot) {
-        QAction *a = menu.addAction(label);
-        QObject::connect(a, &QAction::triggered, slot);
+    if (!m_contextMenuHandler)
+        return; // 未注入 handler 时不弹菜单（由组合根统一装配）
+
+    std::vector<base::IAction> actions;
+    auto add = [&actions](const QString &label, std::function<void()> slot, const QString &id) {
+        base::IAction a;
+        a.id = id;
+        a.text = label;
+        a.trigger = std::move(slot);
+        actions.push_back(std::move(a));
     };
-    add(QStringLiteral("A/B 测量"), [this] { toggleAB(); });
-    add(QStringLiteral("时间书签"), [this] { addBookmark(); });
-    menu.addSeparator();
-    add(QStringLiteral("放大"), [this] { zoomIn(); });
-    add(QStringLiteral("缩小"), [this] { zoomOut(); });
-    add(QStringLiteral("自适应"), [this] { autoScale(); });
-    add(QStringLiteral("撤销视图"), [this] { undoViewState(); });
-    menu.addSeparator();
-    add(QStringLiteral("网格布局…"), [this] { pickGridLayout(); });
-    add(QStringLiteral("左右拆分"), [this] { splitHorizontal(); });
-    add(QStringLiteral("上下拆分"), [this] { splitVertical(); });
-    menu.addSeparator();
-    add(QStringLiteral("新建页"), [this] { newPage(); });
-    add(QStringLiteral("删除页"), [this] { closeCurrentPage(); });
-    menu.exec(event->globalPos());
+    add(QStringLiteral("A/B 测量"), [this] { toggleAB(); }, QStringLiteral("plot.toggleAB"));
+    add(QStringLiteral("时间书签"), [this] { addBookmark(); }, QStringLiteral("plot.addBookmark"));
+    add(QStringLiteral("放大"), [this] { zoomIn(); }, QStringLiteral("plot.zoomIn"));
+    add(QStringLiteral("缩小"), [this] { zoomOut(); }, QStringLiteral("plot.zoomOut"));
+    add(QStringLiteral("自适应"), [this] { autoScale(); }, QStringLiteral("plot.autoScale"));
+    add(QStringLiteral("撤销视图"), [this] { undoViewState(); }, QStringLiteral("plot.undoViewState"));
+    add(QStringLiteral("网格布局…"), [this] { pickGridLayout(); }, QStringLiteral("plot.pickGridLayout"));
+    add(QStringLiteral("左右拆分"), [this] { splitHorizontal(); }, QStringLiteral("plot.splitHorizontal"));
+    add(QStringLiteral("上下拆分"), [this] { splitVertical(); }, QStringLiteral("plot.splitVertical"));
+    add(QStringLiteral("新建页"), [this] { newPage(); }, QStringLiteral("plot.newPage"));
+    add(QStringLiteral("删除页"), [this] { closeCurrentPage(); }, QStringLiteral("plot.closeCurrentPage"));
+    m_contextMenuHandler(event->globalPos(), std::move(actions));
 }
 
 void PlotEditorWidget::refreshReadout(fastplot::Axes *axes, double x)

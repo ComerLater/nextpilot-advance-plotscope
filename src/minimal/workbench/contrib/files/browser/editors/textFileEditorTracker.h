@@ -3,6 +3,7 @@
 #include "workbench/common/editor/editorInput.h"
 
 #include <QHash>
+#include <QPoint>
 #include <QTimer>
 #include <QList>
 #include <QPointer>
@@ -28,7 +29,8 @@ class TextEditorProvider final : public nextpilot::plotscope::workbench::CustomT
 {
 public:
     explicit TextEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme = nullptr,
-                                nextpilot::plotscope::files::IFileService *fileService = nullptr);
+                                nextpilot::plotscope::files::IFileService *fileService = nullptr,
+                                std::function<void(const QPoint &screenPos)> contextMenuHandler = {});
     ~TextEditorProvider() override;
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
@@ -62,6 +64,8 @@ private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     // platform IFileService：文本读盘经它（对位 VSCode TextFileWorkingCopy）；空时回退本地 QFile。
     nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
+    // 编辑区右键落点（组合根注入，经 IContextMenuService 按 EditorContext 弹菜单）。
+    std::function<void(const QPoint &screenPos)> m_contextMenuHandler;
     // 资源键（uri + mime）→ 共享模型；不支持共享的 provider 不产生输入。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     // 资源键 → 该资源的全部视图；同一资源可能在多个组各一份。

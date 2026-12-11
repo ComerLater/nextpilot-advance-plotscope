@@ -18,6 +18,7 @@
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h" // WorkbenchPhase
 #include "workbench/services/editor/common/editorService.h"
+#include "workbench/browser/parts/editor/textEditor.h" // 编辑区右键 handler 取聚焦编辑器
 
 #include <QApplication>
 #include <QClipboard>
@@ -51,8 +52,20 @@ const QString kSelectForCompare = QStringLiteral("selectForCompare"); // fileCon
 const QString kCompareSelected = QStringLiteral("compareSelected");   // fileConstants.ts:15
 const QString kCompareFiles = QStringLiteral("compareFiles");         // fileConstants.ts:16
 
+// 编辑区右键命令 id（对位基准 editor contrib，逐字照抄）：
+const QString kEditorCut = QStringLiteral("editor.action.clipboardCutAction");     // clipboard.ts:42
+const QString kEditorCopy = QStringLiteral("editor.action.clipboardCopyAction");   // clipboard.ts:79
+const QString kEditorPaste = QStringLiteral("editor.action.clipboardPasteAction"); // clipboard.ts:119
+const QString kEditorSelectAll = QStringLiteral("editor.action.selectAll");        // editorExtensions.ts:703
+const QString kEditorUndo = QStringLiteral("undo");                                // EditorAction 默认组
+const QString kEditorRedo = QStringLiteral("redo");
+
 const QString kCopySourceKey =
     QStringLiteral("explorerResourceCopied"); // 本仓剪贴板源（无 VSCode 对位：进程内路径暂存）
+
+// 取当前聚焦文本编辑器（EditorContext 菜单项作用对象）。
+// 对位基准 ICodeEditorService.getFocusedCodeEditor。
+QPlainTextEdit *focusedTextEdit() { return qobject_cast<QPlainTextEdit *>(QApplication::focusWidget()); }
 
 QString focusedPath(ci::ContextKeyService *ctx)
 {
@@ -226,6 +239,46 @@ void FileActionsContribution::registerCommands()
         openFocused();
         return QVariant();
     }));
+
+    registerEditorCommands();
+}
+
+// ---- EditorContext 编辑区命令（对位 clipboard.ts:42/79/119、editorExtensions.ts:703）----
+
+void FileActionsContribution::registerEditorCommands()
+{
+    // 作用对象：当前聚焦文本编辑器（QPlainTextEdit），对位基准 focused code editor。
+    // 每项 handler 直接调 Qt 编辑动作，保证右键项真实可用（非空壳）。
+    reg(m_commands->registerCommand(kEditorCut, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->cut();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kEditorCopy, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->copy();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kEditorPaste, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->paste();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kEditorSelectAll, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->selectAll();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kEditorUndo, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->undo();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kEditorRedo, [](const QVariantMap &) {
+        if (auto *e = focusedTextEdit())
+            e->redo();
+        return QVariant();
+    }));
 }
 
 // ---- 菜单项注册（对位 fileActions.contribution.ts:498-690）----
@@ -289,6 +342,34 @@ void FileActionsContribution::registerMenus()
               QString());
     addEditor(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为..."),
               QStringLiteral("1_close_save"), 20, QString());
+
+    registerEditorContextMenus();
+}
+
+// ---- EditorContext 编辑区菜单项（对位 clipboard.ts 的 MenuId.EditorContext menuOpts）----
+
+void FileActionsContribution::registerEditorContextMenus()
+{
+    const QString mid = MenuId::editorContext();
+    auto add = [this, mid](const QString &command, const QString &title, const QString &group, int order,
+                           const QString &when) {
+        RibbonMenuItem item(command, group, when, QVariant(), order, QStringLiteral("core.workbench.files"));
+        item.label = title;
+        reg(m_menus->appendMenuItem(mid, item));
+    };
+
+    // 撤销/重做（EditorAction 默认 EditorContext 组，对位 editorExtensions.ts:360-380 的默认 menuId）。
+    add(kEditorUndo, QStringLiteral("撤销"), QStringLiteral("1_undo"), 1, QString());
+    add(kEditorRedo, QStringLiteral("重做"), QStringLiteral("1_undo"), 2, QString());
+    // 剪切/复制/粘贴：group '9_cutcopypaste'（clipboard.ts:27），order 1/2/4，
+    // Cut/Paste 带 writable 前置（clipboard.ts:63/135），本仓用 editorWritable 键承载。
+    add(kEditorCut, QStringLiteral("剪切"), QStringLiteral("9_cutcopypaste"), 1,
+        QStringLiteral("editorWritable == true"));
+    add(kEditorCopy, QStringLiteral("复制"), QStringLiteral("9_cutcopypaste"), 2, QString());
+    add(kEditorPaste, QStringLiteral("粘贴"), QStringLiteral("9_cutcopypaste"), 4,
+        QStringLiteral("editorWritable == true"));
+    // 全选（editorExtensions.ts:703，group '9_select'）。
+    add(kEditorSelectAll, QStringLiteral("全选"), QStringLiteral("9_select"), 1, QString());
 }
 
 // ---- 辅助 ----

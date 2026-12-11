@@ -9,6 +9,7 @@
 #include "platform/theme/common/themeService.h"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QFontDatabase>
 #include <QKeyEvent>
 #include <QPaintEvent>
@@ -228,6 +229,19 @@ void AbstractTextEditor::paintLineNumbers(QPaintEvent *event)
         bottom = top + qRound(blockBoundingRect(block).height());
         ++blockNumber;
     }
+}
+
+void AbstractTextEditor::contextMenuEvent(QContextMenuEvent *event)
+{
+    // 编辑区右键（W50 全 UI）：对位基准 EditorContext 菜单入口。
+    // 有注入 handler 就交给它经 IContextMenuService 弹菜单；否则退回 Qt 原生右键（兜底）。
+    if (m_contextMenuHandler)
+    {
+        setFocus(); // 让 focusedTextEdit() 命中本编辑器，EditorContext 命令作用于它
+        m_contextMenuHandler(event->globalPos());
+        return;
+    }
+    QPlainTextEdit::contextMenuEvent(event);
 }
 
 void AbstractTextEditor::resizeEvent(QResizeEvent *event)

@@ -187,6 +187,7 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
                                           QWidget *parent)
 {
     auto *editor = new PlotEditorWidget(m_theme, ref, parent);
+    editor->setContextMenuHandler(m_contextMenuHandler);
     editor->setDirtyCallback([this](bool dirty) {
         if (m_dirtyCallback)
             m_dirtyCallback(dirty);

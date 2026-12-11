@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workbench/common/editor/editorInput.h"
+#include "base/common/actions.h" // base::IAction（右键菜单项，对位基准 IAction[]）
 #include "fastplot/PlotData.h"
 
 #include <QByteArray>
@@ -13,8 +14,10 @@
 
 #include <deque>
 #include <functional>
+#include <vector>
 
 class QEvent;
+class QPoint;
 class QFocusEvent;
 class QContextMenuEvent;
 class QLabel;
@@ -69,6 +72,12 @@ public:
     void setFocusCallback(std::function<void(PlotEditorWidget *)> callback) { m_focusCallback = std::move(callback); }
     // 游标时间回调：悬停读数变化时上报当前 t（供状态栏 plot.axes.cursor 项显示）。
     void setCursorTimeCallback(std::function<void(double)> callback) { m_cursorTimeCallback = std::move(callback); }
+    // 右键菜单（全 UI 统一机制）：注入 handler，经 IContextMenuService 弹菜单。
+    // 传入菜单项（IAction[]），由 handler 构造 IContextMenuDelegate（基准 showContextMenu 的自定义 delegate 形态）。
+    void setContextMenuHandler(std::function<void(const QPoint &screenPos, std::vector<base::IAction> actions)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+    }
 
     // 数据注入点（VSCode 契约内）：宿主按 datasetOrigin + table.column 提供通道数据。
     // 这是非拥有视图——返回的数组必须活得比本次渲染久（由调用方持有）；
@@ -281,6 +290,7 @@ private:
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(PlotEditorWidget *)> m_focusCallback;
     std::function<void(double)> m_cursorTimeCallback;
+    std::function<void(const QPoint &, std::vector<base::IAction>)> m_contextMenuHandler;
 };
 
 } // namespace nextpilot::plotscope::plot

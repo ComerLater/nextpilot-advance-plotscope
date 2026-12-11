@@ -5,6 +5,7 @@
 #include "commands/PlotCommands.h"
 
 #include "platform/actions/common/actions.h"
+#include "platform/contextview/common/contextView.h" // IContextMenuDelegate / Extensions::ContextMenuService
 #include "platform/commands/common/commands.h"
 #include "platform/theme/common/colorUtils.h"
 #include "platform/theme/common/themeService.h"
@@ -41,6 +42,24 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     editor.priority = workbench::EditorPriority::Default;
 
     m_provider = std::make_unique<PlotEditorProvider>(theme);
+    // 右键菜单（全 UI 统一机制）：经 DI 取 IContextMenuService，业务菜单项以
+    // IContextMenuDelegate.getActions() 形态交给它弹 ContextView widget + ActionBar
+    // （对位基准 showContextMenu 的自定义 delegate 分支；业务项是本仓专属、基准无对位）。
+    auto *ctxMenuSvc = accessor.get(workbench::Extensions::ContextMenuService);
+    m_provider->setContextMenuHandler([ctxMenuSvc](const QPoint &screenPos, std::vector<base::IAction> actions) {
+        if (!ctxMenuSvc || actions.empty())
+            return;
+        struct PlotDelegate final : workbench::IContextMenuDelegate
+        {
+            QPoint screenPos;
+            std::vector<base::IAction> actions;
+            QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
+            std::vector<base::IAction> getActions() const override { return actions; }
+        } delegate;
+        delegate.screenPos = screenPos;
+        delegate.actions = std::move(actions);
+        ctxMenuSvc->showContextMenu(static_cast<const workbench::IContextMenuDelegate &>(delegate));
+    });
     // ITextModelService 由 dataset 侧按 VSCode registerSingleton 注入；绘图只经 L3 契约取用。
     m_provider->setTextModelService(accessor.get(editor::kTextModelService));
     m_registration = m_registry->registerEditor(editor, m_provider.get());

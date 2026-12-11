@@ -5,11 +5,11 @@
 #include "Dataset.h"
 #include "DatasetTable.h"
 #include "platform/commands/common/commands.h"
+#include "platform/contextview/common/contextView.h" // IContextMenuDelegate / Extensions::ContextMenuService
+#include "base/common/actions.h"                     // base::IAction
 
-#include <QAction>
 #include <QHeaderView>
 #include <QLabel>
-#include <QMenu>
 #include <QResizeEvent>
 #include <QTableView>
 #include <QUrl>
@@ -104,53 +104,74 @@ QWidget *DataTableEditorProvider::createEditor(const nextpilot::plotscope::workb
     view->verticalHeader()->hide();
 
     // 右键列头/单元格：列统计 + 添加为曲线（老 DataTablePanel 1:1 语义）。
+    // 全 UI 统一机制：业务菜单项组装为 base::IAction[]，经 DI 取 IContextMenuService
+    // 弹 ContextView widget + ActionBar（基准 showContextMenu 的自定义 delegate 分支），
+    // 不再各自 QMenu::exec。
     view->setContextMenuPolicy(Qt::CustomContextMenu);
-    QObject::connect(view, &QTableView::customContextMenuRequested, view, [view, ds, id, table](const QPoint &pos) {
-        const QModelIndex idx = view->indexAt(pos);
-        if (!idx.isValid() || !ds)
-            return;
-        const dataset::Table *tbl = ds->table(table);
-        const int schemaCol = idx.column() - 1; // 第 0 列是 time
-        if (!tbl || schemaCol < 0 || schemaCol >= tbl->columns.size())
-            return;
-        const QString colName = tbl->columns.at(schemaCol).name;
-        QMenu menu;
-        QAction *stats = menu.addAction(QStringLiteral("列统计"));
-        QAction *curve = menu.addAction(QStringLiteral("添加为曲线"));
-        QAction *chosen = menu.exec(view->viewport()->mapToGlobal(pos));
-        if (chosen == stats)
-        {
-            QVector<double> values;
-            if (ds->readColumnRows(table, colName, 0, tbl->rows, values) < 0)
-            {
-                view->setStatsText(QStringLiteral("✘ 无法读取列: %1").arg(colName));
-                return;
-            }
-            const auto result = ds->stats(values, false);
-            if (!result)
-            {
-                view->setStatsText(QStringLiteral("✘ 统计失败: %1").arg(colName));
-                return;
-            }
-            view->setStatsText(QStringLiteral("%1: N=%2  min=%3  max=%4  均值=%5  σ=%6")
-                                   .arg(colName)
-                                   .arg(result->count)
-                                   .arg(result->min, 0, 'g', 10)
-                                   .arg(result->max, 0, 'g', 10)
-                                   .arg(result->mean, 0, 'g', 10)
-                                   .arg(result->stdDev, 0, 'g', 10));
-        }
-        else if (chosen == curve)
-        {
-            // 与数据树「画到当前画布」同一命令面。
-            QVariantMap args;
-            args.insert(QStringLiteral("dataset"), id);
-            args.insert(QStringLiteral("table"), table);
-            args.insert(QStringLiteral("column"), colName);
-            // executeById 内部构造 ServicesAccessor 并调 handler，签名正确。
-            commands::commandsRegistry().executeById(QStringLiteral("data.channel.activate"), args);
-        }
-    });
+    QObject::connect(view, &QTableView::customContextMenuRequested, view,
+                     [this, view, ds, id, table](const QPoint &pos) {
+                         const QModelIndex idx = view->indexAt(pos);
+                         if (!idx.isValid() || !ds)
+                             return;
+                         const dataset::Table *tbl = ds->table(table);
+                         const int schemaCol = idx.column() - 1; // 第 0 列是 time
+                         if (!tbl || schemaCol < 0 || schemaCol >= tbl->columns.size())
+                             return;
+                         const QString colName = tbl->columns.at(schemaCol).name;
+
+                         std::vector<base::IAction> actions;
+                         base::IAction stats;
+                         stats.id = QStringLiteral("data.table.stats");
+                         stats.text = QStringLiteral("列统计");
+                         stats.trigger = [view, ds, table, colName, tbl]() {
+                             QVector<double> values;
+                             if (ds->readColumnRows(table, colName, 0, tbl->rows, values) < 0)
+                             {
+                                 view->setStatsText(QStringLiteral("✘ 无法读取列: %1").arg(colName));
+                                 return;
+                             }
+                             const auto result = ds->stats(values, false);
+                             if (!result)
+                             {
+                                 view->setStatsText(QStringLiteral("✘ 统计失败: %1").arg(colName));
+                                 return;
+                             }
+                             view->setStatsText(QStringLiteral("%1: N=%2  min=%3  max=%4  均值=%5  σ=%6")
+                                                    .arg(colName)
+                                                    .arg(result->count)
+                                                    .arg(result->min, 0, 'g', 10)
+                                                    .arg(result->max, 0, 'g', 10)
+                                                    .arg(result->mean, 0, 'g', 10)
+                                                    .arg(result->stdDev, 0, 'g', 10));
+                         };
+                         actions.push_back(std::move(stats));
+                         base::IAction curve;
+                         curve.id = QStringLiteral("data.table.addCurve");
+                         curve.text = QStringLiteral("添加为曲线");
+                         curve.trigger = [id, table, colName]() {
+                             // 与数据树「画到当前画布」同一命令面。
+                             QVariantMap args;
+                             args.insert(QStringLiteral("dataset"), id);
+                             args.insert(QStringLiteral("table"), table);
+                             args.insert(QStringLiteral("column"), colName);
+                             commands::commandsRegistry().executeById(QStringLiteral("data.channel.activate"), args);
+                         };
+                         actions.push_back(std::move(curve));
+
+                         auto *ctxMenuSvc = m_accessor.get(workbench::Extensions::ContextMenuService);
+                         if (!ctxMenuSvc)
+                             return;
+                         struct TableDelegate final : workbench::IContextMenuDelegate
+                         {
+                             QPoint screenPos;
+                             std::vector<base::IAction> actions;
+                             QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
+                             std::vector<base::IAction> getActions() const override { return actions; }
+                         } delegate;
+                         delegate.screenPos = view->viewport()->mapToGlobal(pos);
+                         delegate.actions = std::move(actions);
+                         ctxMenuSvc->showContextMenu(static_cast<const workbench::IContextMenuDelegate &>(delegate));
+                     });
 
     // 悬垂指针防护：model 只持有 registry 里 Dataset 的裸指针（只读快照）。
     // registry 移除/清空该数据集时先解绑 model，避免 table 指针悬垂导致 UAF。

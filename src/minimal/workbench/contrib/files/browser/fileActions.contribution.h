@@ -40,6 +40,8 @@ public:
 private:
     void registerCommands();
     void registerMenus();
+    void registerEditorCommands();     // EditorContext 编辑区命令（clipboard.ts / editorExtensions.ts）
+    void registerEditorContextMenus(); // EditorContext 菜单项
     void reg(std::unique_ptr<base::IDisposable> d);
     QString currentParent() const;
     void openFocused() const;
