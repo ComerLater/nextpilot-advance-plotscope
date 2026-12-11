@@ -274,6 +274,21 @@ void FileActionsContribution::registerMenus()
         QStringLiteral("!explorerResourceIsRoot && explorerResourceMoveableToTrash == true"));
     add(kDelete, QStringLiteral("永久删除"), QStringLiteral("7_modification"), 20,
         QStringLiteral("!explorerResourceIsRoot && explorerResourceMoveableToTrash == false"));
+
+    // editor/title/context（对位 fileActions.contribution.ts:182-185 appendEditorTitleContextMenuItem）：
+    // Save / Save As / Copy Path / Copy Relative Path。命令已由 workbench.contribution 与本文件注册，
+    // 这里只补菜单项；editor 页签右键通道已在 workbench.cpp 接好（menuId=EditorTitleContext）。
+    const QString emid = MenuId::editorTitleContext();
+    auto addEditor = [this, emid](const QString &command, const QString &title, const QString &group, int order,
+                                  const QString &when) {
+        RibbonMenuItem item(command, group, when, QVariant(), order, QStringLiteral("core.workbench.files"));
+        item.label = title;
+        reg(m_menus->appendMenuItem(emid, item));
+    };
+    addEditor(QStringLiteral("workbench.action.files.save"), QStringLiteral("保存"), QStringLiteral("1_close_save"), 10,
+              QString());
+    addEditor(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为..."),
+              QStringLiteral("1_close_save"), 20, QString());
 }
 
 // ---- 辅助 ----

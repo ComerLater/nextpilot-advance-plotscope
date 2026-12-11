@@ -198,4 +198,10 @@ TEST_CASE("contextMenu.explorerFullMenu: explorer/context 完整菜单项（对�
 
     // navigation 组（openToSide/openWith）按基准排在最前。
     CHECK(items.first().group == QStringLiteral("navigation"));
+
+    // editor/title/context：Save / Save As 基准项可见（对位 fileActions.contribution.ts:182-183）。
+    ci::ContextKeyService editorCtx;
+    const auto editorItems = svc.getMenuActions(MenuId::editorTitleContext(), &editorCtx);
+    REQUIRE(editorItems.size() >= 2);
+    CHECK(editorItems.first().command == QStringLiteral("workbench.action.files.save"));
 }
