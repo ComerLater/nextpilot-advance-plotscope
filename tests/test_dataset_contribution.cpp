@@ -8,6 +8,7 @@
 
 #include "DataWorkbenchContribution.h"
 #include "DataExplorerContribution.h"
+#include "commands/DataImportContribution.h"
 #include "DatasetService.h"
 #include "IDatasetService.h"
 #include "DataTableEditorProvider.h"
@@ -1574,4 +1575,39 @@ TEST_CASE("dataset: serviceFrom 纯契约取数（无全局回退）")
     // 无服务的空 accessor：纯契约返回 nullptr，不再回退全局寄存器。
     const instantiation::ServicesAccessor empty;
     CHECK(data::serviceFrom(empty) == nullptr);
+}
+
+TEST_CASE("dataset: data.load.pick 贡献到命令面板（GUI 导入入口可达 IL22UZ/H1）")
+{
+    using namespace nextpilot::plotscope;
+
+    FakeCommandService fake;
+    StubEditorService editors;
+    auto collection = std::make_shared<ServiceCollection>();
+    collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
+    collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    InstantiationService services(collection);
+    const auto accessor = services.accessor();
+    fake.services = accessor;
+
+    const QString pick = QStringLiteral("data.load.pick");
+    auto hasPickInPalette = [&]() {
+        for (const auto &item : workbench::menuRegistry().getMenuItems(workbench::MenuId::commandPalette()))
+            if (item.command == pick)
+                return true;
+        return false;
+    };
+    CHECK_FALSE(hasPickInPalette()); // 构造前不在
+
+    {
+        contrib::data::DataImportContribution contribution(accessor);
+        CHECK(commands::commandsRegistry().hasHandler(pick));
+        const auto *meta = commands::commandsRegistry().getCommandPresentation(pick);
+        REQUIRE(meta != nullptr);
+        CHECK(meta->title == QStringLiteral("打开数据文件…"));
+        // 核心断言：命令面板贡献点能搜到导入入口，对位 registerAction2 f1=true。
+        CHECK(hasPickInPalette());
+    }
+
+    CHECK_FALSE(hasPickInPalette()); // dispose 后撤销
 }
