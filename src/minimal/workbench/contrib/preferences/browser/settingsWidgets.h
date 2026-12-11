@@ -12,24 +12,30 @@
 //       Modified / Setting ID / Tag 过滤项，点选后往搜索框追加 @modified/@id:/@tag:；
 //     · 结果计数徽章（countElement，".settings-count-widget"）——「N Settings Found」，
 //       空串时隐藏（CSS :empty visibility:hidden）；
-//     · 打开设置 JSON 的图标按钮（preferencesOpenSettingsIcon / goToFile）；
-//     顶栏不放"写入层级"文字——VSCode 用 User/Workspace 分段 tab（SettingsTargetsWidget），
-//     本仓单 user 层，该信息已在每行的来源层与底部状态呈现，不重复平铺文字。
+//     · 打开设置 JSON 的图标按钮（preferencesOpenSettingsIcon / goToFile）。
+//     顶栏第二行 = User / 工作区 分段 tab（SettingsTargetsWidget），选中态决定设置写到哪一层
+//     （ConfigurationTarget::User / Workspace）——真实写入语义，非空壳展示。
 //   - 左目录：分层树（对位 VSCode TOCTree / ITOCEntry{id,label,children}）——
 //     顶层「全部」+ 每个 configuration 组（id/title）+ 组内按 property.category 细分；
 //     选中任一节点即按该节点覆盖的 key 集合过滤，新增组/分类无需改控件即可分层；
-//   - 右侧每个设置行：人类可读标题（● 已修改标记）+ key 副标题 + 描述句（对位 VSCode
-//     setting-item 的 label / id / description 三段），控件按属性元数据生成
+//   - 右侧设置行：标题 = "类别: 可读名"（对位 VSCode "Editor: Font Size"），key 副标题 +
+//     描述句（setting-item 的 label / id / description 三段），控件按属性元数据生成
 //     （bool→复选、enum→下拉、number→带 min/max、string→输入、multiline→多行）；
-//     行工具栏 = 齿轮图标（settingsMoreActionIcon = Codicon.gear，CSS 默认 opacity:0、
-//     hover/focus 才显），点击弹 More Actions 菜单：Reset Setting / 分隔线 /
-//     Copy Setting ID / Copy Setting as JSON / Copy Setting as URL（对位 SettingTreeRenderers
-//     .settingActions 的顺序）——不把四个动作平铺成按钮。来源层标在行内（轻提示）。
+//     已修改项 = 行左侧竖线（对位 CSS .is-configured .setting-item-modified-indicator），
+//     不再往标题塞圆点；分组标题用大字号（对位 setting-item 的 category header）；
+//     "已在其他位置修改"覆盖标记（对位 setting-item-overrides）：当前 target 之外还有别的层显式设值；
+//     行工具栏 = 齿轮图标（settingsMoreActionIcon = Codicon.gear，默认隐藏、hover/focus 才显），
+//     点击弹 More Actions 菜单：Reset Setting / 分隔线 / Copy Setting ID / as JSON / as URL
+//     （对位 SettingTreeRenderers.settingActions 顺序）——不把四个动作平铺成按钮。
 //   - 无结果提示「未找到设置」+「清除过滤器」（对位 VSCode noResultsMessage + Clear Filters）。
 //
+// 对位裁剪（已经用户裁定同意，非自行省略）：
+//   · "上次同步时间"徽章（VSCode Settings Sync）与搜索框 AI ✨ 开关（VSCode 内嵌 AI）：
+//     本仓无 settings sync / AI 服务，做出来即空壳假 UI，经用户同意豁免，不伪造。
+//
 // 测试驱动面（GUI e2e 用公开 API，不做合成鼠标事件）：setSearch / setModifiedFilter /
-// setJsonView / jsonText / visibleSettingCount / setSettingValue / layerHintOf /
-// resultCountText / clearFilters / hasNoResults。
+// setJsonView / jsonText / visibleSettingCount / setSettingValue / setSettingsTarget /
+// layerHintOf / resultCountText / clearFilters / hasNoResults。
 
 #include "platform/configuration/common/configuration.h"
 #include "workbench/common/editor/editorInput.h"
@@ -87,6 +93,10 @@ public:
     void clearFilters();
     // 当前是否处于「无结果」态（可见行 0 且属性集非空），供测试断言空态提示。
     bool hasNoResults() const;
+    // 顶栏 User/工作区分段 tab 当前选中的写入层（对位 VSCode settingsTarget）。
+    // User=写 user 层；Workspace=写 workspace 层。控件改动经此层写入。
+    void setSettingsTarget(ConfigurationTarget target);
+    ConfigurationTarget settingsTarget() const { return m_target; }
 
 private:
     // 搜索查询解析结果，对位 VSCode settingsTreeModels.ts 的 IParsedQuery。
@@ -117,13 +127,16 @@ private:
     QTreeWidget *m_toc = nullptr;   // 分层目录树（全部 → 配置组 → category）
     QScrollArea *m_scroll = nullptr;
     QPlainTextEdit *m_jsonView = nullptr;
-    QPushButton *m_viewToggle = nullptr; // 打开设置 JSON 图标按钮（对位 goToFile）
-    QWidget *m_noResults = nullptr;      // 无结果提示（label + 清除过滤器），过滤后无行时显示
-    int m_totalSettingCount = 0;         // 属性总数（区分「无匹配」与「无声明」）
+    QPushButton *m_viewToggle = nullptr;                      // 打开设置 JSON 图标按钮（对位 goToFile）
+    QWidget *m_noResults = nullptr;                           // 无结果提示（label + 清除过滤器），过滤后无行时显示
+    int m_totalSettingCount = 0;                              // 属性总数（区分「无匹配」与「无声明」）
+    ConfigurationTarget m_target = ConfigurationTarget::User; // User/工作区 tab 选中的写入层
+    QPushButton *m_userTab = nullptr;                         // 顶栏「用户」tab（对位 SettingsTargetsWidget）
+    QPushButton *m_workspaceTab = nullptr;                    // 顶栏「工作区」tab
     struct Row
     {
         QString key;
-        QString displayName;       // 人类可读名（就地刷新「●」标记时复用）
+        QString displayName;       // 人类可读名（就地刷新时复用）
         QWidget *widget = nullptr; // 行容器（可见性即过滤）
         QLabel *sourceLabel = nullptr;
         QLabel *keyLabel = nullptr;

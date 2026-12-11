@@ -12,6 +12,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -37,14 +38,57 @@ namespace {
 using nextpilot::plotscope::workbench::IConfigurationPropertySchema;
 namespace wb = nextpilot::plotscope::workbench;
 
-// 人类可读名：对位 VSCode displayLabel——优先 description（人写的可读标题），
-// 缺省退回 key。key 本身另起一行作副标题（对位 VSCode setting id 的次要展示）。
+// 人类可读名：对位 VSCode setting-item label 的 "组: 可读名" 格式（如 "Editor: Font Size"）。
+// 组名取 category（本仓"外观"/"启动与恢复"，对位 VSCode 的 Editor/Files），
+// 可读名取 description；无 category 时退回 description，无 description 退回 key。
 QString displayNameOf(const IConfigurationPropertySchema &prop)
 {
-    return prop.description.isEmpty() ? prop.key : prop.description;
+    const QString name = prop.description.isEmpty() ? prop.key : prop.description;
+    return prop.category.isEmpty() ? name : prop.category + QStringLiteral(": ") + name;
 }
-// 行标题：● 标记（已修改）+ 人类可读名。
-QString rowTitle(const QString &name, bool modified) { return modified ? QStringLiteral("● %1").arg(name) : name; }
+// 行标题：VSCode 的已修改标记是标题左侧竖线（CSS .is-configured .setting-item-modified-indicator），
+// 由行容器的样式承载，不再往标题文字里塞 "●"。
+QString rowTitle(const QString &name, bool) { return name; }
+// 已修改行的左侧竖线（对位 VSCode .setting-item-contents.is-configured 的左边框）。
+void applyRowModifiedStyle(QWidget *row, bool modified)
+{
+    row->setObjectName(QStringLiteral("psSettingRow")); // 必须在 stylesheet 之前
+    row->setStyleSheet(modified ? QStringLiteral("QWidget#psSettingRow{border-left:2px solid palette(highlight);"
+                                                 "padding-left:6px;}")
+                                : QString());
+}
+// VSCode 行工具栏 CSS：.setting-toolbar-container .codicon{opacity:0}，hover/focus 行才 opacity:1。
+// Qt stylesheet 无 opacity 动画，用事件过滤器在 Enter/Leave 时显隐齿轮按钮等价实现。
+class RowHoverFilter : public QObject
+{
+public:
+    explicit RowHoverFilter(QToolButton *gear, QObject *parent = nullptr) : QObject(parent), m_gear(gear) {}
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Enter)
+            m_gear->setVisible(true);
+        else if (event->type() == QEvent::Leave)
+            m_gear->setVisible(false);
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QToolButton *m_gear = nullptr;
+};
+
+// VSCode setting-item-overrides「已在其他位置修改」：当前作用域之外还有别的层显式设过值。
+// 只统计 user/workspace/document 三层里 set 的个数 > 1。
+bool hasOverrideElsewhere(IConfigurationService *svc, const QString &key, ConfigurationTarget current)
+{
+    if (!svc)
+        return false;
+    const auto ins = svc->inspect(key);
+    const int layers = (ins.user.set ? 1 : 0) + (ins.workspace.set ? 1 : 0) + (ins.document.set ? 1 : 0);
+    if (layers <= 1)
+        return false;
+    const bool currentSet = current == ConfigurationTarget::Workspace ? ins.workspace.set : ins.user.set;
+    return !currentSet || layers > 1;
+}
 } // namespace
 
 // ================= SettingsEditorWidget =================
@@ -129,7 +173,8 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
 
     m_viewToggle = new QPushButton(this);
     m_viewToggle->setObjectName(QStringLiteral("settings.openJsonButton"));
-    m_viewToggle->setIcon(QIcon(QStringLiteral(":/icons/settings.svg"))); // goToFile 缺席时的齿轮图标
+    // 对位 VSCode preferencesOpenSettingsIcon = Codicon.goToFile（文件 + 箭头形态）。
+    m_viewToggle->setIcon(QIcon(QStringLiteral(":/icons/open.svg")));
     m_viewToggle->setToolTip(QStringLiteral("打开设置 JSON（Open Settings (JSON)）"));
     m_viewToggle->setCheckable(true);
     top->addWidget(m_viewToggle);
@@ -138,6 +183,33 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     m_countLabel->setObjectName(QStringLiteral("settings.countBadge"));
     top->addWidget(m_countLabel);
     root->addLayout(top);
+
+    // 顶栏第二行：User / 工作区 分段 tab（对位 VSCode SettingsTargetsWidget）。
+    // VSCode 用 ActionBar 渲染两个 .settings-tab action，选中态由 checked 承载。
+    // 选中的是"改动写到哪一层"——与 VSCode 一致的真实语义，非空壳按钮。
+    auto *targetBar = new QHBoxLayout;
+    targetBar->setContentsMargins(0, 0, 0, 0);
+    targetBar->setSpacing(0);
+    m_userTab = new QPushButton(QStringLiteral("用户"), this);
+    m_workspaceTab = new QPushButton(QStringLiteral("工作区"), this);
+    m_userTab->setObjectName(QStringLiteral("settings.targetUser"));
+    m_workspaceTab->setObjectName(QStringLiteral("settings.targetWorkspace"));
+    for (QPushButton *tab : {m_userTab, m_workspaceTab})
+    {
+        tab->setCheckable(true);
+        tab->setFlat(true);
+        tab->setStyleSheet(QStringLiteral(
+            "QPushButton{border:0;border-bottom:2px solid transparent;padding:4px 10px;color:palette(mid);}"
+            "QPushButton:checked{border-bottom:2px solid palette(highlight);color:palette(windowText);}"));
+    }
+    m_userTab->setChecked(true); // VSCode 默认 ConfigurationTarget.USER_LOCAL
+    connect(m_userTab, &QPushButton::clicked, this, [this]() { setSettingsTarget(wb::ConfigurationTarget::User); });
+    connect(m_workspaceTab, &QPushButton::clicked, this,
+            [this]() { setSettingsTarget(wb::ConfigurationTarget::Workspace); });
+    targetBar->addWidget(m_userTab);
+    targetBar->addWidget(m_workspaceTab);
+    targetBar->addStretch(1);
+    root->addLayout(targetBar);
 
     // ---- 中部：左分层目录 + 右内容（属性表 / JSON 视图）----
     // 对位 VSCode 的 TOCTree：全部 → 配置组 → category 子节点。每个节点在 UserRole
@@ -292,7 +364,8 @@ int SettingsEditorWidget::visibleSettingCount() const
 
 void SettingsEditorWidget::setSettingValue(const QString &key, const QJsonValue &value)
 {
-    m_svc->updateValue(key, value, wb::ConfigurationTarget::User);
+    // 写入当前选中的作用域（对位 VSCode SettingsTargetsWidget.settingsTarget）。
+    m_svc->updateValue(key, value, m_target);
     // 只就地刷新该行的标记与来源层：控件写回发生在自己的信号回调里，
     // 此时整表重建会 delete sender，Qt 明令禁止。行外的 refresh() 才走全量重建。
     for (Row &row : m_rows)
@@ -302,10 +375,25 @@ void SettingsEditorWidget::setSettingValue(const QString &key, const QJsonValue 
         row.modifiedMarked = isModified(key);
         row.keyLabel->setText(rowTitle(row.displayName, row.modifiedMarked));
         row.sourceLabel->setText(firstSetLayer(key));
+        applyRowModifiedStyle(row.widget, row.modifiedMarked);
         break;
     }
     if (m_jsonMode)
         rebuildJson();
+}
+
+void SettingsEditorWidget::setSettingsTarget(ConfigurationTarget target)
+{
+    // 对位 VSCode SettingsTargetsWidget：切换写入层后整表重建——
+    // 控件值取自 effective（合并后），来源层标记随 target 变化需重算。
+    if (target != ConfigurationTarget::User && target != ConfigurationTarget::Workspace)
+        return;
+    m_target = target;
+    if (m_userTab)
+        m_userTab->setChecked(target == ConfigurationTarget::User);
+    if (m_workspaceTab)
+        m_workspaceTab->setChecked(target == ConfigurationTarget::Workspace);
+    refresh();
 }
 
 QString SettingsEditorWidget::layerHintOf(const QString &key) const { return firstSetLayer(key); }
@@ -505,13 +593,15 @@ void SettingsEditorWidget::rebuild()
         {
             currentCategory = prop.category;
             currentHeader = new QLabel(prop.category, formHost);
-            currentHeader->setStyleSheet(QStringLiteral("font-weight: bold; color: palette(mid);"));
+            // VSCode 分组标题（.settings-group-title）：大字号加粗，作为该类的视觉锚点。
+            currentHeader->setStyleSheet(QStringLiteral("font-size: 18px; font-weight: 700; padding: 10px 0 6px 0;"));
             currentHeader->setHidden(true); // 等组内首个可见行点亮
             form->addRow(currentHeader);
         }
         {
             const bool visible = matchesFilter(prop, query);
             auto *row = new QWidget(formHost);
+            applyRowModifiedStyle(row, m_modifiedByKey.value(prop.key, false)); // VSCode 已修改左侧竖线
             auto *lay = new QHBoxLayout(row);
             lay->setContentsMargins(0, 0, 0, 0);
 
@@ -526,6 +616,14 @@ void SettingsEditorWidget::rebuild()
             auto *keyLabel = new QLabel(rowTitle(displayName, m_modifiedByKey.value(prop.key, false)), titleBox);
             keyLabel->setStyleSheet(QStringLiteral("font-weight: bold;"));
             titleLay->addWidget(keyLabel);
+
+            // VSCode setting-item-overrides：当前作用域之外还有别处设过值时，标题后附"（已在其他位置修改）"。
+            if (hasOverrideElsewhere(m_svc, prop.key, m_target))
+            {
+                auto *overrideLabel = new QLabel(QStringLiteral("（已在其他位置修改）"), titleBox);
+                overrideLabel->setStyleSheet(QStringLiteral("color: palette(mid); font-size: 11px;"));
+                titleLay->addWidget(overrideLabel);
+            }
 
             auto *idLabel = new QLabel(prop.key, titleBox);
             idLabel->setStyleSheet(QStringLiteral("color: palette(mid);"));
@@ -638,6 +736,7 @@ void SettingsEditorWidget::rebuild()
                     row.modifiedMarked = m_modifiedByKey.value(key, isModified(key));
                     row.keyLabel->setText(rowTitle(row.displayName, row.modifiedMarked));
                     row.sourceLabel->setText(firstSetLayer(key));
+                    applyRowModifiedStyle(row.widget, row.modifiedMarked);
                     if (m_modifiedOnly)
                         row.widget->setVisible(false);
                     break;
@@ -673,6 +772,8 @@ void SettingsEditorWidget::rebuild()
             });
 
             gear->setMenu(gearMenu);
+            gear->setVisible(false); // VSCode 默认 opacity:0，hover 行时才显
+            row->installEventFilter(new RowHoverFilter(gear, row));
             lay->addWidget(gear);
 
             form->addRow(row);

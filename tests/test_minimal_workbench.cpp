@@ -302,6 +302,30 @@ TEST_CASE("test minimal workbench")
         CHECK(actionTexts.contains(QStringLiteral("将设置复制为 JSON")));
         CHECK(actionTexts.contains(QStringLiteral("将设置复制为 URL")));
 
+        // 顶栏 User/工作区 tab（对位 VSCode SettingsTargetsWidget）：切换写入层真生效。
+        auto *userTab = editor->findChild<QPushButton *>(QStringLiteral("settings.targetUser"));
+        auto *workspaceTab = editor->findChild<QPushButton *>(QStringLiteral("settings.targetWorkspace"));
+        REQUIRE(userTab != nullptr);
+        REQUIRE(workspaceTab != nullptr);
+        CHECK(userTab->isChecked()); // VSCode 默认 USER_LOCAL
+        CHECK(!workspaceTab->isChecked());
+        CHECK(editor->settingsTarget() == ConfigurationTarget::User);
+        // 切到工作区 → 写入落到 workspace 层（不是空壳 tab）。
+        editor->setSettingsTarget(ConfigurationTarget::Workspace);
+        CHECK(workspaceTab->isChecked());
+        CHECK(editor->settingsTarget() == ConfigurationTarget::Workspace);
+        editor->setSettingValue(QStringLiteral("app/theme"), QStringLiteral("dark"));
+        {
+            settings::ConfigurationService checkSvc(window->configuration());
+            const auto ins = checkSvc.inspect(QStringLiteral("app/theme"));
+            CHECK(ins.workspace.set);
+            CHECK(ins.workspace.value.toString() == QStringLiteral("dark"));
+        }
+        // 恢复：切回 User 并清空 workspace 层，避免污染后续断言。
+        editor->setSettingsTarget(ConfigurationTarget::User);
+        settings::ConfigurationService resetSvc(window->configuration());
+        resetSvc.updateValue(QStringLiteral("app/theme"), QJsonValue::Undefined, ConfigurationTarget::Workspace);
+
         // 分层写入不再互相冒充：workspace/document 各自落层，application 作用域不参与合并。
         settings::ConfigurationService layered(window->configuration());
         layered.updateValue(QStringLiteral("app/startup.recovery"), QStringLiteral("off"),
