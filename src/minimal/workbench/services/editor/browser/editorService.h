@@ -35,6 +35,7 @@ public:
                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref) override;
     bool refForView(QWidget *view, QString *viewType,
                     nextpilot::plotscope::workbench::IResourceEditorInput *ref) const override;
+    QList<nextpilot::plotscope::workbench::OpenedEditor> openedEditors() const override;
     workbench::IWorkingCopy *
     workingCopyFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     bool save(const nextpilot::plotscope::workbench::EditorInputPtr &input) override;

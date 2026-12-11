@@ -445,6 +445,18 @@ TEST_CASE("test plot editor")
         auto *plotWidget = dynamic_cast<PlotEditorWidget *>(opened);
         CHECK(plotWidget != nullptr);
 
+        // H2/IL22V0：openedEditors() 读回当前页签（对位基准 getEditors），是
+        // saveState 写 workspace 存储 editorpart.state 的数据源。刚开的绘图页须在列。
+        {
+            const auto openedList = workbench.editorService()->openedEditors();
+            CHECK(openedList.size() >= 1);
+            bool hasPlot = false;
+            for (const auto &entry : openedList)
+                if (entry.viewType == QLatin1String(kViewType) && entry.ref == plotRef)
+                    hasPlot = true;
+            CHECK(hasPlot);
+        }
+
         // Ribbon 命令执行：handler 经 provider 的 activeEditor 作用到当前绘图页。
         // 首个 editor 默认激活；执行「新建页」应让页数 +1。
         const int pagesBefore = plotWidget->plotPageCount();
