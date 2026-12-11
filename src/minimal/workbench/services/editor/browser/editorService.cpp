@@ -105,6 +105,31 @@ QWidget *EditorService::openEditor(const QString &viewType, const IResourceEdito
     return widget;
 }
 
+QList<OpenedEditor> EditorService::openedEditors() const
+{
+    // 对位基准 IEditorService.getEditors：从视图簿记读出当前仍开着的编辑器。
+    // 键格式与 refForView 一致（viewType\nresource\nmime）；只收至少有一个
+    // 活跃视图的条目，关掉的（QPointer 悬空）不算。用于 saveState 写 workspace 存储。
+    QList<OpenedEditor> out;
+    for (auto it = m_viewsByRef.constBegin(); it != m_viewsByRef.constEnd(); ++it)
+    {
+        bool alive = false;
+        for (const QPointer<QWidget> &held : it.value())
+            if (!held.isNull())
+            {
+                alive = true;
+                break;
+            }
+        if (!alive)
+            continue;
+        const QStringList parts = it.key().split(QLatin1Char('\n'));
+        if (parts.size() < 3)
+            continue;
+        out.append(OpenedEditor{parts.at(0), IResourceEditorInput{parts.at(1), parts.at(2), QString()}});
+    }
+    return out;
+}
+
 IWorkingCopy *EditorService::workingCopyFor(const IResourceEditorInput &ref) const
 {
     // 对位基准 IEditorService.getEditors + handler.isOpen：崩溃恢复时判断某备份是否已有编辑器打开。

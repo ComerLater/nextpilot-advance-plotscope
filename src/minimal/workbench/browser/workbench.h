@@ -224,10 +224,14 @@ public:
     void setWorkspaceDataRestorer(std::function<void()> restorer) { m_workspaceDataRestorer = std::move(restorer); }
 
     // 状态持久化（声明式快照）：
-    //   - 保存：关窗时把窗口几何 + ADS 布局 + ribbon 页签写入 Workspace 作用域；
+    //   - 保存：关窗时把窗口几何 + ADS 布局 + ribbon 页签 + 已打开编辑器清单
+    //     写入各自作用域（窗口→Application，布局/页签→Workspace）；
     //   - 恢复：开窗时读回并应用；缺失的部分安全降级（不影响启动）。
     void saveState();
     void restoreState();
+    // 按 startup.recovery 档位重建上次打开的编辑器页签（对位基准
+    // editorPart.loadState + restoreEditors）；在首次 showEvent、各面板就位后调用。
+    void restoreEditors();
     bool hasSavedState() const;
 
     // IWorkbenchLayoutService（对位 VSCode layoutService.isVisible/setPartHidden）：

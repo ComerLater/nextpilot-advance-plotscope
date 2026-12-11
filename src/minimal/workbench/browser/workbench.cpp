@@ -141,6 +141,11 @@ namespace nextpilot::plotscope::workbench {
 
 namespace {
 
+// 对位基准 editorPart.ts 的 EDITOR_PART_UI_STATE_STORAGE_KEY = 'editorpart.state'，
+// 存工作区存储（StorageScope.WORKSPACE）；本仓以 {editors:[...]} 对象承载页签清单。
+// 置于文件前部匿名 namespace，供 saveState / restoreEditors / hasSavedState 共用。
+const QString kEditorStateKey = QStringLiteral("editorpart.state");
+
 // 工作台写进上下文键服务的键（VSCode 形状：由 owner 就地声明 RawContextKey，
 // 不再有全局"契约键唯一表"）。键名沿点号命名空间，供 when 表达式引用。
 const commands::RawContextKey<QString> kActivityActive(QStringLiteral("activity.active"), QString());
@@ -943,6 +948,37 @@ void Workbench::restoreWorkspaceData()
     m_workspaceDataRestorer();
 }
 
+void Workbench::restoreEditors()
+{
+    // 编辑器页签清单存在 workspace 存储（对位基准 editorpart.state）。仅在 full 档重建：
+    // off/layout 档按原语义只还原窗口与面板、不读数据；full 档才是"恢复工作现场"。
+    // 与 restoreWorkspaceData/data.workspace.restore 同档，避免只回文档不回数据。
+    const QString mode = configuration()
+                             .scopedValue(nextpilot::plotscope::configuration::ConfigurationScope::Application,
+                                          QStringLiteral("startup.recovery"), QStringLiteral("layout"))
+                             .toString();
+    if (mode != QStringLiteral("full") || !m_editorService)
+        return;
+    auto *state = storage();
+    if (!state)
+        return;
+    const QJsonObject editorState = state->getObject(kEditorStateKey, StorageScope::Workspace);
+    const QJsonArray editors = editorState.value(QStringLiteral("editors")).toArray();
+    for (const QJsonValue &value : editors)
+    {
+        const QJsonObject entry = value.toObject();
+        const QString viewType = entry.value(QStringLiteral("viewType")).toString();
+        const QString resource = entry.value(QStringLiteral("resource")).toString();
+        if (viewType.isEmpty() || resource.isEmpty())
+            continue;
+        workbench::IResourceEditorInput ref;
+        ref.resource = resource;
+        ref.mime = entry.value(QStringLiteral("mime")).toString();
+        ref.label = QFileInfo(resource).fileName();
+        m_editorService->openEditor(viewType, ref);
+    }
+}
+
 void Workbench::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
@@ -1011,6 +1047,10 @@ void Workbench::showEvent(QShowEvent *event)
         // 对位基准 WorkingCopyBackupTracker.restoreBackups：重启后把崩溃前未保存的
         // working copy 重开成编辑器并 resolve 回填内容——"重开会话"界面流程。
         WorkingCopyBackupTracker::instance().restoreBackups();
+        // 对位基准 editorPart.loadState + restoreEditors：从 workspace 存储重建
+        // 上次打开的页签（editorpart.state）。openEditor 对已开的同资源会聚焦复用，
+        // 故与上面的备份恢复不会重复建页签。full 档才恢复，见 restoreEditors。
+        restoreEditors();
     }
 }
 
@@ -2305,6 +2345,23 @@ void Workbench::saveState()
         state->store(kDockVersionKey, layout.value(QStringLiteral("layoutVersion")), StorageScope::Workspace);
         state->store(kAdsLayoutKey, layout.value(QStringLiteral("adsLayout")), StorageScope::Workspace);
         state->store(kRibbonPageKey, ribbonPage(), StorageScope::Workspace);
+        // 页签清单（对位基准 editorpart.state，Workspace 作用域）：保存当前打开的
+        // (viewType, resource, mime)，重启后按档位重建。read 侧见 restoreEditors。
+        if (m_editorService)
+        {
+            QJsonArray editors;
+            for (const auto &opened : m_editorService->openedEditors())
+            {
+                QJsonObject entry;
+                entry.insert(QStringLiteral("viewType"), opened.viewType);
+                entry.insert(QStringLiteral("resource"), opened.ref.resource);
+                entry.insert(QStringLiteral("mime"), opened.ref.mime);
+                editors.append(entry);
+            }
+            QJsonObject editorState;
+            editorState.insert(QStringLiteral("editors"), editors);
+            state->store(kEditorStateKey, editorState, StorageScope::Workspace);
+        }
         state->flush(); // 退出路径统一落盘（官方 willSaveState/flush 的同一时机）。
     }
     else
@@ -2357,6 +2414,7 @@ bool Workbench::hasSavedState() const
         return false;
     return !state->getObject(kWindowStateKey, StorageScope::Application).isEmpty() ||
            !state->get(kAdsLayoutKey, StorageScope::Workspace).isEmpty() ||
+           !state->getObject(kEditorStateKey, StorageScope::Workspace).isEmpty() ||
            state->getNumber(kRibbonPageKey, StorageScope::Workspace, -1.0) >= 0;
 }
 

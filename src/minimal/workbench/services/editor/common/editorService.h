@@ -22,6 +22,15 @@ namespace nextpilot::plotscope::workbench {
 
 class IWorkingCopy; // 前向声明：workingCopy 服务，避免 services 层互相 include
 
+// 已打开编辑器的一条读回记录，对位基准 IEditorService.getEditors 的结果项：
+// viewType 决定用哪个 provider 重开，ref 是资源身份。供工作区状态持久化
+// （editorpart.state，StorageScope.WORKSPACE）在重启后重建页签（IL22V0/H2）。
+struct OpenedEditor
+{
+    QString viewType;
+    workbench::IResourceEditorInput ref;
+};
+
 class IEditorService
 {
 public:
@@ -47,6 +56,11 @@ public:
     // 本仓 closeEditor 只拿到 QWidget，故以反查辅助方法承载；默认 false 让无需反查的实现
     //（测试替身等）满足接口，生产 EditorService override 提供真实读回。
     virtual bool refForView(QWidget *, QString *, workbench::IResourceEditorInput *) const { return false; }
+
+    // 当前已打开的编辑器读回（对位基准 IEditorService.getEditors(ALL_EDITORS)）：
+    // 供 saveState 把页签清单写入 workspace 存储，重启后按档位重建。默认空实现
+    // 让无需持久化的测试替身满足接口。
+    virtual QList<OpenedEditor> openedEditors() const { return {}; }
 
     // 对位基准 IEditorService.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE)：崩溃恢复时
     // 判断某备份标识是否已有编辑器打开、并在新窗口重建编辑器。返回当前已打开输入里
