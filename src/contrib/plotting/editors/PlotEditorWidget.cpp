@@ -405,6 +405,15 @@ int PlotEditorWidget::currentSampleCount() const
 
 void PlotEditorWidget::reloadDocument() { renderDocument(m_document); }
 
+void PlotEditorWidget::loadDocument(const QJsonObject &document)
+{
+    // 未落盘文档（untitled:）没有磁盘内容，初始文档由 provider 注入；语义与 loadFrom
+    // 读到合法 JSON 后一致：接管内容、整页重渲染、清脏态。
+    m_document = document;
+    renderDocument(m_document);
+    markDirty(false);
+}
+
 void PlotEditorWidget::setLoadError(const QString &message)
 {
     m_loadError = message;
@@ -1141,7 +1150,9 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
         const auto *yp = m_instrumentVectors.back().constData();
         return pushData(xp, yp, m_instrumentVectors[m_instrumentVectors.size() - 2].size());
     };
-    const SampleRef sample = resolveSamples(canvas);
+    // 仪表只吃一条序列：取首条通道（多通道画布下仪表不叠画，语义上就是"看一个量"）。
+    const QVector<SampleRef> sampleList = resolveSamples(canvas);
+    const SampleRef sample = sampleList.isEmpty() ? SampleRef{} : sampleList.first();
     const fastplot::ArrayData *curve = pushData(sample.x, sample.y, sample.n);
 
     fastplot::Instrument *instrument = nullptr;
@@ -1241,26 +1252,35 @@ void PlotEditorWidget::renderView(fastplot::Figure *figure, const QJsonObject &c
     }
 }
 
-PlotEditorWidget::SampleRef PlotEditorWidget::resolveSamples(const QJsonObject &canvas)
+QVector<PlotEditorWidget::SampleRef> PlotEditorWidget::resolveSamples(const QJsonObject &canvas)
 {
     // 契约内数据接入：canvas 声明 datasetOrigin + channels，宿主注入 provider 后取真实通道。
+    // 每条通道一条曲线：多通道画布不再只画第一条（W49）。
     const QString origin = canvas.value(QStringLiteral("datasetOrigin")).toString();
     const QJsonArray channels = canvas.value(QStringLiteral("channels")).toArray();
     if (m_dataProvider && !origin.isEmpty() && !channels.isEmpty())
     {
-        const QString qualified = channels.first().toString();
-        const int dot = qualified.indexOf(QLatin1Char('.'));
-        const QString table = dot > 0 ? qualified.left(dot) : qualified;
-        const QString column = dot > 0 ? qualified.mid(dot + 1) : QString();
-        ChannelData data = m_dataProvider(origin, table, column);
-        if (data.valid())
+        QVector<SampleRef> resolved;
+        resolved.reserve(channels.size());
+        for (const QJsonValue &channel : channels)
         {
+            const QString qualified = channel.toString();
+            if (qualified.isEmpty())
+                continue;
+            const int dot = qualified.indexOf(QLatin1Char('.'));
+            const QString table = dot > 0 ? qualified.left(dot) : qualified;
+            const QString column = dot > 0 ? qualified.mid(dot + 1) : QString();
+            ChannelData data = m_dataProvider(origin, table, column);
+            if (!data.valid())
+                continue;
             m_realData.push_back(std::move(data));
             const ChannelData &held = m_realData.back();
-            return {held.time.constData(), held.value.constData(), held.time.size()};
+            resolved.push_back({held.time.constData(), held.value.constData(), held.time.size(), qualified});
         }
+        if (!resolved.isEmpty())
+            return resolved;
     }
-    return {m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size()};
+    return {{m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size(), QStringLiteral("曲线 1")}};
 }
 
 void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &canvas, int index)
@@ -1275,14 +1295,20 @@ void PlotEditorWidget::renderCanvas(fastplot::Axes *axes, const QJsonObject &can
 
     axes->clearCurves();
     const QColor ink = m_theme ? m_theme->color(QStringLiteral("charts.foreground")) : QColor(0x4f, 0xc3, 0xff);
-    const SampleRef s = resolveSamples(canvas);
-    m_curveData.push_back(fastplot::ArrayData(s.x, s.y, s.n, static_cast<quint64>(index) + 1));
-    // 取回引用而非下标：deque 尾部追加不搬动已有元素，引用在整个文档生命周期稳定。
-    // 曲线必须带名字：Legend 只画 name 非空的 artist，空名曲线会让"图例"开关
-    // 只翻状态、画布上不出图例块。
-    fastplot::Line line = fastplot::Line::fromData(&m_curveData.back(), ink, 1.6);
-    line.setName(QStringLiteral("曲线 1"));
-    axes->plot(line);
+    const QVector<SampleRef> samples = resolveSamples(canvas);
+    // 一个 canvas 可以声明多条通道：逐条建曲线，名字取通道限定名（图例按 name 出块）。
+    for (int curveIndex = 0; curveIndex < samples.size(); ++curveIndex)
+    {
+        const SampleRef &s = samples.at(curveIndex);
+        m_curveData.push_back(fastplot::ArrayData(
+            s.x, s.y, s.n, static_cast<quint64>(index) * 1000ULL + static_cast<quint64>(curveIndex)));
+        // 取回引用而非下标：deque 尾部追加不搬动已有元素，引用在整个文档生命周期稳定。
+        // 曲线必须带名字：Legend 只画 name 非空的 artist，空名曲线会让"图例"开关
+        // 只翻状态、画布上不出图例块。
+        fastplot::Line line = fastplot::Line::fromData(&m_curveData.back(), ink, 1.6);
+        line.setName(s.name.isEmpty() ? QStringLiteral("曲线 %1").arg(curveIndex + 1) : s.name);
+        axes->plot(line);
+    }
     axes->autoScale();
 }
 

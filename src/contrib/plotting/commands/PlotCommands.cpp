@@ -466,6 +466,72 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             }))
         tokens.push_back(std::move(reg));
 
+    // 数据集 → 绘图 的数据通道（[W49]）：跨模块只经命令 id + QVariantMap 契约，
+    // 绘图侧不认识 dataset 门面、不 include dataload 头文件（见 plotting/CMakeLists.txt）。
+    // 入参：datasetOrigin（来源标识，file:... / stream:... / 数字 datasetId）、
+    //       channels（QStringList，"table.column"）、title（页标题，可空）。
+    // 出参：新建一份 untitled 绘图并把初始文档交给 provider，由 createEditor 装载。
+    if (auto reg = commands.registerCommand(
+            QStringLiteral("plot.document.fromData"),
+            [provider, untitledSequence](const instantiation::ServicesAccessor &services, const QVariantMap &args) {
+                auto *editors = services.get(workbench::Extensions::EditorService);
+                if (!editors || !provider)
+                    return QVariant(false);
+                const QString origin = args.value(QStringLiteral("datasetOrigin")).toString();
+                QStringList channels;
+                const QVariant rawChannels = args.value(QStringLiteral("channels"));
+                if (rawChannels.canConvert<QStringList>())
+                    channels = rawChannels.toStringList();
+                else
+                    for (const QVariant &one : rawChannels.toList())
+                        if (!one.toString().isEmpty())
+                            channels.append(one.toString());
+                // 没有来源或没有通道时不造假文档：交给调用方去闪提示。
+                if (origin.isEmpty() || channels.isEmpty())
+                    return QVariant(false);
+
+                const QString title = args.value(QStringLiteral("title")).toString();
+                QJsonArray channelArray;
+                for (const QString &channel : channels)
+                    channelArray.append(channel);
+
+                QJsonObject canvas;
+                canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
+                canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+                canvas.insert(QStringLiteral("title"), title.isEmpty() ? QStringLiteral("数据曲线") : title);
+                canvas.insert(QStringLiteral("datasetOrigin"), origin);
+                canvas.insert(QStringLiteral("channels"), channelArray);
+
+                QJsonObject root;
+                root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+                root.insert(QStringLiteral("canvas"), canvas);
+
+                QJsonObject page;
+                page.insert(QStringLiteral("id"), QStringLiteral("p1"));
+                page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
+                page.insert(QStringLiteral("root"), root);
+                QJsonArray pages;
+                pages.append(page);
+
+                QJsonObject document;
+                document.insert(QStringLiteral("version"), 1);
+                document.insert(QStringLiteral("name"), title.isEmpty() ? QStringLiteral("数据绘图") : title);
+                document.insert(QStringLiteral("pages"), pages);
+
+                const int index = ++(*untitledSequence);
+                workbench::IResourceEditorInput ref;
+                ref.resource = QStringLiteral("untitled:新绘图 %1.psplot").arg(index);
+                ref.mime = QStringLiteral("application/x-psplot");
+                ref.label = QStringLiteral("新绘图 %1").arg(index);
+                provider->setInitialDocument(ref.resource, document);
+                (void)editors->openEditor(QString::fromLatin1(kViewType), ref);
+                return QVariant(true);
+            }))
+        tokens.push_back(std::move(reg));
+
+    // 命令面板不挂这条：它是"带参契约"，从面板裸执行时没有 datasetOrigin/channels，
+    // 只会静默失败。用户可见入口在「数据」页（选中数据集 → 绘图打开）。
+
     return tokens;
 }
 

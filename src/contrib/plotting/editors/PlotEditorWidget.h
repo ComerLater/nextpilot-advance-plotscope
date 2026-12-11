@@ -126,6 +126,9 @@ public:
     int currentSampleCount() const;
     // 数据晚到（如 ulg 打开/摄取完成）后重渲染当前文档；不改文档内容、不入撤销栈。
     void reloadDocument();
+    // 以给定文档 JSON 装载本视图（新建未落盘文档时由 provider 注入初始内容，
+    // 不经磁盘）。语义等同 loadFrom 的解析结果：整页重渲染并清脏态。
+    void loadDocument(const QJsonObject &document);
     // 加载错误态：借条 onDidReject 的生产落点。显示错误诊断文本，空串清除。
     // 错误态与通道数据并存——旧数据仍可见，横幅只提示本次取数失败原因。
     void setLoadError(const QString &message);
@@ -180,14 +183,16 @@ private:
     void renderDocument(const QJsonObject &doc);
     void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
     // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，
-    // 否则回落 demo 采样。返回的指针指向 m_realData / m_sampleX / m_sampleY（本次渲染期有效）。
+    // 否则回落 demo 采样。一个 canvas 声明多条通道时逐条返回（一条通道 = 一条曲线）。
+    // 返回的指针指向 m_realData / m_sampleX / m_sampleY（本次渲染期有效）。
     struct SampleRef
     {
         const double *x = nullptr;
         const double *y = nullptr;
         qsizetype n = 0;
+        QString name; // 曲线名：真实通道取 "table.column"，demo 取 "曲线 1"
     };
-    SampleRef resolveSamples(const QJsonObject &canvas);
+    QVector<SampleRef> resolveSamples(const QJsonObject &canvas);
     // 按 viewType 把一个 canvas 渲染成坐标系曲线或仪表视图：
     //   timeseries/xy/scatter → Axes+Line（走 renderCanvas）；
     //   horizon/compass/gauge/bar/histogram/fft/traj3d/map/surface3d → fastplot Instrument。

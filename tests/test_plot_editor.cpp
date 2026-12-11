@@ -144,12 +144,11 @@ TEST_CASE("test plot editor")
         }
         PlotEditorWidget widget(nullptr, refFor(path));
         CHECK(widget.currentSampleCount() == 64); // 无 provider：demo 采样
-        int called = 0;
-        widget.setDataProvider([&called](const QString &origin, const QString &table, const QString &column) {
-            ++called;
+        QStringList requested;
+        widget.setDataProvider([&requested](const QString &origin, const QString &table, const QString &column) {
+            requested.append(column);
             CHECK(origin == QStringLiteral("file:///log.ulg"));
             CHECK(table == QStringLiteral("sensor"));
-            CHECK(column == QStringLiteral("t"));
             PlotEditorWidget::ChannelData data;
             data.time = {0, 1, 2, 3, 4};
             data.value = {0, 1, 0, -1, 0};
@@ -157,8 +156,52 @@ TEST_CASE("test plot editor")
         });
         // 触发重渲染以走注入路径。
         widget.setChartType(QStringLiteral("timeseries"));
-        CHECK(called >= 1);
+        CHECK(requested.size() == 2); // 两条通道各取一次（多通道不再只画第一条）
+        CHECK(requested.at(0) == QStringLiteral("t"));
+        CHECK(requested.at(1) == QStringLiteral("x"));
         CHECK(widget.currentSampleCount() == 5); // 真实通道 5 点而非 demo 64 点
+    }
+
+    // 多通道（[W49]）：canvas 声明两条通道 = 两条曲线，不再只画第一条；
+    // 且未落盘文档可由 loadDocument 注入（新建 untitled 绘图走这条路，无磁盘内容可读）。
+    {
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+        canvas.insert(QStringLiteral("title"), QStringLiteral("两通道"));
+        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
+        QJsonArray channels;
+        channels.append(QStringLiteral("imu.roll"));
+        channels.append(QStringLiteral("imu.pitch"));
+        canvas.insert(QStringLiteral("channels"), channels);
+        QJsonObject root;
+        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        root.insert(QStringLiteral("canvas"), canvas);
+        QJsonObject page;
+        page.insert(QStringLiteral("id"), QStringLiteral("p1"));
+        page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
+        page.insert(QStringLiteral("root"), root);
+        QJsonArray pages;
+        pages.append(page);
+        QJsonObject document;
+        document.insert(QStringLiteral("version"), 1);
+        document.insert(QStringLiteral("name"), QStringLiteral("数据绘图"));
+        document.insert(QStringLiteral("pages"), pages);
+
+        PlotEditorWidget widget(nullptr, refFor(QStringLiteral("untitled:测试注入.psplot")));
+        QStringList requested;
+        widget.setDataProvider([&requested](const QString &, const QString &table, const QString &column) {
+            requested.append(QStringLiteral("%1.%2").arg(table, column));
+            PlotEditorWidget::ChannelData data;
+            data.time = {0, 1, 2};
+            data.value = {0, 1, 0};
+            return data;
+        });
+        widget.loadDocument(document);
+        CHECK(requested.size() == 2); // 两条通道都取数，不是只取 first()
+        CHECK(requested.at(0) == QStringLiteral("imu.roll"));
+        CHECK(requested.at(1) == QStringLiteral("imu.pitch"));
+        CHECK(widget.currentSampleCount() == 3); // 真实通道 3 点，不是 demo 64 点
     }
 
     // 文档内多 plot 页签：一个 .psplot 的多页 = 多个图页签，标题取各页 title。
@@ -657,6 +700,60 @@ TEST_CASE("test plot editor")
         delete widget;
 
         (void)id;
+        delete datasetService;
+    }
+
+    // [W49] 数据集 → 绘图：数据侧把 origin+channels 交给绘图侧后，绘图侧经
+    // setInitialDocument 装载未落盘文档（untitled:），多通道各成一条曲线。
+    {
+        using namespace nextpilot::plotscope;
+        auto *datasetService = new data::DatasetService();
+        auto ds = dataset::Dataset::create(QStringLiteral("flight"), QStringLiteral("csv"));
+        ds.addTable(QStringLiteral("imu"), QVector<double>{0.0, 1.0, 2.0});
+        ds.addF64Column(QStringLiteral("imu"), QStringLiteral("x"), QStringLiteral("m"),
+                        QVector<double>{1.0, 2.0, 3.0});
+        ds.addF64Column(QStringLiteral("imu"), QStringLiteral("y"), QStringLiteral("m"),
+                        QVector<double>{3.0, 2.0, 1.0});
+        datasetService->datasets().add(std::move(ds));
+
+        dataset::DatasetTextModelContentProvider textProvider(datasetService);
+        editor::TextModelResolverService modelService(nullptr, nullptr);
+        for (const QString &scheme :
+             {QStringLiteral("dataset"), QStringLiteral("file"), QStringLiteral("stream"), QStringLiteral("serial")})
+            modelService.registerTextModelContentProvider(scheme, &textProvider);
+
+        PlotEditorProvider provider(nullptr);
+        provider.setTextModelService(&modelService);
+
+        // 与 PlotCommands 的 plot.document.fromData 生成的结构一致。
+        QJsonObject doc;
+        doc.insert(QStringLiteral("version"), 1);
+        doc.insert(QStringLiteral("name"), QStringLiteral("flight"));
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+        canvas.insert(QStringLiteral("title"), QStringLiteral("flight"));
+        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("flight"));
+        canvas.insert(QStringLiteral("channels"), QJsonArray{QStringLiteral("imu.x"), QStringLiteral("imu.y")});
+        QJsonObject root;
+        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        root.insert(QStringLiteral("canvas"), canvas);
+        QJsonObject page;
+        page.insert(QStringLiteral("id"), QStringLiteral("p1"));
+        page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
+        page.insert(QStringLiteral("root"), root);
+        doc.insert(QStringLiteral("pages"), QJsonArray{page});
+
+        const QString resource = QStringLiteral("untitled:新绘图 99.psplot");
+        provider.setInitialDocument(resource, doc);
+        auto *editor = qobject_cast<PlotEditorWidget *>(provider.createEditor(refFor(resource), nullptr));
+        CHECK(editor != nullptr);
+        CHECK(editor->currentSampleCount() == 3); // 真实数据集 3 点，不是 demo 64 点
+        // 初始文档取用一次即清：同一资源再开不会拿到旧内容。
+        auto *again = qobject_cast<PlotEditorWidget *>(provider.createEditor(refFor(resource), nullptr));
+        CHECK(again->currentSampleCount() == 64);
+        delete again;
+        delete editor;
         delete datasetService;
     }
 

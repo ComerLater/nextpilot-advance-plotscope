@@ -11,6 +11,7 @@
 #include "workbench/services/statusbar/browser/statusbar.h"
 
 #include <QDebug>
+#include <QFileInfo>
 #include <QVariant>
 #include <QVariantMap>
 #include <QVector>
@@ -30,6 +31,8 @@ constexpr const char *kRibbonGroup = "ribbon.group.data.common";
 constexpr const char *kDatasetAdd = "data.dataset.add";
 constexpr const char *kDatasetClear = "data.dataset.clear";
 constexpr const char *kDatasetList = "data.dataset.list";
+// 数据集 → 绘图（[W49]）：数据侧唯一出口，handler 经命令 id 交给绘图贡献执行。
+constexpr const char *kDatasetPlot = "data.dataset.plot";
 
 using namespace nextpilot::plotscope;
 
@@ -97,6 +100,77 @@ QVariant executeDatasetList(const instantiation::ServicesAccessor &accessor, con
     return lines;
 }
 
+QVariant executeDatasetPlot(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
+{
+    auto *service = ::nextpilot::plotscope::data::serviceFrom(accessor);
+    if (!service)
+        return QVariant(false);
+
+    // 目标数据集：显式 datasetId 优先；否则取最近一个（ids() 升序，末位最新）。
+    const QVector<dataset::DatasetId> ids = service->datasets().ids();
+    if (ids.isEmpty())
+    {
+        flashStatus(accessor, QStringLiteral("没有可绘图的数据集，请先导入数据"));
+        return QVariant(false);
+    }
+    dataset::DatasetId id = args.value(QStringLiteral("datasetId")).toInt();
+    if (!service->datasets().get(id))
+        id = ids.last();
+    const dataset::Dataset *ds = service->datasets().get(id);
+    if (!ds)
+        return QVariant(false);
+
+    // 来源标识：必须能被 DatasetTextModelProvider::resolveDataset 还原成同一个数据集。
+    // 规则与那边一致——纯数字 = datasetId；file:/绝对路径 = 按文件名去扩展匹配数据集名。
+    // 两者对不上时用数字 id（同进程内一定命中），宁可牺牲 .psplot 跨进程可读性，
+    // 也不让"点开绘图却是 demo 曲线"这种静默失败发生。
+    QString origin = QString::number(id);
+    const int sourceId = service->orchestrator().sourceOfDataset(id);
+    if (const dataset::DataSourceInfo *info = service->orchestrator().sourceInfo(sourceId))
+        if (!info->origin.isEmpty() &&
+            ds->name().compare(QFileInfo(info->origin).completeBaseName(), Qt::CaseInsensitive) == 0)
+            origin = QStringLiteral("file:%1").arg(info->origin);
+
+    // 通道：第一张有数值列的表，全部数值列各一条曲线（table.column）。
+    QStringList channels;
+    for (const QString &tableName : ds->tableNames())
+    {
+        const dataset::Table *table = ds->table(tableName);
+        if (!table)
+            continue;
+        QStringList numeric;
+        for (const dataset::Column &column : table->columns)
+            if (dataset::valueTypeIsNumeric(column.type) && column.rowCount > 0)
+                numeric.append(QStringLiteral("%1.%2").arg(tableName, column.name));
+        if (!numeric.isEmpty())
+        {
+            channels = numeric;
+            break;
+        }
+    }
+    if (channels.isEmpty())
+    {
+        flashStatus(accessor, QStringLiteral("数据集「%1」没有可绘制的数值列").arg(ds->name()));
+        return QVariant(false);
+    }
+
+    // 跨模块只经命令 id + QVariantMap：绘图侧不认识 dataset 门面（见 plotting/CMakeLists.txt）。
+    QVariantMap request;
+    request.insert(QStringLiteral("datasetOrigin"), origin);
+    request.insert(QStringLiteral("channels"), channels);
+    request.insert(QStringLiteral("title"), ds->name());
+    QString error;
+    const QVariant opened =
+        commands::commandsRegistry().executeById(QStringLiteral("plot.document.fromData"), request, &error);
+    if (!opened.toBool())
+    {
+        flashStatus(accessor, error.isEmpty() ? QStringLiteral("绘图侧未接管本次请求") : error);
+        return QVariant(false);
+    }
+    flashStatus(accessor, QStringLiteral("已由数据集「%1」打开绘图（%2 条曲线）").arg(ds->name()).arg(channels.size()));
+    return QVariant(true);
+}
+
 } // namespace
 
 DataWorkbenchContribution::DataWorkbenchContribution(const instantiation::ServicesAccessor &accessor)
@@ -157,6 +231,7 @@ void DataWorkbenchContribution::registerCommands()
     reg(kDatasetAdd, &executeDatasetAdd);
     reg(kDatasetClear, &executeDatasetClear);
     reg(kDatasetList, &executeDatasetList);
+    reg(kDatasetPlot, &executeDatasetPlot);
 }
 
 void DataWorkbenchContribution::registerRibbon()
@@ -181,8 +256,9 @@ void DataWorkbenchContribution::registerRibbon()
     };
     static const Action kActions[] = {
         {kDatasetAdd, "新建数据集", "dataset_add", 0, true},
-        {kDatasetList, "数据集列表", "dataset_list", 1, false},
-        {kDatasetClear, "清空数据集", "trash", 2, false},
+        {kDatasetPlot, "绘图打开", "chart_timeseries", 1, true},
+        {kDatasetList, "数据集列表", "dataset_list", 2, false},
+        {kDatasetClear, "清空数据集", "trash", 3, false},
     };
     for (const Action &a : kActions)
     {

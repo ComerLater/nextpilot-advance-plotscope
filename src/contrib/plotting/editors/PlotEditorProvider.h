@@ -6,6 +6,7 @@
 #include "editor/common/services/resolverService.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QPointer>
 #include <QVector>
 
@@ -78,6 +79,13 @@ public:
     // provider 由此构造 DataProvider；绘图页不认识 dataset 门面。
     void setTextModelService(nextpilot::plotscope::editor::ITextModelService *service) { m_textModelService = service; }
 
+    // 未落盘文档（untitled:）的初始内容：openEditor 之前按资源登记，createEditor
+    // 取用一次后即从表里删除。对位 VSCode 新建 customEditor 时先给模型内容再开编辑器。
+    void setInitialDocument(const QString &resource, const QJsonObject &document)
+    {
+        m_initialDocuments.insert(resource, document);
+    }
+
     // provider 持有的借条 + 事件退订句柄（未解析时不能让借条析构）。
     struct HeldReference
     {
@@ -94,6 +102,7 @@ private:
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(double)> m_cursorTimeCallback;
     PlotEditorWidget::DataProvider m_dataProvider;
+    QHash<QString, QJsonObject> m_initialDocuments;
     nextpilot::plotscope::editor::ITextModelService *m_textModelService = nullptr;
     // 未解析的借条由 provider 持有，避免 resolveSamples 返回后借条析构=取消等待。
     std::vector<HeldReference> m_modelReferences;
