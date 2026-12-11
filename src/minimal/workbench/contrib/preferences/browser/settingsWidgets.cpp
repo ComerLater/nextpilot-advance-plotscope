@@ -46,6 +46,40 @@ QString rowTitle(const QString &name, bool modified) { return modified ? QString
 
 // ================= SettingsEditorWidget =================
 
+SettingsEditorWidget::ParsedQuery SettingsEditorWidget::parseSearchQuery(const QString &raw)
+{
+    // 对位 VSCode settingsTreeModels.ts::parseQuery：识别 @modified / @id: / @tag: 前缀，
+    // 其余作为自由文本。前缀可按空格分隔任意组合；支持引号包裹带空格值。
+    ParsedQuery out;
+    QString rest;
+    const int n = raw.size();
+    for (int i = 0; i < n;)
+    {
+        while (i < n && raw.at(i).isSpace())
+            ++i;
+        if (i >= n)
+            break;
+        const int start = i;
+        while (i < n && !raw.at(i).isSpace())
+            ++i;
+        const QString token = raw.mid(start, i - start);
+        if (token == QStringLiteral("@modified"))
+            out.modified = true;
+        else if (token.startsWith(QStringLiteral("@id:")))
+            out.idFilter = token.mid(4);
+        else if (token.startsWith(QStringLiteral("@tag:")))
+            out.tagFilter = token.mid(5);
+        else
+        {
+            if (!rest.isEmpty())
+                rest += QLatin1Char(' ');
+            rest += token;
+        }
+    }
+    out.text = rest;
+    return out;
+}
+
 SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidget *parent)
     : QWidget(parent), m_svc(&svc)
 {
@@ -55,7 +89,9 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     // ---- 顶部：搜索 + 结果计数 + Modified 过滤 + 层级提示 + UI/JSON 切换 ----
     auto *top = new QHBoxLayout;
     m_search = new QLineEdit(this);
-    m_search->setPlaceholderText(QStringLiteral("搜索设置（键名 / 描述）"));
+    m_search->setPlaceholderText(QStringLiteral("搜索设置（键名 / 描述 / @modified / @id: / @tag:）"));
+    m_search->setClearButtonEnabled(true); // 对位 VSCode clearInputAction：一键清空搜索
+
     m_countLabel = new QLabel(this); // 结果计数（对位 VSCode 的 countElement「N Settings Found」）
     m_modifiedOnly = new QCheckBox(QStringLiteral("Modified"), this);
     m_layerBanner = new QLabel(QStringLiteral("写入层级：user"), this);
@@ -90,6 +126,20 @@ SettingsEditorWidget::SettingsEditorWidget(wb::IConfigurationService &svc, QWidg
     auto *formHost = new QWidget(m_scroll);
     m_scroll->setWidget(formHost);
     body->addWidget(m_scroll, 1);
+
+    // 无结果提示（对位 VSCode noResultsMessage + Clear Filters）：过滤后零行时显示。
+    m_noResults = new QWidget(this);
+    auto *noResLay = new QVBoxLayout(m_noResults);
+    noResLay->setAlignment(Qt::AlignCenter);
+    auto *noResLabel = new QLabel(QStringLiteral("未找到设置"), m_noResults);
+    noResLabel->setAlignment(Qt::AlignCenter);
+    auto *clearFiltersBtn = new QPushButton(QStringLiteral("清除过滤器"), m_noResults);
+    clearFiltersBtn->setToolTip(QStringLiteral("清除搜索与全部过滤条件"));
+    connect(clearFiltersBtn, &QPushButton::clicked, this, [this]() { clearFilters(); });
+    noResLay->addWidget(noResLabel);
+    noResLay->addWidget(clearFiltersBtn);
+    m_noResults->setVisible(false);
+    body->addWidget(m_noResults, 1);
     root->addLayout(body);
 
     // 信号接线（PIMPL 无关，直接 lambda）。
@@ -148,6 +198,8 @@ void SettingsEditorWidget::setJsonView(bool on)
     m_jsonMode = on;
     m_jsonView->setVisible(on);
     m_scroll->setVisible(!on);
+    if (on && m_noResults)
+        m_noResults->setVisible(false); // JSON 模式不显示空态提示
     if (m_viewToggle->isChecked() != on)
     {
         const QSignalBlocker block(m_viewToggle);
@@ -156,11 +208,31 @@ void SettingsEditorWidget::setJsonView(bool on)
     m_viewToggle->setText(on ? QStringLiteral("属性表") : QStringLiteral("JSON"));
     if (on)
         rebuildJson();
+    else
+        rebuild(); // 回到属性表时按当前过滤重算无结果提示
 }
 
 QString SettingsEditorWidget::jsonText() const { return m_jsonView->toPlainText(); }
 
 QString SettingsEditorWidget::resultCountText() const { return m_countLabel ? m_countLabel->text() : QString(); }
+
+void SettingsEditorWidget::clearFilters()
+{
+    // 清搜索 + Modified + 目录 + 聚焦，最后统一重建一次（对位 VSCode Clear Filters）。
+    const QSignalBlocker blockSearch(m_search);
+    const QSignalBlocker blockModified(m_modifiedOnly);
+    const QSignalBlocker blockToc(m_toc);
+    m_search->clear();
+    m_modifiedOnly->setChecked(false);
+    if (m_toc->topLevelItemCount() > 0)
+        m_toc->setCurrentItem(m_toc->topLevelItem(0));
+    m_focusCategory.clear();
+    m_focusKeys.clear();
+    m_focusDiagnostic.clear();
+    rebuild();
+}
+
+bool SettingsEditorWidget::hasNoResults() const { return m_totalSettingCount > 0 && visibleSettingCount() == 0; }
 
 int SettingsEditorWidget::visibleSettingCount() const
 {
@@ -292,7 +364,7 @@ QString SettingsEditorWidget::firstSetLayer(const QString &key) const
     return QStringLiteral("默认");
 }
 
-bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &prop) const
+bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &prop, const ParsedQuery &query) const
 {
     // 目录过滤（分层树）：选中节点在 UserRole 带其覆盖的 key 集合；空集合 = 「全部」不过滤。
     if (QTreeWidgetItem *sel = m_toc->currentItem())
@@ -309,16 +381,22 @@ bool SettingsEditorWidget::matchesFilter(const IConfigurationPropertySchema &pro
     }
     else if (!m_focusCategory.isEmpty() && prop.category != m_focusCategory)
         return false;
-    // 搜索：key + description 子串（不区分大小写）。
-    const QString needle = m_search->text().trimmed();
-    if (!needle.isEmpty())
+    // 搜索语法（对位 VSCode parseQuery）：@id: 按 key 子串、@tag: 按 category 子串、
+    // @modified 只看改过的项；其余自由文本仍按 key + description 子串匹配。
+    if (!query.idFilter.isEmpty() && !prop.key.contains(query.idFilter, Qt::CaseInsensitive))
+        return false;
+    if (!query.tagFilter.isEmpty() && !prop.category.contains(query.tagFilter, Qt::CaseInsensitive))
+        return false;
+    if (query.modified && !m_modifiedByKey.value(prop.key, false))
+        return false;
+    if (!query.text.isEmpty())
     {
         const QString hay =
             (prop.key + QLatin1Char(' ') + prop.description + QLatin1Char(' ') + prop.markdownDescription).toLower();
-        if (!hay.contains(needle.toLower()))
+        if (!hay.contains(query.text.toLower()))
             return false;
     }
-    // Modified 过滤：只显示改过的项。
+    // Modified 复选框过滤（与 @modified 语法叠加，两者都要求时取交集）。
     if (m_modifiedOnly->isChecked() && !m_modifiedByKey.value(prop.key, false))
         return false;
     return true;
@@ -352,6 +430,7 @@ void SettingsEditorWidget::rebuild()
         IConfigurationPropertySchema prop;
     };
     const auto configs = m_svc->configurations();
+    const ParsedQuery query = parseSearchQuery(m_search->text()); // 一次解析，逐行复用
     m_ownerTitleByKey.clear();
     m_modifiedByKey.clear();
     QList<Entry> entries;
@@ -364,6 +443,7 @@ void SettingsEditorWidget::rebuild()
             m_modifiedByKey.insert(prop.key, isModified(prop.key));
         }
     }
+    m_totalSettingCount = entries.size();
     std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
         if (a.prop.category.isEmpty() != b.prop.category.isEmpty())
             return !a.prop.category.isEmpty(); // 非空 category 在前，空 category 散排在最后
@@ -384,7 +464,7 @@ void SettingsEditorWidget::rebuild()
             form->addRow(currentHeader);
         }
         {
-            const bool visible = matchesFilter(prop);
+            const bool visible = matchesFilter(prop, query);
             auto *row = new QWidget(formHost);
             auto *lay = new QHBoxLayout(row);
             lay->setContentsMargins(0, 0, 0, 0);
@@ -488,12 +568,35 @@ void SettingsEditorWidget::rebuild()
             auto *src = new QLabel(firstSetLayer(prop.key), row);
             lay->addWidget(src);
 
-            // 复制设置 ID（对位 VSCode setting toolbar 的 Copy Setting ID）。
+            // 设置工具栏（对位 VSCode 的三个 Copy Setting* 动作）。
+            // Copy Setting ID：复制 key 原文。
             auto *copyBtn = new QPushButton(QStringLiteral("复制 ID"), row);
-            copyBtn->setToolTip(QStringLiteral("复制 %1 的键名到剪贴板").arg(prop.key));
+            copyBtn->setToolTip(QStringLiteral("复制 %1 的键名（Copy Setting ID）").arg(prop.key));
             connect(copyBtn, &QPushButton::clicked, this,
                     [key = prop.key]() { QApplication::clipboard()->setText(key); });
             lay->addWidget(copyBtn);
+
+            // Copy Setting as JSON：VSCode 格式为 `"key": <value JSON>`。
+            auto *copyJsonBtn = new QPushButton(QStringLiteral("复制 JSON"), row);
+            copyJsonBtn->setToolTip(QStringLiteral("复制 %1 的 JSON 值（Copy Setting as JSON）").arg(prop.key));
+            connect(copyJsonBtn, &QPushButton::clicked, this, [this, key = prop.key]() {
+                // 用单键对象序列化再剥掉外层花括号：对标量/对象/数组都得到 `"key": value`。
+                QJsonObject one;
+                one.insert(key, m_svc->getValue(key));
+                QString json = QString::fromUtf8(QJsonDocument(one).toJson(QJsonDocument::Compact));
+                if (json.size() >= 2 && json.startsWith(QLatin1Char('{')) && json.endsWith(QLatin1Char('}')))
+                    json = json.mid(1, json.size() - 2).trimmed();
+                QApplication::clipboard()->setText(json);
+            });
+            lay->addWidget(copyJsonBtn);
+
+            // Copy Setting as URL：VSCode 格式为 `<product>://settings/<key>`。
+            auto *copyUrlBtn = new QPushButton(QStringLiteral("复制 URL"), row);
+            copyUrlBtn->setToolTip(QStringLiteral("复制 %1 的设置链接（Copy Setting as URL）").arg(prop.key));
+            connect(copyUrlBtn, &QPushButton::clicked, this, [key = prop.key]() {
+                QApplication::clipboard()->setText(QStringLiteral("plotscope://settings/%1").arg(key));
+            });
+            lay->addWidget(copyUrlBtn);
 
             // 逐项 reset。
             auto *resetBtn = new QPushButton(QStringLiteral("重置"), row);
@@ -525,7 +628,10 @@ void SettingsEditorWidget::rebuild()
         }
     }
     // 结果计数（对位 VSCode countElement「N Settings Found」）：过滤后可见行数。
-    m_countLabel->setText(QStringLiteral("%1 项设置").arg(visibleSettingCount()));
+    const int visibleCount = visibleSettingCount();
+    m_countLabel->setText(QStringLiteral("%1 项设置").arg(visibleCount));
+    // 无结果提示（对位 VSCode noResultsMessage）：仅在属性表模式、有声明但零匹配时显示。
+    m_noResults->setVisible(!m_jsonMode && m_totalSettingCount > 0 && visibleCount == 0);
     m_rebuilding = false;
 }
 
