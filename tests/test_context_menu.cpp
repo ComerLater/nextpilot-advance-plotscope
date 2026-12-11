@@ -7,6 +7,8 @@
 #include "platform/contextkey/browser/contextKeyService.h"
 #include "platform/contextview/browser/contextMenuService.h"
 #include "platform/contextview/common/contextView.h"
+#include "platform/instantiation/common/instantiation.h"
+#include "workbench/contrib/files/browser/fileActions.contribution.h"
 
 #include <QApplication>
 #include <QToolButton>
@@ -152,4 +154,48 @@ TEST_CASE("contextMenu.explorerPlace: explorer/context 声明在 when 满足时�
     CHECK(editorVisible.first().command == QStringLiteral("workbench.action.reopenWithEditor"));
     editorCtx.set(ci::ContextKeyScope::View, QStringLiteral("activeEditor"), false);
     CHECK(svc.getMenuActions(editorMid, &editorCtx).isEmpty());
+}
+
+TEST_CASE("contextMenu.explorerFullMenu: explorer/context 完整菜单项（对位 fileActions.contribution.ts）")
+{
+    (void)app();
+    // 清理前序用例在同一 menuId 上以 "test" owner 注册的残留（appendMenuItem 按 actionId 去重，
+    // 残留的 explorer.openWith 会让本用例的贡献注册被"先到者为准"丢弃）。
+    menuRegistry().removeMenuItems(MenuId::explorerContext(), QStringLiteral("test"));
+    // 构造 contribution 触发基准菜单项注册（默认 accessor → editor/dialog 服务空，不影响注册）。
+    const nextpilot::plotscope::instantiation::ServicesAccessor accessor;
+    files::FileActionsContribution contribution(accessor);
+
+    ci::ContextKeyService ctx;
+    // 全键打开：右键一个普通可写文件（非 root、非文件夹、可写、有编辑器）。
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceFocused"), QStringLiteral("/work/a.csv"));
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceIsFolder"), false);
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceIsRoot"), false);
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceReadonly"), false);
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceMoveableToTrash"), true);
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("explorerResourceAvailableEditorIds"), true);
+    ctx.set(ci::ContextKeyScope::View, QStringLiteral("resourceSelectedForCompare"), QStringLiteral("/work/b.csv"));
+
+    MenuService svc;
+    const auto items = svc.getMenuActions(MenuId::explorerContext(), &ctx);
+    // 对位基准 498-690：文件右键可见 10 项（New File/Folder 需文件夹故不出现）。
+    REQUIRE(items.size() >= 10);
+
+    // 逐项核对基准命令 id 都在（顺序按 group localeCompare + order）。
+    QStringList ids;
+    for (const auto &a : items)
+        ids << a.command;
+    CHECK(ids.contains(QStringLiteral("explorer.openToSide")));  // fileConstants.ts:11
+    CHECK(ids.contains(QStringLiteral("explorer.openWith")));    // fileConstants.ts:12
+    CHECK(ids.contains(QStringLiteral("compareFiles")));         // fileConstants.ts:16
+    CHECK(ids.contains(QStringLiteral("selectForCompare")));     // fileConstants.ts:13
+    CHECK(ids.contains(QStringLiteral("filesExplorer.cut")));    // :102
+    CHECK(ids.contains(QStringLiteral("filesExplorer.copy")));   // :111
+    CHECK(ids.contains(QStringLiteral("copyFilePath")));         // fileConstants.ts:18
+    CHECK(ids.contains(QStringLiteral("copyRelativeFilePath"))); // fileConstants.ts:19
+    CHECK(ids.contains(QStringLiteral("renameFile")));           // :54
+    CHECK(ids.contains(QStringLiteral("moveFileToTrash")));      // :66
+
+    // navigation 组（openToSide/openWith）按基准排在最前。
+    CHECK(items.first().group == QStringLiteral("navigation"));
 }

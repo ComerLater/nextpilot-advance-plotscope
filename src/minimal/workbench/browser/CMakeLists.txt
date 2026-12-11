@@ -104,6 +104,8 @@ add_library(ps_workbench_browser OBJECT
     ../contrib/files/browser/explorerFileContrib.h
     ../contrib/files/browser/explorerViewlet.cpp
     ../contrib/files/browser/explorerViewlet.h
+    ../contrib/files/browser/fileActions.contribution.cpp
+    ../contrib/files/browser/fileActions.contribution.h
     ../contrib/files/browser/editors/textFileEditorTracker.cpp
     ../contrib/files/browser/editors/textFileEditorTracker.h
     parts/editor/textEditor.cpp

@@ -90,12 +90,20 @@ void ExplorerViewPaneContainer::onCustomContextMenu(const QPoint &pos)
     const QModelIndex index = m_tree->indexAt(pos);
     const QString path = index.isValid() ? m_model->filePath(index) : QString();
     auto &ctx = commands::contextKeyService();
-    // 绑定上下文键（对位 ExplorerResourceAvailableEditorIdsContext + ExplorerResourceFocused）。
-    // 有文件（非目录/非空）才认为可用；W50-4 的 explorer.openWith handler 从该键读 path。
+    // 绑定上下文键（对位基准 files.ts:44-55 的 Explorer*Context，逐字照抄键名）。
+    // 命令的 when 与 handler 都从这些键求值：W50-4 的 explorer.openWith 从 focused 读 path。
     const QFileInfo info(path);
-    const bool fileAvailable = info.isFile();
-    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceAvailableEditorIds"), fileAvailable);
+    const bool isFile = info.isFile();
+    const bool isFolder = info.isDir();
+    const bool isRoot = path.isEmpty() || info.absoluteFilePath() == m_rootPath;
+    const bool writable = !path.isEmpty() && info.isWritable();
     ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceFocused"), path);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceAvailableEditorIds"), isFile);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceIsFolder"), isFolder);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceIsRoot"), isRoot);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceReadonly"), !writable);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceMoveableToTrash"), writable);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("resourceFocused"), path);
 
     // 对位基准 explorer 右键：只把 menuId + anchor 交给 IContextMenuService，
     // 菜单项由 service 经 ContextMenuMenuDelegate.transform 从 IMenuService 取——

@@ -1,0 +1,321 @@
+// fileActions.contribution.cpp —— 对位 VSCode
+//   workbench/contrib/files/browser/fileActions.contribution.ts（菜单注册 498-690）
+//   workbench/contrib/files/browser/fileActions.ts（命令 id / handler）
+//   workbench/contrib/files/browser/fileConstants.ts（命令 id 常量）
+// 把 explorer/context 与 editor/title/context 的标准菜单项按基准 group/order/when
+// 注册到 MenuRegistry，并把每个命令的 handler 注册到 CommandsRegistry。
+// 右键资源路径由 explorerViewlet 写入 explorerResourceFocused context key，handler 读取它。
+
+#include "fileActions.contribution.h"
+
+#include "platform/actions/common/actions.h"
+#include "platform/commands/common/commands.h"
+#include "platform/contextkey/browser/contextKeyService.h"
+#include "platform/dialogs/common/dialogs.h"
+#include "platform/instantiation/common/instantiation.h"
+#include "platform/instantiation/common/extensions.h"
+#include "platform/files/common/files.h"
+#include "workbench/common/contributions.h"
+#include "workbench/services/lifecycle/common/lifecycle.h" // WorkbenchPhase
+#include "workbench/services/editor/common/editorService.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <vector>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QMimeDatabase>
+#include <QMimeType>
+#include <QDebug>
+
+namespace nextpilot::plotscope::workbench::files {
+namespace ci = nextpilot::plotscope::commands;
+namespace inst = nextpilot::plotscope::instantiation;
+
+// ---- 命令 id：对位基准 fileActions.ts / fileConstants.ts 的常量值（逐字）----
+namespace {
+const QString kNewFile = QStringLiteral("explorer.newFile");          // fileActions.ts:64
+const QString kNewFolder = QStringLiteral("explorer.newFolder");      // fileActions.ts:66
+const QString kOpenWith = QStringLiteral("explorer.openWith");        // fileConstants.ts:12
+const QString kOpenToSide = QStringLiteral("explorer.openToSide");    // fileConstants.ts:11
+const QString kCut = QStringLiteral("filesExplorer.cut");             // fileActions.contribution.ts:102
+const QString kCopy = QStringLiteral("filesExplorer.copy");           // fileActions.contribution.ts:111
+const QString kPaste = QStringLiteral("filesExplorer.paste");         // fileActions.contribution.ts:120
+const QString kCopyPath = QStringLiteral("copyFilePath");             // fileConstants.ts:18
+const QString kCopyRelPath = QStringLiteral("copyRelativeFilePath");  // fileConstants.ts:19
+const QString kRename = QStringLiteral("renameFile");                 // fileActions.contribution.ts:54
+const QString kMoveToTrash = QStringLiteral("moveFileToTrash");       // fileActions.contribution.ts:66
+const QString kDelete = QStringLiteral("deleteFile");                 // fileActions.contribution.ts:79
+const QString kSelectForCompare = QStringLiteral("selectForCompare"); // fileConstants.ts:13
+const QString kCompareSelected = QStringLiteral("compareSelected");   // fileConstants.ts:15
+const QString kCompareFiles = QStringLiteral("compareFiles");         // fileConstants.ts:16
+
+const QString kCopySourceKey =
+    QStringLiteral("explorerResourceCopied"); // 本仓剪贴板源（无 VSCode 对位：进程内路径暂存）
+
+QString focusedPath(ci::ContextKeyService *ctx)
+{
+    return ctx ? ctx->getValue(QStringLiteral("explorerResourceFocused")).toString() : QString();
+}
+
+// 对位基准 dialogService.input({...inputs:[{type:text,value}]})：构造单输入框。
+dialogs::IInputResult inputText(dialogs::IDialogService *svc, const QString &title, const QString &message,
+                                const QString &defaultValue)
+{
+    dialogs::IInput in;
+    in.title = title;
+    in.message = message;
+    dialogs::IInputElement el;
+    el.type = dialogs::IInputElement::Type::Text;
+    el.value = defaultValue;
+    in.inputs.append(el);
+    return svc->input(in);
+}
+} // namespace
+
+// 命令 handler 的共享状态：复制/剪切源 + 比较源（对位基准 ExplorerService 的 cut/copy/compare 暂存）。
+FileActionsContribution::FileActionsContribution(const inst::ServicesAccessor &accessor)
+    : m_contextKeys(&ci::contextKeyService()), m_commands(&ci::commandsRegistry()), m_menus(&menuRegistry()),
+      m_editorService(accessor.get(Extensions::EditorService)), m_dialogService(accessor.get(Extensions::DialogService))
+{
+    if (!m_contextKeys || !m_commands || !m_menus)
+        return;
+
+    registerCommands();
+    registerMenus();
+}
+
+void FileActionsContribution::dispose()
+{
+    for (auto &d : m_registrations)
+        d.reset();
+    m_registrations.clear();
+}
+
+void FileActionsContribution::reg(std::unique_ptr<base::IDisposable> d)
+{
+    if (d)
+        m_registrations.push_back(std::move(d));
+}
+
+// ---- 命令 handler ----
+
+void FileActionsContribution::registerCommands()
+{
+    // New File... / New Folder...（fileActions.ts:64-67）：dialog 输入名 + QFile/QDir 创建。
+    reg(m_commands->registerCommand(kNewFile, [this](const QVariantMap &) {
+        const QString parent = currentParent();
+        if (parent.isEmpty())
+            return QVariant();
+        const auto r = inputText(m_dialogService, QStringLiteral("新建文件"), QStringLiteral("文件名"),
+                                 QStringLiteral("新文件.txt"));
+        if (!r.confirmed || r.values.isEmpty() || r.values.first().isEmpty())
+            return QVariant();
+        QFile f(QDir(parent).filePath(r.values.first()));
+        if (f.open(QIODevice::WriteOnly))
+        {
+            f.close();
+            return QVariant(parent);
+        }
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kNewFolder, [this](const QVariantMap &) {
+        const QString parent = currentParent();
+        if (parent.isEmpty())
+            return QVariant();
+        const auto r = inputText(m_dialogService, QStringLiteral("新建文件夹"), QStringLiteral("文件夹名"),
+                                 QStringLiteral("新建文件夹"));
+        if (!r.confirmed || r.values.isEmpty() || r.values.first().isEmpty())
+            return QVariant();
+        if (QDir(parent).mkdir(r.values.first()))
+            return QVariant(parent);
+        return QVariant();
+    }));
+
+    // Open With...（W50-4 会替换为 QuickPick 编辑器选择）：当前走默认打开链路兜底。
+    reg(m_commands->registerCommand(kOpenWith, [this](const QVariantMap &) {
+        openFocused();
+        return QVariant();
+    }));
+    // Open to the Side：基准在侧组打开；本仓编辑器组由 IEditorService 统一打开。
+    reg(m_commands->registerCommand(kOpenToSide, [this](const QVariantMap &) {
+        openFocused();
+        return QVariant();
+    }));
+
+    // Cut / Copy（fileActions.ts cutFileHandler/copyFileHandler）：暂存路径。
+    reg(m_commands->registerCommand(kCut, [this](const QVariantMap &) {
+        m_contextKeys->set(ci::ContextKeyScope::View, kCopySourceKey, focusedPath(m_contextKeys));
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kCopy, [this](const QVariantMap &) {
+        m_contextKeys->set(ci::ContextKeyScope::View, kCopySourceKey, focusedPath(m_contextKeys));
+        return QVariant();
+    }));
+    // Paste（pasteFileHandler）：把暂存路径复制/移动到当前目录。
+    reg(m_commands->registerCommand(kPaste, [this](const QVariantMap &) {
+        const QString src = m_contextKeys->getValue(kCopySourceKey).toString();
+        const QString destDir = currentParent();
+        if (src.isEmpty() || destDir.isEmpty())
+            return QVariant();
+        const QFileInfo info(src);
+        const QString dest = QDir(destDir).filePath(info.fileName());
+        if (QFile::exists(dest))
+            return QVariant();
+        const bool cut = false; // 基准按 FileCopiedContext 区分；本仓 copy 语义，cut 由 W50-4 细化
+        (void)cut;
+        return QVariant(QFile::copy(src, dest));
+    }));
+
+    // Copy Path / Copy Relative Path（fileConstants.ts:18-19）。
+    reg(m_commands->registerCommand(kCopyPath, [this](const QVariantMap &) {
+        const QString p = focusedPath(m_contextKeys);
+        if (!p.isEmpty())
+            QGuiApplication::clipboard()->setText(QFileInfo(p).absoluteFilePath());
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kCopyRelPath, [this](const QVariantMap &) {
+        const QString p = focusedPath(m_contextKeys);
+        if (!p.isEmpty())
+            QGuiApplication::clipboard()->setText(QFileInfo(p).fileName());
+        return QVariant();
+    }));
+
+    // Rename...（fileActions.ts:54）：dialog 输入新名 + QFile::rename。
+    reg(m_commands->registerCommand(kRename, [this](const QVariantMap &) {
+        const QString p = focusedPath(m_contextKeys);
+        if (p.isEmpty())
+            return QVariant();
+        const QFileInfo info(p);
+        const auto r = inputText(m_dialogService, QStringLiteral("重命名"), QStringLiteral("新名称"), info.fileName());
+        if (!r.confirmed || r.values.isEmpty() || r.values.first().isEmpty())
+            return QVariant();
+        return QVariant(QFile::rename(p, QDir(info.absolutePath()).filePath(r.values.first())));
+    }));
+
+    // Delete / Move to Trash（fileActions.contribution.ts:668-690）：confirm + QFile::remove。
+    auto deleteHandler = [this](const QVariantMap &) {
+        const QString p = focusedPath(m_contextKeys);
+        if (p.isEmpty())
+            return QVariant();
+        const QFileInfo info(p);
+        const auto c =
+            m_dialogService->confirm(QStringLiteral("确定要删除 %1 吗？").arg(info.fileName()), QStringLiteral("删除"));
+        if (!c.confirmed)
+            return QVariant();
+        if (info.isDir())
+            return QVariant(QDir(p).removeRecursively());
+        return QVariant(QFile::remove(p));
+    };
+    reg(m_commands->registerCommand(kMoveToTrash, deleteHandler));
+    reg(m_commands->registerCommand(kDelete, deleteHandler));
+
+    // Compare 系（fileConstants.ts:13-16）：暂存比较源 / 打开两个资源；本仓编辑器暂不做 diff，
+    // 保留命令注册（对位基准命令存在性），handler 把第二文件记录进 context key 供 W50-4 扩展。
+    reg(m_commands->registerCommand(kSelectForCompare, [this](const QVariantMap &) {
+        m_contextKeys->set(ci::ContextKeyScope::View, QStringLiteral("resourceSelectedForCompare"),
+                           focusedPath(m_contextKeys));
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kCompareFiles, [this](const QVariantMap &) {
+        openFocused();
+        return QVariant();
+    }));
+    reg(m_commands->registerCommand(kCompareSelected, [this](const QVariantMap &) {
+        openFocused();
+        return QVariant();
+    }));
+}
+
+// ---- 菜单项注册（对位 fileActions.contribution.ts:498-690）----
+
+void FileActionsContribution::registerMenus()
+{
+    const QString mid = MenuId::explorerContext();
+    auto add = [this, mid](const QString &command, const QString &title, const QString &group, int order,
+                           const QString &when) {
+        RibbonMenuItem item(command, group, when, QVariant(), order, QStringLiteral("core.workbench.files"));
+        item.label = title;
+        reg(m_menus->appendMenuItem(mid, item));
+    };
+
+    // navigation（:498-535）
+    add(kNewFile, QStringLiteral("新建文件..."), QStringLiteral("navigation"), 4,
+        QStringLiteral("explorerResourceIsFolder"));
+    add(kNewFolder, QStringLiteral("新建文件夹..."), QStringLiteral("navigation"), 6,
+        QStringLiteral("explorerResourceIsFolder"));
+    add(kOpenToSide, QStringLiteral("在侧边打开"), QStringLiteral("navigation"), 10,
+        QStringLiteral("!explorerResourceIsFolder && explorerResourceFocused != ''"));
+    add(kOpenWith, QStringLiteral("打开方式..."), QStringLiteral("navigation"), 20,
+        QStringLiteral("!explorerResourceIsFolder && explorerResourceAvailableEditorIds == true"));
+
+    // 3_compare（:537-556）
+    add(kCompareFiles, QStringLiteral("与已选内容比较"), QStringLiteral("3_compare"), 20,
+        QStringLiteral("!explorerResourceIsFolder && resourceSelectedForCompare != ''"));
+    add(kSelectForCompare, QStringLiteral("选择以比较"), QStringLiteral("3_compare"), 30,
+        QStringLiteral("!explorerResourceIsFolder"));
+
+    // 5_cutcopypaste（:558-587）
+    add(kCut, QStringLiteral("剪切"), QStringLiteral("5_cutcopypaste"), 8,
+        QStringLiteral("!explorerResourceIsRoot && explorerResourceReadonly == false"));
+    add(kCopy, QStringLiteral("复制"), QStringLiteral("5_cutcopypaste"), 10, QStringLiteral("!explorerResourceIsRoot"));
+    add(kPaste, QStringLiteral("粘贴"), QStringLiteral("5_cutcopypaste"), 20,
+        QStringLiteral("explorerResourceIsFolder && explorerResourceReadonly == false"));
+
+    // 6_copypath（:623-635）
+    add(kCopyPath, QStringLiteral("复制路径"), QStringLiteral("6_copypath"), 10, QString());
+    add(kCopyRelPath, QStringLiteral("复制相对路径"), QStringLiteral("6_copypath"), 20, QString());
+
+    // 7_modification（:657-690）
+    add(kRename, QStringLiteral("重命名..."), QStringLiteral("7_modification"), 10,
+        QStringLiteral("!explorerResourceIsRoot && explorerResourceReadonly == false"));
+    add(kMoveToTrash, QStringLiteral("删除"), QStringLiteral("7_modification"), 20,
+        QStringLiteral("!explorerResourceIsRoot && explorerResourceMoveableToTrash == true"));
+    add(kDelete, QStringLiteral("永久删除"), QStringLiteral("7_modification"), 20,
+        QStringLiteral("!explorerResourceIsRoot && explorerResourceMoveableToTrash == false"));
+}
+
+// ---- 辅助 ----
+
+QString FileActionsContribution::currentParent() const
+{
+    const QString p = focusedPath(m_contextKeys);
+    if (p.isEmpty())
+        return QString();
+    const QFileInfo info(p);
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+void FileActionsContribution::openFocused() const
+{
+    const QString p = focusedPath(m_contextKeys);
+    if (p.isEmpty() || !m_editorService)
+        return;
+    const QFileInfo info(p);
+    if (!info.isFile())
+        return;
+    const QMimeType mime = QMimeDatabase().mimeTypeForFile(info, QMimeDatabase::MatchDefault);
+    const IResourceEditorInput ref{info.absoluteFilePath(), mime.name(), info.fileName()};
+    QString viewType = m_editorService->editorViewTypeFor(ref);
+    if (viewType.isEmpty())
+        viewType = QStringLiteral("workbench.editor.text");
+    (void)m_editorService->openEditor(viewType, ref);
+}
+
+// 进程级注册（对位基准 registerWorkbenchContribution2(FileActionsContribution, WorkbenchPhase.AfterRestored)）。
+namespace {
+struct FileActionsRegistration
+{
+    FileActionsRegistration()
+    {
+        registerWorkbenchContribution2(
+            QStringLiteral("core.workbench.files.actions"),
+            [](const inst::ServicesAccessor &a) { return new FileActionsContribution(a); },
+            WorkbenchPhase::AfterRestored);
+    }
+};
+const FileActionsRegistration g_fileActionsRegistration;
+} // namespace
+
+} // namespace nextpilot::plotscope::workbench::files
