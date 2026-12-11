@@ -10,7 +10,10 @@
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QSet>
+#include <functional>
 #include <memory>
 
 namespace nextpilot::plotscope::plot {
@@ -181,6 +184,44 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         return {};
     };
 
+    // 保存类命令的默认文件名：文档名（多页时带页名）+ 语义后缀，避免同目录三张图互相覆盖。
+    // 文档已落盘时落到同目录；未命名绘图没有目录，交给保存框的上次目录。
+    auto exportDefaultPath = [](PlotEditorWidget *w, const QString &suffix, const QString &ext) -> QString {
+        QString base = w->resource().label;
+        if (base.isEmpty())
+            base = QStringLiteral("plot");
+        if (w->plotPageCount() > 1)
+            base += QStringLiteral(" - ") + w->plotPageTitle(w->currentPlotPage());
+        const QString name = base + QStringLiteral(" - ") + suffix + QLatin1Char('.') + ext;
+        const QString documentPath = w->resource().resource;
+        if (documentPath.isEmpty())
+            return name;
+        const QString directory = QFileInfo(documentPath).absolutePath();
+        return directory.isEmpty() ? name : QDir(directory).filePath(name);
+    };
+
+    // 三个保存类命令的共同形态：填默认名 → 弹框 → 取消静默 → 执行 → 把成败回状态栏。
+    // defaultUri 是 VSCode ISaveDialogOptions 的字段，壳的保存 handler 用它填初始文件名。
+    auto runExport = [dialogs, statusbar](PlotEditorWidget *w, const QString &title,
+                                          const QList<dialogs::FileFilter> &filters, const QString &defaultPath,
+                                          const QString &successText, const QString &failureText,
+                                          const std::function<bool(PlotEditorWidget *, const QString &)> &save) {
+        if (!dialogs)
+            return;
+        dialogs::ISaveDialogOptions options;
+        options.title = title;
+        options.filters = filters;
+        options.defaultUri = foundation::URI::file(defaultPath);
+        const std::optional<foundation::URI> picked = dialogs->showSaveDialog(options);
+        if (!picked || picked->path().isEmpty())
+            return; // 取消：基准也是静默返回
+        const QString path = picked->path();
+        const QString name = QFileInfo(path).fileName();
+        const bool saved = save(w, path);
+        if (statusbar)
+            statusbar->flash((saved ? successText : failureText).arg(name));
+    };
+
     static const PlotAction kActions[] = {
         // 页面组
         {"plot.page.new", "新建页", "ribbon.group.plot.figure", "newpage", 0, true, false, nullptr,
@@ -236,38 +277,29 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         // 导出组（文件页）：截图组是「整个窗口」按钮 + 下拉，下拉项「当前画布」抓当前画布原样
         // （含悬停读数/A-B 浮层）。PNG 才是清干净导出的那张，与本组语义不同。
         {"plot.screenshot", "当前画布", "ribbon.group.file.screenshot", "screenshot_plot", 1, false, false, nullptr,
-         [dialogs](PlotEditorWidget *w) {
-             if (!dialogs)
-                 return;
-             dialogs::ISaveDialogOptions options;
-             options.title = QStringLiteral("截图");
-             options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.png")}, QStringLiteral("PNG 图片")}};
-             const std::optional<foundation::URI> picked = dialogs->showSaveDialog(options);
-             if (picked && !picked->path().isEmpty())
-                 w->screenshot(picked->path());
+         [exportDefaultPath, runExport](PlotEditorWidget *w) {
+             runExport(w, QStringLiteral("截图"),
+                       QList<dialogs::FileFilter>{{{QStringLiteral("*.png")}, QStringLiteral("PNG 图片")}},
+                       exportDefaultPath(w, QStringLiteral("截图"), QStringLiteral("png")),
+                       QStringLiteral("已保存截图：%1"), QStringLiteral("截图保存失败：%1"),
+                       [](PlotEditorWidget *editor, const QString &path) { return editor->screenshot(path); });
          },
          false, true, "file.screenshot"},
         {"plot.export.png", "导出 PNG", "ribbon.group.file.export", "export", 2, false, false, nullptr,
-         [dialogs](PlotEditorWidget *w) {
-             if (!dialogs)
-                 return;
-             dialogs::ISaveDialogOptions options;
-             options.title = QStringLiteral("导出 PNG");
-             options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.png")}, QStringLiteral("PNG 图片")}};
-             const std::optional<foundation::URI> picked = dialogs->showSaveDialog(options);
-             if (picked && !picked->path().isEmpty())
-                 w->exportPng(picked->path());
+         [exportDefaultPath, runExport](PlotEditorWidget *w) {
+             runExport(w, QStringLiteral("导出 PNG"),
+                       QList<dialogs::FileFilter>{{{QStringLiteral("*.png")}, QStringLiteral("PNG 图片")}},
+                       exportDefaultPath(w, QStringLiteral("图表"), QStringLiteral("png")),
+                       QStringLiteral("已导出 PNG：%1"), QStringLiteral("导出 PNG 失败：%1"),
+                       [](PlotEditorWidget *editor, const QString &path) { return editor->exportPng(path); });
          }},
         {"plot.export.csv", "导出 CSV", "ribbon.group.file.export", "export_data", 3, false, false, nullptr,
-         [dialogs](PlotEditorWidget *w) {
-             if (!dialogs)
-                 return;
-             dialogs::ISaveDialogOptions options;
-             options.title = QStringLiteral("导出 CSV");
-             options.filters = QList<dialogs::FileFilter>{{{QStringLiteral("*.csv")}, QStringLiteral("CSV 数据")}};
-             const std::optional<foundation::URI> picked = dialogs->showSaveDialog(options);
-             if (picked && !picked->path().isEmpty())
-                 w->exportCsv(picked->path());
+         [exportDefaultPath, runExport](PlotEditorWidget *w) {
+             runExport(w, QStringLiteral("导出 CSV"),
+                       QList<dialogs::FileFilter>{{{QStringLiteral("*.csv")}, QStringLiteral("CSV 数据")}},
+                       exportDefaultPath(w, QStringLiteral("数据"), QStringLiteral("csv")),
+                       QStringLiteral("已导出 CSV：%1"), QStringLiteral("导出 CSV 失败：%1"),
+                       [](PlotEditorWidget *editor, const QString &path) { return editor->exportCsv(path); });
          }},
     };
 
