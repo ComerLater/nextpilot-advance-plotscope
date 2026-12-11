@@ -6,6 +6,11 @@
 #include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/common/editor/editorInput.h"
+// W50-3：右键菜单宿主 + menuId 渲染（explorer/context）。
+#include "platform/actions/common/actions.h" // MenuId（基准 actions.ts 同文件）
+#include "platform/contextkey/browser/contextKeyService.h"
+#include "platform/contextview/common/contextView.h" // IContextMenuMenuDelegate
+#include "platform/contextview/browser/contextMenuService.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -52,6 +57,10 @@ ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QStri
     for (int column = 1; column < m_model->columnCount(); ++column)
         m_tree->hideColumn(column);
 
+    // W50-3：文件树右键 → explorer/context 菜单（Open With... 的入口）。
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tree, &QTreeView::customContextMenuRequested, this, &ExplorerViewPaneContainer::onCustomContextMenu);
+
     // 轨道用树的 Base 底色，不用 panel 灰：否则原 14px 轨道会被看成“dock 没占满”。
     // 条宽收到 8px，handle 仍可拖动。
     const QString scrollStyle = QStringLiteral(
@@ -73,6 +82,37 @@ ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QStri
             return;
         openFile(m_model->filePath(index));
     });
+}
+
+void ExplorerViewPaneContainer::onCustomContextMenu(const QPoint &pos)
+{
+    // 对位基准 fileActions.contribution.ts：文件树右键按 explorer/context（不透明 MenuId）渲染。
+    const QModelIndex index = m_tree->indexAt(pos);
+    const QString path = index.isValid() ? m_model->filePath(index) : QString();
+    auto &ctx = commands::contextKeyService();
+    // 绑定上下文键（对位 ExplorerResourceAvailableEditorIdsContext + ExplorerResourceFocused）。
+    // 有文件（非目录/非空）才认为可用；W50-4 的 explorer.openWith handler 从该键读 path。
+    const QFileInfo info(path);
+    const bool fileAvailable = info.isFile();
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceAvailableEditorIds"), fileAvailable);
+    ctx.set(commands::ContextKeyScope::View, QStringLiteral("explorerResourceFocused"), path);
+
+    // 对位基准 explorer 右键：只把 menuId + anchor 交给 IContextMenuService，
+    // 菜单项由 service 经 ContextMenuMenuDelegate.transform 从 IMenuService 取——
+    // explorer 不自己 createMenu 塞 actions（那是对基准机制的偏离）。
+    // 服务经 DI 取（对基准服务注入），不是进程级访问器。
+    auto *services = m_workbench.services();
+    auto *ctxMenuSvc = services ? services->accessor().get(Extensions::ContextMenuService) : nullptr;
+
+    struct ExplorerDelegate final : IContextMenuMenuDelegate
+    {
+        QPoint screenPos;
+        QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
+        QString menuId() const override { return MenuId::explorerContext(); }
+    } delegate;
+    delegate.screenPos = m_tree->viewport()->mapToGlobal(pos);
+    if (ctxMenuSvc)
+        ctxMenuSvc->showContextMenu(delegate);
 }
 
 bool ExplorerViewPaneContainer::openFile(const QString &path)

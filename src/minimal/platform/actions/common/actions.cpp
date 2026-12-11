@@ -16,6 +16,15 @@ QString MenuId::viewItemContext() { return QStringLiteral("view/item/context"); 
 
 QString MenuId::commandPalette() { return QStringLiteral("CommandPalette"); }
 
+// 对位基准 actions.ts:114/128/141/174 的 `new MenuId('...')` 不透明实例。
+QString MenuId::editorContext() { return QStringLiteral("EditorContext"); }
+
+QString MenuId::editorTitleContext() { return QStringLiteral("EditorTitleContext"); }
+
+QString MenuId::explorerContext() { return QStringLiteral("ExplorerContext"); }
+
+QString MenuId::openEditorsContext() { return QStringLiteral("OpenEditorsContext"); }
+
 } // namespace nextpilot::plotscope::workbench
 
 namespace nextpilot::plotscope::workbench {

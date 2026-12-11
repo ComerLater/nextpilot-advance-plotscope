@@ -165,6 +165,7 @@ add_subdirectory(minimal/platform/keybinding)
 add_subdirectory(minimal/platform/commands)
 # 菜单标识与注册（MenuId / MenuRegistry）：源与构建定义同处 platform/actions/common。
 add_subdirectory(minimal/platform/actions)
+add_subdirectory(minimal/platform/contextview) # W50-3：右键菜单宿主（contextview）
 add_subdirectory(minimal/workbench/contrib/debug/common)
 
 # schema 契约与渲染：ParamSpec metadata -> FormSchema -> QWidget。

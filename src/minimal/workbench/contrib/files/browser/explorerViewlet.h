@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPoint>
 #include <QWidget>
 
 class QFileSystemModel;
@@ -24,6 +25,10 @@ public:
 
     QString rootPath() const { return m_rootPath; }
     bool openFile(const QString &path);
+
+private slots:
+    // W50-3：文件树右键 → contextMenuService.showContextMenu（explorer/context）。
+    void onCustomContextMenu(const QPoint &pos);
 
 private:
     nextpilot::plotscope::workbench::Workbench &m_workbench;

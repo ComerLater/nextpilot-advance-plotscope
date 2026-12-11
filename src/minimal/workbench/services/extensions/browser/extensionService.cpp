@@ -1,4 +1,5 @@
 #include "platform/actions/common/actions.h"
+#include "platform/actions/common/menusExtensionPoint.h" // W50-3：place→MenuId 走单表
 #include "base/common/lifecycle.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -111,10 +112,15 @@ void registerContributedMenus(nextpilot::plotscope::instantiation::Instantiation
     {
         if (declared.command.isEmpty() || declared.place.isEmpty())
             continue;
+        // W50-3：place key → 不透明 MenuId 走 menusExtensionPoint 单表（对位基准
+        // menusExtensionPoint.ts，贡献按 MenuId 登记而非 place 原串）。
+        const QString menuId = menuIdForPlace(declared.place);
+        if (menuId.isEmpty())
+            continue;
         // 基准 IMenuItem 字段（command/group/when/order）+ Ribbon 扩展（owner/label/icon/actionId）。
         RibbonMenuItem item(declared.command, declared.group, declared.when, QVariant(), declared.order,
                             description.identifier, declared.label, declared.icon, declared.command);
-        (void)menus->appendMenuItem(declared.place, item);
+        (void)menus->appendMenuItem(menuId, item);
     }
 }
 

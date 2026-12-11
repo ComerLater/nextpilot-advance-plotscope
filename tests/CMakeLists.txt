@@ -40,6 +40,15 @@ target_link_libraries(ps_test_quick_input PRIVATE ps_test_main
 set_target_properties(ps_test_quick_input PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_quick_input TEST_PREFIX "quickinput." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+# W50-3（IL27DH）：右键菜单链路验收（menuId / MenuService / ContextMenuService）。
+add_executable(ps_test_context_menu test_context_menu.cpp)
+target_link_libraries(ps_test_context_menu PRIVATE ps_test_main
+    ps_actions ps_contextview ps_contextkey
+    ps_workbench_browser ps_workbench_theme ps_base_browser ps_contributions ps_views ps_configuration
+    Qt6::Widgets Qt6::Gui Qt6::Core)
+set_target_properties(ps_test_context_menu PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(ps_test_context_menu TEST_PREFIX "contextmenu." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # === 工作台模式（PS_WORKBENCH_ONLY=ON）：只建 src/minimal 的测试 ===
 # contrib / toolbox 在裸壳阶段不参与编译与测试；下方历史用例大量引用业务模块与已退役概念，
 # 在工作台模式下会把 generation 直接打断（例如已删除的 ActionBar.cpp、ps_context）。

@@ -79,6 +79,8 @@ LAYER_EXACT = {
     "ps_storage": 3,
     "ps_notification": 3,
     "ps_dialogs": 3,
+    # W50-3：右键菜单宿主（contextview），与 notification/dialogs 同属 L3 工作台服务契约层。
+    "ps_contextview": 3,
     # ITextModelService 通用 resolver（对位 VSCode TextModelResolverService）：
     # workbench 服务族，注册在 workbench.common.main.cpp，领域 contrib 只注册 contentProvider。
     "ps_textmodel_resolver": 3,

@@ -4,6 +4,10 @@
 add_library(ps_actions STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/actions.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/actions.h
+    # W50-3（IL27DH）：place→MenuId 单表 + MenuService（when 过滤 + group/order 排序）。
+    ${CMAKE_CURRENT_SOURCE_DIR}/menusExtensionPoint.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/menusExtensionPoint.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/menuService.cpp
 )
 target_include_directories(ps_actions PUBLIC ${CMAKE_SOURCE_DIR}/src/minimal)
 # registerAction2 调用 CommandsRegistry（命令 handler + 元数据登记）与 KeybindingsRegistry

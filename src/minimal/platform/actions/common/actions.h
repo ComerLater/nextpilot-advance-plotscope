@@ -13,12 +13,20 @@
 #include <QStringList>
 #include <QVariant>
 #include <functional>
+#include <memory>
 #include <utility>
 #include "base/common/errors.h"
+#include "base/common/event.h"
 #include "base/common/lifecycle.h"
 #include "platform/commands/common/commands.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/instantiation/common/instantiation.h"
+
+namespace nextpilot::plotscope {
+namespace commands {
+class ContextKeyService; // 前置声明，避免 actions.h → contextkey 反向依赖。
+}
+} // namespace nextpilot::plotscope
 
 namespace nextpilot::plotscope::workbench {
 
@@ -45,6 +53,18 @@ struct MenuId
     // `MenuRegistry.getMenuItems(MenuId.CommandPalette)` 收集候选；本仓 1:1 对位该贡献点，
     // 使新增命令只需 f1 或 appendMenuItem，无需改命令面板文件。
     static QString commandPalette();
+
+    // ---- 右键/上下文菜单 MenuId：对位基准 actions.ts 的静态不透明实例 ----
+    // EditorContext      = new MenuId('EditorContext')      (actions.ts:114)
+    // EditorTitleContext = new MenuId('EditorTitleContext') (actions.ts:128)
+    // ExplorerContext    = new MenuId('ExplorerContext')    (actions.ts:141)
+    // OpenEditorsContext = new MenuId('OpenEditorsContext') (actions.ts:174)
+    // 基准 MenuId 构造器私有、实例不透明（只有 .id）；C++ 承载为 QString 工厂，
+    // 返回值就是基准 new MenuId('...') 里的字符串，调用方不得拼字面量。
+    static QString editorContext();
+    static QString editorTitleContext();
+    static QString explorerContext();
+    static QString openEditorsContext();
 };
 
 } // namespace nextpilot::plotscope::workbench
@@ -112,6 +132,60 @@ inline QString menuItemActionId(const RibbonMenuItem &item)
 {
     return item.actionId.isEmpty() ? item.command : item.actionId;
 }
+
+// ---- 运行时菜单契约：对位基准 vs/platform/actions/common（actions.ts:408-470,
+//      menuService.ts:20）----
+// 命名空间 `actions` 对位基准模块路径 platform/actions；它把运行时 IMenu 与
+// extensions.ts:95 的 manifest IMenu（workbench 域）分开——基准里二者分属两个模块、
+// 同名不冲突，C++ 用命名空间还原这层模块隔离，两个 IMenu 都保留基准原名。
+// 基准 menuService.ts 只 `class MenuService implements IMenuService`、不定义接口；
+// 故接口归 actions.h（与 MenuId / IMenuItem / MenuRegistry 同文件），实现归 menuService.cpp。
+namespace actions {
+
+// 对位基准 IMenu.getActions() 返回的一项（MenuItemAction 的 C++ 最小面）。
+struct MenuAction
+{
+    QString command;
+    QString label;
+    QString group;
+    int order = 0;
+};
+
+// 对位基准 IMenu（actions.ts:415）：getActions + onDidChange，IDisposable→RAII 析构。
+class IMenu
+{
+public:
+    virtual ~IMenu() = default;
+    virtual QList<MenuAction> getActions() = 0;
+    virtual foundation::Event<void> onDidChange() = 0;
+};
+
+// 对位基准 IMenuService（actions.ts:437-470）：createMenu + getMenuActions。
+// getMenuActions 是 contextMenuService.ts:91 从 menuId 取菜单项的入口；本仓 C++ 承载
+// 把它与 createMenu 并列暴露（基准二者同接口，只是 getMenuActions 不建 IMenu 对象）。
+class IMenuService
+{
+public:
+    virtual ~IMenuService() = default;
+    virtual std::unique_ptr<IMenu> createMenu(const QString &menuId, commands::ContextKeyService *context) = 0;
+    virtual QList<MenuAction> getMenuActions(const QString &menuId, commands::ContextKeyService *context) = 0;
+};
+
+// 对位基准 menuService.ts:20 `class MenuService extends Disposable implements IMenuService`。
+// 服务实现随契约同处（本仓惯例：descriptor 需可见 ctor），注册在 workbench.common.main.cpp。
+class MenuService final : public IMenuService
+{
+public:
+    std::unique_ptr<IMenu> createMenu(const QString &menuId, commands::ContextKeyService *context) override;
+    QList<MenuAction> getMenuActions(const QString &menuId, commands::ContextKeyService *context) override;
+};
+
+} // namespace actions
+
+// 服务标识（对位基准 `IMenuService = createDecorator('menuService')`）。
+namespace Extensions {
+constexpr ::nextpilot::plotscope::instantiation::ServiceIdentifier<actions::IMenuService> MenuService{"menuService"};
+} // namespace Extensions
 
 // 菜单/组只剩**展示元数据**（标题、顺序），不含任何命令：
 // - 菜单 = VSCode menubar 的一个顶层菜单（`MenuId::menubar(pageId)`），标题/顺序在 VSCode 里

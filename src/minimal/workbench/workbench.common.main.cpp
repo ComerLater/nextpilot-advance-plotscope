@@ -30,6 +30,9 @@
 // W50-2（IL27DG）：QuickInputService 装配（overlay 宿主 + createQuickPick 委托）。
 #include "platform/quickinput/browser/quickInputController.h"
 #include "platform/quickinput/browser/quickInputService.h"
+// W50-3：MenuService / ContextMenuService 的 DI 单例注册。
+#include "platform/contextview/browser/contextMenuService.h"
+#include "platform/contextkey/browser/contextKeyService.h" // ContextMenuService 注入的 contextKeyService
 #include "platform/progress/common/progress.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
 #include "platform/storage/common/storage.h"
@@ -95,6 +98,18 @@ void registerWorkbenchServices()
             auto *controller = new nextpilot::plotscope::quickinput::QuickInputController();
             return new nextpilot::plotscope::quickinput::QuickInputService(controller);
         }));
+
+    // W50-3：对位基准 registerSingleton(IMenuService, MenuService) / (IContextMenuService, ContextMenuService)。
+    // 类型取 actions 子命名空间（对位 platform/actions 模块，与 extensions 侧 IMenu 隔离）。
+    registerSingleton(Extensions::MenuService, SyncDescriptor<actions::IMenuService>([](const ServicesAccessor &) {
+                          return new actions::MenuService();
+                      }));
+    // ContextMenuService 构造注入 menu / contextKey / command 三服务（对位 contextMenuService.ts:39）。
+    registerSingleton(Extensions::ContextMenuService,
+                      SyncDescriptor<IContextMenuService>([](const ServicesAccessor &a) {
+                          return new ContextMenuService(a.get(Extensions::MenuService), &commands::contextKeyService(),
+                                                        a.get(Extensions::CommandService));
+                      }));
 
     // 对位基准 `registerSingleton(IFileService, FileService)`（fileService.ts）：
     // platform 级服务，实现与注册都归 minimal——contrib 只有使用权，不得自注册。

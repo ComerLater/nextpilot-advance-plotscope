@@ -1,4 +1,5 @@
 #include "workbench/services/extensions/common/extensionContributions.h"
+#include "platform/actions/common/menusExtensionPoint.h" // W50-3：place 白名单走单表，不重复枚举
 
 namespace nextpilot::plotscope::workbench {
 
@@ -276,12 +277,9 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
             for (auto place = menus.constBegin(); place != menus.constEnd(); ++place)
             {
                 const QString placeKey = place.key();
-                // 固定 place 枚举 + menubar/<pageId> 前缀（§3.0.1 勘误④）。
-                const bool knownPlace =
-                    placeKey == QLatin1String("commandPalette") || placeKey == QLatin1String("editor/context") ||
-                    placeKey == QLatin1String("view/title") || placeKey == QLatin1String("view/item/context") ||
-                    placeKey == QLatin1String("statusbar") || placeKey.startsWith(QLatin1String("menubar/"));
-                if (!knownPlace)
+                // W50-3：place 白名单以 menusExtensionPoint 单表为唯一真源（对位基准
+                // menusExtensionPoint.ts 的 menuMap），不再两处手写枚举。
+                if (!isKnownMenuPlace(placeKey))
                 {
                     addIssue(result, QStringLiteral("menus.") + placeKey, QStringLiteral("未支持的菜单 place，跳过"));
                     continue;

@@ -66,6 +66,9 @@ struct CommandPaletteMenuItem
 //   editor/context | view/title | view/item/context | menubar/<pageId> | statusbar
 // 条目 {command, group, when}；label/icon/order 为本仓呈现扩展（VSCode 用命令 title）。
 // place 存原串；menubar/<pageId> 的 pageId 由外壳按 place 查页，不解析业务 id。
+// manifest 贡献的菜单条目：对位基准 IExtensionContributions.menus 的值类型
+// `IMenu`（extensions.ts:95，字段 command/alt/when/group）。本仓将基准
+// `{ [context]: IMenu[] }` 的 context key 展平为 place 字段，另加呈现扩展 label/icon/order。
 struct IMenu
 {
     QString place;
