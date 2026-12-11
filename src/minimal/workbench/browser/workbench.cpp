@@ -38,6 +38,7 @@
 #include "keybindings.contribution.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
+#include "platform/contextkey/browser/contextKeyService.h" // W50-3：activeEditorAvailableEditorIds 键绑定
 #include "base/browser/ui/actionbar/actionbar.h"
 
 #include <DockManager.h>
@@ -53,6 +54,7 @@
 
 #include <QHBoxLayout>
 #include "platform/actions/common/actions.h"
+#include "platform/contextview/common/contextView.h" // W50-3：编辑器页签右键 menuId delegate
 #include "platform/actions/common/actions.h"
 #include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只按 id 查 IconRegistry
 #include "workbenchThemeService.h"
@@ -621,6 +623,26 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 组合根把点击翻译成 workbench.action.newUntitledEditor。
     m_parts.editor->setNewEditorHandler(
         [this]() { (void)executeCommand(QStringLiteral("workbench.action.newUntitledEditor")); });
+    // 编辑器页签右键（W50-3）：组合根注入——Part 无 DI 访问器，由这里经 DI 取
+    // IContextMenuService，按 editor/title/context 弹菜单。对位基准
+    // workbench/common/contextkeys.ts:92 的 activeEditorAvailableEditorIds 键。
+    m_parts.editor->setContextMenuHandler([this](const QPoint &screenPos, int tabIndex) {
+        auto *ctxMenuSvc = m_services ? m_services->accessor().get(Extensions::ContextMenuService) : nullptr;
+        if (!ctxMenuSvc)
+            return;
+        if (tabIndex >= 0)
+            m_parts.editor->activateIndex(tabIndex);
+        auto &ctx = commands::contextKeyService();
+        ctx.set(commands::ContextKeyScope::View, QStringLiteral("activeEditorAvailableEditorIds"), true);
+        struct EditorTabDelegate final : IContextMenuMenuDelegate
+        {
+            QPoint screenPos;
+            QRect getAnchor() const override { return QRect(screenPos, QSize(1, 1)); }
+            QString menuId() const override { return MenuId::editorTitleContext(); }
+        } delegate;
+        delegate.screenPos = screenPos;
+        ctxMenuSvc->showContextMenu(delegate);
+    });
     m_parts.statusbar = std::make_unique<StatusbarPart>();
     m_parts.viewPane = std::make_unique<ViewPane>();
 

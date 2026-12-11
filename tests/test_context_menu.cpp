@@ -136,4 +136,20 @@ TEST_CASE("contextMenu.explorerPlace: explorer/context 声明在 when 满足时�
     ctx.set(ci::ContextKeyScope::View, QStringLiteral("available"), false);
     auto hidden = svc.getMenuActions(mid, &ctx);
     CHECK(hidden.size() == 0);
+
+    // 编辑器页签右键（同一 menuId delegate 通道）：editor/title/context → EditorTitleContext，
+    // 声明按 when 过滤出项。对位 issue W50-3 ③目标「编辑器页签右键条目来自 editor/title/context」。
+    const QString editorMid = menuIdForPlace(QStringLiteral("editor/title/context"));
+    CHECK(editorMid == MenuId::editorTitleContext());
+    RibbonMenuItem reopen(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("navigation"),
+                          QStringLiteral("activeEditor == true"), QVariant(), 10, QStringLiteral("test"));
+    reopen.label = QStringLiteral("Reopen Editor With...");
+    auto dr = reg.appendMenuItem(editorMid, reopen);
+    ci::ContextKeyService editorCtx;
+    editorCtx.set(ci::ContextKeyScope::View, QStringLiteral("activeEditor"), true);
+    auto editorVisible = svc.getMenuActions(editorMid, &editorCtx);
+    REQUIRE(editorVisible.size() == 1);
+    CHECK(editorVisible.first().command == QStringLiteral("workbench.action.reopenWithEditor"));
+    editorCtx.set(ci::ContextKeyScope::View, QStringLiteral("activeEditor"), false);
+    CHECK(svc.getMenuActions(editorMid, &editorCtx).isEmpty());
 }

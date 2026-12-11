@@ -8,6 +8,7 @@
 #include <QIcon>
 #include <QMetaObject>
 #include <QList>
+#include <QPoint>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
@@ -52,6 +53,14 @@ public:
     // 编辑器页签条右侧的 ＋（[W23b]）：壳只负责按钮与接线，开新文档的命令由贡献实现，
     // 组合根把 handler 设成"执行 workbench.action.newUntitledEditor"。
     void setNewEditorHandler(std::function<void()> handler) { m_newEditorHandler = std::move(handler); }
+
+    // 编辑器页签右键（W50-3）：壳在 ADS tabBar 上接 customContextMenuRequested，
+    // 把 (屏幕坐标, 页签索引) 交给组合根注入的 handler——由它经 DI 取
+    // IContextMenuService 并按 editor/title/context 弹菜单（Part 无 DI 访问器）。
+    void setContextMenuHandler(std::function<void(const QPoint &screenPos, int tabIndex)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+    }
 
     // 往组里放内容：groupIndex < 0 落激活组。组内首内容替换占位，之后并成页签。
     // 返回承载该内容的页签（未装时 nullptr）。
@@ -137,6 +146,8 @@ private:
     void adoptReturnedTab(ads::CDockWidget *dock);
     // 在该组页签条右侧挂 ＋ 按钮（幂等）。
     void installNewTabButton(ads::CDockAreaWidget *area);
+    // 在该组页签条上接右键 → editor/title/context（幂等）。
+    void installTabContextMenu(ads::CDockAreaWidget *area);
     void watchTabClose(ads::CDockWidget *dock);
     // 首组被关空后补回"欢迎"占位页签，保证中央区永远不消失（对位 VSCode 的 Welcome 兜底）。
     void restoreWelcomePlaceholder(int groupId);
@@ -168,6 +179,8 @@ private:
     QHash<QString, workbench::EditorInputPtr> m_inputByDockName;
     // ＋ 按钮点击后的落点（组合根注入：执行 workbench.action.newUntitledEditor）。
     std::function<void()> m_newEditorHandler;
+    // 页签右键落点（组合根注入：DI 取 IContextMenuService 弹 editor/title/context）。
+    std::function<void(const QPoint &screenPos, int tabIndex)> m_contextMenuHandler;
 };
 
 } // namespace nextpilot::plotscope::workbench

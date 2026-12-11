@@ -1,6 +1,7 @@
 #include "parts/editor/editorPart.h"
 
 // ADS（vendored）：用相对路径引入，避开与工作台目录同名文件的歧义。
+#include "../../../3rdparty/ads/src/DockAreaTabBar.h"
 #include "../../../3rdparty/ads/src/DockAreaTitleBar.h"
 #include "../../../3rdparty/ads/src/DockAreaWidget.h"
 #include "../../../3rdparty/ads/src/DockContainerWidget.h"
@@ -170,6 +171,7 @@ void EditorPart::bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *are
     if (!area)
         return;
     installNewTabButton(area);
+    installTabContextMenu(area);
     // 组内切页签也要把该组置为激活组：focusedDockWidgetChanged 只在焦点换到别的
     // dock 时触发，同一组内点另一个页签不一定改变焦点，靠这个信号兜住。
     const int groupId = group.id;
@@ -206,6 +208,25 @@ void EditorPart::installNewTabButton(ads::CDockAreaWidget *area)
         if (m_newEditorHandler)
             m_newEditorHandler();
     }));
+}
+
+void EditorPart::installTabContextMenu(ads::CDockAreaWidget *area)
+{
+    // 编辑器页签右键（W50-3）：对位基准 editor/title/context 菜单入口。
+    // 页签栏由 ADS 承载（第三方基座豁免），这里只在它上面接 Qt 的
+    // customContextMenuRequested，把 (屏幕坐标, tabAt) 交给组合根注入的 handler；
+    // 菜单本体（ContextView widget + ActionBar + menuId 变换）由 IContextMenuService 负责。
+    ads::CDockAreaTitleBar *titleBar = area ? area->titleBar() : nullptr;
+    ads::CDockAreaTabBar *tabBar = titleBar ? titleBar->tabBar() : nullptr;
+    if (!tabBar || tabBar->property("ps.editor.tabContextMenu").toBool())
+        return; // 幂等：布局恢复后同一 tabBar 不重复接线
+    tabBar->setProperty("ps.editor.tabContextMenu", true);
+    tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_connections.append(
+        QObject::connect(tabBar, &QWidget::customContextMenuRequested, tabBar, [this, tabBar](const QPoint &pos) {
+            if (m_contextMenuHandler)
+                m_contextMenuHandler(tabBar->mapToGlobal(pos), tabBar->tabAt(pos));
+        }));
 }
 
 void EditorPart::adoptReturnedTab(ads::CDockWidget *dock)
