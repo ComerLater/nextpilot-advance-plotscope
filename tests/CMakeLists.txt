@@ -143,6 +143,7 @@ ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIR
     add_executable(ps_test_minimal_workbench test_minimal_workbench.cpp)
     target_link_libraries(ps_test_minimal_workbench PRIVATE ps_test_main
         ps_workbench_browser ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views ps_configuration
+        ps_editor_scintilla
         Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Sql)
     set_target_properties(ps_test_minimal_workbench PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_minimal_workbench TEST_PREFIX "minimal_workbench." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

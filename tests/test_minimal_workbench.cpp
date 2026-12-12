@@ -13,6 +13,9 @@
 #include "base/common/fuzzyScorer.h"
 #include "workbench/common/views.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
+#include "editor/browser/widget/scintilla/ScintillaEditorWidget.h"
+#include "editor/common/languageService.h"
+#include "Scintilla.h"
 #include "workbench/common/editor/editorInput.h"
 #include "workbench/services/search/common/searchService.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
@@ -451,22 +454,32 @@ TEST_CASE("test minimal workbench")
         CHECK(palette->mode() == QStringLiteral("goto"));
         palette->closePalette();
 
-        // A0-M7j 新数据源：把带符号的真实文本编辑器放进中央区，验证 @ 符号 / : 跳转 / % 文件搜索。
+        // A0-M7j 新数据源 + 评审六 P1 阻断修复：把带符号的 Scintilla 编辑器放进中央区，
+        // 验证 @ 符号 / : 跳转 / % 文件搜索在「Scintilla 唯一编辑器」下真正可用。
+        // 此前用 TextFileEditor(QPlainTextEdit) 夹具，provider 的 dynamic_cast 只认它，
+        // 换成生产实际的 Scintilla 后才能覆盖「: / @ 静默失效」这条回归。
         window->layout()->dockHost(window, window->editorPart());
-        nextpilot::plotscope::workbench::IResourceEditorInput ref{symbolsPath, QStringLiteral("text/plain"),
+        nextpilot::plotscope::workbench::ILanguageContribution cppLang;
+        cppLang.id = QStringLiteral("cpp");
+        cppLang.extensions = {QStringLiteral(".cpp")};
+        auto *langService = new nextpilot::plotscope::workbench::LanguageService();
+        langService->registerLanguage(cppLang);
+        nextpilot::plotscope::workbench::IResourceEditorInput ref{symbolsPath, QStringLiteral("text/x-c++src"),
                                                                   QStringLiteral("sample.cpp")};
-        auto *textEditor = new nextpilot::plotscope::workbench::files::TextFileEditor(ref, window);
-        CHECK(textEditor->load());
-        CHECK(window->editorPart()->setContent(textEditor, QStringLiteral("sample.cpp"), QIcon()) != nullptr);
+        auto *codeEditor = new nextpilot::plotscope::scintillaeditor::ScintillaEditorWidget(nullptr, ref, window,
+                                                                                            nullptr, langService);
+        CHECK(codeEditor->hasModel());
+        CHECK(window->editorPart()->setContent(codeEditor, QStringLiteral("sample.cpp"), QIcon()) != nullptr);
         CHECK(window->editorPart()->currentIndex() >= 0);
+        CHECK(window->editorPart()->getActiveCodeEditor() == codeEditor);
 
-        // ":" 行号真实跳转：:42 回车后光标落到第 42 行（0-based blockNumber=41）。
+        // ":" 行号真实跳转：:42 回车后光标落到第 42 行（Scintilla 0-based SCI_GETCURRENTPOS 行=41）。
         window->showQuickSwitch();
         input->setText(QStringLiteral(":42"));
         CHECK(palette->mode() == QStringLiteral("goto"));
         CHECK(palette->visibleIds().contains(QStringLiteral("goto.line.42")));
         CHECK(palette->activateCurrent());
-        CHECK(textEditor->textCursor().blockNumber() == 41);
+        CHECK(codeEditor->currentLine() == 42);
         // 非法行号不崩、无候选。
         input->setText(QStringLiteral(":abc"));
         CHECK(palette->mode() == QStringLiteral("goto"));
@@ -474,12 +487,12 @@ TEST_CASE("test minimal workbench")
         input->setText(QStringLiteral(":99999"));
         CHECK(palette->visibleCount() == 0);
 
-        // "@" 符号：扫描出 class Config / int add，命中项跳到对应行。
+        // "@" 符号：扫描出 class Config / int add，命中项跳到对应行（Scintilla 路径）。
         input->setText(QStringLiteral("@Config"));
         CHECK(palette->mode() == QStringLiteral("symbols"));
         CHECK(palette->visibleIds().contains(QStringLiteral("symbol.4.Config")));
         CHECK(palette->activateCurrent());
-        CHECK(textEditor->textCursor().blockNumber() == 3); // 第 4 行
+        CHECK(codeEditor->currentLine() == 4); // 第 4 行
 
         // "%" 文件搜索：列出工作区文件（sample.cpp / settings.json）。
         input->setText(QStringLiteral("%sample.cpp"));

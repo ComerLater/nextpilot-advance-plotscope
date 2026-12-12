@@ -2213,22 +2213,22 @@ QList<CommandPalette::Item> Workbench::buildQuickItems() const
 QList<CommandPalette::Item> Workbench::buildLineItems(const QString &query) const
 {
     QList<CommandPalette::Item> items;
-    // 解析 query 中的行号：只产一个候选，避免大文件按 blockCount 全量枚举导致候选集/UI 重建爆炸。
+    // 解析 query 中的行号：只产一个候选，避免大文件按行数全量枚举导致候选集/UI 重建爆炸。
     bool ok = false;
     const int line = query.trimmed().toInt(&ok);
     if (!ok || line <= 0)
         return items;
 
-    // 活动文本编辑器：按当前激活组的当前页签取；非文本编辑器（设置页等）不提供行号项。
-    const QList<QWidget *> central = m_parts.editor->widgets();
-    const auto index = m_parts.editor->currentIndex();
-    if (index < 0 || index >= central.size())
+    // 活动文本编辑器：走 ICodeEditor（与 workbench.action.gotoLine 同一条路，评审六 P1 阻断修复）。
+    // Scintilla 实现 ICodeEditor；此前只 dynamic_cast<AbstractTextEditor*> 导致 Scintilla 恒空、
+    // : provider 静默失效。现两类编辑器统一经 getActiveCodeEditor() 取用（Scintilla 唯一生产路径）。
+    ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
+    if (!editor || !editor->hasModel())
         return items;
-    // 编辑器类无 Q_OBJECT，不能用 qobject_cast；RTTI 可用，走 dynamic_cast。
-    auto *editor = dynamic_cast<nextpilot::plotscope::workbench::files::AbstractTextEditor *>(central.at(index));
-    if (!editor || !editor->document())
-        return items;
-    if (line > editor->document()->blockCount())
+    // 行数从 modelValue 计（对位 ITextModel.getLineCount）；只数换行符，不整篇 split 省内存。
+    const QByteArray value = editor->modelValue();
+    const int lineCount = 1 + static_cast<int>(std::count(value.cbegin(), value.cend(), '\n'));
+    if (line > lineCount)
         return items;
 
     CommandPalette::Item item;
@@ -2236,16 +2236,11 @@ QList<CommandPalette::Item> Workbench::buildLineItems(const QString &query) cons
     item.title = QStringLiteral("转到第 %1 行").arg(line);
     item.category = QStringLiteral("转到行");
     item.keywords = query.trimmed();
-    // 实时取活动编辑器指针：候选展示到执行之间用户可能换页签，执行时再确认仍是文本编辑器。
+    // 实时取活动编辑器指针：候选展示到执行之间用户可能换页签，执行时再确认仍是代码编辑器。
     item.action = [this, line]() {
-        const QList<QWidget *> current = m_parts.editor->widgets();
-        const auto currentIndex = m_parts.editor->currentIndex();
-        if (currentIndex < 0 || currentIndex >= current.size())
-            return;
-        auto *target =
-            dynamic_cast<nextpilot::plotscope::workbench::files::AbstractTextEditor *>(current.at(currentIndex));
+        ICodeEditor *target = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
         if (target)
-            target->revealLineInCenter(line);
+            target->revealLine(line);
     };
     items.append(item);
     return items;
@@ -2255,14 +2250,12 @@ QList<CommandPalette::Item> Workbench::buildSymbolItems(const QString &query) co
 {
     Q_UNUSED(query); // 过滤与排序统一交给面板的 scoreFuzzy，这里只产出候选全集。
     QList<CommandPalette::Item> items;
-    const QList<QWidget *> central = m_parts.editor->widgets();
-    const auto index = m_parts.editor->currentIndex();
-    if (index < 0 || index >= central.size())
+    // 活动编辑器走 ICodeEditor（评审六 P1 阻断修复）：老编辑器与 Scintilla 统一可用，
+    // 此前 dynamic_cast<AbstractTextEditor*> 对 Scintilla 恒空 → @ provider 静默失效。
+    ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
+    if (!editor || !editor->hasModel())
         return items;
-    // 活动编辑器必须是文本编辑器：设置页等不提供符号（对齐 : provider 的取法）。
-    auto *editor = dynamic_cast<nextpilot::plotscope::workbench::files::AbstractTextEditor *>(central.at(index));
-    if (!editor || !editor->document())
-        return items;
+    const QString source = QString::fromUtf8(editor->modelValue());
 
     // 声明行正则（对位 VSCode Go to Symbol 的最小数据源）：C/C++ 类型与函数、Python/JS 顶层声明。
     // cap(1) 为符号名；函数内 static 保证 QApplication 之后再构造正则。
@@ -2280,11 +2273,12 @@ QList<CommandPalette::Item> Workbench::buildSymbolItems(const QString &query) co
 
     // 上限防止超大文件扫描拖垮面板；面板 scoreFuzzy 会过滤不匹配项。
     constexpr int kMaxSymbols = 500;
-    QTextBlock block = editor->document()->firstBlock();
+    const QStringList lines = source.split(QLatin1Char('\n'));
     int line = 1;
-    while (block.isValid() && items.size() < kMaxSymbols)
+    for (const QString &text : lines)
     {
-        const QString text = block.text();
+        if (items.size() >= kMaxSymbols)
+            break;
         for (const auto &entry : kPatterns)
         {
             const QRegularExpressionMatch match = entry.first.match(text);
@@ -2301,19 +2295,13 @@ QList<CommandPalette::Item> Workbench::buildSymbolItems(const QString &query) co
             // 执行时再取活动编辑器，候选展示到回车之间换页签也不失效。
             const int targetLine = line;
             item.action = [this, targetLine]() {
-                const QList<QWidget *> current = m_parts.editor->widgets();
-                const auto currentIndex = m_parts.editor->currentIndex();
-                if (currentIndex < 0 || currentIndex >= current.size())
-                    return;
-                auto *target = dynamic_cast<nextpilot::plotscope::workbench::files::AbstractTextEditor *>(
-                    current.at(currentIndex));
+                ICodeEditor *target = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
                 if (target)
-                    target->revealLineInCenter(targetLine);
+                    target->revealLine(targetLine);
             };
             items.append(item);
             break; // 一行只取一个符号，避免同一声明被多条正则重复收录。
         }
-        block = block.next();
         ++line;
     }
     return items;
