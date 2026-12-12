@@ -622,6 +622,10 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
 
     // 工作台部件：VSCode Workbench 结构——Layout 持 ADS，各 Part 持自己区域的状态。
     m_layout = std::make_unique<Layout>();
+    // 文件图标 languageIds 兜底层（对位 getIconClasses 的 languageService）：注入到 Layout，
+    // 供页签/视图图标在文件名/扩展名未命中时经 ILanguageService 推断 languageId 取图标。
+    if (m_services)
+        m_layout->setLanguageService(m_services->accessor().get(Extensions::LanguageService));
     m_parts.ribbon = std::make_unique<BrowserTitlebarPart>();
     m_parts.activitybar = std::make_unique<ActivitybarPart>();
     m_parts.sidebar = std::make_unique<SidebarPart>();

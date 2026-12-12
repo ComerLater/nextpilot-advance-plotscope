@@ -22,6 +22,8 @@
 
 namespace nextpilot::plotscope::workbench {
 
+class ILanguageService; // 文件图标 languageIds 兜底层（getIconClasses 对位）
+
 // 主题管理：语义 token -> 双主题色值 -> QSS，一条链收口。
 //
 // 边界（契约 D6 / c6）：
@@ -116,13 +118,26 @@ public:
     // `ThemeIcon.color` 有值时按该 token 着色，否则用 `foreground`。
     static QIcon iconFor(const nextpilot::plotscope::base::ThemeIcon &icon);
 
-    // 文件类型图标（对位基准 `getIconClasses`：resource 文件名/扩展名 → 文件图标主题）。
-    // VSCode 默认 Seti 图标主题：按 languageId/扩展名取彩色字形；本仓用其矢量重绘，
-    // SVG 自带 light/dark 官方配色（不经过单色重着色），按当前主题选对应资源。
-    // path 可为完整路径或纯文件名；未命中返回空的 seti「default」图标。
-    static QIcon fileIconFor(const QString &pathOrName);
+    // 文件类型图标（对位基准 `getIconClasses(modelService, languageService, resource)`，
+    // 数据为官方 Seti 三张关联表逐键照抄）：
+    //   1) fileNames：完整 basename 精确命中；
+    //   2) fileExtensions：全后缀组合（`a.eslintrc.js` 先试 `eslintrc.js`…官方键序内后命中者优先）；
+    //   3) languageIds：detectLanguageId——`modelLanguageId`（打开 model 的特定语言）优先，
+    //      否则 `guessLanguageIdByFilepathOrFirstLine`；命中后先查主题 languageIds 覆盖层
+    //      （coveredLanguages 内，`.sh`/`.sql`/`.py` 等全靠此层），未覆盖才读
+    //      contributes.languages[].icon（ILanguageContribution.iconLight/iconDark）兜底。
+    // SVG 自带 light/dark 官方配色，按当前主题选资源（不经单色重着色，对位 fileIconTheme
+    // 图标 fontColor 不被 workbench.colorCustomizations 覆盖）。官方命中但本仓资源子集
+    // 缺失的键落「default」，不改写官方映射。
+    // path 可为完整路径或纯文件名；languages 为空时只有 1)/2) 层（headless/单测），
+    // 与基准无 languageService 时行为一致。
+    static QIcon fileIconFor(const QString &pathOrName,
+                             const nextpilot::plotscope::workbench::ILanguageService *languages = nullptr,
+                             const QString &modelLanguageId = {});
     // 仅供测试/对位：返回 path 命中的 seti 图标名（如 cpp/python/json/default）。
-    static QString fileIconIdFor(const QString &pathOrName);
+    static QString fileIconIdFor(const QString &pathOrName,
+                                 const nextpilot::plotscope::workbench::ILanguageService *languages = nullptr,
+                                 const QString &modelLanguageId = {});
 
     // --- QSS 生成 ---
     // 全局样式（QApplication::setStyleSheet）。QSS 模板中的颜色全部来自 token。

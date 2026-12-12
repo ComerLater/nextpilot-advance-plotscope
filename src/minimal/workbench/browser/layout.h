@@ -30,6 +30,7 @@ namespace nextpilot::plotscope::workbench {
 using base::IDimension;
 
 class EditorPart;
+class ILanguageService;
 class IThemeService;
 class PanelPart;
 class Part;
@@ -108,6 +109,10 @@ public:
     Layout();
     ~Layout();
 
+    // 文件图标 languageIds 兜底层（对位 getIconClasses 的 languageService 参数）：
+    // 由 Workbench 装配注入；空时图标只走文件名/扩展名层（headless/单测）。
+    void setLanguageService(const ILanguageService *languages) { m_languages = languages; }
+
     void registerPart(Part *part);
     bool unregisterPart(const QString &id);
     int partCount() const { return int(m_parts.size()); }
@@ -180,6 +185,7 @@ private:
     bool m_proportionsApplied = false;
     QMainWindow *m_window = nullptr; // 借用（宿主窗口）
     EditorPart *m_editor = nullptr;  // 借用（编辑器区，中央 dock 的参照）
+    const ILanguageService *m_languages = nullptr; // 文件图标 languageIds 兜底层（借用）
     TitleActionsProvider m_titleActions;
     std::function<void()> m_dockCreated;
     QList<nextpilot::plotscope::product::ProductPanelPlacement> m_placements;

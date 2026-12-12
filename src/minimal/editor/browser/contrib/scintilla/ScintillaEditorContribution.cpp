@@ -45,52 +45,61 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     m_languages = accessor.get(workbench::Extensions::LanguageService);
     if (m_languages)
     {
+        // icon 形参 = 对位 VSCode contributes.languages[].icon 的 seti 基础图标 id，
+        // 供文件图标 languageIds 兜底层（WorkbenchThemeService::fileIconIdFor）在
+        // 文件名/扩展名未命中时经 ILanguageService 取用（评审 P1-5）。
         const auto reg = [this](const QString &id, const QStringList &extensions, const QString &alias,
-                                const QString &mime, const QStringList &filenames = {}) {
+                                const QString &mime, const QString &setiIcon, const QStringList &filenames = {}) {
             workbench::ILanguageContribution lang;
             lang.id = id;
             lang.extensions = extensions;
             lang.filenames = filenames;
             lang.aliases = {alias};
             lang.mimetypes = {mime};
+            lang.iconLight = setiIcon;
+            lang.iconDark = setiIcon; // Seti 图标自带 light/dark SVG，同名 id 由资源层选主题
             m_languages->registerLanguage(lang);
         };
         reg(QStringLiteral("python"), {QStringLiteral(".py"), QStringLiteral(".pyw")}, QStringLiteral("Python"),
-            QStringLiteral("text/x-python"));
-        reg(QStringLiteral("lua"), {QStringLiteral(".lua")}, QStringLiteral("Lua"), QStringLiteral("text/x-lua"));
+            QStringLiteral("text/x-python"), QStringLiteral("python"));
+        reg(QStringLiteral("lua"), {QStringLiteral(".lua")}, QStringLiteral("Lua"), QStringLiteral("text/x-lua"),
+            QStringLiteral("lua"));
         reg(QStringLiteral("cpp"),
             {QStringLiteral(".c"), QStringLiteral(".h"), QStringLiteral(".cc"), QStringLiteral(".cpp"),
              QStringLiteral(".cxx"), QStringLiteral(".hpp"), QStringLiteral(".hh"), QStringLiteral(".hxx")},
-            QStringLiteral("C/C++"), QStringLiteral("text/x-c++src"));
+            QStringLiteral("C/C++"), QStringLiteral("text/x-c++src"), QStringLiteral("cpp"));
         reg(QStringLiteral("json"), {QStringLiteral(".json")}, QStringLiteral("JSON"),
-            QStringLiteral("application/json"));
+            QStringLiteral("application/json"), QStringLiteral("json"));
         reg(QStringLiteral("yaml"), {QStringLiteral(".yaml"), QStringLiteral(".yml")}, QStringLiteral("YAML"),
-            QStringLiteral("text/x-yaml"));
+            QStringLiteral("text/x-yaml"), QStringLiteral("yml"));
         reg(QStringLiteral("markdown"), {QStringLiteral(".md"), QStringLiteral(".markdown")},
-            QStringLiteral("Markdown"), QStringLiteral("text/x-markdown"));
+            QStringLiteral("Markdown"), QStringLiteral("text/x-markdown"), QStringLiteral("markdown"));
         reg(QStringLiteral("shellscript"), {QStringLiteral(".sh"), QStringLiteral(".bash"), QStringLiteral(".zsh")},
-            QStringLiteral("Shell Script"), QStringLiteral("text/x-shellscript"));
+            QStringLiteral("Shell Script"), QStringLiteral("text/x-shellscript"), QStringLiteral("shell"));
         // CMakeLists.txt 是精确文件名（无标准后缀），与 .cmake 后缀合并为一次声明。
         reg(QStringLiteral("cmake"), {QStringLiteral(".cmake")}, QStringLiteral("CMake"),
-            QStringLiteral("text/x-cmake"), {QStringLiteral("CMakeLists.txt")});
-        reg(QStringLiteral("css"), {QStringLiteral(".css")}, QStringLiteral("CSS"), QStringLiteral("text/css"));
+            QStringLiteral("text/x-cmake"), QStringLiteral("default"), {QStringLiteral("CMakeLists.txt")});
+        reg(QStringLiteral("css"), {QStringLiteral(".css")}, QStringLiteral("CSS"), QStringLiteral("text/css"),
+            QStringLiteral("css"));
         reg(QStringLiteral("html"), {QStringLiteral(".html"), QStringLiteral(".htm")}, QStringLiteral("HTML"),
-            QStringLiteral("text/html"));
+            QStringLiteral("text/html"), QStringLiteral("html"));
         // 对位 VSCode 1.148.0 内置语言：xml 有独立 languageId（不并入 html）。
         // lexer 工厂与配色表早已支持 "xml"（lmHTML / SCE_H_*），此前语言服务把 .xml
         // 映射成 html，导致 createLexer("xml")/styleTableFor("xml") 两分支永不可达。
         reg(QStringLiteral("xml"), {QStringLiteral(".xml"), QStringLiteral(".xsl")}, QStringLiteral("XML"),
-            QStringLiteral("text/xml"));
-        reg(QStringLiteral("sql"), {QStringLiteral(".sql")}, QStringLiteral("SQL"), QStringLiteral("text/x-sql"));
+            QStringLiteral("text/xml"), QStringLiteral("xml"));
+        reg(QStringLiteral("sql"), {QStringLiteral(".sql")}, QStringLiteral("SQL"), QStringLiteral("text/x-sql"),
+            QStringLiteral("db"));
         reg(QStringLiteral("ini"), {QStringLiteral(".ini"), QStringLiteral(".conf"), QStringLiteral(".properties")},
-            QStringLiteral("INI"), QStringLiteral("text/x-ini"));
+            QStringLiteral("INI"), QStringLiteral("text/x-ini"), QStringLiteral("config"));
         // Makefile / GNUmakefile 是精确文件名，与 .mk 后缀合并为一次声明。
         reg(QStringLiteral("makefile"), {QStringLiteral(".mk")}, QStringLiteral("Makefile"),
-            QStringLiteral("text/x-makefile"), {QStringLiteral("Makefile"), QStringLiteral("GNUmakefile")});
+            QStringLiteral("text/x-makefile"), QStringLiteral("makefile"),
+            {QStringLiteral("Makefile"), QStringLiteral("GNUmakefile")});
         reg(QStringLiteral("diff"), {QStringLiteral(".diff"), QStringLiteral(".patch")}, QStringLiteral("Diff"),
-            QStringLiteral("text/x-diff"));
+            QStringLiteral("text/x-diff"), QStringLiteral("default"));
         reg(QStringLiteral("bat"), {QStringLiteral(".bat"), QStringLiteral(".cmd")}, QStringLiteral("Batch"),
-            QStringLiteral("text/x-bat"));
+            QStringLiteral("text/x-bat"), QStringLiteral("windows"));
     }
 
     const workbench::IWebviewEditor editor = editorDeclaration();

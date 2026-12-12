@@ -119,7 +119,7 @@ ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIR
 
     # 主题服务：IThemeService 实例面 + 全局 QSS 不产第三方选择器。
     add_executable(ps_test_theme_service test_theme_service.cpp)
-    target_link_libraries(ps_test_theme_service PRIVATE ps_workbench_theme ps_configuration Qt6::Widgets Qt6::Core ps_test_main)
+    target_link_libraries(ps_test_theme_service PRIVATE ps_workbench_theme ps_language_service ps_configuration Qt6::Widgets Qt6::Core ps_test_main)
     set_target_properties(ps_test_theme_service PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_theme_service TEST_PREFIX "theme_service." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
