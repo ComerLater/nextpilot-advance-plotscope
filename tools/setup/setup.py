@@ -742,11 +742,27 @@ class Utils:
                     member.name = parts[1]
                 if member.name.startswith("/") or ".." in Path(member.name).parts:
                     raise ValueError(f"安装包含可疑路径：{member.name}")
-                # 纵深防御：符号链接/硬链接能绕过上面的路径检查（链接本身路径正常，
-                # 指向目标却在 dst 之外），安装包里不需要它们，直接不落盘。
+                # 链接成员的纵深防御：链接本身路径正常，但指向目标可能在 dst 之外。
+                # 不能一律跳过——pbs 的 python/python3 入口正是软链，跳过后解释器不可执行。
+                # 改为「校验解析目标不逃出 dst」后原样落盘；逃出的一律拒绝。
                 if member.issym() or member.islnk():
-                    Utils.log(f"跳过安装包里的链接成员：{member.name}")
-                    continue
+                    if member.issym():
+                        # 相对软链相对「链接所在目录」解析；绝对软链一律拒绝。
+                        target = Path(member.linkname)
+                        if target.is_absolute():
+                            raise ValueError(f"安装包含绝对软链：{member.name} -> {member.linkname}")
+                        resolved = (dst / member.name).parent / target
+                    else:
+                        # 硬链目标相对归档根（即 dst）解析。
+                        resolved = dst / member.linkname
+                    root = dst.resolve()
+                    try:
+                        inside = os.path.commonpath([str(resolved.resolve()), str(root)]) == str(root)
+                    except ValueError:
+                        inside = False
+                    if not inside:
+                        raise ValueError(f"安装包链接逃出目标目录：{member.name} -> {member.linkname}")
+                    Utils.log(f"保留安全的链接成员：{member.name} -> {member.linkname}")
                 # set_attrs 是 3.12 才加的参数；清单声明 >=3.10，低版本不能传。
                 # 两个分支都自己补 chmod：set_attrs=False 不落任何模式位，pbs 的 python
                 # 会变成 644 不可执行（Linux 上直接判"解压后不可执行"）。
@@ -2118,8 +2134,9 @@ class QtTool(ToolBase):
         for base in [*qt_src.get("mirrors", []), qt_src.get("official", ""), ""]:
             Utils.log(f"尝试 Qt 源：{base or '官方'}")
             cmd = ["aqt", "install-qt", host, "desktop", qver, abi, "-O", qt_root]
-            for a in archives:
-                cmd += ["--archives", a]
+            # aqt 的 --archives 是 nargs='*'，重复传 flag 只保留最后一个（实测只装 icu）。
+            # 必须一次性把所有归档名跟在同一个 --archives 后面。
+            cmd += ["--archives", *archives]
             if base:
                 cmd += ["--base", base]
             r = Utils.run(cmd, timeout=INSTALL_MAX_TIME)
@@ -2367,6 +2384,7 @@ class AptTool(ToolBase):
     # Qt 6 编译运行所需的 GL/X11/xcb 开发包：装的、提示用户装的都是这一份清单。
     APT_PACKAGES = (
         "build-essential",
+        "ccache",  # CcacheTool 在 Linux 上要求系统先有 ccache，交给这一层统一装
         "libgl1-mesa-dev",
         "libegl1-mesa-dev",
         "libxkbcommon-dev",
@@ -2409,6 +2427,10 @@ class AptTool(ToolBase):
             return
         if not shutil.which("sudo") or Utils.run(["sudo", "-n", "true"]).returncode != 0:
             raise RuntimeError(f"缺系统依赖 {missing}，先执行：sudo apt-get install -y {' '.join(missing)}")
+        # 裸机的 apt 索引可能为空/过期，直接 install 会报 Unable to locate package。
+        # 先 update 刷新索引，再装；update 失败也照常往下走，让 install 的错误信息给出指引。
+        Utils.log("apt 更新索引：apt-get update")
+        Utils.run(["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update", "-qq"])
         Utils.log(f"apt 安装：{' '.join(missing)}")
         r = Utils.run(
             ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-qq", *missing]
@@ -2623,6 +2645,10 @@ class Director:
             )
         for name in self.install_order:
             if names and name not in names:
+                continue
+            # msvc 是 Windows 专属：全量安装时非 Windows 必须跳过，否则它的 install
+            # 必抛「只在 Windows 上有意义」被计为失败项，让干净环境 install 返回 1。
+            if name == "msvc" and not PLATFORM.is_windows:
                 continue
             steps.append(Director.Step(name, self.tools[name].install, "warn", f"{name} 安装失败"))
         # 单项补装后 env.sh 可能是“无 Qt”时生成的，刷新让 PS_QT_DIR/CMAKE_PREFIX_PATH 跟上
