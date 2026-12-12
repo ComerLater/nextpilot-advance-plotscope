@@ -220,6 +220,9 @@ add_subdirectory(minimal/platform/workspace)
 add_subdirectory(minimal/platform/environment)
 add_subdirectory(minimal/platform/storage)
 add_subdirectory(minimal/platform/notification)
+# platform/accessibility：IAccessibilityService 契约 + AccessibilityService 实现（对位
+# accessibilityStatus 状态栏项的数据源）。属 minimal 工作台地基，两种模式都编。
+add_subdirectory(minimal/platform/accessibility)
 add_subdirectory(minimal/platform/dialogs)
 add_subdirectory(minimal/platform/telemetry)
 add_subdirectory(minimal/workbench/services/configuration)

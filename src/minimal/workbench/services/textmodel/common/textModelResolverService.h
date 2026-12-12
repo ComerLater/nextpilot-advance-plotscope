@@ -42,6 +42,13 @@ public:
     QString getLanguageId() const override { return m_languageId; }
     bool isDisposed() const override { return m_disposed; }
 
+    // editorStatus 状态栏项数据源：从底层 ITextModel 透出编码/EOL/缩进。
+    // 底层未提供时用基准兜底（UTF-8 / \n / 4 空格），与 ITextModel 默认实现一致。
+    QString getEncoding() const override { return m_model ? m_model->getEncoding() : QStringLiteral("UTF-8"); }
+    QString getEOL() const override { return m_model ? m_model->getEOL() : QStringLiteral("\n"); }
+    int tabSize() const override { return m_model ? m_model->tabSize() : 4; }
+    bool insertSpaces() const override { return m_model ? m_model->insertSpaces() : true; }
+
 private:
     std::shared_ptr<ITextModel> m_model;
     std::shared_ptr<void> m_keepAlive;

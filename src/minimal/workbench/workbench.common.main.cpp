@@ -28,6 +28,9 @@
 #include "workbench/services/output/common/output.h"
 #include "platform/notification/common/notification.h"
 #include "workbench/services/notification/common/notificationService.h"
+// VSCode platform/accessibility：IAccessibilityService 注册（供 accessibilityStatus 状态栏项取用）。
+#include "platform/accessibility/common/accessibility.h"
+#include "platform/accessibility/browser/accessibilityService.h"
 // W50-2（IL27DG）：QuickInputService 装配（overlay 宿主 + createQuickPick 委托）。
 #include "platform/quickinput/browser/quickInputController.h"
 #include "platform/quickinput/browser/quickInputService.h"
@@ -89,6 +92,16 @@ void registerWorkbenchServices()
     registerSingleton(Extensions::NotificationService,
                       SyncDescriptor<notification::INotificationService>(
                           [](const ServicesAccessor &) { return new notification::NotificationService(); }));
+
+    // 对位基准 `registerSingleton(IAccessibilityService, AccessibilityService)`（accessibilityService.ts）：
+    // 配置驱动四开关（editor.accessibilitySupport / workbench.reduceMotion /
+    // workbench.reduceTransparency / accessibility.underlineLinks），供 accessibilityStatus 取用。
+    registerSingleton(Extensions::AccessibilityService,
+                      SyncDescriptor<accessibility::IAccessibilityService>([](const ServicesAccessor &a) {
+                          // 取 ConfigSpecs（settings::ConfigurationService，实现 workbench::IConfigurationService），
+                          // 而非 ConfigurationService（platform 磁盘服务，不实现该接口）。
+                          return new accessibility::AccessibilityService(a.get(Extensions::ConfigSpecs));
+                      }));
 
     // 对位基准 `registerSingleton(IQuickInputService, QuickInputService)`（quickInputService.ts）：
     // QuickInputService 内部 createController() 造 QuickInputController（overlay 为独立 Qt::Tool

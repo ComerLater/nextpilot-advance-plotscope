@@ -147,6 +147,15 @@ ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIR
     set_target_properties(ps_test_minimal_workbench PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_minimal_workbench TEST_PREFIX "minimal_workbench." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Statusbar 生产方契约（A+C）：editorStatus 六项 / notificationsStatus bell /
+    # accessibilityStatus prominent + AccessibilityService 全套契约。两模式都编（minimal 设施）。
+    add_executable(ps_test_statusbar_contributions test_statusbar_contributions.cpp)
+    target_link_libraries(ps_test_statusbar_contributions PRIVATE ps_test_main
+        ps_workbench_browser ps_workbench_theme ps_accessibility_service ps_statusbar ps_textmodel_resolver
+        ps_base_browser ps_actions ps_contributions ps_views Qt6::Widgets Qt6::Gui Qt6::Core)
+    set_target_properties(ps_test_statusbar_contributions PROPERTIES AUTOMOC ON)
+    ps_doctest_discover_tests(ps_test_statusbar_contributions TEST_PREFIX "statusbar_contrib." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # A0-M7h：内置文本编辑器增强（行号 / 缩进 / 括号 / 查找替换 / 高亮选型）。
     add_executable(ps_test_text_editor test_text_editor.cpp)
     target_link_libraries(ps_test_text_editor PRIVATE

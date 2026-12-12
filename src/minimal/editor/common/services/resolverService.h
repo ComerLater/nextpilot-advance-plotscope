@@ -40,6 +40,13 @@ public:
     // 对位基准 getLanguageId(): string | undefined。
     virtual QString getLanguageId() const = 0;
 
+    // editorStatus 状态栏项数据源（对位基准 ITextEditorModel 的 encoding/EOL/options 委托面）。
+    // 带默认实现，避免破坏既有实现者；SimpleTextEditorModel 覆写为从 ITextModel 透出。
+    virtual QString getEncoding() const { return QStringLiteral("UTF-8"); }
+    virtual QString getEOL() const { return QStringLiteral("\n"); }
+    virtual int tabSize() const { return 4; }
+    virtual bool insertSpaces() const { return true; }
+
     // 对位基准 isDisposed(): boolean。
     virtual bool isDisposed() const = 0;
 };

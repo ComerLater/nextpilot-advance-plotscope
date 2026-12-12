@@ -78,6 +78,9 @@ LAYER_EXACT = {
     "ps_environment": 3,
     "ps_storage": 3,
     "ps_notification": 3,
+    # platform/accessibility：IAccessibilityService 契约层（对位 accessibilityStatus 数据源）。
+    # 实现库 ps_accessibility_service 由 ^ps_[a-z]+_service$ 模式认领，这里登记契约库本体。
+    "ps_accessibility": 3,
     "ps_dialogs": 3,
     # W50-3：右键菜单宿主（contextview），与 notification/dialogs 同属 L3 工作台服务契约层。
     "ps_contextview": 3,

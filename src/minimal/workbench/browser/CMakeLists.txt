@@ -71,11 +71,20 @@ add_library(ps_workbench_browser OBJECT
     parts/auxiliarybar/auxiliaryBarActions.h
     parts/editor/editorPart.cpp
     parts/editor/editorPart.h
+    # VSCode editorStatus.ts：编辑器活动状态栏项（selection/indent/encoding/EOL/mode/info）。
+    parts/editor/editorStatus.cpp
+    parts/editor/editorStatus.h
     parts/statusbar/statusbarPart.cpp
     parts/statusbar/statusbarPart.h
     # VSCode 通知中心 UI（onDidChangeNotification → toast + 中心列表 + 进度 + 行为按钮）。
     parts/notifications/notificationsCenter.cpp
     parts/notifications/notificationsCenter.h
+    # VSCode notificationsStatus.ts：通知中心状态栏项（bell + 未读计数）。
+    parts/notifications/notificationsStatus.cpp
+    parts/notifications/notificationsStatus.h
+    # VSCode accessibilityStatus.ts：Screen Reader Mode 状态栏项（prominent，条件显示）。
+    ../contrib/accessibility/browser/accessibilityStatus.cpp
+    ../contrib/accessibility/browser/accessibilityStatus.h
     parts/views/viewPane.cpp
     parts/views/viewPane.h
     ../services/views/common/viewContainerModel.cpp
@@ -223,7 +232,7 @@ target_include_directories(ps_workbench_browser PUBLIC
 # 绘图在 plot 模块、协议在 protocol 模块，外壳零业务链接（A1a）。
 # 装配权上移到组合根（exe / 装配层），工作台只接收 workbench 读回服务接口（经装配层注册）。
 # 下方护栏在 configure 期硬拦。
-target_link_libraries(ps_workbench_browser PUBLIC ps_workbench_actions ps_debug ps_configuration ps_log ps_statusbar ps_product ps_commands ps_keybinding ps_workbench_theme ps_base_browser ps_notification_service ps_dialog_service ps_textmodel_resolver ps_workspace_service
+target_link_libraries(ps_workbench_browser PUBLIC ps_workbench_actions ps_debug ps_configuration ps_log ps_statusbar ps_product ps_commands ps_keybinding ps_workbench_theme ps_base_browser ps_notification_service ps_accessibility_service ps_dialog_service ps_textmodel_resolver ps_workspace_service
                                     ps_workspace ps_environment ps_storage ps_notification ps_dialogs ps_telemetry ps_markers ps_editor_group_model
                                     ps_contextview ps_language_service
                                     ads::ads SARibbonBar::SARibbonBar

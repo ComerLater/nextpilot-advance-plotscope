@@ -417,7 +417,10 @@ TEST_CASE("test workbench extensions")
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     CHECK(openedViewGuard.isNull());
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).isEmpty());
-    CHECK(window->statusbarService().specs().isEmpty());
+    // 扩展卸载后不残留"归属该扩展"的状态栏项。内核常驻项（editorStatus/notificationsStatus/
+    // accessibilityStatus，extensionId 为 module 或空）不属于测试扩展，卸载不应连带撤掉。
+    for (const auto &spec : window->statusbarService().specs())
+        CHECK(spec.entry.extensionId != viewDesc.identifier);
     CHECK(window->themeManager()->color(QStringLiteral("test.ext.accent")) != QColor(QStringLiteral("#123456")));
     const QColor removedColor = window->themeManager()->color(QStringLiteral("test.ext.color"));
     CHECK(removedColor != QColor(QStringLiteral("#654321")) && removedColor != QColor(QStringLiteral("#abcdef")));

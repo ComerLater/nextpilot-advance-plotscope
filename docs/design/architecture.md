@@ -647,6 +647,27 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
   StatusHub 表。VSCode 无 `contributes.statusbar`（`IExtensionContributions` 无此字段），状态栏项
   一律走此运行时面，manifest 里的 statusbar 由 parser 按未知键拒收。
 
+#### 5.3a' 状态栏生产方（对位 VSCode 1.148.0 的常驻项搬迁）
+
+状态栏服务与 Part 已 1:1 落地，但"空状态栏"缺的是**生产方 contribution**——没有任何内置
+组件在启动时 `addEntry`。本次按 VSCode 1.148.0 补齐三套常驻生产方，全部放 `src/minimal`
+（两种模式都编，工作台模式也不空），路径/类名/条目 id/command/对齐/priority 逐字对位：
+
+| 源（VSCode 1.148.0）                                             | 本仓文件                                                        | 注册项                                                                                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `browser/parts/editor/editorStatus.ts`                           | `workbench/browser/parts/editor/editorStatus.*`                 | RIGHT 六项：`status.editor.selection/indentation/encoding/eol/mode/info`，priority 1005..1000（基准浮点 ×10） |
+| `browser/parts/notifications/notificationsStatus.ts`             | `workbench/browser/parts/notifications/notificationsStatus.*`   | `status.notifications`（bell + 未读/进度计数），priority 最右                                                 |
+| `workbench/contrib/accessibility/browser/accessibilityStatus.ts` | `workbench/contrib/accessibility/browser/accessibilityStatus.*` | `status.editor.screenReaderMode`（prominent，仅优化模式显示），priority 1006                                  |
+
+数据地基同步补齐：`ITextModel`/`ITextEditorModel` 增 `getEncoding()/getEOL()/tabSize()/
+insertSpaces()/getLanguageId()` 契约（默认 UTF-8/LF/4/true/空，带默认实现不破坏既有实现）；
+新建 `platform/accessibility` 完整服务栈（`IAccessibilityService` 全套 + `AccessibilityService`
+配置驱动四开关 + 三事件），在组合根 `registerSingleton`。这两块是本仓此前缺的**功能契约**，
+不是结构性差异——按"补齐契约不跳过"落地。
+
+结构性差异（非缺契约）：codicon `$(bell)` 在 QLabel 无解析，降级为 Unicode 铃铛；
+`Promise<boolean>`/浏览器 `matchMedia` 无对位，改同步 bool + 宿主注入系统偏好。
+
 ### 5.3b 设置 = 内置 Settings editor 与中央区判定
 
 **设置是一种编辑器**（照 VSCode，不是"设置页"）：

@@ -40,6 +40,24 @@ public:
     // 对位基准 getValue(eol?, preserveBOM?): string。C++ 省略 eol/BOM 参数。
     virtual QString getValue() const = 0;
 
+    // 对位基准 ITextModel.getEncoding(): string | undefined（model.ts，editorStatus 的
+    // encoding 状态栏项数据源）。默认 UTF-8：本仓多数实现（ChannelTextModel/SyntheticTextModel）
+    // 不携带编码元数据，按基准"未指定"的兜底显示；TextFileEditorModel 覆写为真实编码。
+    virtual QString getEncoding() const { return QStringLiteral("UTF-8"); }
+
+    // 对位基准 ITextModel.getEOL(): string（model.ts，editorStatus 的 EOL 状态栏项数据源）。
+    // 返回 "\r\n" 或 "\n"；默认 "\n"（本仓文本行以 \n 归一）。
+    virtual QString getEOL() const { return QStringLiteral("\n"); }
+
+    // 对位基准 ITextModel.getOptions().tabSize + insertSpaces（model.ts，editorStatus 的
+    // indentation 项数据源）。本仓简化为一对取值，默认 4 空格。
+    virtual int tabSize() const { return 4; }
+    virtual bool insertSpaces() const { return true; }
+
+    // 对位基准 ITextModel.getLanguageId(): string（editorStatus 的 mode 项数据源）。
+    // 默认空串（未标记语言）；SimpleTextEditorModel / SyntheticTextModel 覆写为真实值。
+    virtual QString getLanguageId() const { return {}; }
+
     // 对位基准 createSnapshot(preserveBOM?): ITextSnapshot。
     virtual std::unique_ptr<ITextSnapshot> createSnapshot() const = 0;
 
