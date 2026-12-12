@@ -486,6 +486,31 @@ TEST_CASE("test minimal workbench")
         input->setText(QStringLiteral(":99999"));
         CHECK(palette->visibleCount() == 0);
 
+        // 行列双值：对位 GotoLineQuickAccessProvider.parsePosition 的 `line,col` /
+        // `line:col` / `line#col` 三种分隔符（gotoLineQuickAccess.ts:201）。
+        input->setText(QStringLiteral(":5:3"));
+        CHECK(palette->mode() == QStringLiteral("goto"));
+        CHECK(palette->visibleIds().contains(QStringLiteral("goto.line.5")));
+        CHECK(palette->activateCurrent());
+        CHECK(codeEditor->currentLine() == 5);
+        input->setText(QStringLiteral(":7#2"));
+        CHECK(palette->visibleIds().contains(QStringLiteral("goto.line.7")));
+        input->setText(QStringLiteral(":9,4"));
+        CHECK(palette->visibleIds().contains(QStringLiteral("goto.line.9")));
+
+        // 负行号从末行倒推（夹具补到 50 个换行 = 51 行）。
+        input->setText(QStringLiteral(":-1"));
+        CHECK(palette->visibleCount() == 1);
+        CHECK(palette->activateCurrent());
+        CHECK(codeEditor->currentLine() == 51);
+
+        // "::offset" 字符偏移模式（对位基准 GO_TO_OFFSET_PREFIX）：0 → 第 1 行。
+        input->setText(QStringLiteral("::0"));
+        CHECK(palette->mode() == QStringLiteral("goto"));
+        CHECK(palette->visibleIds().contains(QStringLiteral("goto.line.1")));
+        input->setText(QStringLiteral("::abc"));
+        CHECK(palette->visibleCount() == 0);
+
         // "@" 符号：扫描出 class Config / int add，命中项跳到对应行（Scintilla 路径）。
         input->setText(QStringLiteral("@Config"));
         CHECK(palette->mode() == QStringLiteral("symbols"));

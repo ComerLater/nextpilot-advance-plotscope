@@ -117,6 +117,10 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
     // 语言→语言模式 picker、屏幕阅读器项→重新弹出通知。全部由 runShellAction 路由到 quickInput。
     declareShell(QStringLiteral("workbench.action.gotoLine"), QStringLiteral("转到行/列"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+G"), QString());
+    // 对位 GotoSymbolAction（gotoSymbolQuickAccess.ts）：Ctrl+Shift+O 打开 "@" 前缀，
+    // 候选来自 IOutlineModelService（文档符号），与 gotoLine 共用同一面板。
+    declareShell(QStringLiteral("workbench.action.gotoSymbol"), QStringLiteral("转到编辑器中的符号"),
+                 QStringLiteral("导航"), QStringLiteral("Ctrl+Shift+O"), QString());
     declareShell(QStringLiteral("changeEditorIndentation"), QStringLiteral("选择缩进"), QStringLiteral("编辑器"),
                  QString(), QString());
     declareShell(QStringLiteral("workbench.action.editor.changeEncoding"), QStringLiteral("更改文件编码"),

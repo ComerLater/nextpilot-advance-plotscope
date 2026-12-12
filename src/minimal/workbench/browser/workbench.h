@@ -21,6 +21,7 @@
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "workbench/services/extensions/common/extensionDescriptionRegistry.h"
 #include "workbench/services/layout/browser/layoutService.h"
+#include "editor/common/outlineModel.h" // OutlineModelService（@ 符号的唯一数据源）
 #include <QJsonObject>
 #include <QHash>
 #include <QStringList>
@@ -394,6 +395,10 @@ private:
     std::unique_ptr<IQuickAccessProvider> m_symbolsProvider;
     std::unique_ptr<IQuickAccessProvider> m_filesProvider;
     std::unique_ptr<IQuickAccessProvider> m_textSearchProvider;
+    // 大纲模型服务（对位 IOutlineModelService）："@" 符号面板只读这一份模型，壳里不再持有
+    // 任何语言语法知识（provider 归语言层 ps_language_service）。
+    // mutable：缓存可在大纲模型内懒建，buildSymbolItems 是 const 查询。
+    mutable ::nextpilot::plotscope::editor::OutlineModelService m_outlineModelService;
     // 内置 search result provider 注册句柄（对位基准 registerSearchResultProvider 的消费者）。
     std::unique_ptr<::nextpilot::plotscope::base::IDisposable> m_searchProviderRegistration;
     std::unique_ptr<::nextpilot::plotscope::base::IDisposable> m_textSearchProviderRegistration;

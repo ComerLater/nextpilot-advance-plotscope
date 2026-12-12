@@ -56,6 +56,13 @@ public:
     virtual void setIndentation(int, bool) {}
     // gotoLine：把光标移到 1 基行号（对位 revealLine）。默认无操作。
     virtual void revealLine(int) {}
+    // 对位 ICodeEditor.revealPosition(position)：行列定位（1 基）。
+    // 默认退化为只跳行——不支持列的编辑器不会因此失效（对位基准的 revealPosition 允许列忽略）。
+    virtual void revealPosition(int lineNumber, int column)
+    {
+        (void)column;
+        revealLine(lineNumber);
+    }
 };
 
 // 对位 ICodeEditorService：取聚焦/激活的代码编辑器（视图层，区别于文件级 IEditorService）。

@@ -101,6 +101,7 @@ public:
     void setLanguageId(const QString &languageId) override;
     void setIndentation(int tabSize, bool insertSpaces) override;
     void revealLine(int lineNumber) override;
+    void revealPosition(int lineNumber, int column) override;
     // 状态变化通知：刷新 cursor/状态栏（对位 editorStatus 监听 model 状态变更）。
     void notifyStatusChanged();
 

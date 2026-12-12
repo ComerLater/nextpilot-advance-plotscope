@@ -651,6 +651,28 @@ void ScintillaEditorWidget::revealLine(int lineNumber)
     notifyStatusChanged();
 }
 
+void ScintillaEditorWidget::revealPosition(int lineNumber, int column)
+{
+    // 对位 revealPosition（VSCode Position 行列 1 基 → Scintilla 绝对位置）：
+    // 行定位走 SCI_GOTOLINE，再按列偏移落到该行内字符位置。
+    if (lineNumber < 1)
+        return;
+    const int line = lineNumber - 1;
+    send(SCI_GOTOLINE, static_cast<uptr_t>(line));
+    if (column > 1)
+    {
+        const Scintilla::Position lineStart = send(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line));
+        const Scintilla::Position lineEnd = send(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
+        Scintilla::Position target = lineStart + static_cast<Scintilla::Position>(column - 1);
+        if (target > lineEnd)
+            target = lineEnd;
+        send(SCI_GOTOPOS, static_cast<uptr_t>(target));
+    }
+    setFocus();
+    updateCursorStatus();
+    notifyStatusChanged();
+}
+
 void ScintillaEditorWidget::notifyStatusChanged()
 {
     // 状态栏编辑器项以 id 更新文案（对位 editorStatus 监听 model 状态变更后 refresh）。

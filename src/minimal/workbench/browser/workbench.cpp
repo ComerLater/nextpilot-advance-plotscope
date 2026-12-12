@@ -155,6 +155,28 @@ namespace {
 // 置于文件前部匿名 namespace，供 saveState / restoreEditors / hasSavedState 共用。
 const QString kEditorStateKey = QStringLiteral("editorpart.state");
 
+// 1 基行号 → 该行字符数（不含换行符）。对位 ITextModel.getLineMaxColumn(line) - 1，
+// 供负列（从行尾倒推）解析使用；不整篇 split，避免大文件分配。
+int lineLength(const QByteArray &value, int lineNumber)
+{
+    int current = 1;
+    int length = 0;
+    for (char ch : value)
+    {
+        if (current == lineNumber)
+        {
+            if (ch == '\n')
+                break;
+            ++length;
+        }
+        else if (ch == '\n')
+        {
+            ++current;
+        }
+    }
+    return length;
+}
+
 // 工作台写进上下文键服务的键（VSCode 形状：由 owner 就地声明 RawContextKey，
 // 不再有全局"契约键唯一表"）。键名沿点号命名空间，供 when 表达式引用。
 const commands::RawContextKey<QString> kActivityActive(QStringLiteral("activity.active"), QString());
@@ -1787,19 +1809,17 @@ bool Workbench::runShellAction(const QString &op, QString *error)
 
     if (op == QStringLiteral("workbench.action.gotoLine"))
     {
-        // 对位 VSCode gotoLine：弹输入框取行号→revealLine。本仓 quickInput 无 input box，
-        // 用 QInputDialog::getInt（同 DialogService 的 QInputDialog 降级），范围 1..行数。
-        ICodeEditor *editor = activeStatusEditor();
-        if (!editor || !editor->hasModel())
-        {
-            noEditorPick(statusQuickInput());
-            return true;
-        }
-        bool ok = false;
-        const int line = QInputDialog::getInt(this, QStringLiteral("转到行"), QStringLiteral("行号:"),
-                                              editor->currentLine(), 1, std::numeric_limits<int>::max(), 1, &ok);
-        if (ok && line >= 1)
-            editor->revealLine(line);
+        // 对位 GotoLineAction.run（workbench/contrib/codeEditor/browser/quickaccess/
+        // gotoLineQuickAccess.ts:88）：命令本身不弹输入框，只是打开 quick access 并预填
+        // ":" 前缀，解析与预览交给 GotoLineQuickAccessProvider（buildLineItems）。
+        m_commandPalette->openWithPrefix(QStringLiteral(":"));
+        return true;
+    }
+
+    if (op == QStringLiteral("workbench.action.gotoSymbol"))
+    {
+        // 对位 GotoSymbolAction.run：同样只切到 "@" 前缀，候选由 OutlineModel 提供。
+        m_commandPalette->openWithPrefix(QStringLiteral("@"));
         return true;
     }
 
@@ -2221,34 +2241,101 @@ QList<CommandPalette::Item> Workbench::buildQuickItems() const
 QList<CommandPalette::Item> Workbench::buildLineItems(const QString &query) const
 {
     QList<CommandPalette::Item> items;
-    // 解析 query 中的行号：只产一个候选，避免大文件按行数全量枚举导致候选集/UI 重建爆炸。
-    bool ok = false;
-    const int line = query.trimmed().toInt(&ok);
-    if (!ok || line <= 0)
-        return items;
-
-    // 活动文本编辑器：走 ICodeEditor（与 workbench.action.gotoLine 同一条路）。
-    // 必须经 getActiveCodeEditor() 取用：Scintilla 不实现 AbstractTextEditor，
-    // dynamic_cast<AbstractTextEditor*> 会恒空，: provider 将静默失效（Scintilla 是唯一生产路径）。
+    // 对位 GotoLineQuickAccessProvider.parsePosition（editor/contrib/quickAccess/browser/
+    // gotoLineQuickAccess.ts:156）：
+    //   * "::<offset>" 字符偏移模式（负值从文末倒推）
+    //   * 普通模式支持 `line,col` / `line:col` / `line#col`，行/列负值都从末尾倒推
     ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
     if (!editor || !editor->hasModel())
         return items;
-    // 行数从 modelValue 计（对位 ITextModel.getLineCount）；只数换行符，不整篇 split 省内存。
+
+    const QString input = query.trimmed();
+    if (input.isEmpty())
+        return items;
+
     const QByteArray value = editor->modelValue();
     const int lineCount = 1 + static_cast<int>(std::count(value.cbegin(), value.cend(), '\n'));
-    if (line > lineCount)
-        return items;
+
+    int line = 0;
+    int column = 1;
+
+    // 前缀 ":" 已被 quick access 吃掉，故 "::<offset>" 到这里的形态是 ":<offset>"
+    // （对位基准：provider 收到的 value 同样只剩第二个冒号起）。
+    if (input.startsWith(QLatin1Char(':')))
+    {
+        bool ok = false;
+        qlonglong offset = input.mid(1).trimmed().toLongLong(&ok);
+        if (!ok)
+            return items;
+        if (offset < 0)
+            offset = static_cast<qlonglong>(value.size()) + offset;
+        if (offset < 0 || offset > static_cast<qlonglong>(value.size()))
+            return items;
+        // 偏移 → 行列（对位 PositionAt：只认 '\n'，与基准 ITextModel 换行口径一致）。
+        int cursorLine = 1;
+        int cursorColumn = 1;
+        for (qlonglong index = 0; index < offset; ++index)
+        {
+            if (value.at(static_cast<int>(index)) == '\n')
+            {
+                ++cursorLine;
+                cursorColumn = 1;
+            }
+            else
+            {
+                ++cursorColumn;
+            }
+        }
+        line = cursorLine;
+        column = cursorColumn;
+    }
+    else
+    {
+        // 对位基准 `value.split(/,|:|#/)`：三处分隔符等价。
+        const QStringList parts = input.split(QRegularExpression(QStringLiteral("[,:#]")));
+        bool ok = false;
+        line = parts.value(0).trimmed().toInt(&ok);
+        if (!ok || line == 0)
+            return items;
+        if (line < 0)
+            line = lineCount + 1 + line; // 负行号从末行倒推
+        if (line < 1 || line > lineCount)
+            return items;
+
+        if (parts.size() > 1)
+        {
+            const QString columnText = parts.at(1).trimmed();
+            if (!columnText.isEmpty())
+            {
+                bool columnOk = false;
+                int requested = columnText.toInt(&columnOk);
+                if (!columnOk || requested == 0)
+                    return items;
+                if (requested < 0)
+                {
+                    // 负列从行尾倒推（对位 parsePosition 的 lineMaxColumn 分支）。
+                    requested = lineLength(value, line) + 1 + requested;
+                }
+                if (requested < 1)
+                    return items;
+                column = requested;
+            }
+        }
+    }
 
     CommandPalette::Item item;
     item.id = QStringLiteral("goto.line.%1").arg(line);
-    item.title = QStringLiteral("转到第 %1 行").arg(line);
+    item.title = column > 1 ? QStringLiteral("转到第 %1 行，第 %2 列").arg(line).arg(column)
+                            : QStringLiteral("转到第 %1 行").arg(line);
     item.category = QStringLiteral("转到行");
-    item.keywords = query.trimmed();
-    // 实时取活动编辑器指针：候选展示到执行之间用户可能换页签，执行时再确认仍是代码编辑器。
-    item.action = [this, line]() {
+    item.keywords = QStringLiteral("%1 %2").arg(line).arg(column);
+    // 对位基准 GotoLineQuickPickItem 的 alwaysShow：解析结果唯一，不参与模糊过滤。
+    item.alwaysShow = true;
+    // 执行时再取活动编辑器，候选展示到回车之间换页签也不失效。
+    item.action = [this, line, column]() {
         ICodeEditor *target = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
         if (target)
-            target->revealLine(line);
+            target->revealPosition(line, column);
     };
     items.append(item);
     return items;
@@ -2258,59 +2345,38 @@ QList<CommandPalette::Item> Workbench::buildSymbolItems(const QString &query) co
 {
     Q_UNUSED(query); // 过滤与排序统一交给面板的 scoreFuzzy，这里只产出候选全集。
     QList<CommandPalette::Item> items;
-    // 活动编辑器走 ICodeEditor：老编辑器与 Scintilla 统一可用；
-    // dynamic_cast<AbstractTextEditor*> 对 Scintilla 恒空，@ provider 会静默失效。
+    // 对位 GotoSymbolQuickAccessProvider（editor/contrib/quickAccess/browser/
+    // gotoSymbolQuickAccess.ts）：符号唯一来源是 IOutlineModelService.getOrCreate(model)，
+    // 壳不解析任何语言语法——provider 归语言层（ps_language_service 的
+    // BuiltinDocumentSymbolProviders），与 ILanguageService 同一条线。
     ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
     if (!editor || !editor->hasModel())
         return items;
-    const QString source = QString::fromUtf8(editor->modelValue());
 
-    // 声明行正则（对位 VSCode Go to Symbol 的最小数据源）：C/C++ 类型与函数、Python/JS 顶层声明。
-    // cap(1) 为符号名；函数内 static 保证 QApplication 之后再构造正则。
-    static const QList<QPair<QRegularExpression, QString>> kPatterns = {
-        {QRegularExpression(
-             QStringLiteral(R"(^\s*(?:class|struct|enum(?:\s+class)?|union|namespace)\s+([A-Za-z_]\w*))")),
-         QStringLiteral("类型")},
-        {QRegularExpression(QStringLiteral(
-             R"(^\s*(?:template\s*<[^>]*>\s*)?(?:[\w:<>,\s\*&]+?\s+)?([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{)")),
-         QStringLiteral("函数")},
-        {QRegularExpression(QStringLiteral(R"(^\s*(?:async\s+)?def\s+([A-Za-z_]\w*))")), QStringLiteral("函数")},
-        {QRegularExpression(QStringLiteral(R"(^\s*(?:export\s+)?(?:function|class)\s+([A-Za-z_]\w*))")),
-         QStringLiteral("声明")},
-    };
+    editor::OutlineTarget target;
+    target.uri = editor->modelUri();
+    target.languageId = editor->languageId();
+    target.source = editor->modelValue();
+    editor::OutlineModel *model = m_outlineModelService.getOrCreate(target);
+    if (model == nullptr)
+        return items;
 
-    // 上限防止超大文件扫描拖垮面板；面板 scoreFuzzy 会过滤不匹配项。
-    constexpr int kMaxSymbols = 500;
-    const QStringList lines = source.split(QLatin1Char('\n'));
-    int line = 1;
-    for (const QString &text : lines)
+    for (const editor::DocumentSymbol &symbol : model->asFlatList())
     {
-        if (items.size() >= kMaxSymbols)
-            break;
-        for (const auto &entry : kPatterns)
-        {
-            const QRegularExpressionMatch match = entry.first.match(text);
-            if (!match.hasMatch())
-                continue;
-            const QString name = match.captured(1);
-            if (name.isEmpty())
-                break;
-            CommandPalette::Item item;
-            item.id = QStringLiteral("symbol.%1.%2").arg(line).arg(name);
-            item.title = name;
-            item.category = entry.second;
-            item.keywords = text.trimmed();
-            // 执行时再取活动编辑器，候选展示到回车之间换页签也不失效。
-            const int targetLine = line;
-            item.action = [this, targetLine]() {
-                ICodeEditor *target = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
-                if (target)
-                    target->revealLine(targetLine);
-            };
-            items.append(item);
-            break; // 一行只取一个符号，避免同一声明被多条正则重复收录。
-        }
-        ++line;
+        CommandPalette::Item item;
+        // id 带行号：同一文件里允许重名符号（重载/同名嵌套），行号保证候选唯一。
+        item.id = QStringLiteral("symbol.%1.%2").arg(symbol.selectionRange.startLineNumber).arg(symbol.name);
+        item.title = symbol.name;
+        item.category = editor::symbolKindLabel(symbol.kind);
+        item.keywords = symbol.detail;
+        const int line = symbol.selectionRange.startLineNumber;
+        const int column = symbol.selectionRange.startColumn;
+        item.action = [this, line, column]() {
+            ICodeEditor *targetEditor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
+            if (targetEditor)
+                targetEditor->revealPosition(line, column);
+        };
+        items.append(item);
     }
     return items;
 }

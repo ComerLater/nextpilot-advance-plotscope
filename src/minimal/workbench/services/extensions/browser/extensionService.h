@@ -74,7 +74,7 @@ private:
     QStringList m_order;
     QStringList m_activatedOrder;
     QSet<QString> m_boundSurfaces;
-    DatatypesRegistry m_datatypesRegistry; // contributes.datatypes 汇总（格式发现数据面）
+    DatatypesRegistry m_datatypesRegistry;                           // contributes.datatypes 汇总（格式发现数据面）
     QHash<QString, QList<ILanguageContribution>> m_runtimeDatatypes; // owner → 运行期直接声明
 };
 
