@@ -248,6 +248,55 @@ TEST_CASE("textEditor.yieldsToDefaultEditor")
     CHECK(candidates.at(0).viewType == QStringLiteral("editor.scintilla"));
 }
 
+TEST_CASE("language.vscodeAlignment")
+{
+    // W50-5 1:1 对齐 VSCode 1.148.0 `languagesAssociations.ts` 三处语义：
+    //   ① 同级打平取后声明者（getAssociationByPath / getAssociationByFirstline 倒序遍历）；
+    //   ② firstLine 扫全部注册关联；
+    //   ③ glob '**' 可跨路径段、单 '*' 不跨（glob.parse）。
+    workbench::LanguageService languages;
+
+    // ① 后缀平局：两条语言都声明 .foo，后注册者胜（基准 issue 20074 "last wins"）。
+    workbench::ILanguageContribution fooFirst;
+    fooFirst.id = QStringLiteral("foo-first");
+    fooFirst.extensions = {QStringLiteral(".foo")};
+    languages.registerLanguage(fooFirst);
+    workbench::ILanguageContribution fooSecond;
+    fooSecond.id = QStringLiteral("foo-second");
+    fooSecond.extensions = {QStringLiteral(".foo")};
+    languages.registerLanguage(fooSecond);
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/a.foo")) ==
+          QStringLiteral("foo-second"));
+
+    // ① filename 精确匹配大小写不敏感，且平局取后声明者。
+    workbench::ILanguageContribution mkFirst;
+    mkFirst.id = QStringLiteral("mk-first");
+    mkFirst.filenames = {QStringLiteral("Makefile")};
+    languages.registerLanguage(mkFirst);
+    workbench::ILanguageContribution mkSecond;
+    mkSecond.id = QStringLiteral("mk-second");
+    mkSecond.filenames = {QStringLiteral("makefile")};
+    languages.registerLanguage(mkSecond);
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/work/MAKEFILE")) ==
+          QStringLiteral("mk-second"));
+
+    // ③ glob '**' 跨路径段：pattern 含分隔符时按完整 path 匹配。
+    workbench::ILanguageContribution lua;
+    lua.id = QStringLiteral("lua-deep");
+    lua.filenamePatterns = {QStringLiteral("src/**/*.lua")};
+    languages.registerLanguage(lua);
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("src/a/b/x.lua")) ==
+          QStringLiteral("lua-deep"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("src/x.lua")) == QStringLiteral("lua-deep"));
+    // 单 '*' 不跨分隔符：pkg/*.lua 不应命中 pkg/a/b.lua。
+    workbench::ILanguageContribution flat;
+    flat.id = QStringLiteral("lua-flat");
+    flat.filenamePatterns = {QStringLiteral("pkg/*.lua")};
+    languages.registerLanguage(flat);
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("pkg/a.lua")) == QStringLiteral("lua-flat"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("pkg/a/b.lua")) != QStringLiteral("lua-flat"));
+}
+
 TEST_CASE("textEditor.notCustomEditor")
 {
     // 内置文本编辑器不再出现在 contributes.customEditors 声明面里（它是 Workbench 内置编辑器，
