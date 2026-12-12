@@ -11,6 +11,7 @@ class ILanguageService;
 class IThemeService;
 class IStatusbarService;
 class IDebugService;
+class IConfigurationService;
 }
 namespace nextpilot::plotscope::files {
 class IFileService;
@@ -31,7 +32,8 @@ public:
                                      nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
                                      nextpilot::plotscope::workbench::IDebugService *debug = nullptr,
                                      nextpilot::plotscope::files::IFileService *fileService = nullptr,
-                                     nextpilot::plotscope::workbench::ILanguageService *languages = nullptr);
+                                     nextpilot::plotscope::workbench::ILanguageService *languages = nullptr,
+                                     nextpilot::plotscope::workbench::IConfigurationService *configuration = nullptr);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
@@ -61,6 +63,8 @@ private:
     nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
     // 语言判定面（对位 VSCode ILanguageService）；空时只认 MIME 兜底，不猜后缀。
     nextpilot::plotscope::workbench::ILanguageService *m_languages = nullptr;
+    // 配置服务（对位 VSCode IConfigurationService）：读 editor.minimap.* 传给 widget。
+    nextpilot::plotscope::workbench::IConfigurationService *m_configuration = nullptr;
     // 资源键（resource + mime）→ 共享输入 + 视图（同资源多组视图共用一份模型）。
     QHash<QString, std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>> m_inputs;
     QHash<QString, QList<QPointer<ScintillaEditorWidget>>> m_widgets;

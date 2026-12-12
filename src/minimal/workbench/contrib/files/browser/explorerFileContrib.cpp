@@ -62,13 +62,12 @@ IWebviewEditor fileExplorerTextEditor()
     IWebviewEditor editor;
     editor.viewType = textEditorViewType();
     editor.displayName = QStringLiteral("文本编辑器");
-    // 内置文本编辑器对位基准（`vs/workbench/contrib/files/browser/editors/textFileEditor.ts`）：
-    // 它是 file scheme 的兜底编辑器，不是按 mime/后缀抢文件的自定义编辑器。
-    // priority 取 builtin —— default 优先的 customEditor（如 Scintilla）命中时让位，否则由它接住。
-    //
-    // W50-5：本编辑器不再进 `contributes.customEditors` 声明面（基准里它也不是扩展点声明，
-    // 而是 Workbench 内置编辑器），改由 registerEditor 的完整形态直接登记到
-    // EditorResolverService；对外仍以 builtin 身份出现在候选列表兜底。
+    // 内置文本编辑器（viewType workbench.editor.text）对位基准 TextFileEditor：file scheme
+    // 的 builtin 编辑器。A 编辑器收口（owner 裁定 2026-12-12）后，产品与裸壳都链
+    // ps_editor_scintilla，Scintilla 以 Default priority 接管 scheme=file，本 builtin 编辑器
+    // 在装配期由 TextEditorFallbackContribution 让位、不注册 —— 生产路径只有 Scintilla。
+    // 本声明形状保留供测试夹具用（Open With 候选等直接实例化 TextEditorProvider，裸 workbench
+    // 无 Default 编辑器时仍兜底注册）。priority 保持 Builtin，测试断言 default 排在 builtin 之前。
     ContributedEditorSelector selector;
     selector.scheme = QStringLiteral("file");
     editor.selector << selector;

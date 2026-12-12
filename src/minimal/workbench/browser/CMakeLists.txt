@@ -33,6 +33,9 @@ add_library(ps_workbench_theme OBJECT
     ../services/themes/browser/workbenchThemeService.h
     ../services/themes/common/themeExtensionPoints.cpp
     ../services/themes/common/themeExtensionPoints.h
+    # 文件类型图标资源下沉到 theme 层（P1-5 依赖倒置）：fileIconFor 在本库消费，
+    # qrc 必须同库，headless 只链 theme 服务时资源才可用。
+    ../services/themes/browser/resources/filetypeIcons.qrc
 )
 target_include_directories(ps_workbench_theme PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/themes/browser
@@ -41,7 +44,7 @@ target_link_libraries(ps_workbench_theme PUBLIC ps_base_browser)
 # ps_theme：纯 token 色表 / 取色函数在 platform/theme/common（theme），本库只留
 # 状态、QSS/palette 生成与图标/缩略图渲染。
 target_link_libraries(ps_workbench_theme PUBLIC ps_configuration ps_log ps_statusbar ps_theme Qt6::Gui Qt6::Widgets Qt6::Core)
-set_target_properties(ps_workbench_theme PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
+set_target_properties(ps_workbench_theme PROPERTIES AUTOMOC ON AUTORCC ON POSITION_INDEPENDENT_CODE ON)
 
 # 变换编辑器 + 在线调试对话框已迁至 libs/widget（ps_base_browser）：
 # 这些是被 data / plot / protocol 多模块直接复用的通用控件，物理归属与 target 名一并纠正。

@@ -1189,11 +1189,27 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
                 m_parts.sidebar->setVisible(target);
             break;
         case Parts::Panel: {
-            // 本仓特例（VSCode 空壳默认有 Output；本仓 lazily 建）：首次显示前先把 Output 建出来，
-            // 否则 toggleBottomPanel 找不到 dock，快捷键表现为"没反应"。下沉到服务实现，
+            // VSCode 底部面板默认含 问题/输出/调试控制台 三个 tab（对位
+            // builtinWorkbenchViewContributes 的三个内置 view；基准第四 tab Terminal 本仓
+            // 无终端实现，按 owner 裁定不造假 tab，差异登记 §3.1）。本仓 lazily 建：
+            // 首次显示前把三个内置 view 都 openView 出来，否则面板只长出一个 tab，且
+            // toggleBottomPanel 找不到 dock 时快捷键表现为"没反应"。下沉到服务实现，
             // 让 Action2 的 run 保持基准语义（accessor.get(layout).isVisible/setPartHidden）。
-            if (target && m_layout && !m_layout->pageDock(QStringLiteral("workbench.panel.output")) && m_viewsService)
-                m_viewsService->openView(QStringLiteral("workbench.panel.output"));
+            // owner 裁定：默认激活 Problems（不是"最后 open 的视图"），故 markers 用 focus=true。
+            if (target && m_layout && m_viewsService)
+            {
+                static const char *kPanelViews[] = {"workbench.panel.output", "workbench.panel.markers",
+                                                    "workbench.panel.repl"};
+                static const char *kDefaultPanelView = "workbench.panel.markers";
+                for (const char *viewId : kPanelViews)
+                {
+                    const QString id = QString::fromLatin1(viewId);
+                    if (!m_layout->pageDock(id))
+                        m_viewsService->openView(id, viewId == kDefaultPanelView);
+                    else if (viewId == kDefaultPanelView)
+                        m_viewsService->openView(id, true); // 已建也置前聚焦 Problems。
+                }
+            }
             // addDock 可能已让底部容器可见；只有仍与目标不一致时才 toggle，避免首次 Ctrl+J 反向隐藏。
             if (m_parts.panel && isVisible(Parts::Panel) != target)
                 m_parts.panel->toggleBottomPanel();

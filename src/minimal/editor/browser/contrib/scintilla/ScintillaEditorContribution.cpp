@@ -3,6 +3,7 @@
 #include "ScintillaEditorProvider.h"
 #include "ScintillaEditorWidget.h"
 #include "platform/commands/common/commands.h"
+#include "platform/configuration/common/configurationService.h"
 #include "platform/files/common/files.h"
 #include "editor/common/languageService.h"
 #include "platform/theme/common/themeService.h"
@@ -37,24 +38,59 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     if (!m_registry)
         return;
 
-    // 语言声明（对位 VSCode contributes.languages）：Scintilla 是 python/lua 的唯一 lexer
+    // 语言声明（对位 VSCode contributes.languages）：Scintilla 是本产品语言集的 lexer
     // 提供者，语言声明随它走。后缀→languageId 的唯一事实源是 ILanguageService，
     // lexer 工厂只按 languageId 造 lexer（W50-5：Scintilla 不再自持后缀表）。
+    // 语言 id / 后缀对位 VSCode 1.148.0 内置语言（c/cpp/json/yaml/markdown/shellscript/...）。
     m_languages = accessor.get(workbench::Extensions::LanguageService);
     if (m_languages)
     {
-        workbench::ILanguageContribution python;
-        python.id = QStringLiteral("python");
-        python.extensions = {QStringLiteral(".py")};
-        python.aliases = {QStringLiteral("Python")};
-        python.mimetypes = {QStringLiteral("text/x-python")};
-        m_languages->registerLanguage(python);
-        workbench::ILanguageContribution lua;
-        lua.id = QStringLiteral("lua");
-        lua.extensions = {QStringLiteral(".lua")};
-        lua.aliases = {QStringLiteral("Lua")};
-        lua.mimetypes = {QStringLiteral("text/x-lua")};
-        m_languages->registerLanguage(lua);
+        const auto reg = [this](const QString &id, const QStringList &extensions, const QString &alias,
+                                const QString &mime, const QStringList &filenames = {}) {
+            workbench::ILanguageContribution lang;
+            lang.id = id;
+            lang.extensions = extensions;
+            lang.filenames = filenames;
+            lang.aliases = {alias};
+            lang.mimetypes = {mime};
+            m_languages->registerLanguage(lang);
+        };
+        reg(QStringLiteral("python"), {QStringLiteral(".py"), QStringLiteral(".pyw")}, QStringLiteral("Python"),
+            QStringLiteral("text/x-python"));
+        reg(QStringLiteral("lua"), {QStringLiteral(".lua")}, QStringLiteral("Lua"), QStringLiteral("text/x-lua"));
+        reg(QStringLiteral("cpp"),
+            {QStringLiteral(".c"), QStringLiteral(".h"), QStringLiteral(".cc"), QStringLiteral(".cpp"),
+             QStringLiteral(".cxx"), QStringLiteral(".hpp"), QStringLiteral(".hh"), QStringLiteral(".hxx")},
+            QStringLiteral("C/C++"), QStringLiteral("text/x-c++src"));
+        reg(QStringLiteral("json"), {QStringLiteral(".json")}, QStringLiteral("JSON"),
+            QStringLiteral("application/json"));
+        reg(QStringLiteral("yaml"), {QStringLiteral(".yaml"), QStringLiteral(".yml")}, QStringLiteral("YAML"),
+            QStringLiteral("text/x-yaml"));
+        reg(QStringLiteral("markdown"), {QStringLiteral(".md"), QStringLiteral(".markdown")},
+            QStringLiteral("Markdown"), QStringLiteral("text/x-markdown"));
+        reg(QStringLiteral("shellscript"), {QStringLiteral(".sh"), QStringLiteral(".bash"), QStringLiteral(".zsh")},
+            QStringLiteral("Shell Script"), QStringLiteral("text/x-shellscript"));
+        // CMakeLists.txt 是精确文件名（无标准后缀），与 .cmake 后缀合并为一次声明。
+        reg(QStringLiteral("cmake"), {QStringLiteral(".cmake")}, QStringLiteral("CMake"),
+            QStringLiteral("text/x-cmake"), {QStringLiteral("CMakeLists.txt")});
+        reg(QStringLiteral("css"), {QStringLiteral(".css")}, QStringLiteral("CSS"), QStringLiteral("text/css"));
+        reg(QStringLiteral("html"), {QStringLiteral(".html"), QStringLiteral(".htm")}, QStringLiteral("HTML"),
+            QStringLiteral("text/html"));
+        // 对位 VSCode 1.148.0 内置语言：xml 有独立 languageId（不并入 html）。
+        // lexer 工厂与配色表早已支持 "xml"（lmHTML / SCE_H_*），此前语言服务把 .xml
+        // 映射成 html，导致 createLexer("xml")/styleTableFor("xml") 两分支永不可达。
+        reg(QStringLiteral("xml"), {QStringLiteral(".xml"), QStringLiteral(".xsl")}, QStringLiteral("XML"),
+            QStringLiteral("text/xml"));
+        reg(QStringLiteral("sql"), {QStringLiteral(".sql")}, QStringLiteral("SQL"), QStringLiteral("text/x-sql"));
+        reg(QStringLiteral("ini"), {QStringLiteral(".ini"), QStringLiteral(".conf"), QStringLiteral(".properties")},
+            QStringLiteral("INI"), QStringLiteral("text/x-ini"));
+        // Makefile / GNUmakefile 是精确文件名，与 .mk 后缀合并为一次声明。
+        reg(QStringLiteral("makefile"), {QStringLiteral(".mk")}, QStringLiteral("Makefile"),
+            QStringLiteral("text/x-makefile"), {QStringLiteral("Makefile"), QStringLiteral("GNUmakefile")});
+        reg(QStringLiteral("diff"), {QStringLiteral(".diff"), QStringLiteral(".patch")}, QStringLiteral("Diff"),
+            QStringLiteral("text/x-diff"));
+        reg(QStringLiteral("bat"), {QStringLiteral(".bat"), QStringLiteral(".cmd")}, QStringLiteral("Batch"),
+            QStringLiteral("text/x-bat"));
     }
 
     const workbench::IWebviewEditor editor = editorDeclaration();
@@ -76,8 +112,11 @@ ScintillaEditorContribution::ScintillaEditorContribution(
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
     auto *debug = accessor.get(workbench::Extensions::DebugService);
     // 对位 VSCode TextFileWorkingCopy：文本读盘经 platform IFileService 注入。
+    // ConfigSpecs（workbench IConfigurationService）供 widget 读 editor.minimap.*（对位 VSCode
+    // IEditorMinimapOptions）；bare 测试构造可为空，widget 回退默认值。
+    auto *configuration = accessor.get(workbench::Extensions::ConfigSpecs);
     m_provider = std::make_unique<ScintillaEditorProvider>(theme, m_statusbar, debug, accessor.get(files::kFileService),
-                                                           m_languages);
+                                                           m_languages, configuration);
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 对位 VSCode `editor.action.toggleWordWrap`（workbench/contrib/codeEditor/browser/toggleWordWrap.ts:55）：
@@ -127,7 +166,8 @@ workbench::IWebviewEditor ScintillaEditorContribution::editorDeclaration()
     // 所有本地文件都默认走 Scintilla（owner 裁定）：selector 只按 scheme 声明，
     // 不再按后缀抢文件——哪种后缀配哪种语言完全由 ILanguageService 判
     // （contributes.languages 声明 + files.associations 覆盖），Scintilla 只负责显示。
-    // minimal 的内置文本编辑器退为 builtin 兜底（只在 forceOpenAs/显式退回时用到）。
+    // A 编辑器收口（2026-12-12）：产品和裸壳均链 ps_editor_scintilla，本声明以 Default
+    // priority 接管全部本地文件，builtin 手写编辑器在装配期让位 —— 生产路径只有 Scintilla。
     workbench::ContributedEditorSelector fileSelector;
     fileSelector.scheme = QStringLiteral("file");
     editor.selector.append(fileSelector);
@@ -156,8 +196,9 @@ void ScintillaEditorContribution::dispose()
     // 撤销本贡献声明的语言（对位基准 registerLanguage 返回的 IDisposable）。
     if (m_languages)
     {
-        m_languages->unregisterLanguage(QStringLiteral("python"));
-        m_languages->unregisterLanguage(QStringLiteral("lua"));
+        for (const char *id : {"python", "lua", "cpp", "json", "yaml", "markdown", "shellscript", "cmake", "css",
+                               "html", "xml", "sql", "ini", "makefile", "diff", "bat"})
+            m_languages->unregisterLanguage(QString::fromLatin1(id));
         m_languages = nullptr;
     }
     // 撤销 addEntry 登记的项（dispose 内部 deleteLater，不重复 delete）。

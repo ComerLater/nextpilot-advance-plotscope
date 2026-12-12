@@ -142,11 +142,16 @@ TEST_CASE("test scintilla editor")
     QApplication app(_argc, _argv);
 
     // lexer 工厂：只按 languageId 造（W50-5 起后缀→语言归 ILanguageService，
-    // 本工厂不再自带 languageForPath 后缀表）。Lua / Python 生成 ILexer5，未知语言返回空。
+    // 本工厂不再自带 languageForPath 后缀表）。本产品语言集各生成 ILexer5，未知语言返回空。
     Scintilla::ILexer5 *lua = scintillaeditor::createLexer(QStringLiteral("lua"));
     CHECK(lua != nullptr);
     Scintilla::ILexer5 *python = scintillaeditor::createLexer(QStringLiteral("python"));
     CHECK(python != nullptr);
+    // 扩语言：VSCode 内置语言 id → vendored Lexilla lexer。
+    for (const char *id :
+         {"c",   "cpp",  "csharp", "json", "jsonc", "yaml", "markdown",   "shellscript", "bash", "cmake",
+          "css", "scss", "html",   "xml",  "sql",   "ini",  "properties", "makefile",    "diff", "bat"})
+        CHECK(scintillaeditor::createLexer(QString::fromLatin1(id)) != nullptr);
     CHECK(scintillaeditor::createLexer(QStringLiteral("rust")) == nullptr);
     CHECK(scintillaeditor::createLexer(QStringLiteral("plaintext")) == nullptr);
 

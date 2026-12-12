@@ -116,6 +116,14 @@ public:
     // `ThemeIcon.color` 有值时按该 token 着色，否则用 `foreground`。
     static QIcon iconFor(const nextpilot::plotscope::base::ThemeIcon &icon);
 
+    // 文件类型图标（对位基准 `getIconClasses`：resource 文件名/扩展名 → 文件图标主题）。
+    // VSCode 默认 Seti 图标主题：按 languageId/扩展名取彩色字形；本仓用其矢量重绘，
+    // SVG 自带 light/dark 官方配色（不经过单色重着色），按当前主题选对应资源。
+    // path 可为完整路径或纯文件名；未命中返回空的 seti「default」图标。
+    static QIcon fileIconFor(const QString &pathOrName);
+    // 仅供测试/对位：返回 path 命中的 seti 图标名（如 cpp/python/json/default）。
+    static QString fileIconIdFor(const QString &pathOrName);
+
     // --- QSS 生成 ---
     // 全局样式（QApplication::setStyleSheet）。QSS 模板中的颜色全部来自 token。
     QString styleSheet() const;

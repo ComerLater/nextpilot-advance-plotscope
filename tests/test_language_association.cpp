@@ -112,6 +112,32 @@ TEST_CASE("language.byExtension")
           QString::fromLatin1(workbench::kPlaintextLanguageId));
     // 未注册的 id 不算命中。
     CHECK_FALSE(languages.isRegisteredLanguageId(QStringLiteral("rust")));
+
+    // 扩语言：VSCode 内置语言 id 的后缀/精确文件名判定，与 ScintillaEditorContribution
+    // 注册的数据同源（见该文件 reg(...) 调用）。
+    const auto reg = [&languages](const QString &id, const QStringList &extensions, const QStringList &filenames = {}) {
+        workbench::ILanguageContribution lang;
+        lang.id = id;
+        lang.extensions = extensions;
+        lang.filenames = filenames;
+        languages.registerLanguage(lang);
+    };
+    reg(QStringLiteral("cpp"), {QStringLiteral(".c"), QStringLiteral(".cpp"), QStringLiteral(".hpp")});
+    reg(QStringLiteral("json"), {QStringLiteral(".json")});
+    reg(QStringLiteral("yaml"), {QStringLiteral(".yaml"), QStringLiteral(".yml")});
+    reg(QStringLiteral("markdown"), {QStringLiteral(".md")});
+    reg(QStringLiteral("shellscript"), {QStringLiteral(".sh")});
+    reg(QStringLiteral("cmake"), {}, {QStringLiteral("CMakeLists.txt")});
+    reg(QStringLiteral("makefile"), {}, {QStringLiteral("Makefile")});
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/main.cpp")) == QStringLiteral("cpp"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/util.hpp")) == QStringLiteral("cpp"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/data.JSON")) == QStringLiteral("json"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/cfg.yml")) == QStringLiteral("yaml"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/README.md")) == QStringLiteral("markdown"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/run.sh")) == QStringLiteral("shellscript"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/CMakeLists.txt")) ==
+          QStringLiteral("cmake"));
+    CHECK(languages.guessLanguageIdByFilepathOrFirstLine(QStringLiteral("/p/Makefile")) == QStringLiteral("makefile"));
 }
 
 TEST_CASE("language.associationOverride")

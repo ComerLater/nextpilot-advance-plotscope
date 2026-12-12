@@ -2,8 +2,10 @@
 
 #include "ScintillaFindWidget.h"
 #include "ScintillaLexerFactory.h"
+#include "ScintillaMinimap.h"
 #include "editor/common/languageService.h"
 #include "platform/theme/common/themeService.h"
+#include "platform/configuration/common/configuration.h"
 #include "platform/files/common/files.h"
 #include "workbench/contrib/debug/common/debugModel.h"
 #include "workbench/services/statusbar/browser/statusbar.h"
@@ -24,8 +26,11 @@ namespace {
 
 int colorToScintilla(const QColor &c) { return (c.red() << 16) | (c.green() << 8) | c.blue(); }
 
-// 每种 lexer 的 style 编号互不相同，不能用一套 1..7 硬套。两张表按各自的
+// 每种 lexer 的 style 编号互不相同，不能用一套 1..7 硬套。每张表按各自的
 // SCE_* 命名常量建，token 名与主题服务的语义色一一对应（缺 token 走 fallback）。
+// VSCode Dark+ 的语义色：comment #6A9955 / number #B5CEA8 / string #CE9178 /
+// keyword #569CD6 / control(preprocessor) #C586C0 / type #4EC9B0 /
+// function #DCDCAA / variable #9CDCFE / 前景 #D4D4D4。
 struct StyleRule
 {
     int style;
@@ -64,15 +69,234 @@ constexpr StyleRule kPythonStyles[] = {
     {SCE_P_CHARACTER, "string", "#CE9178"},
     {SCE_P_WORD, "keyword", "#569CD6"},
     {SCE_P_WORD2, "keyword", "#569CD6"},
-    {SCE_P_CLASSNAME, "keyword", "#4EC9B0"},
-    {SCE_P_DEFNAME, "keyword", "#DCDCAA"},
+    {SCE_P_CLASSNAME, "type", "#4EC9B0"},
+    {SCE_P_DEFNAME, "function", "#DCDCAA"},
     {SCE_P_OPERATOR, "editor.foreground", "#D4D4D4"},
     {SCE_P_IDENTIFIER, "editor.foreground", "#D4D4D4"},
     {SCE_P_DECORATOR, "keyword", "#C586C0"},
-    {SCE_P_ATTRIBUTE, "keyword", "#9CDCFE"},
+    {SCE_P_ATTRIBUTE, "variable", "#9CDCFE"},
 };
 
+// 自动缩进逻辑（onCharAdded）只对 Python/Lua 生效：块结构语言用 :: 或 then/do/end。
 bool isPython(const QString &languageId) { return languageId == QLatin1String("python"); }
+
+// C / C++（lmCPP）：类型名取 type，控制流关键字取 preprocessor（VSCode 的
+// keyword.control 在 Dark+ 里是 #C586C0），预处理指令同色。
+constexpr StyleRule kCppStyles[] = {
+    {SCE_C_COMMENT, "comment", "#6A9955"},
+    {SCE_C_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_C_COMMENTDOC, "comment", "#6A9955"},
+    {SCE_C_COMMENTLINEDOC, "comment", "#6A9955"},
+    {SCE_C_COMMENTDOCKEYWORD, "comment", "#6A9955"},
+    {SCE_C_NUMBER, "number", "#B5CEA8"},
+    {SCE_C_WORD, "keyword", "#569CD6"},
+    {SCE_C_WORD2, "type", "#4EC9B0"},
+    {SCE_C_GLOBALCLASS, "type", "#4EC9B0"},
+    {SCE_C_STRING, "string", "#CE9178"},
+    {SCE_C_CHARACTER, "string", "#CE9178"},
+    {SCE_C_STRINGRAW, "string", "#CE9178"},
+    {SCE_C_STRINGEOL, "string", "#CE9178"},
+    {SCE_C_PREPROCESSOR, "preprocessor", "#C586C0"},
+    {SCE_C_OPERATOR, "editor.foreground", "#D4D4D4"},
+    {SCE_C_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+};
+
+// JSON / JSONC（lmJSON）
+constexpr StyleRule kJsonStyles[] = {
+    {SCE_JSON_LINECOMMENT, "comment", "#6A9955"}, {SCE_JSON_BLOCKCOMMENT, "comment", "#6A9955"},
+    {SCE_JSON_NUMBER, "number", "#B5CEA8"},       {SCE_JSON_STRING, "string", "#CE9178"},
+    {SCE_JSON_STRINGEOL, "string", "#CE9178"},    {SCE_JSON_PROPERTYNAME, "variable", "#9CDCFE"},
+    {SCE_JSON_KEYWORD, "keyword", "#569CD6"},     {SCE_JSON_LDKEYWORD, "keyword", "#569CD6"},
+    {SCE_JSON_URI, "string", "#CE9178"},          {SCE_JSON_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+// YAML（lmYAML）
+constexpr StyleRule kYamlStyles[] = {
+    {SCE_YAML_COMMENT, "comment", "#6A9955"},
+    {SCE_YAML_NUMBER, "number", "#B5CEA8"},
+    {SCE_YAML_KEYWORD, "keyword", "#569CD6"},
+    {SCE_YAML_IDENTIFIER, "variable", "#9CDCFE"},
+    {SCE_YAML_REFERENCE, "preprocessor", "#C586C0"},
+    {SCE_YAML_DOCUMENT, "preprocessor", "#C586C0"},
+    {SCE_YAML_TEXT, "string", "#CE9178"},
+    {SCE_YAML_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+// Markdown（lmMarkdown）：标题取 heading，强调取 emphasis，行内代码取 string。
+constexpr StyleRule kMarkdownStyles[] = {
+    {SCE_MARKDOWN_HEADER1, "heading", "#569CD6"},    {SCE_MARKDOWN_HEADER2, "heading", "#569CD6"},
+    {SCE_MARKDOWN_HEADER3, "heading", "#569CD6"},    {SCE_MARKDOWN_HEADER4, "heading", "#569CD6"},
+    {SCE_MARKDOWN_HEADER5, "heading", "#569CD6"},    {SCE_MARKDOWN_HEADER6, "heading", "#569CD6"},
+    {SCE_MARKDOWN_STRONG1, "emphasis", "#DCDCAA"},   {SCE_MARKDOWN_STRONG2, "emphasis", "#DCDCAA"},
+    {SCE_MARKDOWN_EM1, "emphasis", "#DCDCAA"},       {SCE_MARKDOWN_EM2, "emphasis", "#DCDCAA"},
+    {SCE_MARKDOWN_LINK, "string", "#CE9178"},        {SCE_MARKDOWN_CODE, "string", "#CE9178"},
+    {SCE_MARKDOWN_CODE2, "string", "#CE9178"},       {SCE_MARKDOWN_CODEBK, "string", "#CE9178"},
+    {SCE_MARKDOWN_HRULE, "preprocessor", "#C586C0"}, {SCE_MARKDOWN_BLOCKQUOTE, "comment", "#6A9955"},
+};
+
+// Shell / Bash（lmBash）
+constexpr StyleRule kBashStyles[] = {
+    {SCE_SH_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_SH_NUMBER, "number", "#B5CEA8"},
+    {SCE_SH_WORD, "keyword", "#569CD6"},
+    {SCE_SH_STRING, "string", "#CE9178"},
+    {SCE_SH_CHARACTER, "string", "#CE9178"},
+    {SCE_SH_SCALAR, "variable", "#9CDCFE"},
+    {SCE_SH_PARAM, "variable", "#9CDCFE"},
+    {SCE_SH_BACKTICKS, "function", "#DCDCAA"},
+    {SCE_SH_HERE_DELIM, "preprocessor", "#C586C0"},
+    {SCE_SH_HERE_Q, "string", "#CE9178"},
+    {SCE_SH_OPERATOR, "editor.foreground", "#D4D4D4"},
+    {SCE_SH_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+};
+
+// CMake（lmCmake）：命令取 keyword，变量取 variable。
+constexpr StyleRule kCmakeStyles[] = {
+    {SCE_CMAKE_COMMENT, "comment", "#6A9955"},     {SCE_CMAKE_STRINGDQ, "string", "#CE9178"},
+    {SCE_CMAKE_STRINGLQ, "string", "#CE9178"},     {SCE_CMAKE_STRINGRQ, "string", "#CE9178"},
+    {SCE_CMAKE_COMMANDS, "keyword", "#569CD6"},    {SCE_CMAKE_PARAMETERS, "variable", "#9CDCFE"},
+    {SCE_CMAKE_VARIABLE, "variable", "#9CDCFE"},   {SCE_CMAKE_USERDEFINED, "variable", "#9CDCFE"},
+    {SCE_CMAKE_WHILEDEF, "keyword", "#569CD6"},    {SCE_CMAKE_FOREACHDEF, "keyword", "#569CD6"},
+    {SCE_CMAKE_IFDEFINEDEF, "keyword", "#569CD6"}, {SCE_CMAKE_MACRODEF, "function", "#DCDCAA"},
+    {SCE_CMAKE_STRINGVAR, "variable", "#9CDCFE"},  {SCE_CMAKE_NUMBER, "number", "#B5CEA8"},
+};
+
+// CSS（lmCss）
+constexpr StyleRule kCssStyles[] = {
+    {SCE_CSS_COMMENT, "comment", "#6A9955"},
+    {SCE_CSS_TAG, "type", "#4EC9B0"},
+    {SCE_CSS_CLASS, "variable", "#9CDCFE"},
+    {SCE_CSS_PSEUDOCLASS, "variable", "#9CDCFE"},
+    {SCE_CSS_ID, "variable", "#9CDCFE"},
+    {SCE_CSS_ATTRIBUTE, "variable", "#9CDCFE"},
+    {SCE_CSS_VALUE, "string", "#CE9178"},
+    {SCE_CSS_DOUBLESTRING, "string", "#CE9178"},
+    {SCE_CSS_SINGLESTRING, "string", "#CE9178"},
+    {SCE_CSS_IMPORTANT, "preprocessor", "#C586C0"},
+    {SCE_CSS_DIRECTIVE, "keyword", "#569CD6"},
+    {SCE_CSS_VARIABLE, "variable", "#9CDCFE"},
+    {SCE_CSS_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+// HTML / XML（lmHTML）
+constexpr StyleRule kHtmlStyles[] = {
+    {SCE_H_COMMENT, "comment", "#6A9955"},
+    {SCE_H_XCCOMMENT, "comment", "#6A9955"},
+    {SCE_H_TAG, "keyword", "#569CD6"},
+    {SCE_H_TAGUNKNOWN, "keyword", "#569CD6"},
+    {SCE_H_TAGEND, "keyword", "#569CD6"},
+    {SCE_H_XMLSTART, "keyword", "#569CD6"},
+    {SCE_H_XMLEND, "keyword", "#569CD6"},
+    {SCE_H_ATTRIBUTE, "variable", "#9CDCFE"},
+    {SCE_H_ATTRIBUTEUNKNOWN, "variable", "#9CDCFE"},
+    {SCE_H_NUMBER, "number", "#B5CEA8"},
+    {SCE_H_DOUBLESTRING, "string", "#CE9178"},
+    {SCE_H_SINGLESTRING, "string", "#CE9178"},
+    {SCE_H_VALUE, "string", "#CE9178"},
+    {SCE_H_ENTITY, "preprocessor", "#C586C0"},
+    {SCE_H_OTHER, "editor.foreground", "#D4D4D4"},
+};
+
+// SQL（lmSQL）
+constexpr StyleRule kSqlStyles[] = {
+    {SCE_SQL_COMMENT, "comment", "#6A9955"},
+    {SCE_SQL_COMMENTLINE, "comment", "#6A9955"},
+    {SCE_SQL_COMMENTDOC, "comment", "#6A9955"},
+    {SCE_SQL_COMMENTLINEDOC, "comment", "#6A9955"},
+    {SCE_SQL_NUMBER, "number", "#B5CEA8"},
+    {SCE_SQL_WORD, "keyword", "#569CD6"},
+    {SCE_SQL_WORD2, "keyword", "#569CD6"},
+    {SCE_SQL_STRING, "string", "#CE9178"},
+    {SCE_SQL_CHARACTER, "string", "#CE9178"},
+    {SCE_SQL_QUOTEDIDENTIFIER, "variable", "#9CDCFE"},
+    {SCE_SQL_OPERATOR, "editor.foreground", "#D4D4D4"},
+    {SCE_SQL_IDENTIFIER, "editor.foreground", "#D4D4D4"},
+};
+
+// INI / properties（lmConf）
+constexpr StyleRule kConfStyles[] = {
+    {SCE_CONF_COMMENT, "comment", "#6A9955"},    {SCE_CONF_NUMBER, "number", "#B5CEA8"},
+    {SCE_CONF_STRING, "string", "#CE9178"},      {SCE_CONF_IDENTIFIER, "variable", "#9CDCFE"},
+    {SCE_CONF_PARAMETER, "variable", "#9CDCFE"}, {SCE_CONF_DIRECTIVE, "keyword", "#569CD6"},
+    {SCE_CONF_EXTENSION, "type", "#4EC9B0"},     {SCE_CONF_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+// Makefile（lmMake）
+constexpr StyleRule kMakeStyles[] = {
+    {SCE_MAKE_COMMENT, "comment", "#6A9955"},
+    {SCE_MAKE_PREPROCESSOR, "keyword", "#569CD6"},
+    {SCE_MAKE_IDENTIFIER, "variable", "#9CDCFE"},
+    {SCE_MAKE_TARGET, "function", "#DCDCAA"},
+    {SCE_MAKE_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+// Diff / patch（lmDiff）：删除行红、新增行绿，取错误色与注释色。
+constexpr StyleRule kDiffStyles[] = {
+    {SCE_DIFF_COMMENT, "comment", "#6A9955"},
+    {SCE_DIFF_COMMAND, "keyword", "#569CD6"},
+    {SCE_DIFF_HEADER, "preprocessor", "#C586C0"},
+    {SCE_DIFF_POSITION, "variable", "#9CDCFE"},
+    {SCE_DIFF_DELETED, "editorError.foreground", "#F44747"},
+    {SCE_DIFF_ADDED, "comment", "#6A9955"},
+    {SCE_DIFF_CHANGED, "number", "#B5CEA8"},
+    {SCE_DIFF_PATCH_ADD, "comment", "#6A9955"},
+    {SCE_DIFF_PATCH_DELETE, "editorError.foreground", "#F44747"},
+};
+
+// Batch（lmBatch）
+constexpr StyleRule kBatchStyles[] = {
+    {SCE_BAT_COMMENT, "comment", "#6A9955"},     {SCE_BAT_WORD, "keyword", "#569CD6"},
+    {SCE_BAT_COMMAND, "keyword", "#569CD6"},     {SCE_BAT_LABEL, "preprocessor", "#C586C0"},
+    {SCE_BAT_IDENTIFIER, "variable", "#9CDCFE"}, {SCE_BAT_OPERATOR, "editor.foreground", "#D4D4D4"},
+};
+
+struct StyleTable
+{
+    const StyleRule *rules;
+    int count;
+};
+
+template <size_t N> constexpr StyleTable tableOf(const StyleRule (&rules)[N]) { return {rules, static_cast<int>(N)}; }
+
+// languageId → 配色表。一个语言 id 可映射到共享同一 lexer 的表。
+// 返回 nullptr 表（count=0）时无语义着色，全部走 STYLE_DEFAULT。
+StyleTable styleTableFor(const QString &languageId)
+{
+    // 用 QLatin1String 与 QString 比较（复用 QString::operator==(QLatin1String)），
+    // 不构造临时 QByteArray 后取 constData（那会在分号处悬垂）。
+    if (languageId == QLatin1String("lua"))
+        return tableOf(kLuaStyles);
+    if (languageId == QLatin1String("python"))
+        return tableOf(kPythonStyles);
+    if (languageId == QLatin1String("c") || languageId == QLatin1String("cpp") || languageId == QLatin1String("csharp"))
+        return tableOf(kCppStyles);
+    if (languageId == QLatin1String("json") || languageId == QLatin1String("jsonc"))
+        return tableOf(kJsonStyles);
+    if (languageId == QLatin1String("yaml"))
+        return tableOf(kYamlStyles);
+    if (languageId == QLatin1String("markdown"))
+        return tableOf(kMarkdownStyles);
+    if (languageId == QLatin1String("shellscript") || languageId == QLatin1String("bash"))
+        return tableOf(kBashStyles);
+    if (languageId == QLatin1String("cmake"))
+        return tableOf(kCmakeStyles);
+    if (languageId == QLatin1String("css") || languageId == QLatin1String("scss") ||
+        languageId == QLatin1String("less"))
+        return tableOf(kCssStyles);
+    if (languageId == QLatin1String("html") || languageId == QLatin1String("xml") || languageId == QLatin1String("php"))
+        return tableOf(kHtmlStyles);
+    if (languageId == QLatin1String("sql"))
+        return tableOf(kSqlStyles);
+    if (languageId == QLatin1String("ini") || languageId == QLatin1String("properties"))
+        return tableOf(kConfStyles);
+    if (languageId == QLatin1String("makefile"))
+        return tableOf(kMakeStyles);
+    if (languageId == QLatin1String("diff"))
+        return tableOf(kDiffStyles);
+    if (languageId == QLatin1String("bat"))
+        return tableOf(kBatchStyles);
+    return {nullptr, 0};
+}
 
 // 折叠标记共 7 个槽位（展开/收起/子层/尾部/中间尾/中部/末尾）。
 // 用 Scintilla 标准符号，颜色在 applyTheme 里随主题设置。
@@ -110,8 +334,10 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
                                              const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                              QWidget *parent,
                                              nextpilot::plotscope::workbench::IStatusbarService *statusbar,
-                                             nextpilot::plotscope::workbench::ILanguageService *languages)
-    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme), m_statusbar(statusbar), m_languages(languages)
+                                             nextpilot::plotscope::workbench::ILanguageService *languages,
+                                             nextpilot::plotscope::workbench::IConfigurationService *configuration)
+    : ScintillaEditBase(parent), m_ref(ref), m_theme(theme), m_statusbar(statusbar), m_languages(languages),
+      m_configuration(configuration)
 {
     // UTF-8 文档；缩进用空格，符合 Lua/Python 习惯。
     send(SCI_SETCODEPAGE, SC_CP_UTF8);
@@ -164,12 +390,69 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
         updateCursorStatus();
     });
 
+    // minimap（对位 VSCode editor/minimap）：文档编辑/滚动时刷新缩略图与视口框。
+    // QPointer 保护析构期信号；走 scheduleRefresh() 合并到每帧一次，逐键输入不卡。
+    connect(this, &ScintillaEditBase::modified, this, [this]() {
+        if (m_minimap)
+            m_minimap->scheduleRefresh();
+    });
+    connect(this, &ScintillaEditBase::verticalScrolled, this, [this]() {
+        if (m_minimap)
+            m_minimap->scheduleRefresh();
+    });
+    // 首屏就位：applyTheme 已设好各 style 前景色，minimap 首次绘制能取到正确配色。
+    syncMinimap();
+
     // 状态栏 Ln/Col（对位 VSCode 光标位置项）：条目由 ScintillaEditorContribution 声明式注册一次，
     // 这里只推运行态文案（updateEntry 只更新 m_specs 中已声明条目），不逐 widget addEntry 累积同 id。
     updateCursorStatus();
 
     // 文件外部变更监听（对位 VSCode TextFileEditor.onDidFilesChange）：提示用户文件已变更。
     installFileWatch();
+
+    // minimap 配置接线（对位 VSCode editor.minimap.*）：读取设置并订阅运行期变更。
+    applyMinimapConfig();
+    if (m_configuration)
+        m_configSubscription =
+            m_configuration->onDidChangeConfiguration([this](const workbench::ConfigurationChangeEvent &event) {
+                if (event.affectsConfiguration(QStringLiteral("editor.minimap")))
+                    applyMinimapConfig();
+            });
+}
+
+void ScintillaEditorWidget::applyMinimapConfig()
+{
+    // 对位 VSCode IEditorMinimapOptions 默认值：enabled=true / size=proportional /
+    // showSlider=mouseover / renderCharacters=true / maxColumn=120。
+    bool enabled = true;
+    bool renderCharacters = true;
+    bool sliderMouseOver = true;
+    int maxColumn = 120;
+    if (m_configuration)
+    {
+        const auto get = [this](const char *key) { return m_configuration->getValue(QString::fromLatin1(key)); };
+        const QJsonValue ev = get("editor.minimap.enabled");
+        if (ev.isBool())
+            enabled = ev.toBool();
+        const QJsonValue rv = get("editor.minimap.renderCharacters");
+        if (rv.isBool())
+            renderCharacters = rv.toBool();
+        const QString slider = get("editor.minimap.showSlider").toString(QStringLiteral("mouseover"));
+        sliderMouseOver = slider != QLatin1String("always");
+        const QJsonValue cv = get("editor.minimap.maxColumn");
+        if (cv.isDouble() && cv.toInt() > 0)
+            maxColumn = cv.toInt();
+    }
+    m_minimapRenderCharacters = renderCharacters;
+    m_minimapSliderMouseOver = sliderMouseOver;
+    m_minimapMaxColumn = maxColumn;
+    setMinimapEnabled(enabled); // enabled 变化会触发 syncMinimap 懒创建
+    if (m_minimap)
+    {
+        m_minimap->setRenderCharacters(renderCharacters);
+        m_minimap->setShowSliderMouseOver(sliderMouseOver);
+        m_minimap->setMaxColumn(maxColumn);
+    }
 }
 
 void ScintillaEditorWidget::setFileService(files::IFileService *service)
@@ -501,6 +784,11 @@ void ScintillaEditorWidget::applyTheme()
     send(SCI_SETMARGINBACKN, 0, colorToScintilla(bg));
     send(SCI_SETMARGINBACKN, 1, colorToScintilla(bg));
     send(SCI_SETMARGINBACKN, kBreakpointMargin, colorToScintilla(bg));
+    // 行号区背景：Scintilla 的 SC_MARGIN_NUMBER 走 STYLE_LINENUMBER.back 绘制，
+    // 不读 SCI_SETMARGINBACKN（见 MarginView::PaintMargin）。必须显式设成 editor.background
+    // 才能与编辑区同底色（对齐 VSCode gutter），否则是 Scintilla 默认浅灰 #F3F3F3。
+    send(SCI_STYLESETBACK, STYLE_LINENUMBER, colorToScintilla(bg));
+    send(SCI_STYLESETFORE, STYLE_LINENUMBER, colorToScintilla(colorOr("editorLineNumber.foreground", "#858585")));
     // 断点/暂停 marker 用已登记 token：断点取错误色，暂停行取选区色。
     send(SCI_MARKERSETFORE, kBreakpointMarker, colorToScintilla(colorOr("editorError.foreground", "#F44747")));
     send(SCI_MARKERSETBACK, kBreakpointMarker, colorToScintilla(bg));
@@ -521,11 +809,16 @@ void ScintillaEditorWidget::applyTheme()
     send(SCI_SETCARETLINEVISIBLE, 1);
     send(SCI_SETCARETLINEBACK, colorToScintilla(colorOr("editor.lineHighlightBackground", "#2A2A2A")));
 
-    const StyleRule *table = isPython(m_languageId) ? kPythonStyles : kLuaStyles;
-    const int count = isPython(m_languageId) ? static_cast<int>(sizeof(kPythonStyles) / sizeof(StyleRule))
-                                             : static_cast<int>(sizeof(kLuaStyles) / sizeof(StyleRule));
-    for (int i = 0; i < count; ++i)
-        send(SCI_STYLESETFORE, table[i].style, colorToScintilla(colorOr(table[i].token, table[i].fallback)));
+    // 按 languageId 取该 lexer 的配色表（VSCode Dark+ 语义色，随主题切换）。
+    const StyleTable styleTable = styleTableFor(m_languageId);
+    for (int i = 0; i < styleTable.count; ++i)
+    {
+        const StyleRule &rule = styleTable.rules[i];
+        send(SCI_STYLESETFORE, rule.style, colorToScintilla(colorOr(rule.token, rule.fallback)));
+    }
+    // 主题切换后 minimap 的 style 色缓存失效，下一帧重建（P0-1：底色取 BACK 不取 FORE）。
+    if (m_minimap)
+        m_minimap->invalidateStyleColors();
 }
 
 void ScintillaEditorWidget::updateCursorStatus()
@@ -720,6 +1013,52 @@ ScintillaEditorWidget *ScintillaEditorWidget::fromFocus(QWidget *focus)
         if (auto *editor = dynamic_cast<ScintillaEditorWidget *>(w))
             return editor;
     return nullptr;
+}
+
+// ---- minimap（对位 VSCode editor/minimap.enabled）----
+
+void ScintillaEditorWidget::syncMinimap()
+{
+    // 右侧留出 minimap 宽度（文本不钻到 minimap 底下）。禁用时收回 margin。
+    constexpr int kMinimapWidth = 96;
+    send(SCI_SETMARGINRIGHT, static_cast<uptr_t>(m_minimapEnabled ? kMinimapWidth + 4 : 0));
+
+    if (!m_minimapEnabled)
+    {
+        if (m_minimap)
+            m_minimap->hide();
+        return;
+    }
+    if (!m_minimap)
+    {
+        m_minimap = new ScintillaMinimap(this, this);
+        // 懒创建时把已读到的 editor.minimap.* 配置推给新实例（顺序无关：setter 各自 update）。
+        m_minimap->setRenderCharacters(m_minimapRenderCharacters);
+        m_minimap->setShowSliderMouseOver(m_minimapSliderMouseOver);
+        m_minimap->setMaxColumn(m_minimapMaxColumn);
+    }
+    // 停靠在文本区右侧（viewport 右缘）；QAbstractScrollArea 的子控件坐标相对 viewport 之外的
+    // 整个 widget，故用 width()/height() 定位到最右。
+    m_minimap->setGeometry(width() - kMinimapWidth, 0, kMinimapWidth, height());
+    m_minimap->raise();
+    m_minimap->show();
+    m_minimap->update();
+}
+
+void ScintillaEditorWidget::setMinimapEnabled(bool enabled)
+{
+    if (m_minimapEnabled == enabled)
+        return;
+    m_minimapEnabled = enabled;
+    syncMinimap();
+}
+
+bool ScintillaEditorWidget::isMinimapEnabled() const { return m_minimapEnabled; }
+
+void ScintillaEditorWidget::resizeEvent(QResizeEvent *event)
+{
+    ScintillaEditBase::resizeEvent(event);
+    syncMinimap();
 }
 
 QString ScintillaEditorWidget::selectedText() const

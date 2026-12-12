@@ -20,6 +20,7 @@ class IThemeService;
 class IStatusbarService;
 class IDebugService;
 class DebugModel;
+class IConfigurationService;
 }
 namespace nextpilot::plotscope::files {
 class IFileService;
@@ -28,6 +29,7 @@ class IFileService;
 namespace nextpilot::plotscope::scintillaeditor {
 
 class ScintillaFindWidget;
+class ScintillaMinimap;
 
 // 基于 ScintillaEditBase（本身即 QAbstractScrollArea）的文本编辑器控件：行号、折叠、
 // 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐其它 customEditor
@@ -41,7 +43,8 @@ public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
                           nextpilot::plotscope::workbench::IStatusbarService *statusbar = nullptr,
-                          nextpilot::plotscope::workbench::ILanguageService *languages = nullptr);
+                          nextpilot::plotscope::workbench::ILanguageService *languages = nullptr,
+                          nextpilot::plotscope::workbench::IConfigurationService *configuration = nullptr);
     ~ScintillaEditorWidget() override;
 
     // 注入 platform IFileService：外部变更监听改走契约 IFileService.watch/onDidFilesChange
@@ -75,6 +78,10 @@ public:
     bool isWordWrap() const;
     // 从焦点控件向上找所属的 Scintilla 编辑器（命令层用；focus 可能在内部控件）。
     static ScintillaEditorWidget *fromFocus(QWidget *focus);
+
+    // minimap（对位 VSCode editor.minimap.enabled）：默认开。切换时同步右侧留白与重绘。
+    void setMinimapEnabled(bool enabled);
+    bool isMinimapEnabled() const;
 
     // ---- ICodeEditor（对位 VSCode editorBrowser.ts ICodeEditor 的调试所需子集）----
     bool hasModel() const override;
@@ -114,8 +121,16 @@ public:
     // 显示查找浮层（初始查询取当前选区），withReplace 展开替换行。
     void revealFind(bool withReplace);
 
+protected:
+    // 跟随控件尺寸重排 minimap 几何与 Scintilla 右侧留白。
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     ScintillaFindWidget *findWidget(bool create);
+    // minimap 懒创建 + 几何同步；enabled=false 时隐藏并收回右侧留白。
+    void syncMinimap();
+    // 读 editor.minimap.* 配置并应用（对位 VSCode IEditorMinimapOptions）。
+    void applyMinimapConfig();
 
     void applyTheme();
     // firstLine 参与语言判定的第四级（content sniffing）：由调用方从已装载内容取首行，
@@ -149,6 +164,16 @@ private:
     bool m_dirty = false;
     std::function<void(bool)> m_dirtyCallback;
     QPointer<ScintillaFindWidget> m_findWidget;
+    // minimap（右侧缩略图）：默认启用，懒创建。QPointer 随父子析构自动失效。
+    QPointer<ScintillaMinimap> m_minimap;
+    bool m_minimapEnabled = true;
+    // editor.minimap.* 配置镜像（对位 IEditorMinimapOptions）：懒创建时推给 minimap。
+    bool m_minimapRenderCharacters = true;
+    bool m_minimapSliderMouseOver = true;
+    int m_minimapMaxColumn = 120;
+    // 配置服务（对位 VSCode IConfigurationService）：读 editor.minimap.* 设置。
+    nextpilot::plotscope::workbench::IConfigurationService *m_configuration = nullptr;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_configSubscription;
     nextpilot::plotscope::workbench::IStatusbarService *m_statusbar = nullptr;
     nextpilot::plotscope::files::IFileService *m_fileService = nullptr;
     // 契约 watch 句柄：watch(path) 的撤销句柄 + onDidFilesChange 的订阅句柄。

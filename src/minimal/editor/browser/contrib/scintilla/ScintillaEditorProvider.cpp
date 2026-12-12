@@ -149,8 +149,10 @@ private:
 ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme,
                                                  workbench::IStatusbarService *statusbar,
                                                  workbench::IDebugService *debug, files::IFileService *fileService,
-                                                 workbench::ILanguageService *languages)
-    : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService), m_languages(languages)
+                                                 workbench::ILanguageService *languages,
+                                                 workbench::IConfigurationService *configuration)
+    : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService), m_languages(languages),
+      m_configuration(configuration)
 {
     // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
@@ -195,7 +197,7 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     if (input == nullptr)
         return nullptr;
 
-    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar, m_languages);
+    auto *editor = new ScintillaEditorWidget(m_theme, ref, parent, m_statusbar, m_languages, m_configuration);
     // 对位 VSCode BreakpointEditorContribution 注入 IDebugService：断点 decoration 由 DebugModel 驱动。
     editor->setDebugService(m_debug);
     // 对位 VSCode TextFileEditor：外部变更监听经 IFileService.watch/onDidFilesChange（老自管 watcher 退役）。

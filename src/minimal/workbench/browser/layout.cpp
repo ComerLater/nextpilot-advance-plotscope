@@ -46,8 +46,16 @@ ads::DockWidgetArea adsAreaFor(nextpilot::plotscope::workbench::ViewContainerLoc
 }
 
 // 图标名 -> QIcon（资源由外壳统一管理 :/icons/<name>.svg；缺失静默给空图标）。
-// 统一按 ThemeIcon 的 color token 着色，避免深色主题下复用浅色主题的硬编码灰（[W5]）。
-QIcon iconFor(const QString &name) { return WorkbenchThemeService::iconFor({name}); }
+// 普通 ThemeIcon 按 color token 着色，避免深色主题下复用浅色主题的硬编码灰（[W5]）。
+// `filetype:<setiId>` 是文件类型图标通道（对位 VSCode setResource 套文件图标主题）：
+// Seti 图标自带 light/dark 官方配色，走 fileIconFor 保留原色，不参与单色重着色。
+QIcon iconFor(const QString &name)
+{
+    static const QString kFileTypePrefix = QStringLiteral("filetype:");
+    if (name.startsWith(kFileTypePrefix))
+        return WorkbenchThemeService::fileIconFor(name.mid(kFileTypePrefix.size()));
+    return WorkbenchThemeService::iconFor({name});
+}
 
 // 找到某个 area 在指定分割器里的**直接子控件**（ADS 会把 area 再包一层 CDockSplitter）。
 QWidget *childOfSplitter(QWidget *widget, QSplitter *splitter)

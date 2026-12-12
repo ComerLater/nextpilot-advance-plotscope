@@ -12,17 +12,68 @@
 #include "platform/contextview/common/contextView.h" // IContextMenuMenuDelegate
 #include "platform/contextview/browser/contextMenuService.h"
 
+#include "workbench/services/themes/browser/workbenchThemeService.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QHeaderView>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QPainter>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <QScrollBar>
 
 namespace nextpilot::plotscope::workbench::files {
+
+namespace {
+
+// 文件树缩进参考线（对位 VSCode tree.indentGuides / workbench.files 的 renderIndentGuides）。
+// 继承 QTreeView 重写 drawBranches：基类画完展开三角后，按层级在每条缩进列画一条竖线，
+// 颜色取主题 token tree.indentGuidesStroke（与 VSCode 同 token，不引入自造色）。
+class ExplorerTreeView final : public QTreeView
+{
+public:
+    using QTreeView::QTreeView;
+
+protected:
+    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
+    {
+        QTreeView::drawBranches(painter, rect, index);
+        if (!index.isValid())
+            return;
+
+        const QColor guide = WorkbenchThemeService::themeColor(QStringLiteral("tree.indentGuidesStroke"));
+        if (!guide.isValid())
+            return;
+
+        // depth：根下第一层为 0，不画；从第二层起每层一条竖线（VSCode 不画根层 guide）。
+        int depth = 0;
+        for (QModelIndex p = index.parent(); p.isValid(); p = p.parent())
+            ++depth;
+        if (depth <= 0)
+            return;
+
+        painter->save();
+        QPen pen(guide);
+        pen.setWidth(1);
+        painter->setPen(pen);
+        // rect 覆盖该 item 的全部祖先缩进列；每个祖先列中心画一条竖线。
+        // level 0..depth-1 对应从外到内的缩进列，与 VSCode 每层一条 guide 对齐。
+        const int indent = indentation();
+        for (int level = 0; level < depth; ++level)
+        {
+            const int gx = rect.left() + level * indent + indent / 2;
+            if (gx >= rect.right())
+                break;
+            painter->drawLine(gx, rect.top(), gx, rect.bottom());
+        }
+        painter->restore();
+    }
+};
+
+} // namespace
 
 ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QString rootPath, QWidget *parent)
     : QWidget(parent), m_workbench(workbench)
@@ -45,7 +96,7 @@ ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QStri
     m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
     m_model->setRootPath(m_rootPath);
 
-    m_tree = new QTreeView(this);
+    m_tree = new ExplorerTreeView(this);
     m_tree->setObjectName(QStringLiteral("fileExplorer.tree"));
     m_tree->setModel(m_model);
     m_tree->setRootIndex(m_model->index(m_rootPath));

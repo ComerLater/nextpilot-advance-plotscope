@@ -62,6 +62,51 @@ IExtensionContributions settingsContributes()
         doc.configurations.append(node);
     }
 
+    // editor.minimap.*：对位基准 editorOptions.ts 的 IEditorMinimapOptions 默认值
+    // （enabled=true / size=proportional / showSlider=mouseover / renderCharacters=true /
+    // maxColumn=120）。ScintillaEditorWidget 经 IConfigurationService 读取并订阅变更。
+    {
+        IConfigurationNode node;
+        node.id = QStringLiteral("editor");
+        node.title = QStringLiteral("编辑器");
+        node.order = 2;
+
+        IConfigurationPropertySchema enabled;
+        enabled.key = QStringLiteral("editor.minimap.enabled");
+        enabled.type = QStringLiteral("boolean");
+        enabled.defaultValue = true;
+        enabled.scope = QStringLiteral("window");
+        enabled.description = QStringLiteral("控制是否渲染编辑器右侧的小地图。");
+        node.properties.append(enabled);
+
+        IConfigurationPropertySchema renderChars;
+        renderChars.key = QStringLiteral("editor.minimap.renderCharacters");
+        renderChars.type = QStringLiteral("boolean");
+        renderChars.defaultValue = true;
+        renderChars.scope = QStringLiteral("window");
+        renderChars.description = QStringLiteral("在小地图中渲染实际文字，而非纯色块。");
+        node.properties.append(renderChars);
+
+        IConfigurationPropertySchema slider;
+        slider.key = QStringLiteral("editor.minimap.showSlider");
+        slider.type = QStringLiteral("string");
+        slider.defaultValue = QStringLiteral("mouseover");
+        slider.scope = QStringLiteral("window");
+        slider.enumValues = {QStringLiteral("always"), QStringLiteral("mouseover")};
+        slider.description = QStringLiteral("控制小地图视口框的显示时机。");
+        node.properties.append(slider);
+
+        IConfigurationPropertySchema maxColumn;
+        maxColumn.key = QStringLiteral("editor.minimap.maxColumn");
+        maxColumn.type = QStringLiteral("number");
+        maxColumn.defaultValue = 120;
+        maxColumn.scope = QStringLiteral("window");
+        maxColumn.description = QStringLiteral("限制小地图每行渲染的列数（默认 120）。");
+        node.properties.append(maxColumn);
+
+        doc.configurations.append(node);
+    }
+
     return doc;
 }
 

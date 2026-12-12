@@ -141,4 +141,26 @@ TEST_CASE("test theme service")
     productIcons.id = QStringLiteral("product-icons.test");
     check(productIcons.id == QStringLiteral("product-icons.test"), "IProductIconTheme id");
 
+    // --- 文件类型图标：对位 VSCode Seti 的 resource -> 图标映射（getIconClasses）---
+    // 扩展名映射（languageIds/fileExtensions）。
+    check(WorkbenchThemeService::fileIconIdFor("main.cpp") == QStringLiteral("cpp"), "file icon cpp");
+    check(WorkbenchThemeService::fileIconIdFor("header.h") == QStringLiteral("c"), "file icon h -> c");
+    check(WorkbenchThemeService::fileIconIdFor("foo.hpp") == QStringLiteral("cpp"), "file icon hpp -> cpp");
+    check(WorkbenchThemeService::fileIconIdFor("mod.lua") == QStringLiteral("lua"), "file icon lua");
+    check(WorkbenchThemeService::fileIconIdFor("main.py") == QStringLiteral("python"), "file icon python");
+    check(WorkbenchThemeService::fileIconIdFor("data.json") == QStringLiteral("json"), "file icon json");
+    check(WorkbenchThemeService::fileIconIdFor("README.md") == QStringLiteral("info"), "file icon readme -> info");
+    check(WorkbenchThemeService::fileIconIdFor("notes.md") == QStringLiteral("markdown"), "file icon md");
+    check(WorkbenchThemeService::fileIconIdFor("cfg.yml") == QStringLiteral("yml"), "file icon yaml -> yml");
+    check(WorkbenchThemeService::fileIconIdFor("build.sh") == QStringLiteral("shell"), "file icon shell");
+    // 精确文件名优先于扩展名。
+    check(WorkbenchThemeService::fileIconIdFor("Makefile") == QStringLiteral("makefile"), "file icon Makefile");
+    check(WorkbenchThemeService::fileIconIdFor("CMakeLists.txt") == QStringLiteral("default"),
+          "file icon CMakeLists -> default (seti 无 cmake 图标)");
+    check(WorkbenchThemeService::fileIconIdFor("/a/b/Dockerfile") == QStringLiteral("docker"), "file icon 取 basename");
+    // 未知类型回落 default。
+    check(WorkbenchThemeService::fileIconIdFor("blob.unknownext") == QStringLiteral("default"), "file icon default");
+    check(WorkbenchThemeService::fileIconIdFor(QString()) == QStringLiteral("default"), "file icon empty -> default");
+    // 注：fileIconFor 加载 :/icons 资源，本测试 target 不含 icons.qrc（图标资源随 ps_workbench_browser
+    // 进入产品二进制），彩色图标的实际渲染由 GUI 冒烟截图验证，此处只断言映射纯逻辑。
 }

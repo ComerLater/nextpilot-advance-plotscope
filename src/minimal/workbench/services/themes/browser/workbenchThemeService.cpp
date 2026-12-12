@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QDebug>
+#include <QFile>
 #include <QHash>
 #include <QList>
 #include <QStyleFactory>
@@ -216,6 +217,95 @@ QIcon WorkbenchThemeService::iconFor(const nextpilot::plotscope::base::ThemeIcon
     // （渲染件是已批准的 Qt 适配特例，见 base/browser/ui/themeIcon/themeIconRenderer.h）。
     const QString token = icon.color ? icon.color->id : QStringLiteral("foreground");
     return nextpilot::plotscope::base::renderThemeIcon(icon, themeColor(token));
+}
+
+namespace {
+// 文件类型图标映射：照抄 VSCode Seti（extensions/theme-seti/icons/vs-seti-icon-theme.json）
+// 的 languageIds / fileExtensions / fileNames 关联。优先级同基准 getIconClasses：
+// 精确文件名 > 扩展名 > 语言。本表收录本仓实际出现的文件类型 + 常见源码。
+// 值即 seti 基础图标名，用于 :/icons/filetype_<name>_light/dark.svg。
+QString setiIconForName(const QString &fileName)
+{
+    const QString name = fileName.toLower();
+
+    // 1) 精确文件名（基准 fileNames）。
+    static const QHash<QString, QString> kFileNames = {
+        // VSCode Seti 对这几个文件名无专属图标定义，按其 languageId / 语义落到下表图标。
+        {QStringLiteral("cmakelists.txt"), QStringLiteral("default")}, // seti 无 cmake 图标
+        {QStringLiteral("makefile"), QStringLiteral("makefile")},
+        {QStringLiteral("dockerfile"), QStringLiteral("docker")},
+        {QStringLiteral("readme.md"), QStringLiteral("info")},
+        {QStringLiteral("license"), QStringLiteral("license")},
+        {QStringLiteral(".gitignore"), QStringLiteral("ignored")},
+        {QStringLiteral(".gitattributes"), QStringLiteral("git")},
+    };
+    if (kFileNames.contains(name))
+        return kFileNames.value(name);
+
+    // 2) 扩展名（基准 fileExtensions / languageIds 的扩展名形态）。
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    const QString ext = dot >= 0 ? name.mid(dot + 1) : QString();
+    static const QHash<QString, QString> kExt = {
+        {QStringLiteral("c"), QStringLiteral("c")},
+        {QStringLiteral("h"), QStringLiteral("c")},
+        {QStringLiteral("cpp"), QStringLiteral("cpp")},
+        {QStringLiteral("cxx"), QStringLiteral("cpp")},
+        {QStringLiteral("cc"), QStringLiteral("cpp")},
+        {QStringLiteral("hpp"), QStringLiteral("cpp")},
+        {QStringLiteral("hh"), QStringLiteral("cpp")},
+        {QStringLiteral("hxx"), QStringLiteral("cpp")},
+        {QStringLiteral("py"), QStringLiteral("python")},
+        {QStringLiteral("lua"), QStringLiteral("lua")},
+        {QStringLiteral("json"), QStringLiteral("json")},
+        {QStringLiteral("md"), QStringLiteral("markdown")},
+        {QStringLiteral("yml"), QStringLiteral("yml")},
+        {QStringLiteral("yaml"), QStringLiteral("yml")},
+        {QStringLiteral("xml"), QStringLiteral("xml")},
+        {QStringLiteral("css"), QStringLiteral("css")},
+        {QStringLiteral("qss"), QStringLiteral("css")},
+        {QStringLiteral("html"), QStringLiteral("html")},
+        {QStringLiteral("js"), QStringLiteral("javascript")},
+        {QStringLiteral("ts"), QStringLiteral("typescript")},
+        {QStringLiteral("sh"), QStringLiteral("shell")},
+        {QStringLiteral("bat"), QStringLiteral("windows")},
+        {QStringLiteral("ps1"), QStringLiteral("powershell")},
+        {QStringLiteral("rs"), QStringLiteral("rust")},
+        {QStringLiteral("java"), QStringLiteral("java")},
+        {QStringLiteral("svg"), QStringLiteral("svg")},
+        {QStringLiteral("png"), QStringLiteral("image")},
+        {QStringLiteral("jpg"), QStringLiteral("image")},
+        {QStringLiteral("zip"), QStringLiteral("zip")},
+        {QStringLiteral("toml"), QStringLiteral("config")},
+        {QStringLiteral("ini"), QStringLiteral("config")},
+        {QStringLiteral("txt"), QStringLiteral("default")},
+    };
+    if (kExt.contains(ext))
+        return kExt.value(ext);
+
+    // 3) 兜底（基准 defaultIcon）。
+    return QStringLiteral("default");
+}
+} // namespace
+
+QString WorkbenchThemeService::fileIconIdFor(const QString &pathOrName)
+{
+    if (pathOrName.isEmpty())
+        return QStringLiteral("default");
+    // 只取最后一段，忽略目录（对位 getIconClasses 的 fileIconDirectoryRegex 取 basename）。
+    const QString name = pathOrName.mid(pathOrName.lastIndexOf(QLatin1Char('/')) + 1);
+    return setiIconForName(name);
+}
+
+QIcon WorkbenchThemeService::fileIconFor(const QString &pathOrName)
+{
+    const QString id = fileIconIdFor(pathOrName);
+    const QString suffix = activeTheme() == theme::ColorScheme::DARK ? QStringLiteral("dark") : QStringLiteral("light");
+    const QString path = QStringLiteral(":/icons/filetype_%1_%2.svg").arg(id, suffix);
+    if (!QFile::exists(path))
+        return QIcon(QStringLiteral(":/icons/filetype_default_%1.svg").arg(suffix));
+    // 文件图标自带 Seti 官方配色，直接加载保留原色——不走 renderThemeIcon 的单色重着色
+    // （对位基准：文件图标主题图标的 fontColor 不被 workbench.colorCustomizations 覆盖）。
+    return QIcon(path);
 }
 
 QColor WorkbenchThemeService::resolvedColor(const QString &token)
