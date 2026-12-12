@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QThread>
 #include <QTime>
 
 #include <memory>
@@ -526,8 +527,13 @@ TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报
         REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Text));
         f.write("v2\n");
     }
+    // macOS FSEvents 异步投递：纯 processEvents 空转不推进时钟，须带真实延时。
+    // 对位本仓 test_plot_editor.cpp 的等待写法（processEvents + msleep(10)）。
     for (int i = 0; i < 30 && changes == 0; ++i)
+    {
         QApplication::processEvents();
+        QThread::msleep(10);
+    }
     CHECK(changes >= 1);
     CHECK(lastType == files::FileChangeType::Updated);
 
@@ -540,7 +546,10 @@ TEST_CASE("contracts: IFileService.watch 外部变更经 onDidFilesChange 上报
         f.write("v3\n");
     }
     for (int i = 0; i < 30; ++i)
+    {
         QApplication::processEvents();
+        QThread::msleep(10);
+    }
     CHECK(changes == before);
 
     sub->dispose();
