@@ -104,6 +104,29 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+Shift+P"), QString());
     declareShell(QStringLiteral("workbench.action.quickOpen"), QStringLiteral("快速切换"), QStringLiteral("导航"),
                  QStringLiteral("Ctrl+P"), QString());
+    // 通知中心开合：bell 的 command 按可见性在两者间切换（对位基准
+    // vs/workbench/browser/parts/notifications/notificationsStatus.ts:90 与
+    // notificationsCommands.ts:28-29 的 SHOW/HIDE_NOTIFICATIONS_CENTER）。
+    declareShell(QStringLiteral("notifications.showList"), QStringLiteral("显示通知"), QStringLiteral("视图"),
+                 QString(), QString());
+    declareShell(QStringLiteral("notifications.hideList"), QStringLiteral("隐藏通知"), QStringLiteral("视图"),
+                 QString(), QString());
+    // 状态栏编辑器项的点击命令（对位 vs/workbench/browser/parts/editor/editorStatus.ts /
+    // vs/workbench/contrib/accessibility/browser/accessibilityStatus.ts）：
+    // 点击 Ln/Col→转到行、缩进→缩进 picker、编码→编码 picker、EOL→行尾 picker、
+    // 语言→语言模式 picker、屏幕阅读器项→重新弹出通知。全部由 runShellAction 路由到 quickInput。
+    declareShell(QStringLiteral("workbench.action.gotoLine"), QStringLiteral("转到行/列"), QStringLiteral("导航"),
+                 QStringLiteral("Ctrl+G"), QString());
+    declareShell(QStringLiteral("changeEditorIndentation"), QStringLiteral("选择缩进"), QStringLiteral("编辑器"),
+                 QString(), QString());
+    declareShell(QStringLiteral("workbench.action.editor.changeEncoding"), QStringLiteral("更改文件编码"),
+                 QStringLiteral("编辑器"), QString(), QString());
+    declareShell(QStringLiteral("workbench.action.editor.changeEOL"), QStringLiteral("更改行结束符序列"),
+                 QStringLiteral("编辑器"), QString(), QString());
+    declareShell(QStringLiteral("workbench.action.editor.changeLanguageMode"), QStringLiteral("更改语言模式"),
+                 QStringLiteral("编辑器"), QStringLiteral("Ctrl+K M"), QString());
+    declareShell(QStringLiteral("showEditorScreenReaderNotification"), QStringLiteral("屏幕阅读器优化通知"),
+                 QStringLiteral("编辑器"), QString(), QString());
     // 保存当前聚焦编辑器（对位 VSCode workbench.action.files.save / fileCommands.ts）：
     // 命令层取 activeEditor，经 IEditorService.save 转发到 EditorInput.save（保存归输入，不是 provider）。
     // when 为空：基准 save 键位不挂 editorTextFocus（焦点在侧栏/绘图画布时照样保存活动编辑器）。

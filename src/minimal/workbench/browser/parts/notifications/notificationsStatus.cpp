@@ -18,19 +18,26 @@ using ConcreteNotificationService = ::nextpilot::plotscope::notification::Notifi
 namespace {
 
 const QLatin1String kNotificationsName("Notifications");
-const QLatin1String kCmdNotifications("workbench.action.toggleNotifications");
 
-// codicon $(bell)/$(bell-dot) 在 QLabel 无解析（结构性差异），用 Unicode 铃铛承载；
-// 基准语义：有未读/进度中显示 bell-dot（带点），否则 bell。
+// 基准命令 id（vs/workbench/browser/parts/notifications/notificationsCommands.ts:28-30）：
+// bell 未开时 SHOW、已开时 HIDE；宿主按通知中心可见性切换（见 Workbench 的 shell action）。
+const QLatin1String kCmdShow("notifications.showList");
+const QLatin1String kCmdHide("notifications.hideList");
 
-workbench::IStatusbarEntry makeBellEntry(const QString &text, const QString &tooltip)
+// 对位 vs/workbench/browser/parts/notifications/notificationsStatus.ts:88：
+// `text: '$(bell-dot)' : '$(bell)'`——图标按基准内嵌在 text 的 codicon 语法里（不再有自创 icon
+// 字段）。渲染层把 `$(id)` 解析成 :/icons/<id>.svg（Qt 无 codicon 字体的平台特例）。
+// 初始为通知中心未开：command=showList、showBeak=false（基准同上文件:90,92）；可见性变化由
+// 宿主经 StatusbarService::updateEntryProperties 刷新这两个字段。未读数如基准放进 tooltip。
+workbench::IStatusbarEntry makeBellEntry(const QString &codiconId, const QString &tooltip)
 {
     workbench::IStatusbarEntry e;
     e.name = kNotificationsName;
-    e.text = text;
+    e.text = QStringLiteral("$(%1)").arg(codiconId);
     e.ariaLabel = kNotificationsName;
     e.tooltip = tooltip;
-    e.command = kCmdNotifications;
+    e.command = kCmdShow;
+    e.showBeak = false;
     return e;
 }
 
@@ -45,7 +52,7 @@ NotificationsStatus::NotificationsStatus(const instantiation::ServicesAccessor &
 
     // 对位基准 addEntry(statusProperties, 'status.notifications', alignment, priority)：
     // RIGHT，priority = Number.NEGATIVE_INFINITY → 本仓 INT_MIN（最右）。
-    m_item = m_statusbar->addEntry(makeBellEntry(QStringLiteral("\xF0\x9F\x94\x94"), QStringLiteral("Notifications")),
+    m_item = m_statusbar->addEntry(makeBellEntry(QStringLiteral("bell"), kNotificationsName),
                                    QStringLiteral("status.notifications"), StatusbarAlignment::RIGHT, INT_MIN);
 
     // 通知变更订阅（对位基准 registerListeners）。具体实现持有 NotificationsModel。
@@ -79,12 +86,18 @@ void NotificationsStatus::refresh()
     }
 
     // 基准：有未读或进度中 → bell-dot（高亮），否则 bell。
-    QString text = QStringLiteral("\xF0\x9F\x94\x94"); // 🔔
-    if (unread > 0 || inProgress > 0)
-        text += QStringLiteral("\xE2\x80\xA2"); // •
-    if (unread > 1)
-        text += QString::number(unread);
-    m_item->setText(text);
+    const QString codiconId = (unread > 0 || inProgress > 0) ? QStringLiteral("bell-dot") : QStringLiteral("bell");
+    QString tooltip = kNotificationsName;
+    if (unread > 0)
+        tooltip += QStringLiteral(" (%1)").arg(unread);
+    // 保留宿主随通知中心可见性刷新的 command/showBeak（见 Workbench shell action），只更新
+    // codicon text/tooltip——对位基准 update() 只按未读/进度重算这两项。从 service 的
+    // resolvedEntry 读回（宿主 updateEntryProperties 改的是 spec 表，不是 item.content）。
+    workbench::IStatusbarEntry entry = makeBellEntry(codiconId, tooltip);
+    const workbench::IStatusbarEntry current = m_statusbar->resolvedEntry(QStringLiteral("status.notifications"));
+    entry.command = current.command;
+    entry.showBeak = current.showBeak;
+    m_item->update(entry);
 }
 
 void NotificationsStatus::dispose()

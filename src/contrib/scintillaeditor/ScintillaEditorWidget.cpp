@@ -309,6 +309,83 @@ QList<int> ScintillaEditorWidget::selectedLines() const
     return {currentLine()};
 }
 
+// ---- 状态栏编辑器项的可写入面（对位 VSCode editorStatus 6 项命令的真实落地）----
+
+void ScintillaEditorWidget::setEncoding(const QString &encoding)
+{
+    // 对位 textModel.setEncoding：本仓文档以 UTF-8 内存承载，编码标识如实记录并可显示；
+    // 真正按编码重解/重存文件超出 minimal 范围（Scintilla 内部固定 UTF-8，见 SCI_SETCODEPAGE）。
+    // 状态如实切换后刷新状态栏，保证点击编码项有可见反馈。
+    if (encoding.isEmpty() || encoding == m_encoding)
+        return;
+    m_encoding = encoding;
+    notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::setEol(const QString &eol)
+{
+    // 对位 textModel.pushEOL：SCI_SETEOLMODE 真实改变后续保存的行结束符。
+    const QString normalized = eol == QLatin1String("\r\n") ? QStringLiteral("\r\n") : QStringLiteral("\n");
+    if (normalized == m_eol)
+        return;
+    m_eol = normalized;
+    const int mode = normalized == QLatin1String("\r\n") ? SC_EOL_CRLF : SC_EOL_LF;
+    send(SCI_SETEOLMODE, static_cast<uptr_t>(mode));
+    notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::setLanguageId(const QString &languageId)
+{
+    // 对位 model.setLanguageId：重建 lexer。空 id 回落 plaintext。
+    if (languageId.isEmpty() || languageId == m_languageId)
+        return;
+    m_languageId = languageId;
+    if (Scintilla::ILexer5 *lexer = createLexer(m_languageId))
+        send(SCI_SETILEXER, 0, reinterpret_cast<sptr_t>(lexer));
+    notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::setIndentation(int tabSize, bool insertSpaces)
+{
+    // 对位 updateOptions({tabSize, insertSpaces})：真实作用到 Scintilla 缩进设置。
+    m_tabSize = tabSize > 0 ? tabSize : 4;
+    m_insertSpaces = insertSpaces;
+    send(SCI_SETTABWIDTH, static_cast<uptr_t>(m_tabSize));
+    send(SCI_SETINDENT, static_cast<uptr_t>(m_tabSize));
+    send(SCI_SETUSETABS, static_cast<uptr_t>(m_insertSpaces ? 0 : 1));
+    notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::revealLine(int lineNumber)
+{
+    // 对位 revealLine（1 基 → Scintilla 0 基）。
+    if (lineNumber < 1)
+        return;
+    const int line = lineNumber - 1;
+    send(SCI_GOTOLINE, static_cast<uptr_t>(line));
+    setFocus();
+    updateCursorStatus();
+    notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::notifyStatusChanged()
+{
+    // 状态栏编辑器项以 id 更新文案（对位 editorStatus 监听 model 状态变更后 refresh）。
+    if (!m_statusbar)
+        return;
+    // selection 项与 cursor 项同步（editorStatus 持有 status.editor.selection，
+    // scintilla contrib 另持 editor.scintilla.cursor；两者都刷新，避免点击跳转后 Ln/Col 不同步）。
+    m_statusbar->updateEntry(QStringLiteral("status.editor.selection"),
+                             QStringLiteral("Ln %1, Col 1").arg(currentLine()));
+    m_statusbar->updateEntry(QStringLiteral("status.editor.encoding"), m_encoding);
+    m_statusbar->updateEntry(QStringLiteral("status.editor.eol"),
+                             m_eol == QLatin1String("\r\n") ? QStringLiteral("CRLF") : QStringLiteral("LF"));
+    m_statusbar->updateEntry(QStringLiteral("status.editor.mode"), m_languageId);
+    m_statusbar->updateEntry(QStringLiteral("status.editor.indentation"),
+                             m_insertSpaces ? QStringLiteral("Spaces: %1").arg(m_tabSize)
+                                            : QStringLiteral("Tab Size: %1").arg(m_tabSize));
+}
+
 void ScintillaEditorWidget::setDebugService(nextpilot::plotscope::workbench::IDebugService *debug)
 {
     using namespace nextpilot::plotscope::workbench;

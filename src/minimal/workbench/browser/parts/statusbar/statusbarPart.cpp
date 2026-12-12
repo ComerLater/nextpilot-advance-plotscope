@@ -2,7 +2,11 @@
 
 #include "editor/browser/services/contribution.h"
 
+#include <QIcon>
 #include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPolygon>
 #include <QStatusBar>
 #include <QWidget>
 #include <Qt>
@@ -10,8 +14,49 @@
 #include <algorithm>
 #include <functional>
 #include <QStringList>
+#include <QRegularExpression>
 
 namespace nextpilot::plotscope::workbench {
+
+namespace {
+// 基准把图标内嵌在 text 的 codicon 语法 `$(id)` 里（vs/workbench/services/statusbar/browser/statusbar.ts:147）。Qt 无 codicon 字体，
+// 渲染层按已批准的平台特例（base/browser/ui/themeIcon/themeIconRenderer.h）把 `$(id)` 解析成
+// :/icons/<id>.svg。纯图标条目（如 bell）为单个 `$(bell)`，混合文案按首段 codicon 取图标。
+// 返回第一个 codicon id；无 codicon 时返回空串，调用方回落为纯文本。
+QString firstCodiconId(const QString &text)
+{
+    static const QRegularExpression re(QStringLiteral("\\$\\(([A-Za-z0-9_-]+)\\)"));
+    const QRegularExpressionMatch m = re.match(text);
+    return m.hasMatch() ? m.captured(1) : QString();
+}
+} // namespace
+
+StatusbarEntryLabel::StatusbarEntryLabel(QWidget *parent) : QLabel(parent) {}
+
+void StatusbarEntryLabel::mouseReleaseEvent(QMouseEvent *event)
+{
+    // 对位 vs/workbench/browser/parts/statusbar/statusbarItem.ts:167-175 的 CLICK 监听：仅左键、仅 command 非空时激活。
+    QLabel::mouseReleaseEvent(event);
+    if (event->button() == Qt::LeftButton && m_activation)
+        m_activation();
+}
+
+void StatusbarEntryLabel::paintEvent(QPaintEvent *event)
+{
+    QLabel::paintEvent(event);
+    // 对位 vs/workbench/browser/parts/statusbar/media/statusbarpart.css:70-84 的 has-beak：
+    // showBeak 时在条目顶部中央画一个 10x5 的向上实心三角（基准 ::before 的 border 三角）。
+    if (!m_showBeak)
+        return;
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(palette().color(foregroundRole()));
+    const int cx = width() / 2;
+    QPolygon triangle;
+    triangle << QPoint(cx - 5, 5) << QPoint(cx + 5, 5) << QPoint(cx, 0);
+    painter.drawPolygon(triangle);
+}
 
 StatusbarPart::StatusbarPart() : Part(QStringLiteral("workbench.statusbar")) {}
 
@@ -33,17 +78,12 @@ void StatusbarPart::watch(statusbar::StatusbarService *service)
     QObject::connect(service, &statusbar::StatusbarService::statusSpecRemoved, m_bar,
                      [this](const QString &id) { removeItem(id); });
     QObject::connect(service, &statusbar::StatusbarService::statusChanged, m_bar,
-                     [this](const QString &id, const QString &text) {
-                         if (QLabel *label = m_labels.value(id, nullptr))
-                             label->setText(text);
-                     });
+                     [this](const QString &id, const QString &) { syncItem(id); });
     QObject::connect(service, &statusbar::StatusbarService::statusFlashed, m_bar,
                      [this](const QString &text) { showMessage(text); });
     // overrideEntry/overrideStyle 变化触发内容/样式重取（statusbarPart.ts:377/723）。
-    QObject::connect(service, &statusbar::StatusbarService::entryOverrideChanged, m_bar, [this](const QString &id) {
-        if (QLabel *label = m_labels.value(id, nullptr))
-            label->setText(m_service->text(id));
-    });
+    QObject::connect(service, &statusbar::StatusbarService::entryOverrideChanged, m_bar,
+                     [this](const QString &id) { syncItem(id); });
     QObject::connect(service, &statusbar::StatusbarService::styleOverrideChanged, m_bar, [this]() { relayout(); });
     // 装配前模块可能已声明（取决于 activate 顺序），补建一次。
     for (const workbench::ContributedStatus &spec : service->specs())
@@ -55,18 +95,45 @@ void StatusbarPart::declareItem(const workbench::ContributedStatus &spec)
 {
     if (m_labels.contains(spec.id) || !m_bar || !specVisible(spec))
         return;
-    QLabel *label = new QLabel(m_bar);
+    auto *label = new StatusbarEntryLabel(m_bar);
     label->setObjectName(QStringLiteral("status.item.%1").arg(spec.id));
     label->setFocusPolicy(Qt::StrongFocus); // focus* 家族要求条目可聚焦（statusbarPart.ts:90-105）
-    // 内容按 overrideEntry 解析后呈现（statusbarPart.ts:271 withEntryOverride）。
-    const workbench::IStatusbarEntry resolved = m_service ? m_service->resolvedEntry(spec.id) : spec.entry;
+    m_labels.insert(spec.id, label);
+    syncItem(spec.id);
+    relayout();
+}
+
+void StatusbarPart::syncItem(const QString &id)
+{
+    StatusbarEntryLabel *label = m_labels.value(id, nullptr);
+    if (!label || !m_service)
+        return;
+    // 内容按 overrideEntry 解析后呈现（vs/workbench/browser/parts/statusbar/statusbarPart.ts:271）。
+    const workbench::IStatusbarEntry resolved = m_service->resolvedEntry(id);
+    // 图标按基准内嵌在 text 的 `$(id)` 中（vs/workbench/services/statusbar/browser/statusbar.ts:147）；解析成 SVG（Qt 平台特例），
+    // 无 codicon 时按纯文本呈现。二者互斥，与基准一致。
+    const QString codicon = firstCodiconId(resolved.text);
+    if (!codicon.isEmpty())
+        label->setPixmap(QIcon(QStringLiteral(":/icons/%1.svg").arg(codicon)).pixmap(16, 16));
+    else
+        label->setText(m_service->text(id));
     if (!resolved.tooltip.isEmpty())
         label->setToolTip(resolved.tooltip);
     if (!resolved.ariaLabel.isEmpty())
         label->setAccessibleName(resolved.ariaLabel);
-    label->setText(m_service ? m_service->text(spec.id) : QString());
-    m_labels.insert(spec.id, label);
-    relayout();
+    // 对位 vs/workbench/browser/parts/statusbar/statusbarItem.ts:199-204：showBeak 变化时切换 beak。
+    label->setBeak(resolved.showBeak);
+
+    // 点击执行命令（vs/workbench/browser/parts/statusbar/statusbarItem.ts:167-175）：仅 command 非空时装激活回调，手型光标随之切换。
+    if (!resolved.command.isEmpty() && m_commandExecutor)
+    {
+        const QString command = resolved.command;
+        label->setActivation([this, command]() { m_commandExecutor(command); });
+    }
+    else
+    {
+        label->setActivation(nullptr);
+    }
 }
 
 bool StatusbarPart::specVisible(const workbench::ContributedStatus &spec) const
@@ -130,10 +197,19 @@ void StatusbarPart::relayout()
     auto less = [&](QLabel *a, QLabel *b) { return priorityOf(a) < priorityOf(b); };
     std::sort(left.begin(), left.end(), less);
     std::sort(right.begin(), right.end(), less);
+    // 声明可发生在状态栏尚未显示时（Ready 阶段 build 之前）：QStatusBar::removeWidget 会 hide
+    // 部件，而 addWidget/addPermanentWidget 在 bar 隐藏时不会重新 show，导致窗口显示后条目仍
+    // 隐形（状态栏空白）。显式 show 一次，让条目随 bar 一并可见（对位基准 addEntry 即登记显示）。
     for (QLabel *label : left)
+    {
         m_bar->addWidget(label, 1);
+        label->show();
+    }
     for (QLabel *label : right)
+    {
         m_bar->addPermanentWidget(label, 0);
+        label->show();
+    }
 }
 
 bool StatusbarPart::visible() const { return m_bar && m_bar->isVisible(); }
@@ -195,7 +271,7 @@ void StatusbarPart::focusNextEntry()
 {
     if (!m_bar || m_labels.isEmpty())
         return;
-    const QList<QLabel *> labels = m_labels.values();
+    const QList<StatusbarEntryLabel *> labels = m_labels.values();
     for (int i = 0; i < labels.size(); ++i)
         if (labels.at(i)->hasFocus())
         {
@@ -209,7 +285,7 @@ void StatusbarPart::focusPreviousEntry()
 {
     if (!m_bar || m_labels.isEmpty())
         return;
-    const QList<QLabel *> labels = m_labels.values();
+    const QList<StatusbarEntryLabel *> labels = m_labels.values();
     for (int i = 0; i < labels.size(); ++i)
         if (labels.at(i)->hasFocus())
         {
@@ -494,6 +570,17 @@ void StatusbarService::updateStatus(const QString &id, const QString &text)
     Q_EMIT statusChanged(id, text);
 }
 
+void StatusbarService::updateEntryProperties(const QString &id, const workbench::IStatusbarEntry &entry)
+{
+    const auto sit = m_specs.find(id);
+    if (sit == m_specs.end())
+        return;                           // 未声明忽略
+    sit->entry = entry;                   // text/tooltip/command/name 全字段落声明表
+    m_text.insert(id, entry.text);        // 运行态文案同步
+    Q_EMIT statusChanged(id, entry.text); // 触发渲染层 syncItem 重取 codicon/点击回调
+    Q_EMIT entryOverrideChanged(id);
+}
+
 QString StatusbarService::text(const QString &id) const { return m_text.value(id); }
 
 void StatusbarService::flash(const QString &text, int durationMs)
@@ -578,11 +665,10 @@ void StatusBarItem::setCommand(const QString &cmd)
 
 void StatusBarItem::update(const workbench::IStatusbarEntry &properties)
 {
-    // IStatusbarEntryAccessor.update(properties) 对位：内容整体替换（含 ariaLabel/kind 等全字段）。
+    // IStatusbarEntryAccessor.update(properties) 对位：内容整体替换（含 text/ariaLabel/kind 全字段）。
     content = properties; // name/text/tooltip/command 是 content 的引用，自动同步
     if (m_visible && m_service)
-        m_service->updateStatus(id, text);
-    // 声明期字段（ariaLabel/name/tooltip/command）变更需 hide/show 生效，与 setTooltip/setCommand 同。
+        m_service->updateEntryProperties(id, content);
 }
 
 } // namespace nextpilot::plotscope::statusbar

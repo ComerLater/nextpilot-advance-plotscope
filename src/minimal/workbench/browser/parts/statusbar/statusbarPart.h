@@ -6,6 +6,7 @@
 #include "workbench/common/contributions.h"
 
 #include <QHash>
+#include <QLabel>
 #include <QList>
 #include <QObject>
 #include <QRect>
@@ -14,13 +15,48 @@
 
 #include <functional>
 
-class QLabel;
+class QMouseEvent;
+class QPaintEvent;
 class QStatusBar;
 class QWidget;
 
 namespace nextpilot::plotscope::workbench {
 class StatusbarPart; // 下方定义；Service 的 focus 家族委托它
-}
+
+// 状态栏条目控件：对位 vs/workbench/browser/parts/statusbar/statusbarItem.ts:167-175 的 CLICK
+// 监听——条目有 command 时显示手型光标并在鼠标释放时触发激活回调。无 command 的条目不接收
+// 点击（基准 hover/click 只对有 command 者生效）。
+class StatusbarEntryLabel : public QLabel
+{
+    Q_OBJECT
+public:
+    using Activation = std::function<void()>;
+    explicit StatusbarEntryLabel(QWidget *parent = nullptr);
+
+    void setActivation(Activation activation)
+    {
+        m_activation = std::move(activation);
+        setCursor(m_activation ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    }
+
+    // 对位 vs/workbench/browser/parts/statusbar/statusbarItem.ts:199-204 的 has-beak：
+    // showBeak 时在条目顶部中央绘制一个向上小三角（statusbarpart.css:70 的 10x5 beak）。
+    void setBeak(bool show)
+    {
+        m_showBeak = show;
+        update();
+    }
+
+protected:
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    Activation m_activation;
+    bool m_showBeak = false;
+};
+
+} // namespace nextpilot::plotscope::workbench
 
 // === StatusbarService 实现（基准 statusbarPart.ts 同文件的 StatusbarService 类）===
 namespace nextpilot::plotscope::statusbar {
@@ -113,6 +149,9 @@ public:
 
     // 推送常驻文案：未声明的 id 忽略；文本未变不发信号。
     void updateStatus(const QString &id, const QString &text);
+    // 整体替换条目内容（text/tooltip/command/name）：StatusBarItem::update 用，
+    // 确保 bell→bell-dot 等运行态 codicon 变化能传到渲染层。
+    void updateEntryProperties(const QString &id, const workbench::IStatusbarEntry &entry);
     QString text(const QString &id) const;
     void flash(const QString &text, int durationMs = 3000);
     void clear();
@@ -162,6 +201,10 @@ public:
     void watch(nextpilot::plotscope::statusbar::StatusbarService *service);
     using WhenEvaluator = std::function<bool(const QString &)>;
     void setWhenEvaluator(WhenEvaluator evaluator) { m_whenEvaluator = std::move(evaluator); }
+    // 点击命令执行器（对位 VSCode statusbarItem.ts 注入 commandService.executeCommand）。
+    // 由组合根注入；空回调时条目仍显示但不响应点击。
+    using CommandExecutor = std::function<void(const QString &)>;
+    void setCommandExecutor(CommandExecutor executor) { m_commandExecutor = std::move(executor); }
     void refreshVisibility();
 
     bool visible() const;
@@ -188,11 +231,14 @@ private:
     void removeItem(const QString &id);
     void relayout();
     bool specVisible(const nextpilot::plotscope::workbench::ContributedStatus &spec) const;
+    // 条目内容同步（含 codicon text/tooltip/点击命令/beak），声明期与运行态共用。
+    void syncItem(const QString &id);
 
     QStatusBar *m_bar = nullptr;
     nextpilot::plotscope::statusbar::StatusbarService *m_service = nullptr;
-    QHash<QString, QLabel *> m_labels;
+    QHash<QString, StatusbarEntryLabel *> m_labels;
     WhenEvaluator m_whenEvaluator;
+    CommandExecutor m_commandExecutor;
 };
 
 } // namespace nextpilot::plotscope::workbench

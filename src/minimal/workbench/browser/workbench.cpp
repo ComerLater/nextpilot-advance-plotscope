@@ -23,13 +23,16 @@
 
 #include <cstdio>
 #include <stdexcept>
+#include <limits>
 
 #include "workbench/services/editor/browser/editorService.h"
 #include "workbench/browser/parts/statusbar/statusbarPart.h"
 #include "workbench/services/views/browser/viewsService.h"
 #include "platform/quickinput/browser/commandsQuickAccess.h"
 #include "platform/quickinput/common/quickAccess.h"
-#include "platform/quickinput/common/quickInput.h"                  // Extensions::QuickInputService（W50-4）
+#include "platform/quickinput/common/quickInput.h"       // Extensions::QuickInputService（W50-4）
+#include "workbench/services/editor/common/codeEditor.h" // ICodeEditorService / ICodeEditor（状态栏项数据源）
+#include "editor/common/languageService.h"               // ILanguageService（语言模式 picker）
 #include "workbench/services/editor/browser/openWithEditorPicker.h" // OpenWithEditorPicker
 #include "workbench/browser/parts/editor/textEditor.h"
 #include "workbench/contrib/files/browser/editors/textFileEditor.h"
@@ -95,6 +98,7 @@
 #include <QDirIterator>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QPointer>
 #include <QMimeDatabase>
 #include <QRegularExpression>
@@ -1649,13 +1653,241 @@ bool Workbench::runShellAction(const QString &op, QString *error)
             m_parts.statusbar->showMessage(QStringLiteral("导出设置失败"));
         return true;
     }
-    if (op == QStringLiteral("workbench.action.toggleNotifications"))
+    if (op == QStringLiteral("notifications.showList") || op == QStringLiteral("notifications.hideList"))
     {
-        // 对位 VSCode `notifications.toggle`：开合通知中心浮层。
+        // 对位 vs/workbench/browser/parts/notifications/notificationsCommands.ts:28-29 的
+        // SHOW/HIDE_NOTIFICATIONS_CENTER：bell 点击按通知中心可见性切换 command，开合浮层后
+        // 同步刷新 bell entry 的 command/showBeak（notificationsStatus.ts:90,92）。
         if (m_notificationsCenter)
-            m_notificationsCenter->toggleVisibility();
+        {
+            if (op == QStringLiteral("notifications.showList"))
+                m_notificationsCenter->show();
+            else
+                m_notificationsCenter->hide();
+
+            auto &sb = statusbarService();
+            const QString id = QStringLiteral("status.notifications");
+            workbench::IStatusbarEntry entry = sb.resolvedEntry(id);
+            const bool shown = m_notificationsCenter->isShown();
+            entry.command = shown ? QStringLiteral("notifications.hideList") : QStringLiteral("notifications.showList");
+            entry.showBeak = shown;
+            sb.updateEntryProperties(id, entry);
+        }
         return true;
     }
+
+    // ---- 状态栏编辑器项点击命令（对位 vs/workbench/browser/parts/editor/editorStatus.ts 的 5 个 Action2
+    // + vs/workbench/contrib/accessibility/browser/accessibilityStatus.ts）----
+    // 数据源与写入面走 ICodeEditor（Scintilla 覆写，带默认实现不破坏 Fake）；picker 走 IQuickInputService。
+    // 每个分支都先取 active editor；无编辑器时按基准给一条提示项后返回。
+    auto activeStatusEditor = [this]() -> ICodeEditor * {
+        return m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
+    };
+    auto statusQuickInput = [this]() -> quickinput::IQuickInputService * {
+        return m_services ? m_services->accessor().get(quickinput::Extensions::QuickInputService) : nullptr;
+    };
+    // 交互式 picker：用 createQuickPick + onDidAccept/onDidHide 事件，真正等用户选择
+    // （对位 VSCode quickInputService.pick 的 Promise 语义）。快捷的 IQuickInputService::pick()
+    // 是测试用的同步降级——show 后立即取 activeItem 返回，不能用于 UI 交互，故这里不用它。
+    // shared_ptr 保活：回调期间 picker 不能析构；accept/hide 后 reset 释放。
+    auto interactivePick = [](quickinput::IQuickInputService *qi, const std::vector<quickinput::QuickPickInput> &picks,
+                              const QString &placeholder, std::function<void(const QString &id)> onAccept) {
+        if (!qi)
+            return;
+        std::shared_ptr<quickinput::IQuickPick> picker(qi->createQuickPick(true));
+        if (!picker)
+            return;
+        picker->setItems(picks);
+        picker->setPlaceholder(placeholder);
+        picker->setMatchOnDescription(true);
+        picker->onDidAccept()([picker, onAccept](const quickinput::IQuickPickItem &item) {
+            if (onAccept)
+                onAccept(item.id);
+            picker->hide();
+        });
+        picker->onDidHide()([picker]() { picker->dispose(); });
+        picker->show();
+    };
+    auto noEditorPick = [interactivePick](quickinput::IQuickInputService *qi) {
+        interactivePick(qi, {quickinput::IQuickPickItem{{}, QStringLiteral("当前没有活动的文本编辑器")}},
+                        QStringLiteral("提示"), nullptr);
+    };
+
+    if (op == QStringLiteral("workbench.action.gotoLine"))
+    {
+        // 对位 VSCode gotoLine：弹输入框取行号→revealLine。本仓 quickInput 无 input box，
+        // 用 QInputDialog::getInt（同 DialogService 的 QInputDialog 降级），范围 1..行数。
+        ICodeEditor *editor = activeStatusEditor();
+        if (!editor || !editor->hasModel())
+        {
+            noEditorPick(statusQuickInput());
+            return true;
+        }
+        bool ok = false;
+        const int line = QInputDialog::getInt(this, QStringLiteral("转到行"), QStringLiteral("行号:"),
+                                              editor->currentLine(), 1, std::numeric_limits<int>::max(), 1, &ok);
+        if (ok && line >= 1)
+            editor->revealLine(line);
+        return true;
+    }
+
+    if (op == QStringLiteral("workbench.action.editor.changeEOL"))
+    {
+        // 对位 VSCode ChangeEOLAction：pick(LF / CRLF) → pushEOL。
+        ICodeEditor *editor = activeStatusEditor();
+        quickinput::IQuickInputService *qi = statusQuickInput();
+        if (!editor || !editor->hasModel())
+        {
+            noEditorPick(qi);
+            return true;
+        }
+        quickinput::IQuickPickItem lf, crlf;
+        lf.id = QStringLiteral("\n");
+        lf.label = QStringLiteral("LF");
+        lf.description = QStringLiteral("Line Feed");
+        crlf.id = QStringLiteral("\r\n");
+        crlf.label = QStringLiteral("CRLF");
+        crlf.description = QStringLiteral("Carriage Return Line Feed");
+        std::vector<quickinput::QuickPickInput> picks{lf, crlf};
+        interactivePick(qi, picks, QStringLiteral("选择行结束符序列"), [this](const QString &id) {
+            if (ICodeEditor *e = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr)
+                e->setEol(id);
+        });
+        return true;
+    }
+
+    if (op == QStringLiteral("workbench.action.editor.changeEncoding"))
+    {
+        // 对位 VSCode ChangeEncodingAction：pick(编码列表) → setEncoding。本仓文档内存固定 UTF-8，
+        // 编码标识如实切换并显示（真正按编码重解文件超出 minimal，见 setEncoding 说明）。
+        ICodeEditor *editor = activeStatusEditor();
+        quickinput::IQuickInputService *qi = statusQuickInput();
+        if (!editor || !editor->hasModel())
+        {
+            noEditorPick(qi);
+            return true;
+        }
+        const QList<QPair<QString, QString>> encodings{
+            {QStringLiteral("utf8"), QStringLiteral("UTF-8")},
+            {QStringLiteral("utf8bom"), QStringLiteral("UTF-8 with BOM")},
+            {QStringLiteral("utf16le"), QStringLiteral("UTF-16 LE")},
+            {QStringLiteral("utf16be"), QStringLiteral("UTF-16 BE")},
+            {QStringLiteral("windows1252"), QStringLiteral("Windows 1252")},
+        };
+        std::vector<quickinput::QuickPickInput> picks;
+        for (const auto &enc : encodings)
+        {
+            quickinput::IQuickPickItem item;
+            item.id = enc.first;
+            item.label = enc.second;
+            item.description = enc.first;
+            picks.push_back(std::move(item));
+        }
+        // 回调按 id 查回 label（编码显示名），对位基准 encodingSupport.setEncoding(编码 id)。
+        QHash<QString, QString> idToLabel;
+        for (const auto &enc : encodings)
+            idToLabel.insert(enc.first, enc.second);
+        interactivePick(qi, picks, QStringLiteral("选择文件编码"), [this, idToLabel](const QString &id) {
+            if (ICodeEditor *e = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr)
+                e->setEncoding(idToLabel.value(id, id));
+        });
+        return true;
+    }
+
+    if (op == QStringLiteral("workbench.action.editor.changeLanguageMode"))
+    {
+        // 对位 VSCode ChangeLanguageModeAction：pick(语言列表) → setLanguageId。
+        ICodeEditor *editor = activeStatusEditor();
+        quickinput::IQuickInputService *qi = statusQuickInput();
+        if (!editor || !editor->hasModel())
+        {
+            noEditorPick(qi);
+            return true;
+        }
+        ILanguageService *languages = m_services ? m_services->accessor().get(Extensions::LanguageService) : nullptr;
+        std::vector<quickinput::QuickPickInput> picks;
+        if (languages)
+        {
+            for (const QString &id : languages->getRegisteredLanguageIds())
+            {
+                quickinput::IQuickPickItem item;
+                item.id = id;
+                item.label = languages->getLanguageIdByLanguageName(id).isEmpty()
+                                 ? id
+                                 : languages->getLanguageIdByLanguageName(id);
+                if (item.label.isEmpty())
+                    item.label = id;
+                item.description = id;
+                picks.push_back(std::move(item));
+            }
+        }
+        if (picks.empty())
+        {
+            quickinput::IQuickPickItem plain;
+            plain.id = QStringLiteral("plaintext");
+            plain.label = QStringLiteral("Plain Text");
+            picks.push_back(std::move(plain));
+        }
+        interactivePick(qi, picks, QStringLiteral("选择语言模式"), [this](const QString &id) {
+            if (ICodeEditor *e = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr)
+                e->setLanguageId(id);
+        });
+        return true;
+    }
+
+    if (op == QStringLiteral("changeEditorIndentation"))
+    {
+        // 对位 VSCode showIndentationPicker：pick(缩进宽度/制表符) → setIndentation。
+        ICodeEditor *editor = activeStatusEditor();
+        quickinput::IQuickInputService *qi = statusQuickInput();
+        if (!editor || !editor->hasModel())
+        {
+            noEditorPick(qi);
+            return true;
+        }
+        struct IndentOption
+        {
+            int size;
+            bool spaces;
+            QString label;
+        };
+        const QList<IndentOption> options{
+            {2, true, QStringLiteral("Indent Using 2 Spaces")},
+            {4, true, QStringLiteral("Indent Using 4 Spaces")},
+            {8, true, QStringLiteral("Indent Using 8 Spaces")},
+            {4, false, QStringLiteral("Indent Using Tabs")},
+        };
+        std::vector<quickinput::QuickPickInput> picks;
+        for (const auto &opt : options)
+        {
+            quickinput::IQuickPickItem item;
+            item.id = QStringLiteral("%1:%2").arg(opt.size).arg(opt.spaces ? 1 : 0);
+            item.label = opt.label;
+            picks.push_back(std::move(item));
+        }
+        interactivePick(qi, picks, QStringLiteral("选择缩进"), [this](const QString &id) {
+            const QStringList parts = id.split(QLatin1Char(':'));
+            if (parts.size() == 2)
+                if (ICodeEditor *e = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr)
+                    e->setIndentation(parts[0].toInt(), parts[1] == QStringLiteral("1"));
+        });
+        return true;
+    }
+
+    if (op == QStringLiteral("showEditorScreenReaderNotification"))
+    {
+        // 对位 VSCode showEditorScreenReaderNotification：重新弹出"屏幕阅读器优化"通知。
+        if (m_notificationService)
+        {
+            notification::INotification note;
+            note.severity = notification::Severity::Info;
+            note.message = QStringLiteral("屏幕阅读器优化模式已启用。编辑器已针对屏幕阅读器使用进行优化。");
+            auto handle = m_notificationService->notify(note);
+            (void)handle;
+        }
+        return true;
+    }
+
     if (op == QStringLiteral("workbench.action.showAboutDialog"))
     {
         // 身份文案走 IProductConfiguration（19a/19b）：工作台只拼装，不写死产品名或业务用途描述。
@@ -1702,6 +1934,8 @@ void Workbench::setupStatusBar()
             return true;
         return commands::contextKeyService().whenExpr(when).evaluate(commands::contextKeyService());
     });
+    // 点击状态栏条目即执行其 command（对位 vs/workbench/browser/parts/statusbar/statusbarItem.ts 注入 commandService）。
+    m_parts.statusbar->setCommandExecutor([this](const QString &command) { (void)executeCommand(command); });
     m_parts.statusbar->watch(&statusbarService());
 }
 

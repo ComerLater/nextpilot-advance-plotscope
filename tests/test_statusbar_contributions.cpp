@@ -11,9 +11,15 @@
 #include "workbench/browser/parts/notifications/notificationsStatus.h"
 #include "workbench/contrib/accessibility/browser/accessibilityStatus.h"
 #include "workbench/services/editor/common/codeEditor.h"
+#include "workbench/services/notification/common/notificationService.h"
 #include "platform/instantiation/common/instantiation.h"
 
+#include <QApplication>
+#include <QCoreApplication>
 #include <QJsonValue>
+#include <QMouseEvent>
+#include <QPixmap>
+#include <QStatusBar>
 
 #include "doctest_compat.h"
 
@@ -157,4 +163,95 @@ TEST_CASE("statusbar-contrib: accessibilityStatus 仅优化开启时登记 promi
     a11y.setAccessibilitySupport(accessibility::AccessibilitySupport::Disabled);
     CHECK(service.spec(QStringLiteral("status.editor.screenReaderMode")) == nullptr); // 关闭即撤销
     contrib.dispose();
+}
+
+TEST_CASE("statusbar-contrib: notificationsStatus bell codicon 内嵌 text 且命令为基准原名")
+{
+    statusbar::StatusbarService service;
+    notification::NotificationService notify(nullptr);
+    ServiceIdentifier<statusbar::StatusbarService> sidStatus{"statusbar.specs"};
+    ServiceIdentifier<notification::INotificationService> sidNotify{"notificationService"};
+    const auto accessor = makeAccessor({{sidStatus.name(), &service}, {sidNotify.name(), &notify}});
+
+    workbench::NotificationsStatus contrib(accessor);
+    const auto *s = service.spec(QStringLiteral("status.notifications"));
+    REQUIRE(s != nullptr);
+    CHECK(s->entry.name == QStringLiteral("Notifications"));
+    // 图标按基准内嵌在 text 的 codicon 语法里（无自创 icon 字段、无 Unicode 乱码）。
+    CHECK(s->entry.text == QStringLiteral("$(bell)"));
+    CHECK(s->entry.command == QStringLiteral("notifications.showList"));
+    CHECK(s->entry.showBeak == false);
+    CHECK(s->alignment == workbench::StatusbarAlignment::RIGHT);
+    CHECK(s->entry.ariaLabel == QStringLiteral("Notifications"));
+    contrib.dispose();
+}
+
+TEST_CASE("statusbar-contrib: 点击带 command 的条目执行该命令（1:1 VSCode CLICK）")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    statusbar::StatusbarService service;
+    workbench::StatusbarPart part;
+    QStatusBar bar;
+    part.attach(&bar);
+    part.watch(&service);
+
+    QString executed;
+    part.setCommandExecutor([&executed](const QString &cmd) { executed = cmd; });
+
+    workbench::IStatusbarEntry entry;
+    entry.text = QStringLiteral("Click Me");
+    entry.command = QStringLiteral("workbench.action.gotoLine");
+    service.addEntry(entry, QStringLiteral("status.test.click"), workbench::StatusbarAlignment::RIGHT, 10);
+
+    const auto labels = bar.findChildren<QLabel *>();
+    workbench::StatusbarEntryLabel *target = nullptr;
+    for (QLabel *label : labels)
+        if (label->objectName() == QStringLiteral("status.item.status.test.click"))
+            target = qobject_cast<workbench::StatusbarEntryLabel *>(label);
+    REQUIRE(target != nullptr);
+    CHECK(target->cursor().shape() == Qt::PointingHandCursor); // 有 command → 手型
+
+    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(1, 1), QPointF(1, 1), Qt::LeftButton, Qt::LeftButton,
+                        Qt::NoModifier);
+    QCoreApplication::sendEvent(target, &release);
+    CHECK(executed == QStringLiteral("workbench.action.gotoLine"));
+
+    // 无 command 的条目不触发执行、光标为默认箭头。
+    workbench::IStatusbarEntry plain;
+    plain.text = QStringLiteral("Plain");
+    service.addEntry(plain, QStringLiteral("status.test.plain"), workbench::StatusbarAlignment::RIGHT, 9);
+    executed.clear();
+    workbench::StatusbarEntryLabel *plainLabel = nullptr;
+    for (QLabel *label : bar.findChildren<QLabel *>())
+        if (label->objectName() == QStringLiteral("status.item.status.test.plain"))
+            plainLabel = qobject_cast<workbench::StatusbarEntryLabel *>(label);
+    REQUIRE(plainLabel != nullptr);
+    CHECK(plainLabel->cursor().shape() == Qt::ArrowCursor);
+    QCoreApplication::sendEvent(plainLabel, &release);
+    CHECK(executed.isEmpty());
+}
+
+TEST_CASE("statusbar-contrib: showBeak 绘制向上小三角（1:1 VSCode has-beak）")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    workbench::StatusbarEntryLabel label;
+    label.setFixedSize(40, 20);
+    label.setText(QStringLiteral("X"));
+
+    const QPixmap before = label.grab();
+    label.setBeak(true);
+    const QPixmap after = label.grab();
+    // showBeak 后条目顶部中央应多出像素（基准 statusbarpart.css:70 的 10x5 上三角）。
+    CHECK(before.toImage() != after.toImage());
+
+    label.setBeak(false);
+    CHECK(label.grab().toImage() == before.toImage()); // 关闭恢复（对位 classList.remove('has-beak')）
 }

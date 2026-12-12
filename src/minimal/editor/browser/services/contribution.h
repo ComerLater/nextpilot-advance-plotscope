@@ -136,8 +136,11 @@ enum class StatusbarEntryKind
 
 struct IStatusbarEntry
 {
-    QString name;                                           // name: 短名（如 "Language Indicator"）
-    QString text;                                           // text: 显示文本，可含 $(icon) 语法
+    QString name; // name: 短名（如 "Language Indicator"）
+    // text: 显示文本。图标按基准内嵌为 codicon 语法 `$(id)`（如 `$(bell)`），见
+    // vs/workbench/services/statusbar/browser/statusbar.ts:147 IStatusbarEntry.text。
+    // 渲染层（statusbarPart）把 `$(id)` 解析成 :/icons/<id>.svg（Qt 无 codicon 字体的平台特例）。
+    QString text;
     QString ariaLabel;                                      // ariaLabel: 屏幕阅读器文本
     QString role;                                           // role?: 辅助技术的交互角色，默认 "button"
     QString tooltip;                                        // tooltip?: 悬浮提示

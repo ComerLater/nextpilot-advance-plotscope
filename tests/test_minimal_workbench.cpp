@@ -402,6 +402,18 @@ TEST_CASE("test minimal workbench")
         auto *window = &workbench;
         CHECK(window->configuration().value(QStringLiteral("app/theme")).toString() == QStringLiteral("dark"));
 
+        // 状态栏编辑器项点击命令（对位 VSCode editorStatus.ts 6 项 + accessibilityStatus）：
+        // 声明面（editorStatus/notificationsStatus/accessibilityStatus 的 e.command）必须有对应 handler，
+        // 否则点击只报 command not found。registerShellCommands() 在 startup 按 app.shell 统一挂载。
+        for (const char *id :
+             {"workbench.action.gotoLine", "changeEditorIndentation", "workbench.action.editor.changeEncoding",
+              "workbench.action.editor.changeEOL", "workbench.action.editor.changeLanguageMode",
+              "notifications.showList", "notifications.hideList", "showEditorScreenReaderNotification"})
+        {
+            CHECK(commands::commandsRegistry().hasHandler(QString::fromLatin1(id)));
+            CHECK(commands::commandsRegistry().getCommandPresentation(QString::fromLatin1(id)) != nullptr);
+        }
+
         // 命令面板：Ctrl+Shift+P 预填 ">" 进入命令 provider（A0-M7j 目标二）。
         window->showCommandPalette();
         auto *palette = window->commandPalette();

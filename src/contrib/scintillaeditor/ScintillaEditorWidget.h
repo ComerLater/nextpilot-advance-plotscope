@@ -83,6 +83,20 @@ public:
     int currentLine() const override;
     QList<int> selectedLines() const override;
 
+    // ICodeEditor 状态栏数据源与可写入面（对位 VSCode editorStatus.ts 6 项）。
+    QString encoding() const override { return m_encoding; }
+    QString eol() const override { return m_eol; }
+    QString languageId() const override { return m_languageId; }
+    int tabSize() const override { return m_tabSize; }
+    bool insertSpaces() const override { return m_insertSpaces; }
+    void setEncoding(const QString &encoding) override;
+    void setEol(const QString &eol) override;
+    void setLanguageId(const QString &languageId) override;
+    void setIndentation(int tabSize, bool insertSpaces) override;
+    void revealLine(int lineNumber) override;
+    // 状态变化通知：刷新 cursor/状态栏（对位 editorStatus 监听 model 状态变更）。
+    void notifyStatusChanged();
+
     // ---- 调试视图（对位 VSCode BreakpointEditorContribution / current-line decoration）----
     // 断点状态归 DebugModel；本 widget 仅监听 didChangeBreakpoints 画/清 decoration。
     // 经 provider 注入 IDebugService（contrib 只依赖 ps_minimal 公开面接口）。
@@ -124,6 +138,11 @@ private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     // 当前 languageId（由 ILanguageService 判定，对位 VSCode editor 的 languageId）。
     QString m_languageId;
+    // 状态栏编辑器项状态（对位 ITextModel.getEncoding/getEOL/getOptions）：真实承载并可切换。
+    QString m_encoding = QStringLiteral("UTF-8");
+    QString m_eol = QStringLiteral("\n");
+    int m_tabSize = 4;
+    bool m_insertSpaces = true;
     // 语言判定面；空时按纯文本显示（不装 lexer，也不自猜后缀）。
     nextpilot::plotscope::workbench::ILanguageService *m_languages = nullptr;
     QMetaObject::Connection m_themeConnection;

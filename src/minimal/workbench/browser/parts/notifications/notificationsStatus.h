@@ -5,8 +5,11 @@
 // 往状态栏登记 1 个项：status.notifications。
 // 基准项：name "Notifications"、command 切换通知中心、RIGHT、priority 最右
 // （基准 Number.NEGATIVE_INFINITY）；本仓 addEntry 收 int，用 INT_MIN 承载"最右"。
-// codicon $(bell)/$(bell-dot) 在 QLabel 无解析，按结构性差异降级为 Unicode 铃铛字符，
-// 未读数 / 进度中数如实显示——这点与基准内容语义一致（有未读或进度中即高亮）。
+// codicon $(bell)/$(bell-dot) 内嵌在 text 里（基准同款），渲染层解析成 :/icons/bell*.svg；
+// 有未读/进度中即切 bell-dot 高亮，未读数进 tooltip——与基准内容语义一致。
+// command 在 notifications.showList/hideList 间随通知中心可见性切换、showBeak 同步——由宿主
+// Workbench 在开合通知中心时经 StatusbarService::updateEntryProperties 刷新（本仓无基准的
+// context 注入，对位基准 vs/workbench/browser/parts/notifications/notificationsStatus.ts:90,92 的 update()）。
 
 #include "workbench/common/contributions.h"
 #include "base/common/lifecycle.h"

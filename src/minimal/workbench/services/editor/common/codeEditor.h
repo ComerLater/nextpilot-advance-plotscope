@@ -37,6 +37,25 @@ public:
     virtual int currentLine() const = 0;
     // 对位 ICodeEditor.getSelections() 各 selection 的 position.lineNumber（1 基）。
     virtual QList<int> selectedLines() const = 0;
+
+    // ---- 状态栏编辑器项的数据源与可写入面（对位 VSCode editorStatus.ts 的 6 项）----
+    // 这些是带默认实现的虚函数：FakeCodeEditorService 的测试实现与无元数据编辑器走默认，
+    // 真实 ScintillaEditorWidget 覆写以承载/切换状态。默认文案与 ITextModel 兜底一致。
+    // selection → workbench.action.gotoLine
+    virtual QString encoding() const { return QStringLiteral("UTF-8"); }
+    virtual QString eol() const { return QStringLiteral("\n"); }
+    virtual QString languageId() const { return {}; }
+    virtual int tabSize() const { return 4; }
+    virtual bool insertSpaces() const { return true; }
+
+    // 变更入口（对位基准 textModel.setEncoding / pushEOL / setLanguageId / updateOptions）：
+    // 默认实现只更新可写状态允许的字段（无编辑器时静默），真实实现落到文档/视图。
+    virtual void setEncoding(const QString &) {}
+    virtual void setEol(const QString &) {}
+    virtual void setLanguageId(const QString &) {}
+    virtual void setIndentation(int, bool) {}
+    // gotoLine：把光标移到 1 基行号（对位 revealLine）。默认无操作。
+    virtual void revealLine(int) {}
 };
 
 // 对位 ICodeEditorService：取聚焦/激活的代码编辑器（视图层，区别于文件级 IEditorService）。
