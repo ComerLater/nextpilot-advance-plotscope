@@ -102,7 +102,7 @@ struct IDebugSession
 };
 
 // 对位 debug.ts:1154 IDebugService（本仓只暴露 IL0JGB 需要的 state + 断点入口子集）。
-// 纯接口：contrib（scintillaeditor/scripting）只依赖本接口，不链外壳实现 DebugService。
+// 纯接口：内置编辑器 ps_editor_scintilla 与 contrib（scripting）只依赖本接口，不链外壳实现 DebugService。
 class IDebugService
 {
 public:

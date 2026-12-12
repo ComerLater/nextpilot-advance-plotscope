@@ -1,7 +1,7 @@
 # ps_debug —— debug common 契约与实现（State / Breakpoint / DebugModel / IDebugService）。
 # 对位 VSCode src/vs/workbench/contrib/debug/common/debug.ts + debugModel.ts：
 # 源与构建定义同处 contrib/debug/common，不指回 workbench/browser（那是空壳桶做法）。
-# 由 ps_minimal INTERFACE 导出，contrib（scripting/scintillaeditor）与外壳 browser 均可链。
+# 由 ps_minimal INTERFACE 导出，contrib（scripting）、内置编辑器 ps_editor_scintilla 与外壳 browser 均可链。
 add_library(ps_debug STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/debugModel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/debugModel.h

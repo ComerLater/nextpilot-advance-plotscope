@@ -187,7 +187,7 @@ ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIR
     add_executable(ps_test_scintilla_editor test_scintilla_editor.cpp)
     # contrib 现在只依赖 statusbar 公开接口（IStatusbarService），不再链外壳实现。
     target_link_libraries(ps_test_scintilla_editor PRIVATE ps_test_main
-        ps_contrib_scintillaeditor ps_minimal
+        ps_editor_scintilla ps_minimal
         Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_scintilla_editor PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_scintilla_editor TEST_PREFIX "scintilla_editor." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -197,7 +197,7 @@ ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIR
     add_executable(ps_test_language_association test_language_association.cpp)
     target_link_libraries(ps_test_language_association PRIVATE ps_test_main
         ps_workbench_browser ps_workbench_theme ps_base_browser ps_contributions ps_views ps_language_service ps_configuration
-        ps_contrib_scintillaeditor Qt6::Widgets Qt6::Gui Qt6::Core)
+        ps_editor_scintilla Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_language_association PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_language_association ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
@@ -279,10 +279,10 @@ add_executable(ps_test_file_explorer test_file_explorer.cpp)
     ps_doctest_discover_tests(ps_test_lua_engine_workbench TEST_PREFIX "lua_engine_workbench.")
 
     # IL0JGB：脚本调试贡献（VSCode debug 命令/Ribbon + ICodeEditor/IDebugService 接缝），doctest。
-    # 同时链 scripting 与 scintillaeditor 两个 contrib 的公开面，测跨包协作接缝。
+    # 同时链 scripting contrib 与内置编辑器 ps_editor_scintilla 的公开面，测跨包协作接缝。
     add_executable(ps_test_script_debug test_script_debug.cpp)
     target_link_libraries(ps_test_script_debug PRIVATE
-        ps_contrib_scripting ps_headless_services ps_contrib_scintillaeditor ps_minimal
+        ps_contrib_scripting ps_headless_services ps_editor_scintilla ps_minimal
         ps_commands ps_test_main Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_script_debug PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_script_debug TEST_PREFIX "script_debug.")

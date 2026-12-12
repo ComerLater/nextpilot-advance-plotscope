@@ -4,7 +4,7 @@
 // 命令 id 逐字对齐 VSCode debugCommands.ts（workbench.action.debug.* /
 // editor.debug.action.toggleBreakpoint），不自造。编辑器经 ICodeEditorService 取，
 // 断点经 IDebugService/DebugModel 增删（对位 VSCode ToggleBreakpointAction.run），
-// 只依赖 ps_minimal 公开面接口，不 include scintillaeditor（守包边界）。每个编辑器持一个 VM。
+// 只依赖 ps_minimal 公开面接口，不 include 内置编辑器 ps_editor_scintilla（守包边界）。每个编辑器持一个 VM。
 
 #include "LuaEngine.h"
 #include "workbench/common/contributions.h"

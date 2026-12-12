@@ -301,9 +301,12 @@ target_compile_features(ps_minimal INTERFACE cxx_std_17)
 
 # 工作台测试夹具：两种模式都编，但都不进 plotscope-minimal 链接闭包。
 # - hello：只依赖 ps_minimal 公开面，验证 minimal 的内置扩展闭环（架构契约标为教学示例）。
-# - scintillaeditor：只链 ps_minimal + vendored scintilla/lexilla，验证编辑器贡献注册。
+# - Scintilla：内置编辑器 ps_editor_scintilla（已归位 minimal），只链 L0-L3 契约库 + vendored scintilla/lexilla，验证编辑器贡献注册。
 add_subdirectory(contrib/examples/hello)
-add_subdirectory(contrib/scintillaeditor)
+
+# Scintilla 文本编辑器：已从 contrib 归位 minimal 内置编辑器（L3 ps_editor_scintilla）。
+# 控件核心在 editor/browser/widget/scintilla，贡献注册在 editor/browser/contrib/scintilla。
+add_subdirectory(minimal/editor/browser/widget/scintilla)
 
 # 其余 Workbench Contribution / 业务模块：随产品目标链接，只在全量模式编。
 # 工作台模式不产 plotscope 产品目标（见下方 if(TARGET ps_contrib_scripting)），
@@ -337,7 +340,7 @@ if(TARGET ps_contrib_scripting)
     )
     # ps_parsers_builtin 是 OBJECT 库：内置解析器的 PS_REGISTER_PARSER 自注册 TU
     # 必须显式链进最终二进制（OBJECT 库经另一 OBJECT 库传递不会自动进 exe）。
-    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_scintillaeditor ps_contrib_dataload ps_contrib_mcp ps_parsers_builtin ps_headless_services ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
+    target_link_libraries(plotscope PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_editor_scintilla ps_contrib_dataload ps_contrib_mcp ps_parsers_builtin ps_headless_services ps_minimal ps_workbench_browser ps_workbench_theme ps_base_browser ps_cli_core)
     set_target_properties(plotscope PROPERTIES AUTOMOC ON)
     # 与 plotscope-minimal 同一套 Windows 部署：产品目标也要把 Qt/runtime 放到 exe 旁，
     # 否则 ctest 起产品目标会 0xc0000135（DLL not found）。

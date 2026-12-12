@@ -63,11 +63,14 @@ LAYER_EXACT = {
     "ps_recording": 1,
     "ps_views": 3,
     "ps_editor_group_model": 3,
+    # 内置 Scintilla 文本编辑器（从 L4 contrib 归位 minimal）：控件核心 widget + 贡献注册 contrib，
+    # 只链 L0-L3 契约库（不链 ps_minimal L5 门面），层号对齐编辑器控件层 L3。
+    "ps_editor_scintilla": 3,
     "ps_workbench_common": 3,
     "ps_actions": 3,
     "ps_contributions": 3,
     # debug common 契约（State/Breakpoint/DebugModel/IDebugService，对位 VSCode debug/common）；
-    # 与 ps_actions 同属 L3 工作台契约层，被 L4 scripting/scintillaeditor contrib 消费。
+    # 与 ps_actions 同属 L3 工作台契约层，被 L4 scripting contrib 与 L3 ps_editor_scintilla 消费。
     "ps_debug": 3,
     "ps_workbench_actions": 3,
     "ps_statusbar": 3,
@@ -89,7 +92,7 @@ LAYER_EXACT = {
     "ps_textmodel_resolver": 3,
     # W50-5：ILanguageService（对位 VSCode WorkbenchLanguageService）。
     # 与 textmodel_resolver 同属 workbench 服务族：注册在 workbench.common.main.cpp，
-    # 被 L4 的 scintillaeditor contrib 消费。
+    # 被 L3 的 ps_editor_scintilla 消费。
     "ps_language_service": 3,
     "ps_telemetry": 3,
     "ps_workbench_browser": 5,
@@ -190,7 +193,6 @@ CONTRIB_ACTIVE_TARGETS = (
     "ps_contrib_scripting",
     "ps_contrib_protocol",
     "ps_contrib_plot",
-    "ps_contrib_scintillaeditor",
     "ps_contrib_dataload",
 )
 CONTRIB_EXAMPLE_TARGETS = ("ps_contrib_examples_hello",)
