@@ -114,32 +114,15 @@ add_library(ps_workbench_browser OBJECT
     # --- 内置 File Explorer（VSCode workbench/contrib/files 对位）---
     ../contrib/files/browser/explorerFileContrib.cpp
     ../contrib/files/browser/explorerFileContrib.h
-    ../contrib/files/browser/textEditorFallbackContribution.cpp
-    ../contrib/files/browser/textEditorFallbackContribution.h
     ../contrib/files/browser/explorerViewlet.cpp
     ../contrib/files/browser/explorerViewlet.h
     ../contrib/files/browser/fileActions.contribution.cpp
     ../contrib/files/browser/fileActions.contribution.h
-    ../contrib/files/browser/editors/textFileEditorTracker.cpp
-    ../contrib/files/browser/editors/textFileEditorTracker.h
-    parts/editor/textEditor.cpp
-    parts/editor/textEditor.h
-    ../contrib/files/browser/editors/textFileEditor.cpp
-    ../contrib/files/browser/editors/textFileEditor.h
-    # A0-M7i：编辑器最小可用增强（行号 / 语法高亮 / 查找替换）。
-    ../../editor/browser/viewParts/lineNumbers/lineNumbers.cpp
-    ../../editor/browser/viewParts/lineNumbers/lineNumbers.h
-    ../../editor/common/languages/supports/syntaxHighlighter.cpp
-    ../../editor/common/languages/supports/syntaxHighlighter.h
     # C10 骨架：search / debug 服务契约（后续 lua 编辑器对接，注释标明当前范围）。
     ../services/search/common/searchService.cpp
     ../services/search/common/searchService.h
     ../contrib/debug/browser/debugService.cpp
     ../contrib/debug/browser/debugService.h
-    ../../editor/contrib/find/browser/findWidget.cpp
-    ../../editor/contrib/find/browser/findWidget.h
-    ../../editor/contrib/find/browser/findController.cpp
-    ../../editor/contrib/find/browser/findController.h
     ../services/editor/browser/editorService.cpp
     ../services/editor/browser/editorService.h
     # W50-4 OpenWithEditorPicker（对位基准 services/editor/browser/openWithEditorPicker.ts）：

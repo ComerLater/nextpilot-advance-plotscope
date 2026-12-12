@@ -7,6 +7,8 @@
 #include "platform/files/common/files.h"
 #include "workbench/common/editor/editorInput.h"
 
+#include "Scintilla.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -14,10 +16,13 @@
 namespace nextpilot::plotscope::scintillaeditor {
 
 namespace {
+// 对位基准 TextFileEditor 的大文件上限（本仓既有取值 5 MiB，不随退役改变）：
+// 超过则正文不装载、编辑器只给提示（载入判定与提示同源，避免两处阈值漂移）。
+constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
 QString refKeyOf(const workbench::IResourceEditorInput &ref) { return ref.resource + QLatin1Char('\n') + ref.mime; }
 } // namespace
 
-// 对位 TextEditorProvider::TextFileInput：一个文件一份模型（文本 + 脏态 + 保存），
+// 对位基准 TextFileWorkingCopy：一个文件一份模型（文本 + 脏态 + 保存），
 // 多组视图共享它。保存/脏态归 EditorInput（对位 VSCode editorInput.ts:249/63/72），
 // provider 只建输入与视图。Qt 以 QByteArray 承载文本（Scintilla 按字节，含内嵌 \0）。
 class ScintillaEditorProvider::ScintillaEditorInput final : public workbench::EditorInput
@@ -134,9 +139,6 @@ public:
     }
 
 private:
-    // 与 TextFileInput 一致：有界文件，避免打开大文件卡 UI。
-    static constexpr qint64 kMaxTextFileBytes = 5LL * 1024 * 1024;
-
     workbench::IResourceEditorInput m_ref;
     files::IFileService *m_fileService = nullptr;
     QByteArray m_text;
@@ -154,7 +156,7 @@ ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme
     : m_theme(theme), m_statusbar(statusbar), m_debug(debug), m_fileService(fileService), m_languages(languages),
       m_configuration(configuration)
 {
-    // 跨视图同步防抖（对位 TextEditorProvider）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
+    // 跨视图同步防抖（对位基准 TextFileWorkingCopy）：连续输入只对齐一次，避免逐键 O(N) 拷贝。
     m_syncTimer.setSingleShot(true);
     m_syncTimer.setInterval(150);
     QObject::connect(&m_syncTimer, &QTimer::timeout, [this]() { flushSync(); });
@@ -162,7 +164,7 @@ ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme
 
 bool ScintillaEditorProvider::canOpen(const workbench::IResourceEditorInput &ref) const
 {
-    // 所有本地文件都接：Scintilla 是内置文本编辑器的实现。
+    // 对位基准 file 编辑器选型：只看 scheme=file，不检查资源是否已存在（新建/尚未落盘也要能打开）。
     // 语言只决定 lexer（高亮/折叠），不决定能不能打开——未注册语言按纯文本显示。
     Q_UNUSED(ref);
     return true;
@@ -204,6 +206,19 @@ QWidget *ScintillaEditorProvider::createView(const std::shared_ptr<workbench::Ed
     editor->setFileService(m_fileService);
     if (input->available())
         editor->applyModelText(input->text());
+    else
+    {
+        // 对位基准 TextFileEditor 的不可用表现（本仓既有阈值 5 MiB）：正文不装载时只读，
+        // 并在文档里写明原因——用户看到"为什么没内容"，不是一份空白可编辑文档。
+        const QFileInfo info(ref.resource);
+        const QString notice = info.isFile() && info.size() > kMaxTextFileBytes
+                                   ? QStringLiteral("文件过大，未打开（上限 5 MiB）：%1").arg(ref.resource)
+                                   : QStringLiteral("无法读取文件：%1").arg(ref.resource);
+        const QByteArray bytes = notice.toUtf8();
+        editor->send(SCI_SETTEXT, 0, reinterpret_cast<sptr_t>(bytes.constData()));
+        editor->send(SCI_SETREADONLY, 1);
+        editor->send(SCI_EMPTYUNDOBUFFER);
+    }
     wireDirtyCallback(editor);
     // save listener 存在 EditorInput 内，生命周期长于 widget（页签关闭即销毁 widget）。
     // 裸捕获会在关闭页签后 saveAll/save 时回调悬垂指针 → QPointer 守卫使其自动失效。
@@ -244,7 +259,7 @@ void ScintillaEditorProvider::syncViews(ScintillaEditorWidget *source)
         return;
     if (inputFor(source->resource()) == nullptr)
         return;
-    // 换资源编辑时先把上一份待同步的视图对齐，单槽位不漏前一个资源（对位 TextEditorProvider）。
+    // 换资源编辑时先把上一份待同步的视图对齐，单槽位不漏前一个资源（对位基准 TextFileWorkingCopy）。
     if (!m_pendingKey.isEmpty() && m_pendingKey != refKeyOf(source->resource()))
         flushSync();
     m_pendingKey = refKeyOf(source->resource());

@@ -96,6 +96,16 @@ IExtensionContributions settingsContributes()
         slider.description = QStringLiteral("控制小地图视口框的显示时机。");
         node.properties.append(slider);
 
+        // 对位基准 IEditorMinimapOptions.size：'proportional' | 'fill' | 'fit'（默认 proportional）。
+        IConfigurationPropertySchema size;
+        size.key = QStringLiteral("editor.minimap.size");
+        size.type = QStringLiteral("string");
+        size.defaultValue = QStringLiteral("proportional");
+        size.scope = QStringLiteral("window");
+        size.enumValues = {QStringLiteral("proportional"), QStringLiteral("fill"), QStringLiteral("fit")};
+        size.description = QStringLiteral("小地图的缩放方式：proportional 固定行高、fill 填满、fit 适配。");
+        node.properties.append(size);
+
         IConfigurationPropertySchema maxColumn;
         maxColumn.key = QStringLiteral("editor.minimap.maxColumn");
         maxColumn.type = QStringLiteral("number");

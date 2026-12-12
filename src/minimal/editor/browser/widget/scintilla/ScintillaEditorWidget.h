@@ -102,6 +102,8 @@ public:
     void setIndentation(int tabSize, bool insertSpaces) override;
     void revealLine(int lineNumber) override;
     void revealPosition(int lineNumber, int column) override;
+    // 对位 ICodeEditor.trigger：内建命令 id → Scintilla 消息（剪贴板/全选/撤销重做）。
+    void trigger(const QString &source, const QString &handlerId) override;
     // 状态变化通知：刷新 cursor/状态栏（对位 editorStatus 监听 model 状态变更）。
     void notifyStatusChanged();
 

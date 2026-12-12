@@ -68,6 +68,14 @@ void ScintillaMinimap::setMaxColumn(int maxColumn)
     QWidget::update();
 }
 
+void ScintillaMinimap::setSize(Size size)
+{
+    if (m_size == size)
+        return;
+    m_size = size;
+    QWidget::update();
+}
+
 void ScintillaMinimap::scheduleRefresh()
 {
     if (!m_refreshTimer.isActive())
@@ -98,18 +106,41 @@ int ScintillaMinimap::layoutMetrics(int *docHeight, int *viewportHeight, int *fi
 {
     const int lines = static_cast<int>(m_editor->send(SCI_GETLINECOUNT));
     const int lineCount = lines > 0 ? lines : 1;
-    const int total = lineCount * kLineH;
     const int first = static_cast<int>(m_editor->send(SCI_GETFIRSTVISIBLELINE));
-    const int visible = static_cast<int>(m_editor->send(SCI_LINESONSCREEN));
+    const int visible = qMax(1, static_cast<int>(m_editor->send(SCI_LINESONSCREEN)));
+    const int total = lineCount * kLineH;
+
+    // 对位基准 editorOptions.ts `_computeMinimapLayout` 的 size 三档（本仓 pixelRatio=1、
+    // baseCharHeight=kLineH）：
+    //   proportional —— 行高固定 kLineH，minimap 与文档等高、放不下的部分靠滚动，**始终从第一行开始画**
+    //                   （基准 `minimapHeightIsEditorHeight=false`，slider 位置由 scrollTop 决定，内容不平移）；
+    //   fill         —— 每行缩放到填满 widget 高度；内容少时可放大，上限 `maxMinimapScale = scale + 1`
+    //                   即 2 倍基础行高（editorOptions.ts:2926 的 maxMinimapScale）；
+    //   fit          —— 同 fill，但不放大（每行不超过 kLineH），放不下时才退化为 fill 的压缩。
+    int perMille = 1000;
+    if (m_size != Size::Proportional && total > 0)
+    {
+        // fill/fit 走基准 computeContainedMinimapLineCount：desiredRatio = 行数 / widget 高度，
+        // 每行目标高度 ≈ 1 / desiredRatio；这里用千分比表达（1000 = 基础行高 kLineH）。
+        const int containedPerMille = height() * 1000 / total;
+        perMille = (m_size == Size::Fit) ? qMin(1000, containedPerMille) : qBound(1, containedPerMille, 2 * 1000);
+    }
+    m_offsetLines = 0;
+
     if (docHeight)
         *docHeight = total;
     if (viewportHeight)
         *viewportHeight = visible * kLineH;
     if (firstVisible)
-        *firstVisible = first;
-    // 文档比 widget 高时压缩到 widget 高度，保证整篇可见（VSCode minimap 语义）。
-    // scale 下限钳到 1，避免极端行数（>1000×height）时整除为 0 导致全部行画到 y=0。
-    return total > height() && total > 0 ? qMax(1, qMin(1000, height() * 1000 / total)) : 1000;
+        *firstVisible = first - m_offsetLines;
+    // 千分比下限钳 1，避免极端行数下整除为 0 导致所有行画到同一 y。
+    return qMax(1, perMille);
+}
+
+int ScintillaMinimap::lineHeightPx() const
+{
+    const int perMille = layoutMetrics(nullptr, nullptr, nullptr);
+    return qMax(1, kLineH * qMax(1, perMille) / 1000);
 }
 
 void ScintillaMinimap::paintEvent(QPaintEvent *)
@@ -126,13 +157,17 @@ void ScintillaMinimap::paintEvent(QPaintEvent *)
     const int scale = layoutMetrics(&docHeight, &viewportHeight, &firstVisible); // 千分数
     const int lines = static_cast<int>(m_editor->send(SCI_GETLINECOUNT));
     const int maxChars = qMax(1, m_maxColumn);
+    const int blockH = qMax(1, kLineH * scale / 1000);
+    const int offsetLines = m_offsetLines;
 
     int lastEnd = 0;
     for (int line = 0; line < lines; ++line)
     {
-        const int y = line * kLineH * scale / 1000;
+        const int y = (line - offsetLines) * kLineH * scale / 1000;
         if (y >= height())
             break;
+        if (y + blockH <= 0)
+            continue;
         const sptr_t start = line == 0 ? 0 : lastEnd;
         const sptr_t end = m_editor->send(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
         lastEnd = static_cast<int>(end);
@@ -145,7 +180,7 @@ void ScintillaMinimap::paintEvent(QPaintEvent *)
             // 纯色块模式：取该行首字符 style 颜色画满一整行宽。
             const int style = static_cast<int>(m_editor->send(SCI_GETSTYLEAT, static_cast<uptr_t>(start)));
             const QColor c = fromScintilla(m_foreColors[style & 0xFF]);
-            p.fillRect(0, y, width(), kLineH, c.isValid() && c.alpha() > 0 ? c : bg);
+            p.fillRect(0, y, width(), blockH, c.isValid() && c.alpha() > 0 ? c : bg);
             continue;
         }
 
@@ -167,7 +202,7 @@ void ScintillaMinimap::paintEvent(QPaintEvent *)
                 continue;
             const int style = static_cast<unsigned char>(data[offset + 1]);
             const QColor c = fromScintilla(m_foreColors[style & 0xFF]);
-            p.fillRect(col * kCharW, y, kCharW, kLineH, c.isValid() && c.alpha() > 0 ? c : bg);
+            p.fillRect(col * kCharW, y, kCharW, blockH, c.isValid() && c.alpha() > 0 ? c : bg);
         }
     }
 
@@ -175,7 +210,7 @@ void ScintillaMinimap::paintEvent(QPaintEvent *)
     const bool showSlider = !m_sliderMouseOver || m_hovered;
     if (showSlider)
     {
-        const int vy = firstVisible * kLineH * scale / 1000;
+        const int vy = qMax(0, firstVisible) * kLineH * scale / 1000;
         const int vh = qMax(2, viewportHeight * scale / 1000);
         // 蒙层明暗按背景色判定（不是前景色），亮/暗主题都可辨。
         const int gray = bg.isValid() ? (bg.red() + bg.green() + bg.blue()) / 3 : 32;
@@ -194,7 +229,9 @@ void ScintillaMinimap::scrollToY(int y)
     int firstVisible = 0;
     const int scale = layoutMetrics(&docHeight, &viewportHeight, &firstVisible);
     const int docY = scale > 0 ? y * 1000 / scale : y;
-    const int line = docY / kLineH;
+    // 命中行从文档第一行起算：三档都自第 1 行绘制（基准 minimapHeightIsEditorHeight 两分支
+    // 都返回 startLineNumber=1），minimap 内容不平移。
+    const int line = docY / kLineH + m_offsetLines;
     const int lines = static_cast<int>(m_editor->send(SCI_GETLINECOUNT));
     // 对位 VSCode minimap 点击：命中行落在可视区中部（revealLineInCenter），非置顶。
     const int visible = qMax(1, static_cast<int>(m_editor->send(SCI_LINESONSCREEN)));

@@ -23,7 +23,7 @@ class ScintillaEditorWidget;
 
 // 把 Scintilla 编辑器注册为文本 customEditor（priority option，接 .py/.lua；Lua lexer 高亮）。
 // 语言归属由 ILanguageService 判定：本 provider 只问"该资源是什么 languageId"。
-// 契约形状对齐 TextEditorProvider：provider 只负责创建（canOpen/createInput/createView），
+// 契约形状对齐基准 TextFileEditor：provider 只负责创建（canOpen/createInput/createView），
 // 保存与脏态下沉到 ScintillaEditorInput（对位 VSCode EditorInput.save/isDirty/onDidChangeDirty）。
 class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
@@ -50,7 +50,7 @@ private:
     class ScintillaEditorInput;
     ScintillaEditorInput *inputFor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref);
     void wireDirtyCallback(ScintillaEditorWidget *editor);
-    // 跨视图同步（对位 TextEditorProvider，仓内 §同文档多视图写死 150ms 防抖）：
+    // 跨视图同步（对位基准 TextFileWorkingCopy，仓内 §同文档多视图写死 150ms 防抖）：
     // 模型随编辑即时更新，视图间对齐防抖到点执行，保留其它视图选区与 undo 栈。
     void syncViews(ScintillaEditorWidget *source);
     void flushSync();

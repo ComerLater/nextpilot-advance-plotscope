@@ -63,6 +63,15 @@ public:
         (void)column;
         revealLine(lineNumber);
     }
+
+    // 对位 ICodeEditor.trigger(source, handlerId, payload)（editorBrowser.ts:736）：
+    // 按内建命令 id 派发编辑器动作，编辑器命令作用对象就是它，不再按控件类型 qobject_cast。
+    // 本仓无 handler 注册表，只映射基准内建命令 id；未识别 id 静默无操作。
+    virtual void trigger(const QString &source, const QString &handlerId)
+    {
+        (void)source;
+        (void)handlerId;
+    }
 };
 
 // 对位 ICodeEditorService：取聚焦/激活的代码编辑器（视图层，区别于文件级 IEditorService）。

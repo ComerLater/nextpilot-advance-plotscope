@@ -10,7 +10,6 @@
 #include "platform/configuration/common/configurationService.h"
 #include "workbench/common/views.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
-#include "workbench/contrib/files/browser/textEditorFallbackContribution.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
 #include "workbench/services/extensions/common/extensionContributions.h"
 
@@ -211,17 +210,14 @@ TEST_CASE("language.byFirstLine")
 
 TEST_CASE("scintilla.defaultEditor")
 {
-    // Scintilla 是 .py/.lua 的默认编辑器（default），文本编辑器是 builtin 兜底。
-    // 让位的是"后缀→语言"的所有权，不是编辑器归属。
+    // Scintilla 是全部本地文件的默认编辑器（default）；内置文本编辑器已退役，不再有 builtin 兜底。
+    // 后缀→语言的所有权归 ILanguageService，不写在编辑器 selector 里。
     workbench::EditorResolverService resolver;
     StubProvider scintillaProvider;
-    StubProvider textProvider;
 
     const auto scintillaHandle =
         resolver.registerEditor(scintillaeditor::ScintillaEditorContribution::editorDeclaration(), &scintillaProvider);
     REQUIRE(scintillaHandle != nullptr);
-    const auto textHandle = resolver.registerEditor(workbench::files::fileExplorerTextEditor(), &textProvider);
-    REQUIRE(textHandle != nullptr);
 
     // 声明面：Scintilla 只按 scheme=file 声明（覆盖所有本地文件），优先级 default。
     // 哪种后缀配哪种语言不写在 selector 里，归 ILanguageService。
@@ -236,36 +232,28 @@ TEST_CASE("scintilla.defaultEditor")
     const workbench::IResourceEditorInput pyRef = makeRef(QStringLiteral("/work/a.py"));
     CHECK(resolver.resolveEditor(pyRef) == QStringLiteral("editor.scintilla"));
 
-    // 候选列表：default 在前，builtin 兜底在后（对位基准 priorityToRank 降序）。
+    // 候选列表：本地文件只有 Scintilla 一条（内置文本编辑器退役后不再有 builtin 兜底）。
     const QList<workbench::IWebviewEditor> candidates = resolver.getEditors(pyRef);
-    REQUIRE(candidates.size() == 2);
+    REQUIRE(candidates.size() == 1);
     CHECK(candidates.at(0).viewType == QStringLiteral("editor.scintilla"));
     CHECK(candidates.at(0).priority == workbench::EditorPriority::Default);
-    CHECK(candidates.at(1).viewType == workbench::files::textEditorViewType());
-    CHECK(candidates.at(1).priority == workbench::EditorPriority::Builtin);
 
     // 所有本地文件都走 Scintilla：.txt 也不例外（语言未注册时按纯文本显示）。
     CHECK(resolver.resolveEditor(makeRef(QStringLiteral("/work/readme.txt"))) == QStringLiteral("editor.scintilla"));
     // 非 file scheme 不走 Scintilla（settings: 归设置页）。
     CHECK(resolver.resolveEditor(makeRef(QStringLiteral("settings:"))) != QStringLiteral("editor.scintilla"));
 
-    // forceOpenAs：强开内置文本编辑器仍可用（Reopen Editor With... 的退回路径）。
-    CHECK(resolver.resolveEditor(pyRef, workbench::files::textEditorViewType()) ==
-          workbench::files::textEditorViewType());
+    // forceOpenAs：Reopen Editor With… 指定 Scintilla 时走同一条解析结果。
+    CHECK(resolver.resolveEditor(pyRef, QStringLiteral("editor.scintilla")) == QStringLiteral("editor.scintilla"));
 }
 
-TEST_CASE("textEditor.yieldsToDefaultEditor")
+TEST_CASE("textEditor.singleFileEditor")
 {
-    // 产品装配的裁决（TextEditorFallbackContribution）：本地文件已有 Default 优先的编辑器
-    // （Scintilla 的 scheme=file 声明）时，内置文本编辑器不装配——一个产品里只有 Scintilla
-    // 这一个文本编辑器，`Reopen Editor With…` 里也不会出现第二个"文本编辑器"。
+    // 内置文本编辑器退役后只有一个 file 编辑器：`Reopen Editor With…` 不再出现第二个"文本编辑器"。
     workbench::EditorResolverService resolver;
-    CHECK_FALSE(workbench::files::defaultFileEditorPresent(&resolver)); // 裸壳：无 Default，内置兜底
-
     StubProvider scintillaProvider;
     REQUIRE(resolver.registerEditor(scintillaeditor::ScintillaEditorContribution::editorDeclaration(),
                                     &scintillaProvider) != nullptr);
-    CHECK(workbench::files::defaultFileEditorPresent(&resolver)); // 产品：Scintilla 已接管，让位
 
     // 让位后本地文件的候选列表只剩 Scintilla 一条。
     const QList<workbench::IWebviewEditor> candidates =
@@ -331,14 +319,9 @@ TEST_CASE("textEditor.notCustomEditor")
     CHECK(doc.customEditors.isEmpty());
     CHECK_FALSE(doc.views.isEmpty());
 
-    // 但它的编辑器声明仍然可读：selector=file scheme、priority=builtin 兜底。
-    const workbench::IWebviewEditor text = workbench::files::fileExplorerTextEditor();
-    CHECK(text.viewType == workbench::files::textEditorViewType());
-    CHECK(text.priority == workbench::EditorPriority::Builtin);
-    REQUIRE(text.selector.size() == 1);
-    CHECK(text.selector.at(0).scheme == QStringLiteral("file"));
-    // 也不出现在 Scintilla 的声明里。
+    // 唯一的内置 file 编辑器声明在 Scintilla 侧：selector=file scheme、priority=default。
     const workbench::IExtensionContributions scintilla = scintillaContributes();
     REQUIRE(scintilla.customEditors.size() == 1);
-    CHECK(scintilla.customEditors.at(0).viewType != workbench::files::textEditorViewType());
+    CHECK(scintilla.customEditors.at(0).viewType == QStringLiteral("editor.scintilla"));
+    CHECK(scintilla.customEditors.at(0).priority == workbench::EditorPriority::Default);
 }

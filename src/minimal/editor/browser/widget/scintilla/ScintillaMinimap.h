@@ -37,6 +37,15 @@ public:
     // VSCode editor.minimap.maxColumn（默认 120）：每行最多渲染的列数。
     void setMaxColumn(int maxColumn);
 
+    // 对位基准 editor.minimap.size（editorOptions.ts:2904）：三档缩放策略。
+    enum class Size
+    {
+        Proportional, // 行高固定，与文档等高、超出可滚动，自第 1 行绘制（默认）
+        Fill,         // 每行缩放到填满 minimap 高度；内容少时可放大，上限 2 倍基础行高
+        Fit           // 缩放到放得下，但不放大；放不下才退化为 fill 的压缩
+    };
+    void setSize(Size size);
+
     // 数据/滚动变化：节流后重绘（对位基准 Minimap 的 scheduleRefresh）。
     void scheduleRefresh();
     // 主题切换：style 颜色缓存失效，下次绘制前重建。
@@ -52,6 +61,8 @@ protected:
 private:
     // 文档行 → widget 内 y 的映射；返回千分比缩放比。
     int layoutMetrics(int *docHeight, int *viewportHeight, int *firstVisible) const;
+    // 每行在 widget 坐标下的像素高（压缩态会是 1）。
+    int lineHeightPx() const;
     void scrollToY(int y);
     void refreshStyleColors();
 
@@ -61,6 +72,9 @@ private:
     bool m_hovered = false;
     bool m_styleColorsDirty = true;
     int m_maxColumn = 120;
+    Size m_size = Size::Proportional;
+    // proportional 档的绘制起点行（minimap 以视口为中心，随滚动跟随）。
+    mutable int m_offsetLines = 0;
     QTimer m_refreshTimer;
     // style 编号（0..255）→ Scintilla style 前景/背景色，随主题 applyTheme 刷新。
     unsigned int m_foreColors[256] = {};

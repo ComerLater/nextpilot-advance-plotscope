@@ -42,7 +42,7 @@ public:
 
     // 对位基准 ITextModel.getEncoding(): string | undefined（model.ts，editorStatus 的
     // encoding 状态栏项数据源）。默认 UTF-8：本仓多数实现（ChannelTextModel/SyntheticTextModel）
-    // 不携带编码元数据，按基准"未指定"的兜底显示；TextFileEditorModel 覆写为真实编码。
+    // 不携带编码元数据，按基准"未指定"的兜底显示；编辑器实现（ScintillaEditorWidget）覆写为真实编码。
     virtual QString getEncoding() const { return QStringLiteral("UTF-8"); }
 
     // 对位基准 ITextModel.getEOL(): string（model.ts，editorStatus 的 EOL 状态栏项数据源）。

@@ -21,9 +21,10 @@
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h" // WorkbenchPhase
 #include "workbench/services/editor/common/editorService.h"
-#include "workbench/browser/parts/editor/textEditor.h" // 编辑区右键 handler 取聚焦编辑器
+#include "workbench/services/editor/common/codeEditor.h"
 
 #include <QApplication>
+#include <QWidget>
 #include <QClipboard>
 #include <vector>
 #include <QDir>
@@ -66,9 +67,18 @@ const QString kEditorRedo = QStringLiteral("redo");
 const QString kCopySourceKey =
     QStringLiteral("explorerResourceCopied"); // 本仓剪贴板源（无 VSCode 对位：进程内路径暂存）
 
-// 取当前聚焦文本编辑器（EditorContext 菜单项作用对象）。
-// 对位基准 ICodeEditorService.getFocusedCodeEditor。
-QPlainTextEdit *focusedTextEdit() { return qobject_cast<QPlainTextEdit *>(QApplication::focusWidget()); }
+// 取当前聚焦代码编辑器（EditorContext 菜单项作用对象）。
+// 对位基准 ICodeEditorService.getFocusedCodeEditor：焦点控件或其祖先实现 ICodeEditor 即为作用对象，
+// 不按具体控件类型（原 QPlainTextEdit）判定——Scintilla 等任意编辑器都能承载这些命令。
+nextpilot::plotscope::workbench::ICodeEditor *focusedCodeEditor()
+{
+    for (QWidget *widget = QApplication::focusWidget(); widget; widget = widget->parentWidget())
+    {
+        if (auto *editor = qobject_cast<nextpilot::plotscope::workbench::ICodeEditor *>(widget))
+            return editor;
+    }
+    return nullptr;
+}
 
 QString focusedPath(ci::ContextKeyService *ctx)
 {
@@ -256,36 +266,36 @@ void FileActionsContribution::registerCommands()
 
 void FileActionsContribution::registerEditorCommands()
 {
-    // 作用对象：当前聚焦文本编辑器（QPlainTextEdit），对位基准 focused code editor。
-    // 每项 handler 直接调 Qt 编辑动作，保证右键项真实可用（非空壳）。
+    // 作用对象：当前聚焦代码编辑器（ICodeEditor），对位基准 focused code editor。
+    // 每项 handler 经 ICodeEditor.trigger 派发内建命令 id，保证右键项在任意编辑器上真实可用（非空壳）。
     reg(m_commands->registerCommand(kEditorCut, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->cut();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorCut);
         return QVariant();
     }));
     reg(m_commands->registerCommand(kEditorCopy, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->copy();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorCopy);
         return QVariant();
     }));
     reg(m_commands->registerCommand(kEditorPaste, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->paste();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorPaste);
         return QVariant();
     }));
     reg(m_commands->registerCommand(kEditorSelectAll, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->selectAll();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorSelectAll);
         return QVariant();
     }));
     reg(m_commands->registerCommand(kEditorUndo, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->undo();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorUndo);
         return QVariant();
     }));
     reg(m_commands->registerCommand(kEditorRedo, [](const QVariantMap &) {
-        if (auto *e = focusedTextEdit())
-            e->redo();
+        if (auto *e = focusedCodeEditor())
+            e->trigger(QStringLiteral("keyboard"), kEditorRedo);
         return QVariant();
     }));
 }

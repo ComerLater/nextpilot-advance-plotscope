@@ -34,9 +34,6 @@
 #include "workbench/services/editor/common/codeEditor.h" // ICodeEditorService / ICodeEditor（状态栏项数据源）
 #include "editor/common/languageService.h"               // ILanguageService（语言模式 picker）
 #include "workbench/services/editor/browser/openWithEditorPicker.h" // OpenWithEditorPicker
-#include "workbench/browser/parts/editor/textEditor.h"
-#include "workbench/contrib/files/browser/editors/textFileEditor.h"
-#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 #include "workbench/contrib/files/browser/explorerFileContrib.h"
 #include "workbench/common/editor/editorInput.h"
 #include "platform/commands/common/commands.h"
@@ -989,18 +986,17 @@ void Workbench::closeEvent(QCloseEvent *event)
         auto &backup = WorkingCopyBackupService::instance();
         for (QWidget *view : m_parts.editor->widgets())
         {
-            // TextFileEditor 无 Q_OBJECT（moc 不生成 metaObject），用 dynamic_cast 向下转型
-            // 从中央区视图取内容（C++ 承载差异：基准由 IWorkingCopy.backup() 提供内容）。
-            auto *textEditor = dynamic_cast<files::TextFileEditor *>(view);
-            if (!textEditor || !textEditor->isDirty())
-                continue;
+            // 对位基准：由 IWorkingCopy.backup() 提供内容，壳不认具体编辑器类型。
+            // 老手写文本编辑器退役后，Scintilla 等 provider 统一经 workingCopyFor 暴露工作副本。
             QString viewType;
             IResourceEditorInput ref;
             if (!m_editorService->refForView(view, &viewType, &ref))
                 continue;
-            const IWorkingCopyIdentifier id{viewType.isEmpty() ? QStringLiteral("workbench.editor.text") : viewType,
-                                            ref.resource};
-            backup.backup(id, textEditor->toPlainText().toUtf8());
+            IWorkingCopy *copy = m_editorService->workingCopyFor(ref);
+            if (!copy || !copy->isDirty())
+                continue;
+            const IWorkingCopyIdentifier id{viewType.isEmpty() ? copy->identifier().typeId : viewType, ref.resource};
+            backup.backup(id, copy->backupContent());
         }
     }
 
@@ -2405,8 +2401,7 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
         item.title = QFileInfo(path).fileName();
         item.category = QStringLiteral("文件");
         item.keywords = relative;
-        // 打开逻辑逐字复用 ExplorerViewPaneContainer::openFile：先 editorViewTypeFor，
-        // 文本 mime 回退 textEditorViewType，再经 editorService 打开。
+        // 打开逻辑逐字复用 ExplorerViewPaneContainer::openFile：先 editorViewTypeFor，再经 editorService 打开。
         item.action = [this, path]() {
             const QFileInfo fileInfo(path);
             if (!fileInfo.isFile() || !m_editorService)
@@ -2414,9 +2409,9 @@ QList<CommandPalette::Item> Workbench::buildFileItems(const QString &query) cons
             const IResourceEditorInput ref{
                 fileInfo.absoluteFilePath(),
                 QMimeDatabase().mimeTypeForFile(fileInfo, QMimeDatabase::MatchDefault).name(), fileInfo.fileName()};
-            QString viewType = m_editorService->editorViewTypeFor(ref);
-            if (viewType.isEmpty() && nextpilot::plotscope::workbench::files::TextEditorProvider::isTextMime(ref.mime))
-                viewType = nextpilot::plotscope::workbench::files::textEditorViewType();
+            // 文件由 Scintilla（priority=Default, scheme=file）唯一承载，
+            // 不再有 builtin 文本编辑器兜底分支。
+            const QString viewType = m_editorService->editorViewTypeFor(ref);
             if (!viewType.isEmpty())
                 m_editorService->openEditor(viewType, ref);
         };
@@ -2460,9 +2455,9 @@ QList<CommandPalette::Item> Workbench::buildTextSearchItems(const QString &query
             const IResourceEditorInput ref{
                 fileInfo.absoluteFilePath(),
                 QMimeDatabase().mimeTypeForFile(fileInfo, QMimeDatabase::MatchDefault).name(), fileInfo.fileName()};
-            QString viewType = m_editorService->editorViewTypeFor(ref);
-            if (viewType.isEmpty() && nextpilot::plotscope::workbench::files::TextEditorProvider::isTextMime(ref.mime))
-                viewType = nextpilot::plotscope::workbench::files::textEditorViewType();
+            // 文件由 Scintilla（priority=Default, scheme=file）唯一承载，
+            // 不再有 builtin 文本编辑器兜底分支。
+            const QString viewType = m_editorService->editorViewTypeFor(ref);
             if (!viewType.isEmpty())
                 m_editorService->openEditor(viewType, ref);
             Q_UNUSED(preview);

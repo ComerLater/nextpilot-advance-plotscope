@@ -1,7 +1,6 @@
 #include "platform/notification/common/notification.h"
 #include "explorerViewlet.h"
 #include "explorerFileContrib.h"
-#include "workbench/contrib/files/browser/editors/textFileEditorTracker.h"
 
 #include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -191,9 +190,7 @@ bool ExplorerViewPaneContainer::openFile(const QString &path)
         return false;
     }
 
-    QString viewType = editors->editorViewTypeFor(ref);
-    if (viewType.isEmpty() && TextEditorProvider::isTextMime(ref.mime))
-        viewType = textEditorViewType();
+    const QString viewType = editors->editorViewTypeFor(ref);
 
     if (viewType.isEmpty())
     {

@@ -428,6 +428,7 @@ void ScintillaEditorWidget::applyMinimapConfig()
     bool renderCharacters = true;
     bool sliderMouseOver = true;
     int maxColumn = 120;
+    ScintillaMinimap::Size minimapSize = ScintillaMinimap::Size::Proportional;
     if (m_configuration)
     {
         const auto get = [this](const char *key) { return m_configuration->getValue(QString::fromLatin1(key)); };
@@ -442,6 +443,12 @@ void ScintillaEditorWidget::applyMinimapConfig()
         const QJsonValue cv = get("editor.minimap.maxColumn");
         if (cv.isDouble() && cv.toInt() > 0)
             maxColumn = cv.toInt();
+        // 对位基准 IEditorMinimapOptions.size（默认 'proportional'）。
+        const QString size = get("editor.minimap.size").toString(QStringLiteral("proportional"));
+        if (size == QLatin1String("fill"))
+            minimapSize = ScintillaMinimap::Size::Fill;
+        else if (size == QLatin1String("fit"))
+            minimapSize = ScintillaMinimap::Size::Fit;
     }
     m_minimapRenderCharacters = renderCharacters;
     m_minimapSliderMouseOver = sliderMouseOver;
@@ -452,6 +459,7 @@ void ScintillaEditorWidget::applyMinimapConfig()
         m_minimap->setRenderCharacters(renderCharacters);
         m_minimap->setShowSliderMouseOver(sliderMouseOver);
         m_minimap->setMaxColumn(maxColumn);
+        m_minimap->setSize(minimapSize);
     }
 }
 
@@ -671,6 +679,25 @@ void ScintillaEditorWidget::revealPosition(int lineNumber, int column)
     setFocus();
     updateCursorStatus();
     notifyStatusChanged();
+}
+
+void ScintillaEditorWidget::trigger(const QString &source, const QString &handlerId)
+{
+    // 对位 ICodeEditor.trigger：source 本仓无 handler 注册表可查，只按基准内建命令 id
+    // 映射到 Scintilla 消息（clipboard.ts:42/79/119 与 EditorAction 的 undo/redo/selectAll）。
+    Q_UNUSED(source);
+    if (handlerId == QLatin1String("editor.action.clipboardCutAction"))
+        send(SCI_CUT);
+    else if (handlerId == QLatin1String("editor.action.clipboardCopyAction"))
+        send(SCI_COPY);
+    else if (handlerId == QLatin1String("editor.action.clipboardPasteAction"))
+        send(SCI_PASTE);
+    else if (handlerId == QLatin1String("editor.action.selectAll"))
+        send(SCI_SELECTALL);
+    else if (handlerId == QLatin1String("undo"))
+        send(SCI_UNDO);
+    else if (handlerId == QLatin1String("redo"))
+        send(SCI_REDO);
 }
 
 void ScintillaEditorWidget::notifyStatusChanged()
