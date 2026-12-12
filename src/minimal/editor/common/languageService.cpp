@@ -17,36 +17,77 @@ namespace {
 
 constexpr const char *kFilesAssociationsKey = "files.associations";
 
-// 简单 glob：仅支持 '*'（任意段）与 '?'（单字符），大小写不敏感。
-// 与 `editorResolverService.cpp` 的同名实现同语义（本仓无 base/common/glob 抽象，
-// 基准 `glob.match` 的两个通配符被两个消费点各自承载）。
+// glob：对位基准 `base/common/glob.ts` 的 `parse(pattern, {ignoreCase:true})`。
+//   - '?' 匹配单个非路径分隔符字符（基准 NO_PATH_REGEX = [^/\\]）；
+//   - 单个 '*' 匹配任意个非路径分隔符字符（基准 starsToRegExp(1) = [^/\\]*）；
+//   - 连续 '**' 为 globstar，可跨路径段。
+// 大小写不敏感（基准 ignoreCase:true -> RegExp 的 i 标志）。
+// 注意：本函数用于 basename 或含分隔符的完整 path（见 filepatternMatches）；
+// editorResolverService.cpp 的同名实现对完整 resource 匹配、'*' 不挡分隔符，二者语义不同，
+// 各自按基准消费点承载（本仓无 base/common/glob 抽象）。
 bool globMatch(const QString &pattern, const QString &text)
 {
-    auto match = [](auto self, int pi, int ti, const QString &p, const QString &t) -> bool {
-        while (pi < p.size())
+    const auto isSeparator = [](QChar c) { return c == QLatin1Char('/') || c == QLatin1Char('\\'); };
+    auto match = [&](auto self, int pi, int ti) -> bool {
+        while (pi < pattern.size())
         {
-            const QChar pc = p.at(pi);
+            const QChar pc = pattern.at(pi);
             if (pc == QLatin1Char('*'))
             {
-                if (pi + 1 == p.size())
-                    return true;
-                for (int k = ti; k <= t.size(); ++k)
-                    if (self(self, pi + 1, k, p, t))
+                int starEnd = pi;
+                while (starEnd < pattern.size() && pattern.at(starEnd) == QLatin1Char('*'))
+                    ++starEnd;
+                const bool globstar = (starEnd - pi) >= 2;
+                pi = starEnd;
+                // "**/"（globstar 后紧跟分隔符）：对位基准 starsToRegExp(2)，匹配零个或多个
+                // 路径段。零段时整段 "**/" 可被跳过；多段时逐分隔符推进。
+                if (globstar && pi < pattern.size() && isSeparator(pattern.at(pi)))
+                {
+                    const int afterSlash = pi + 1;
+                    if (self(self, afterSlash, ti)) // 零个路径段
                         return true;
+                    for (int k = ti; k < text.size(); ++k)
+                        if (isSeparator(text.at(k)) && self(self, afterSlash, k + 1))
+                            return true;
+                    return false;
+                }
+                if (pi == pattern.size())
+                {
+                    if (globstar)
+                        return true;
+                    for (int k = ti; k < text.size(); ++k)
+                        if (isSeparator(text.at(k)))
+                            return false;
+                    return true;
+                }
+                for (int k = ti; k <= text.size(); ++k)
+                {
+                    if (!globstar && k > ti && isSeparator(text.at(k - 1)))
+                        break;
+                    if (self(self, pi, k))
+                        return true;
+                }
                 return false;
             }
-            if (ti >= t.size())
+            if (ti >= text.size())
                 return false;
-            const QChar tc = t.at(ti);
-            const bool ok = (pc == QLatin1Char('?')) || pc.toLower() == tc.toLower();
-            if (!ok)
+            const QChar tc = text.at(ti);
+            if (pc == QLatin1Char('?'))
+            {
+                if (isSeparator(tc))
+                    return false;
+                ++pi;
+                ++ti;
+                continue;
+            }
+            if (pc.toLower() != tc.toLower())
                 return false;
             ++pi;
             ++ti;
         }
-        return ti == t.size();
+        return ti == text.size();
     };
-    return match(match, 0, 0, pattern, text);
+    return match(match, 0, 0);
 }
 
 QString basenameOf(const QString &path)
@@ -194,10 +235,13 @@ const LanguageService::Association *LanguageService::associationByPath(const QLi
     const Association *extensionMatch = nullptr;
 
     // 对位基准 `getAssociationByPath`：filename 精确 > filepattern 最长 > extension 最长。
-    for (const Association &a : associations)
+    // 倒序遍历（后注册者优先，基准 issue 20074）：同级打平时取最后声明的一条。
+    // 基准 filename 用 equals(..., true) 大小写不敏感，这里对齐。
+    for (int i = associations.size() - 1; i >= 0; --i)
     {
-        if (!a.filename.isEmpty() && a.filename.compare(name, Qt::CaseSensitive) == 0)
-            filenameMatch = &a;
+        const Association &a = associations.at(i);
+        if (filenameMatch == nullptr && !a.filename.isEmpty() && a.filename.compare(name, Qt::CaseInsensitive) == 0)
+            filenameMatch = &a; // 锁定首次命中（倒序 = 后声明优先），对位基准命中即 break
         else if (!a.filepattern.isEmpty() && filepatternMatches(a.filepattern, path))
         {
             if (filepatternMatch == nullptr || a.filepattern.size() > filepatternMatch->filepattern.size())
@@ -217,12 +261,14 @@ const LanguageService::Association *LanguageService::associationByFirstline(cons
 {
     if (firstLine.isEmpty())
         return nullptr;
-    // 对位基准 `getAssociationByFirstline`：先剥 UTF8 BOM，再逐条 `firstLine.match(pattern)`。
+    // 对位基准 `getAssociationByFirstline`：先剥 UTF8 BOM，再倒序遍历（后注册者优先），
+    // 逐条 `firstLine.match(pattern)`，第一个命中即返回。
     QString text = firstLine;
     if (text.startsWith(QChar(0xFEFF)))
         text.remove(0, 1);
-    for (const Association &a : associations)
+    for (int i = associations.size() - 1; i >= 0; --i)
     {
+        const Association &a = associations.at(i);
         if (a.firstline.isEmpty())
             continue;
         const QRegularExpression re(a.firstline);
@@ -236,12 +282,17 @@ const LanguageService::Association *LanguageService::associationByFirstline(cons
 
 QString LanguageService::guessLanguageIdByFilepathOrFirstLine(const QString &path, const QString &firstLine) const
 {
-    // 三级对位基准 `getAssociations`：用户关联 → 已注册语言 → firstLine。
+    // 三级对位基准 `getAssociations`（languagesAssociations.ts）：
+    //   1) files.associations 用户关联 → 2) 已注册语言 → 3) firstLine。
+    // firstLine 分支扫的是 registeredAssociations 全表（user + platform，基准 getAssociationByFirstline），
+    // 不是只有 contributes.languages；这里合并两张表后倒序匹配。
     if (const Association *hit = associationByPath(m_userAssociations, path))
         return hit->id;
     if (const Association *hit = associationByPath(m_associations, path))
         return hit->id;
-    if (const Association *hit = associationByFirstline(m_associations, firstLine))
+    QList<Association> allAssociations = m_userAssociations;
+    allAssociations.append(m_associations);
+    if (const Association *hit = associationByFirstline(allAssociations, firstLine))
         return hit->id;
     return QString::fromLatin1(kPlaintextLanguageId);
 }
