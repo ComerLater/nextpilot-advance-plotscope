@@ -11,6 +11,9 @@
 #include "platform/theme/common/iconRegistry.h"
 
 #include "SARibbonBar.h"
+#include "SARibbonButtonGroupWidget.h"
+#include "SARibbonMainWindow.h"
+#include "SARibbonSystemButtonBar.h"
 #include "SARibbonCategory.h"
 #include "SARibbonGallery.h"
 #include "SARibbonGalleryGroup.h"
@@ -19,12 +22,15 @@
 #include "SARibbonToolButton.h"
 
 #include <QAction>
+#include <QEvent>
+#include <QObject>
 #include <QJsonDocument>
 #include <QFile>
 #include <QIcon>
 #include "workbench/services/themes/browser/workbenchThemeService.h"
 #include <QKeySequence>
 #include <QMenu>
+#include <QPainter>
 #include <QToolButton>
 
 #include <algorithm>
@@ -35,6 +41,99 @@ namespace {
 // 图标名 -> QIcon。资源由外壳统一管理（:/icons/<name>.svg）。
 // ribbon 按钮图标同样走 ThemeIcon + token：否则深色主题下图标仍是浅色主题的灰（[W5]）。
 QIcon iconFor(const QString &name) { return WorkbenchThemeService::iconFor({name}); }
+
+// VSCode Layout Controls 的图元按钮。
+// 关键：系统按钮（最小化/最大化/关闭）是 SARibbonSystemToolButton 自绘的，
+// 公式为 glyphSize=min(rect.w,rect.h)*0.36、rect.center() 居中、1px FlatCap 描边、
+// 按 ribbon 主题取黑/白。此前布局按钮用 QToolButton + 16px SVG，绘制中心、尺寸
+// 口径、颜色都与这套自绘不同，必然高低不一、大小不一、深浅不一。
+// 这里用同一套自绘公式画 VSCode 的 4 个 codicon 图元；且因布局按钮所在的 group
+// 会被 ribbon 布局下推、与系统按钮的全局 y 不同，图标中心 y 显式对齐系统按钮的
+// 实时全局中心（见 paintEvent），做到像素级同一水平线。
+// 不引入新命令/服务（点击仍走既有 commandId 分派），只是换掉绘制方式。
+class LayoutGlyphButton : public QToolButton
+{
+public:
+    enum class Glyph
+    {
+        Sidebar,   // Toggle Primary Side Bar：外框 + 左侧填充条
+        Configure, // Customize Layout：外框 + 左侧竖条 + 右上小块（Codicon.layout）
+        Panel,     // Toggle Panel：外框 + 底部填充条
+        Auxiliary  // Toggle Secondary Side Bar：外框 + 右侧填充条
+    };
+
+    LayoutGlyphButton(Glyph glyph, QWidget *parent) : QToolButton(parent), m_glyph(glyph) { setAutoRaise(true); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        // 先让 QToolButton 画 hover/pressed/checked 背景（与系统按钮同款 QSS 态）。
+        QToolButton::paintEvent(event);
+
+        // 系统按钮（最小化/最大化/关闭）是 SARibbonSystemButtonBar 的直接子控件，
+        // 位于 y=0；布局按钮在 SASystemButtonGroup 里，被 ribbon 布局整体下推了几像素。
+        // 因此本按钮 rect.center() 与系统按钮 rect.center() 不在同一全局 y——这就是此前
+        // "同一公式却仍高低不一"的根因。解法：图标中心 y 直接取系统按钮的实时全局
+        // 中心，mapFromGlobal 反算回本按钮坐标；x 仍用自身中心（横向各自居中本就正确）。
+        // 取色同样与系统按钮同源（glyphColor，无效时 windowText），保证深浅一致。
+        QColor color;
+        qreal iconCenterY = rect().center().y(); // 兜底：找不到系统按钮时退回自身中心
+        if (QWidget *win = window())
+        {
+            if (auto *sysbar = win->findChild<SARibbonSystemButtonBar *>())
+            {
+                if (auto *minBtn = qobject_cast<SARibbonSystemToolButton *>(
+                        sysbar->findChild<QToolButton *>(QStringLiteral("SAMinimizeWindowButton"))))
+                {
+                    color = minBtn->glyphColor();
+                    const QPoint sysCenterGlobal = minBtn->mapToGlobal(minBtn->rect().center());
+                    iconCenterY = mapFromGlobal(sysCenterGlobal).y();
+                }
+            }
+        }
+        if (!color.isValid())
+            color = palette().windowText().color();
+
+        // 图元大小口径与 saDrawSysButtonGlyph 一致（min(w,h)*0.36、1px 描边），但坐标
+        // 全部对齐到整数像素：浮点中心（35px 宽的 x=17.5、10.8 的半像素边长）会让
+        // 1px 描边被抗锯齿摊到相邻两行、顶边发虚像被裁。整数矩形 + 0.5 像素描边中心
+        // 才能让四边同样清晰。x 用自身整数中心，y 对齐系统按钮（mapFromGlobal 后取整）。
+        const int glyphSize = qMax(4, qRound(qMin(rect().width(), rect().height()) * 0.36));
+        const int cx = rect().center().x(); // QPoint::x() 已是整数
+        const int cy = qRound(iconCenterY);
+        const QRect box(cx - glyphSize / 2, cy - glyphSize / 2, glyphSize, glyphSize);
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, false); // 整数网格下关闭，避免描边发虚
+        QPen pen(color);
+        pen.setWidth(1);
+        pen.setCapStyle(Qt::FlatCap);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        // Qt 1px 描边落在矩形边界像素上；画在 box 内缩 0.5 处使四边各占 1 整像素。
+        painter.drawRect(box.adjusted(0, 0, -1, -1));
+
+        // 以实心填充条表达 VSCode codicon 的"半边填充"语义；条宽取图元的 1/3。
+        const int bar = qMax(2, glyphSize / 3);
+        switch (m_glyph)
+        {
+            case Glyph::Sidebar: painter.fillRect(QRect(box.left(), box.top(), bar, glyphSize), color); break;
+            case Glyph::Auxiliary:
+                painter.fillRect(QRect(box.right() - bar + 1, box.top(), bar, glyphSize), color);
+                break;
+            case Glyph::Panel:
+                painter.fillRect(QRect(box.left(), box.bottom() - bar + 1, glyphSize, bar), color);
+                break;
+            case Glyph::Configure:
+                painter.fillRect(QRect(box.left(), box.top(), bar, glyphSize), color);
+                painter.fillRect(QRect(box.left() + bar, box.top(), glyphSize - bar, bar), color);
+                break;
+        }
+    }
+
+private:
+    Glyph m_glyph;
+};
 
 // 图库（SARibbonGalleryGroup 是 QListView）的底色吃 palette Base：不灌就会露出
 // 系统浅色底，即数据页「数据源」组那块白方块（[W9]）。条目文字另有 QSS `::item`
@@ -204,7 +303,94 @@ void BrowserTitlebarPart::createRibbon(SARibbonBar *ribbon)
     if (auto *ab = ribbon->applicationButton())
         ab->hide();
 
+    // 标题栏右侧 Layout Controls（VSCode workbench.layoutControl.type=both）：
+    // 左栏/底面板/右栏显隐开关 + 布局下拉。装在 rightButtonGroup（tab 行右端），
+    // 挂在窗口系统按钮左侧，位置与 VSCode 标题栏右侧一致。只装一次。
+    installLayoutControls();
+
     rebuild();
+}
+
+void BrowserTitlebarPart::installLayoutControls()
+{
+    // 对位 VSCode 1.148 `workbench.layoutControl.type=both` 的标题栏右侧 4 项
+    // （LayoutControlMenu.group:navigation，按 order）：
+    //   0 Toggle Primary Side Bar → 1 Configure Layout → 2 Toggle Panel → 3 Toggle Secondary Side Bar。
+    // 承载：SARibbon 系统按钮栏 SASystemButtonBar 自带 SASystemButtonGroup（最小化按钮左侧、
+    // 高度等于整条标题栏）。把按钮 addWidget 进这块 group，就与最小/最大/关闭**同一行、同高**，
+    // 这正是 VSCode layout control 与 window control 同处标题栏的布局——不再用事件过滤器挪
+    // rightButtonGroup（那条路 y 来自 ribbon tab 行，必然与系统按钮行错位、尺寸也不成套）。
+    if (!bar() || !m_layoutToggles.isEmpty())
+        return;
+    auto *mainWindow = qobject_cast<SARibbonMainWindow *>(bar()->window());
+    if (!mainWindow)
+        return;
+    SARibbonSystemButtonBar *sysbar = mainWindow->windowButtonBar();
+    if (!sysbar)
+        return;
+
+    // 系统按钮栏会随标题栏高度变化；按钮高度跟随它，图元尺寸由 LayoutGlyphButton 自绘、
+    // 用与系统按钮完全相同的公式（rect.center + min(w,h)*0.36 + 1px），保证 4 个布局按钮
+    // 与系统按钮中线、大小、线宽、深浅逐像素一致。ribbon 标题带被压成 0，取系统按钮栏高度。
+    const int barHeight = qMax(20, sysbar->windowTitleHeight());
+
+    struct ControlSpec
+    {
+        const char *partKey;
+        const char *commandId;
+        LayoutGlyphButton::Glyph glyph;
+        const char *tooltip;
+    };
+    // 顺序严格照 VSCode 截图 + layoutActions.ts 的 group:navigation order：
+    //   Primary Side Bar → Configure Layout → Panel → Secondary Side Bar。
+    static const ControlSpec kSpecs[] = {
+        {"Sidebar", "workbench.action.toggleSidebarVisibility", LayoutGlyphButton::Glyph::Sidebar, "显示/隐藏侧边栏"},
+        {"ConfigureLayout", "workbench.action.customizeLayout", LayoutGlyphButton::Glyph::Configure, "自定义布局..."},
+        {"Panel", "workbench.action.togglePanel", LayoutGlyphButton::Glyph::Panel, "显示/隐藏底部面板"},
+        {"AuxiliaryBar", "workbench.action.toggleAuxiliaryBar", LayoutGlyphButton::Glyph::Auxiliary, "显示/隐藏辅助栏"},
+    };
+
+    for (const ControlSpec &spec : kSpecs)
+    {
+        auto *button = new LayoutGlyphButton(spec.glyph, sysbar);
+        button->setObjectName(QStringLiteral("ps.layoutControl.%1").arg(QLatin1String(spec.partKey)));
+        button->setToolTip(QLatin1String(spec.tooltip));
+        // 宽度与系统按钮同口径（windowButtonWidth），高度撑满标题栏——VSCode 里布局按钮与
+        // 窗口按钮等高、同宽，只是图元不同。
+        button->setFixedSize(sysbar->windowButtonWidth(), barHeight);
+        const QString partKey = QLatin1String(spec.partKey);
+        const QString commandId = QLatin1String(spec.commandId);
+        QObject::connect(button, &QToolButton::clicked, button, [this, partKey, commandId]() {
+            // 与 ribbon 页内按钮同一条意图路径：commandId 供计数/诊断，执行按 commandId。
+            bumpTrigger(commandId);
+            if (m_dispatch)
+                m_dispatch(commandId, commandId, QString());
+            // 命令执行后按真实状态回写（isVisible 来自外壳注入）。
+            syncLayoutControls();
+        });
+        // 三个显隐开关按真实状态回写按下态；Configure Layout 是瞬时菜单按钮，不参与。
+        if (partKey != QStringLiteral("ConfigureLayout"))
+            m_layoutToggles.insert(partKey, button);
+        sysbar->addWidget(button);
+    }
+    // addWidget  Internal 把按钮加进 SASystemButtonGroup；记住这块 group 供测试/诊断。
+    m_layoutGroup = sysbar->findChild<SARibbonButtonGroupWidget *>(QStringLiteral("SASystemButtonGroup"));
+    // 加完后让系统按钮栏按新 sizeHint 重新排布：整条栏变宽、整体左移，布局按钮就位。
+    sysbar->setWindowTitleHeight(barHeight);
+    syncLayoutControls();
+}
+
+void BrowserTitlebarPart::syncLayoutControls()
+{
+    for (auto it = m_layoutToggles.constBegin(); it != m_layoutToggles.constEnd(); ++it)
+    {
+        QToolButton *button = it.value();
+        if (!button)
+            continue;
+        const bool visible = m_layoutVisibility ? m_layoutVisibility(it.key()) : false;
+        if (button->isChecked() != visible)
+            button->setChecked(visible);
+    }
 }
 
 void BrowserTitlebarPart::refreshWhenVisible()
@@ -614,6 +800,8 @@ void BrowserTitlebarPart::updateMenus()
     // 典型症状是"点了没反应"（工具按钮两态同时亮、撤销视图该灰不灰）。
     syncCheckedActions();
     syncEnabledActions();
+    // 标题栏右侧三个区域显隐开关同样按真实状态回写（区域显隐可由快捷键/菜单触发）。
+    syncLayoutControls();
 }
 
 void BrowserTitlebarPart::syncEnabledActions()

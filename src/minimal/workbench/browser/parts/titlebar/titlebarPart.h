@@ -11,7 +11,9 @@
 
 class QAction;
 class QMenu;
+class QToolButton;
 class SARibbonBar;
+class SARibbonButtonGroupWidget;
 class QWidget;
 
 namespace nextpilot::plotscope::commands {
@@ -65,6 +67,13 @@ public:
     void setCommandsRegistry(nextpilot::plotscope::commands::CommandsRegistry *commands) { m_commands = commands; }
     // 意图调度回调（点击动作 → 外壳执行器）。
     void setCommandDispatcher(CommandDispatcher dispatcher) { m_dispatch = std::move(dispatcher); }
+
+    // Layout Controls（对位 VSCode `workbench.layoutControl.type=both` 的标题栏右侧按钮组）：
+    // 左栏/底面板/右栏显隐开关。状态来自外壳 IWorkbenchLayoutService.isVisible(Parts)，
+    // 点击统一走命令分派（toggleSidebarVisibility / togglePanel / toggleAuxiliaryBar），
+    // 本部件只画按钮 + 回写按下态，不自己持有区域状态。
+    using LayoutVisibilityProvider = std::function<bool(const QString &part)>;
+    void setLayoutVisibilityProvider(LayoutVisibilityProvider provider) { m_layoutVisibility = std::move(provider); }
 
     // 装配入口：把宿主的 ribbon 控件按工作台口径配置好并建出内容（幂等）。
     void createRibbon(SARibbonBar *ribbon);
@@ -125,6 +134,10 @@ private:
     void rebuild();
     QList<nextpilot::plotscope::workbench::RibbonPageDescriptor> ribbonPages() const;
     QList<nextpilot::plotscope::workbench::RibbonGroupDescriptor> ribbonGroupsOf(const QString &pageId) const;
+    // 标题栏右侧 Layout Controls：三个显隐开关 + 一个布局下拉（幂等）。
+    void installLayoutControls();
+    // 把三个开关的按下态按真实显隐重算（updateMenus 时跟随调用）。
+    void syncLayoutControls();
 
     // 借用，宿主 QMainWindow 拥有；QPointer 在宿主析构时自动置空，杜绝 use-after-free。
     QPointer<SARibbonBar> m_bar;
@@ -148,6 +161,14 @@ private:
     QHash<QString, QString> m_disabledReasonById;
     QHash<QString, QString> m_baseToolTipById; // 未禁用时的 tooltip 原文，恢复用
     ActionMenuProvider m_actionMenuProvider;   // 下拉菜单来源（可为空）
+
+    // 标题栏右侧 Layout Controls（装一次，不随 rebuild 销毁）：
+    // partKey -> 开关 QToolButton（partKey = Sidebar / Panel / AuxiliaryBar）。
+    QHash<QString, QToolButton *> m_layoutToggles;
+    LayoutVisibilityProvider m_layoutVisibility;
+    // 布局控件所在按钮组：SARibbon 系统按钮栏自带的 SASystemButtonGroup（最小化按钮左侧）。
+    // 按钮直接 addWidget 进去，与最小/最大/关闭同一行、同高——不再用事件过滤器挪位置。
+    QPointer<SARibbonButtonGroupWidget> m_layoutGroup;
 };
 
 } // namespace nextpilot::plotscope::workbench

@@ -104,6 +104,7 @@
 #include <QRegularExpression>
 #include <QTextBlock>
 #include <QAction>
+#include <QCursor>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -631,6 +632,9 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 组合根把点击翻译成 workbench.action.newUntitledEditor。
     m_parts.editor->setNewEditorHandler(
         [this]() { (void)executeCommand(QStringLiteral("workbench.action.newUntitledEditor")); });
+    // 编辑器标签栏右侧"拆分编辑器"按钮（对位 VSCode Split Editor）：走同一条命令路径。
+    m_parts.editor->setSplitEditorHandler(
+        [this]() { (void)executeCommand(QStringLiteral("workbench.action.splitEditor")); });
     // 编辑器页签右键（W50-3）：组合根注入——Part 无 DI 访问器，由这里经 DI 取
     // IContextMenuService，按 editor/title/context 弹菜单。对位基准
     // workbench/common/contextkeys.ts:92 的 activeEditorAvailableEditorIds 键。
@@ -657,6 +661,18 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 读回服务由用它的 Part 借用持有：Activity 声明归 ActivitybarPart，Ribbon 页归 BrowserTitlebarPart。
     m_parts.ribbon->setMenuRegistry(m_menuRegistry);
     m_parts.ribbon->setCommandsRegistry(&m_commandService->registry());
+    // 标题栏 Layout Controls 的按下态读真实区域显隐（对位 VSCode
+    // LayoutControlMenu 的 toggled 条件 SideBarVisibleContext / PanelVisibleContext /
+    // AuxiliaryBarVisibleContext）。Part 尚未建好时 isVisible 返回 false，安全。
+    m_parts.ribbon->setLayoutVisibilityProvider([this](const QString &part) {
+        if (part == QLatin1String("Sidebar"))
+            return isVisible(Parts::Sidebar);
+        if (part == QLatin1String("Panel"))
+            return isVisible(Parts::Panel);
+        if (part == QLatin1String("AuxiliaryBar"))
+            return isVisible(Parts::AuxiliaryBar);
+        return false;
+    });
     m_parts.viewPane->setMenuRegistry(m_menuRegistry);
     // 部件间协作：Activity 需要停靠表（Layout）、左栏成员表（SidebarPart）与页签（BrowserTitlebarPart）。
     m_parts.activitybar->attachWorkbench(m_layout.get(), m_parts.sidebar.get(), m_parts.ribbon.get());
@@ -1313,7 +1329,7 @@ void Workbench::buildCommandLayer()
         {"workbench.action.navigateForward", "Alt+Right", "editorIsOpen"},
         {"workbench.action.splitEditor", "Ctrl+\\", ""},
         // 对位 VSCode findController.ts StartFindAction（Ctrl+F）/ StartFindReplaceAction（Ctrl+H）：
-        // 两条独立命令（findModel.ts FIND_IDS），由 scintillaeditor contrib 注册，键位在此统一声明。
+        // 两条独立命令（findModel.ts FIND_IDS），由内置编辑器 ps_editor_scintilla 注册，键位在此统一声明。
         // when 对位两条 action 的 precondition：focus || editorIsOpen（findController.ts:569/1007）。
         {"actions.find", "Ctrl+F", "editorTextFocus || editorIsOpen"},
         {"editor.action.startFindReplaceAction", "Ctrl+H", "editorTextFocus || editorIsOpen"},
@@ -1482,6 +1498,38 @@ bool Workbench::runShellAction(const QString &op, QString *error)
                     all = false;
         }
         return all;
+    }
+    if (op == QStringLiteral("workbench.action.customizeLayout"))
+    {
+        // 对位 VSCode layoutActions.ts CustomizeLayoutAction：点标题栏布局图标弹一个
+        // "Customize Layout" 快速选择。本仓 QuickPick 服务是 headless 契约、未装进窗口，
+        // 故以 QMenu 承载（AGENTS 承载差异）；分组标题照基准，条目只挂本仓真实布局命令，
+        // 不自造 VSCode 有而本仓无状态的项（Layout Density / Panel Alignment / Modes 等）。
+        QMenu menu(this);
+        menu.setTitle(QStringLiteral("自定义布局"));
+        QAction *visibility = menu.addAction(QStringLiteral("可见性"));
+        visibility->setEnabled(false); // 分组标题（对位 separator label）
+        struct LayoutItem
+        {
+            const char *label;
+            const char *command;
+            bool visible;
+        };
+        const LayoutItem items[] = {
+            {"显示/隐藏侧边栏", "workbench.action.toggleSidebarVisibility", isVisible(Parts::Sidebar)},
+            {"显示/隐藏底部面板", "workbench.action.togglePanel", isVisible(Parts::Panel)},
+            {"显示/隐藏辅助栏", "workbench.action.toggleAuxiliaryBar", isVisible(Parts::AuxiliaryBar)},
+        };
+        for (const LayoutItem &item : items)
+        {
+            QAction *act = menu.addAction(QLatin1String(item.label));
+            act->setCheckable(true);
+            act->setChecked(item.visible);
+            const QString command = QLatin1String(item.command);
+            connect(act, &QAction::triggered, act, [this, command]() { (void)executeCommand(command); });
+        }
+        menu.exec(QCursor::pos());
+        return true;
     }
     if (op == QStringLiteral("workbench.action.showCommands"))
     {

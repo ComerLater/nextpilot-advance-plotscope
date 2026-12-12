@@ -162,6 +162,9 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("视图"), QStringLiteral("Ctrl+W"), QStringLiteral("editor.closable"));
     declareShell(QStringLiteral("workbench.action.splitEditor"), QStringLiteral("拆分编辑器组"), QStringLiteral("视图"),
                  QStringLiteral("Ctrl+\\"), QString());
+    // 对位 VSCode layoutActions.ts CustomizeLayoutAction（标题栏布局图标点击）。
+    declareShell(QStringLiteral("workbench.action.customizeLayout"), QStringLiteral("自定义布局..."),
+                 QStringLiteral("视图"), QString(), QString());
     declareShell(QStringLiteral("workbench.action.openGlobalKeybindings"), QStringLiteral("快捷键设置"),
                  QStringLiteral("设置"), QString(), QString());
     declareShell(QStringLiteral("workbench.action.openSettings"), QStringLiteral("打开设置"), QStringLiteral("首选项"),

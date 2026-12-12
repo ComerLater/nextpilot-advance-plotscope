@@ -167,13 +167,21 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     ads::CDockManager::setConfigFlag(ads::CDockManager::AllTabsHaveCloseButton, false);
     ads::CDockManager::setConfigFlag(ads::CDockManager::MiddleMouseButtonClosesTab);
     ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaDynamicTabsMenuButtonVisibility);
+    // 标题栏右侧按钮对齐 VSCode：VSCode 停靠区/编辑器标签栏右侧只有页签列表（...）、
+    // 当前页签 × 与视图动作，没有 ADS 默认的"浮起 / 钉住 / 最小化"。
+    //   · 浮起（UndockButton）：关掉；浮动能力保留（拖出标签页 = VSCode "移到新窗口"）。
+    //   · 钉住与最小化（AutoHide / Minimize）：整套关掉，避免把区域收进自动隐藏容器。
+    // 中央区本来就已逐个 dock 关掉 Pinnable/Floatable 的由各 dock 特性决定，这里收的是
+    // 标题栏全局按钮开关，两者不冲突。
+    ads::CDockManager::setConfigFlag(ads::CDockManager::DockAreaHasUndockButton, false);
+    // 关掉自动隐藏整套（钉住按钮 + 自动隐藏条 + 最小化按钮都是它的派生 UI）。
+    ads::CDockManager::setAutoHideConfigFlags(ads::CDockManager::AutoHideFlags());
     ads::CDockManager::setConfigFlag(ads::CDockManager::OpaqueSplitterResize);
     // 关掉"双击标题栏/页签即脱开成浮窗"：DoubleClickUndocksWidget 在 ADS 的
     // DefaultConfigFlags 里是默认开，双击稍偏就成了悬浮窗，随后恢复写盘还会把
-    // 布局改形（用户报"dock 稍微操作下就乱了"）。浮窗只能靠标题栏浮起按钮或
-    // 拖出窗口，双击一律不作数。
+    // 布局改形（用户报"dock 稍微操作下就乱了"）。浮动只靠拖出标签页（对位 VSCode
+    // "移到新窗口"），标题栏浮起按钮已按 VSCode 口径关掉，双击一律不作数。
     ads::CDockManager::setConfigFlag(ads::CDockManager::DoubleClickUndocksWidget, false);
-    ads::CDockManager::setAutoHideConfigFlags(ads::CDockManager::DefaultAutoHideConfig);
     m_window = window;
     m_editor = editor;
     setDock(new ads::CDockManager(window));
@@ -181,7 +189,10 @@ void Layout::ensureDock(QMainWindow *window, EditorPart *editor)
     // 事件上、且 ColorSchemeMode == FollowPalette 时会重新 loadStylesheet()，把内建
     // palette 表整份装回，我们的 token 表被无声顶掉（现象：用一会儿页签条又变回灰白）。
     // 换肤只该由 WorkbenchThemeService 的信号驱动 applyDockTheme 重算 token 表。
-    m_dock->setColorSchemeMode(ads::CDockManager::ColorSchemeMode::Dark);
+    // 用 Light 而非 Dark：本应用是浅色主题，ADS 的 Dark 会给页签关闭按钮装白色 ×
+    // （close-button_dark.svg fill:#ffffff），画在浅色页签底上等于隐身；Light 用黑色 ×，
+    // 对位 VSCode 当前页签右侧可见的关闭按钮。Light/Dark 同样不跟随 palette。
+    m_dock->setColorSchemeMode(ads::CDockManager::ColorSchemeMode::Light);
     if (editor)
         editor->attach(m_dock);
     installDockPlacementGuards();

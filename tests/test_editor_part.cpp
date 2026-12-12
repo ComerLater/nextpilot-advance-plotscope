@@ -202,6 +202,11 @@ TEST_CASE("test dock placement guards")
           "close button on the active tab enabled");
     check(!ads::CDockManager::testConfigFlag(ads::CDockManager::AllTabsHaveCloseButton),
           "close button only on the active tab");
+    // dock 标题栏参考 VSCode：没有浮起/钉住/最小化按钮（拖出页签仍是浮窗入口）。
+    check(!ads::CDockManager::testConfigFlag(ads::CDockManager::DockAreaHasUndockButton),
+          "dock area has no undock/float button (VSCode parity)");
+    check(ads::CDockManager::autoHideConfigFlags() == ads::CDockManager::AutoHideFlags(),
+          "dock area auto-hide/pin/minimize disabled (VSCode parity)");
     check(!sideDock->features().testFlag(ads::CDockWidget::DockWidgetClosable),
           "side view tab is not closable (no close button)");
 
@@ -213,16 +218,22 @@ TEST_CASE("test dock placement guards")
     check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetFloatable), "editor tab floatable");
     check(editorTab->features().testFlag(ads::CDockWidget::DockWidgetDeleteOnClose), "editor tab deleted on close");
 
-    // 页签条右侧的 ＋（[W23b]）：壳只画按钮，点击转给组合根注入的 handler。
+    // 编辑器标签栏右侧对齐 VSCode：只有"拆分编辑器"+"更多操作(...)"两项，没有新建（＋）。
     ads::CDockAreaWidget *editorArea = part.activeGroupArea();
-    QToolButton *newTabButton =
-        editorArea ? editorArea->titleBar()->findChild<QToolButton *>(QStringLiteral("ps.editor.newTabButton"))
+    QToolButton *splitButton =
+        editorArea ? editorArea->titleBar()->findChild<QToolButton *>(QStringLiteral("ps.editor.splitButton"))
                    : nullptr;
-    check(newTabButton != nullptr, "editor tab bar shows the new-editor button");
-    int newEditorRequests = 0;
-    part.setNewEditorHandler([&newEditorRequests]() { ++newEditorRequests; });
-    newTabButton->click();
-    check(newEditorRequests == 1, "new-editor button invokes the handler");
+    check(splitButton != nullptr, "editor tab bar shows the split-editor button");
+    QToolButton *moreButton =
+        editorArea ? editorArea->titleBar()->findChild<QToolButton *>(QStringLiteral("ps.editor.moreButton")) : nullptr;
+    check(moreButton != nullptr, "editor tab bar shows the more-actions button");
+    check(editorArea == nullptr ||
+              editorArea->titleBar()->findChild<QToolButton *>(QStringLiteral("ps.editor.newTabButton")) == nullptr,
+          "editor tab bar has no new-editor button (VSCode parity)");
+    int splitRequests = 0;
+    part.setSplitEditorHandler([&splitRequests]() { ++splitRequests; });
+    splitButton->click();
+    check(splitRequests == 1, "split-editor button invokes the handler");
 
     // 浮出来再落回中央：编辑器页签允许浮成独立窗口，浮起/落回都不能把编辑组搞坏。
     editorTab->setFloating();

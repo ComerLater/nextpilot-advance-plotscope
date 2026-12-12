@@ -9,7 +9,10 @@
 #include "../../../3rdparty/ads/src/DockWidget.h"
 
 #include <QApplication>
+#include <QAction>
 #include <QDebug>
+#include <QIcon>
+#include <functional>
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
@@ -189,25 +192,46 @@ void EditorPart::bindGroupArea(EditorGroupView &group, ads::CDockAreaWidget *are
 
 void EditorPart::installNewTabButton(ads::CDockAreaWidget *area)
 {
-    // 对位 VSCode：编辑器组页签条右侧有一个 ＋（"新建编辑器"），点击开一个新的编辑器页签。
-    // 壳只负责按钮：点下去交给组合根注入的 handler（执行 workbench.action.newUntitledEditor），
-    // 到底开哪种文档由贡献决定，本部件不认文档类型。
-    ads::CDockAreaTitleBar *titleBar = area ? area->titleBar() : nullptr;
-    if (!titleBar || titleBar->findChild<QToolButton *>(QStringLiteral("ps.editor.newTabButton")))
+    // 对位 VSCode 1.148 编辑器标签栏右侧 controls（从左到右）：
+    //   拆分编辑器（Split Editor，竖向分屏方框）→ 更多操作（...）。
+    // 与 VSCode 标题栏截图一致：这个位置只有分屏 + 三个点，没有新建（＋）——
+    // 新建入口在标签页列表末尾（有页签时才出现），不属于右侧固定操作区。
+    // 走 ADS CDockWidget::setTitleBarActions()——这是停靠系统官方的标题栏动作入口
+    // （视图区同款，layout.cpp 已用且按钮确实显示）。ADS 会把当前 tab 的这些动作
+    // 渲染到 CDockAreaTitleBar 上（页签列表之后），正是 VSCode editor title 的位置。
+    ads::CDockWidget *dock = area ? area->currentDockWidget() : nullptr;
+    if (!dock || !dock->titleBarActions().isEmpty())
         return;
-    auto *button = new QToolButton(titleBar);
-    button->setObjectName(QStringLiteral("ps.editor.newTabButton"));
-    button->setAutoRaise(true);
-    button->setText(QStringLiteral("＋"));
-    button->setToolTip(QStringLiteral("新建编辑器"));
-    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    // 插在页签条右侧：ADS 把标题栏按钮从 index 0 往前插，页签条在末尾，
-    // 这里追加到末尾即落在页签条之后（与侧栏视图"tab | 按钮"的排布同侧）。
-    titleBar->insertWidget(-1, button);
-    m_connections.append(QObject::connect(button, &QToolButton::clicked, button, [this]() {
-        if (m_newEditorHandler)
-            m_newEditorHandler();
-    }));
+
+    auto makeAction = [this, dock](const QString &objectName, const QString &text, const QIcon &icon,
+                                   const QString &tooltip, std::function<void()> handler) {
+        auto *action = new QAction(icon, text, dock);
+        action->setObjectName(objectName);
+        action->setToolTip(tooltip);
+        m_connections.append(QObject::connect(action, &QAction::triggered, dock, [handler = std::move(handler)]() {
+            if (handler)
+                handler();
+        }));
+        return action;
+    };
+
+    // 拆分（Split Editor）：对位 VSCode codicon splitHorizontal（竖向分屏方框）。
+    auto *split = makeAction(QStringLiteral("ps.editor.splitButton"), QString(),
+                             QIcon(QStringLiteral(":/icons/editorSplit.svg")), QStringLiteral("拆分编辑器"), [this]() {
+                                 if (m_splitEditorHandler)
+                                     m_splitEditorHandler();
+                             });
+    // 更多操作（...）：对位 VSCode codicon ellipsis；复用 editor/title/context 菜单，
+    // 与页签右键同一来源，不自造菜单项。
+    auto *more = makeAction(QStringLiteral("ps.editor.moreButton"), QString(),
+                            QIcon(QStringLiteral(":/icons/ellipsis.svg")), QStringLiteral("更多操作"), [this, dock]() {
+                                if (!m_contextMenuHandler)
+                                    return;
+                                const int tab = m_groups.isEmpty() ? -1 : m_activeGroup;
+                                const QPoint pos = dock->mapToGlobal(QPoint(dock->width() - 8, dock->y() + 24));
+                                m_contextMenuHandler(pos, tab);
+                            });
+    dock->setTitleBarActions(QList<QAction *>{split, more});
 }
 
 void EditorPart::installTabContextMenu(ads::CDockAreaWidget *area)

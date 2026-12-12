@@ -54,6 +54,10 @@ public:
     // 组合根把 handler 设成"执行 workbench.action.newUntitledEditor"。
     void setNewEditorHandler(std::function<void()> handler) { m_newEditorHandler = std::move(handler); }
 
+    // 编辑器标签栏右侧的"拆分编辑器"按钮（对位 VSCode editor title 的 Split Editor）：
+    // 壳只画按钮，点击交给组合根执行 workbench.action.splitEditor。
+    void setSplitEditorHandler(std::function<void()> handler) { m_splitEditorHandler = std::move(handler); }
+
     // 编辑器页签右键（W50-3）：壳在 ADS tabBar 上接 customContextMenuRequested，
     // 把 (屏幕坐标, 页签索引) 交给组合根注入的 handler——由它经 DI 取
     // IContextMenuService 并按 editor/title/context 弹菜单（Part 无 DI 访问器）。
@@ -179,6 +183,8 @@ private:
     QHash<QString, workbench::EditorInputPtr> m_inputByDockName;
     // ＋ 按钮点击后的落点（组合根注入：执行 workbench.action.newUntitledEditor）。
     std::function<void()> m_newEditorHandler;
+    // "拆分编辑器"按钮点击后的落点（组合根注入：执行 workbench.action.splitEditor）。
+    std::function<void()> m_splitEditorHandler;
     // 页签右键落点（组合根注入：DI 取 IContextMenuService 弹 editor/title/context）。
     std::function<void(const QPoint &screenPos, int tabIndex)> m_contextMenuHandler;
 };
