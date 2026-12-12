@@ -642,8 +642,10 @@ Contribution 是随产品目标编译、由工作台按 `LifecyclePhase` 实例�
   provider 在位，priority 降序取先；内置文本编辑器 `workbench.editor.text`（owner
   `core.workbench.files`）做通用文本回退，不需要扩展即可打开纯文本。
 - **`createStatusBarItem(alignment, priority)`**：运行层动态条目（`StatusBarItem` 对位
-  vscode.StatusBarItem）——id 自动生成（`dynamic.N`）不撞声明键，`show/hide/dispose` 三态，
-  `setText` 显示中直推；与声明式 `contributes.statusbar` 汇同一张 StatusHub 表。
+  vscode.StatusBarItem）——id 自动生成（`dynamic.N`），`show/hide/dispose` 三态，`setText` 显示中
+  直推；登记经 `addEntry(entry, id, alignment, priority)`（statusbarPart.ts:59 对位）落同一张
+  StatusHub 表。VSCode 无 `contributes.statusbar`（`IExtensionContributions` 无此字段），状态栏项
+  一律走此运行时面，manifest 里的 statusbar 由 parser 按未知键拒收。
 
 ### 5.3b 设置 = 内置 Settings editor 与中央区判定
 

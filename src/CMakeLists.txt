@@ -28,15 +28,17 @@ endif()
 # Core：所有层都要。Widgets/Svg：仅 GUI 层需要（CLI/headless 不链接）。
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Svg Sql Network)
 
-# 默认全量编译：工作台壳 + 已按 VSCode 贡献模型重建的全部业务包与工具箱。
-# PS_WORKBENCH_ONLY=ON 退回「只编壳 + libs」，仅供 CI 的 workbench-only 门禁单独验收
-# 壳的独立可构建性；日常开发与发布走默认 OFF（全量）。
-option(PS_WORKBENCH_ONLY "只构建工作台（不含数据/绘图/协议/脚本等业务）" OFF)
+# 编译模式开关 PS_WORKBENCH_ONLY 已在顶层 CMakeLists.txt 定义（两种模式共享）。
+# 两种模式下 src/minimal 全部必编；工作台模式只把外围 contrib/toolbox 关掉，
+# 全量模式（默认 OFF）编外围 + minimal。具体分流见下方各 add_subdirectory 守卫。
 
-# === Rust kernel（数据地基）===
+# === Rust kernel（数据地基，仅全量模式）===
 # Dataset 的数据本体、typed 表、ring、LOD、缓存、滤波全部由 Rust 实现；
 # C++ 侧只 include ps_kernel.h 这一张 C ABI 门。ps-abi staticlib 路径相对 src/ 自身。
-# 工作台模式下数据仍是中枢（plot 经 Dataset 门面读通道），故 kernel 随工作台一起编。
+# kernel 属数据地基，随 dataset 一起只在全量模式编；工作台模式只编 minimal。
+# Threads 是 minimal 与 kernel 共用的系统依赖，故提到守卫外、两种模式都解析。
+find_package(Threads REQUIRED)
+if(NOT PS_WORKBENCH_ONLY)
 find_program(PS_CARGO NAMES cargo HINTS "$ENV{HOME}/.cargo/bin")
 if(NOT PS_CARGO)
   message(FATAL_ERROR "找不到 cargo：Dataset 由 Rust kernel 管理，请先安装 rustup")
@@ -99,7 +101,6 @@ add_library(ps_kernel INTERFACE)
 add_dependencies(ps_kernel ps_kernel_cargo)
 target_include_directories(ps_kernel INTERFACE "${_ps_kernel_dir}/include")
 target_link_libraries(ps_kernel INTERFACE "${_ps_kernel_lib}")
-find_package(Threads REQUIRED)
 # Rust std 静态链进 C++ 可执行文件时需要的系统库。
 # libm / libdl 是 POSIX 专有：Windows 上不存在 m.lib，CMAKE_DL_LIBS 也为空，
 # 无条件链接会让 MSVC 报 LNK1181 无法打开 "m.lib"。
@@ -114,6 +115,7 @@ if(WIN32)
   target_link_libraries(ps_kernel INTERFACE
     ws2_32 ntdll userenv bcrypt advapi32 ole32 oleaut32 synchronization)
 endif()
+endif() # NOT PS_WORKBENCH_ONLY：Rust kernel / dataset 数据地基仅全量模式编
 
 # === 公共基础头（header-only，最底层）===
 # errors.h 归位到这里：dataset / registry / intent / uischema 等机制库共享，
@@ -151,11 +153,13 @@ endif()
 
 # === 注册表最小核（header-only，先于 core 定义）===
 
-# === 数据地基（可独立链接，先于 core 定义）===
+# === 数据地基（可独立链接，先于 core 定义；仅全量模式）===
 # 通用容器层（common/registry）已退役：各业务表改用自有 Qt 容器。
-# Dataset 门面与 DatasetTable 保活容器只依赖 Rust kernel + Qt Core + foundation（find 已下沉 Rust catalog）。
-# 数据中枢随工作台一起编：plot 经 Dataset 门面读通道，data contribution 管数据集生命周期。
-add_subdirectory(contrib/dataload/common/dataset)
+# Dataset 门面与 DatasetTable 保活容器只依赖 Rust kernel + Qt Core + foundation。
+# 数据中枢属外围业务，工作台模式不编；全量模式随 plot / data contribution 一起编。
+if(NOT PS_WORKBENCH_ONLY)
+  add_subdirectory(contrib/dataload/common/dataset)
+endif()
 
 # 意图契约库：Intent/Job/执行器抽象，只依赖 foundation + Qt Core。
 
@@ -175,30 +179,33 @@ add_subdirectory(minimal/platform/theme)
 # 只依赖 libs + Qt，不含任何业务模块/dataset/toolbox 依赖。
 add_subdirectory(minimal/base/browser)
 
-# 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）。
-add_subdirectory(contrib/protocol/common/parser)
-# 完整版 ps_parser（含 IMessageParser→uischema）工作台模式不编：
-# 只有协议页贡献消费它；数据摄取走 ps_parser_core（无 uischema/L3 依赖）。
+# 消息解析契约与 C ABI / 摄取逻辑库 / 内置解析器：均属外围业务，仅全量模式编。
+# 工作台模式不消费这些库（数据摄取/协议页贡献都不在 minimal 闭包内）。
+if(NOT PS_WORKBENCH_ONLY)
+  # 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）。
+  add_subdirectory(contrib/protocol/common/parser)
+  # 完整版 ps_parser（含 IMessageParser→uischema）内部已按同开关守卫。
 
-# 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
-# 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
-add_subdirectory(contrib/dataload/common/context)
+  # 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
+  # 只编不依赖已删 SettingsStore/Intent 的可编类；ScriptFacade 等死符号类物理删除。
+  add_subdirectory(contrib/dataload/common/context)
 
-# 内置解析器实现（OBJECT 库，静态自注册进 parserProviders）：
-# 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser
-# 声明层（那是 AppContext 工具箱的 IMessageParser 门面，data.load 不需要）。
-add_library(ps_parsers_builtin OBJECT
-    toolbox/common/CsvParser.cpp
-    toolbox/common/CsvParser.h
-    toolbox/common/CustomProtocolParser.cpp
-    toolbox/common/CustomProtocolParser.h
-    toolbox/common/PspxParser.cpp
-    toolbox/common/PspxParser.h
-)
-target_include_directories(ps_parsers_builtin PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/toolbox/common)
-# CustomProtocolParser 用 ps_protocol 的 SequentialCodec；PspxParser 同理。
-target_link_libraries(ps_parsers_builtin PUBLIC ps_parser_core ps_protocol)
-set_target_properties(ps_parsers_builtin PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  # 内置解析器实现（OBJECT 库，静态自注册进 parserProviders）：
+  # 只编纯 SPI 实现（字节→批），不编依赖 Intent 的 CsvFormatParser/CustomProtocolFormatParser
+  # 声明层（那是 AppContext 工具箱的 IMessageParser 门面，data.load 不需要）。
+  add_library(ps_parsers_builtin OBJECT
+      toolbox/common/CsvParser.cpp
+      toolbox/common/CsvParser.h
+      toolbox/common/CustomProtocolParser.cpp
+      toolbox/common/CustomProtocolParser.h
+      toolbox/common/PspxParser.cpp
+      toolbox/common/PspxParser.h
+  )
+  target_include_directories(ps_parsers_builtin PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/toolbox/common)
+  # CustomProtocolParser 用 ps_protocol 的 SequentialCodec；PspxParser 同理。
+  target_link_libraries(ps_parsers_builtin PUBLIC ps_parser_core ps_protocol)
+  set_target_properties(ps_parsers_builtin PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
 
 # 运行态容器：AppContext + 设置 + 摄取 + 交互注册（唯一实例在 app）。
 add_subdirectory(minimal/platform/configuration)
@@ -231,14 +238,14 @@ add_subdirectory(minimal/workbench/common)
 add_subdirectory(minimal/editor/common)
 
 
-# === 协议逻辑库（顺序段协议解码内核）===
-# 纯逻辑（只 Qt Core），协议页与 SPI 解析器共用；工作台模式也编它，供协议页贡献使用。
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/protocol/common/protocol" "${CMAKE_CURRENT_BINARY_DIR}/contrib/protocol/common/protocol")
 # 业务扩展整包不进构建——目录与代码原位保留，只是不编译、不测试。
 # 接回一个扩展就把它从下面的跳过段里挪出来；一次只接一个，接一个绿一个。
 if(PS_WORKBENCH_ONLY)
     message(STATUS "[装配] 工作台模式：跳过 contrib 子目录")
 else()
+# === 协议逻辑库（顺序段协议解码内核）===
+# 纯逻辑（只 Qt Core），协议页与 SPI 解析器共用；两者都是外围业务，工作台模式不编。
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/protocol/common/protocol" "${CMAKE_CURRENT_BINARY_DIR}/contrib/protocol/common/protocol")
 add_subdirectory(contrib/common)
 add_subdirectory(contrib/report)
 # 工具箱按业务领域组织：common / autopilot / automotive / robotics / gnss。
@@ -289,31 +296,29 @@ target_link_libraries(ps_minimal INTERFACE
     Qt6::Widgets Qt6::Gui Qt6::Core)
 target_compile_features(ps_minimal INTERFACE cxx_std_17)
 
-# 扩展示例：只依赖 ps_minimal 的公开面，不链任何业务模块；不产出独立产品二进制。
+# 工作台测试夹具：两种模式都编，但都不进 plotscope-minimal 链接闭包。
+# - hello：只依赖 ps_minimal 公开面，验证 minimal 的内置扩展闭环（架构契约标为教学示例）。
+# - scintillaeditor：只链 ps_minimal + vendored scintilla/lexilla，验证编辑器贡献注册。
 add_subdirectory(contrib/examples/hello)
-
-# scripting 是普通 Workbench Contribution：随产品目标链接，不进 minimal 闭包。
-# 工作台模式也编它，便于单独验收 Lua 编辑器；不链接到 plotscope-minimal。
-add_subdirectory(contrib/scripting)
-
-# protocol 协议页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
-add_subdirectory(contrib/protocol)
-
-# plot 绘图页同为普通 Workbench Contribution，工作台模式编它并链接到 plotscope。
-add_subdirectory(contrib/plotting)
-
-# Scintilla 文本编辑器 Contribution：随产品目标链接，不进 minimal 闭包。
 add_subdirectory(contrib/scintillaeditor)
 
-# recording 录制（sink）独立模块：格式 × 后端正交组合，进程级能力选项表。
-add_subdirectory(contrib/recording)
-
-# dataset 数据工作台 Contribution：进程级数据中枢 + 数据命令 + Ribbon + 状态栏。
-# 地基库 ps_dataset / ps_context / ps_parser 已在上方（工作台模式）编入；数据贡献随产品目标链接。
-add_subdirectory(contrib/dataload)
-
-# MCP stdio 桥 + AI 工具门面 Contribution：随产品目标链接，只在 plotscope 入口的 --mcp 路径启用。
-add_subdirectory(contrib/mcp)
+# 其余 Workbench Contribution / 业务模块：随产品目标链接，只在全量模式编。
+# 工作台模式不产 plotscope 产品目标（见下方 if(TARGET ps_contrib_scripting)），
+# 这些 contrib 在工作台模式下也没有消费者，统一跳过。
+if(NOT PS_WORKBENCH_ONLY)
+  # scripting：Lua 脚本后端贡献，不进 minimal 闭包。
+  add_subdirectory(contrib/scripting)
+  # protocol：协议页贡献。
+  add_subdirectory(contrib/protocol)
+  # plot：绘图页贡献。
+  add_subdirectory(contrib/plotting)
+  # recording：录制（sink）独立模块，格式 × 后端正交组合。
+  add_subdirectory(contrib/recording)
+  # dataset：数据工作台贡献（地基库 ps_dataset / ps_context / ps_parser 已在上方全量段编入）。
+  add_subdirectory(contrib/dataload)
+  # MCP stdio 桥 + AI 工具门面贡献，只在 plotscope 入口的 --mcp 路径启用。
+  add_subdirectory(contrib/mcp)
+endif()
 
 
 # 最小发行体入口只依赖 minimal 自身：产品入口在 minimal/code（GUI/CLI 两个 target），顶层 code/ 已删除。

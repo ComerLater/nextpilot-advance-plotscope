@@ -19,9 +19,6 @@
       ],
       "view/item/context": [
         { "command": "hello.say", "group": "inline", "when": "view == hello.view && item.kind == demo" }
-      ],
-      "statusbar": [
-        { "command": "hello.say", "group": "z@3" }
       ]
     },
     "viewsContainers": [
@@ -53,9 +50,6 @@
           "hello.verbose": { "type": "boolean", "default": false, "order": 3 }
         }
       }
-    ],
-    "statusbar": [
-      { "id": "hello.status", "side": "right", "priority": 30, "tooltip": "示例状态", "text": "示例: --", "commandId": "hello.say" }
     ]
   }
 }

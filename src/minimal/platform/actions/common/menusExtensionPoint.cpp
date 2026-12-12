@@ -28,8 +28,6 @@ QString menuIdForPlace(const QString &place)
         return MenuId::viewTitle();
     if (place == QLatin1String("view/item/context") || place == MenuId::viewItemContext())
         return MenuId::viewItemContext();
-    if (place == QLatin1String("statusbar"))
-        return QStringLiteral("statusbar");
     if (place.startsWith(QLatin1String("menubar/")))
         return MenuId::menubar(place.mid(QStringLiteral("menubar/").size()));
     return QString();
@@ -39,10 +37,10 @@ bool isKnownMenuPlace(const QString &place) { return !menuIdForPlace(place).isEm
 
 QStringList knownMenuPlaces()
 {
-    return {
-        QStringLiteral("commandPalette"),       QStringLiteral("editor/context"),    QStringLiteral("view/title"),
-        QStringLiteral("view/item/context"),    QStringLiteral("statusbar"),         QStringLiteral("explorer/context"),
-        QStringLiteral("editor/title/context"), QStringLiteral("OpenEditorsContext")};
+    return {QStringLiteral("commandPalette"),    QStringLiteral("editor/context"),
+            QStringLiteral("view/title"),        QStringLiteral("view/item/context"),
+            QStringLiteral("explorer/context"),  QStringLiteral("editor/title/context"),
+            QStringLiteral("OpenEditorsContext")};
 }
 
 } // namespace nextpilot::plotscope::workbench

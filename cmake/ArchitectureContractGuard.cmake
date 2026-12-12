@@ -254,6 +254,14 @@ endfunction()
 function(_ps_contract_check_contrib)
     foreach(_t IN LISTS PS_CONTRACT_CONTRIB_ACTIVE_TARGETS)
         if(NOT TARGET ${_t})
+            # 工作台模式按编译定义不编外围 contrib（只有 hello/scintillaeditor 两个
+            # minimal 夹具例外），这类 target 不在构建树是模式语义、不是漏接。源码级
+            # 契约由 CI 的 check-architecture-contract.py 独立扫描，不依赖 CMake target，
+            # 覆盖不减；全量模式仍要求全部生产 contrib 存在（下方 FATAL 分支）。
+            if(PS_WORKBENCH_ONLY)
+                message(STATUS "[架构契约] 工作台模式：生产 contrib ${_t} 按模式定义不编入（源码契约由 CI 独立检查）")
+                continue()
+            endif()
             message(FATAL_ERROR
                 "[架构契约] contrib 生产 target ${_t} 不存在：契约登记了它，但构建树没有。")
         endif()

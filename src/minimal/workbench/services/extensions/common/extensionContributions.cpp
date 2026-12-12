@@ -45,13 +45,14 @@ void addIssue(ParseResult &r, const QString &keyPath, const QString &msg)
 
 // 顶层已知键：M1 两键 + M2 五键 + M3-a 的 customEditors + M3-b 的 configuration
 // + languages（编辑器语言层，对位 VSCode contributes.languages）+ datatypes（数据格式声明层）。
+// 注意：VSCode IExtensionContributions（platform/extensions/common/extensions.ts:251）
+// 无 statusbar 声明点——状态栏项走运行时 createStatusBarItem/addEntry，故本表不含 statusbar。
 bool isKnownTopKey(const QString &key)
 {
-    static const QSet<QString> allowed = {QStringLiteral("commands"),        QStringLiteral("menus"),
-                                          QStringLiteral("viewsContainers"), QStringLiteral("views"),
-                                          QStringLiteral("colors"),          QStringLiteral("statusbar"),
-                                          QStringLiteral("customEditors"),   QStringLiteral("configuration"),
-                                          QStringLiteral("languages"),       QStringLiteral("datatypes")};
+    static const QSet<QString> allowed = {
+        QStringLiteral("commands"),      QStringLiteral("menus"),     QStringLiteral("viewsContainers"),
+        QStringLiteral("views"),         QStringLiteral("colors"),    QStringLiteral("customEditors"),
+        QStringLiteral("configuration"), QStringLiteral("languages"), QStringLiteral("datatypes")};
     return allowed.contains(key);
 }
 
@@ -81,14 +82,6 @@ bool isKnownViewField(const QString &key)
 {
     static const QSet<QString> allowed = {QStringLiteral("id"),   QStringLiteral("name"), QStringLiteral("container"),
                                           QStringLiteral("icon"), QStringLiteral("when"), QStringLiteral("order")};
-    return allowed.contains(key);
-}
-
-bool isKnownStatusField(const QString &key)
-{
-    static const QSet<QString> allowed = {
-        QStringLiteral("id"),   QStringLiteral("side"),    QStringLiteral("priority"),  QStringLiteral("when"),
-        QStringLiteral("icon"), QStringLiteral("tooltip"), QStringLiteral("commandId"), QStringLiteral("text")};
     return allowed.contains(key);
 }
 
@@ -478,48 +471,6 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 c.dark = obj.value(QStringLiteral("dark")).toString();
                 c.light = obj.value(QStringLiteral("light")).toString();
                 result.doc.colors.append(c);
-            }
-        }
-        // ---------- statusbar ----------
-        else if (key == QLatin1String("statusbar"))
-        {
-            if (!top.value().isArray())
-            {
-                addIssue(result, key, QStringLiteral("statusbar 必须是数组，整条拒收"));
-                continue;
-            }
-            const QJsonArray arr = top.value().toArray();
-            for (int i = 0; i < arr.size(); ++i)
-            {
-                const QString path = QStringLiteral("statusbar[%1]").arg(i);
-                if (!arr.at(i).isObject())
-                {
-                    addIssue(result, path, QStringLiteral("状态栏条目必须是对象，跳过"));
-                    continue;
-                }
-                const QJsonObject obj = arr.at(i).toObject();
-                for (auto f = obj.constBegin(); f != obj.constEnd(); ++f)
-                    if (!isKnownStatusField(f.key()))
-                        addIssue(result, path + QLatin1Char('.') + f.key(), QStringLiteral("状态栏条目未知字段，跳过"));
-                if (!requireId(obj, path, QStringLiteral("id"), result))
-                    continue;
-                const QString id = obj.value(QStringLiteral("id")).toString();
-                if (!claimId(id, path + QStringLiteral(".id")))
-                    continue;
-                ContributedStatus s;
-                s.id = id;
-                s.alignment =
-                    obj.value(QStringLiteral("side")).toString().compare(QLatin1String("right"), Qt::CaseInsensitive) ==
-                            0
-                        ? StatusbarAlignment::RIGHT
-                        : StatusbarAlignment::LEFT;
-                s.priority = readInt(obj, QStringLiteral("priority"));
-                s.when = obj.value(QStringLiteral("when")).toString();
-                s.icon = obj.value(QStringLiteral("icon")).toString();
-                s.entry.tooltip = obj.value(QStringLiteral("tooltip")).toString();
-                s.entry.command = obj.value(QStringLiteral("commandId")).toString();
-                s.entry.text = obj.value(QStringLiteral("text")).toString();
-                result.doc.statuses.append(s);
             }
         }
         // ---------- languages（编辑器语言层，对位 VSCode contributes.languages）----------

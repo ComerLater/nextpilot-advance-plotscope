@@ -108,20 +108,19 @@ TEST_CASE("test contribution parser")
         CHECK(findPlace(QStringLiteral("editor/context")) != nullptr);
     }
 
-    // ===== M2-C：colors / statusbar 正常解析 =====
+    // ===== M2-C：colors 正常解析；statusbar 非官方贡献点，按未知键拒收 =====
+    // VSCode IExtensionContributions（platform/extensions/common/extensions.ts:251）无 statusbar：
+    // 状态栏项走运行时 createStatusBarItem/addEntry，manifest 里的 statusbar 必须被拒收防回归。
     {
         ParseResult r = parseManifestContributes(fromJson(R"({
             "colors": {"plot.cursor":{"dark":"#f2b134","light":"#1A73E8"}},
             "statusbar": [{"id":"plot.cursor.time","side":"right","priority":20,"text":"游标: --"}]
         })"),
                                                  QStringLiteral("plot"));
-        CHECK(r.ok);
+        CHECK(!r.ok);
+        CHECK(hasIssueContaining(r, QStringLiteral("未知 contributes 键")));
         CHECK(r.doc.colors.size() == 1);
         CHECK(r.doc.colors.at(0).dark == QLatin1String("#f2b134"));
-        CHECK(r.doc.statuses.size() == 1);
-        CHECK(r.doc.statuses.at(0).alignment == nextpilot::plotscope::workbench::StatusbarAlignment::RIGHT);
-        CHECK(r.doc.statuses.at(0).entry.text == QStringLiteral("游标: --"));
-        CHECK(r.doc.statuses.at(0).priority == 20);
     }
 
     // ===== M3-a：customEditors 正常解析 =====

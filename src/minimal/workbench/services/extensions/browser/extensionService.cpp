@@ -163,25 +163,6 @@ void registerContributedThemeTokens(nextpilot::plotscope::instantiation::Instant
         themes->registerExtensionTokens(description.identifier, description.contributes.themeTokens);
 }
 
-void registerContributedStatuses(nextpilot::plotscope::instantiation::InstantiationService &services,
-                                 const IExtensionDescription &description)
-{
-    auto *statusbar = services.accessor().get(Extensions::StatusbarSpecs);
-    if (!statusbar)
-    {
-        qWarning() << "[ExtensionService] StatusbarService 不可用，跳过状态栏贡献:" << description.identifier;
-        return;
-    }
-    for (const ContributedStatus &declared : description.contributes.statuses)
-    {
-        if (declared.id.isEmpty())
-            continue;
-        ContributedStatus spec = declared;
-        spec.entry.extensionId = description.identifier;
-        statusbar->registerSpec(spec);
-    }
-}
-
 } // namespace
 
 ExtensionService::ExtensionService(nextpilot::plotscope::instantiation::InstantiationService &services)
@@ -317,7 +298,8 @@ void ExtensionService::bindContributedSurfaces(const IExtensionDescription &desc
     registerContributedThemeTokens(m_services, description);
     registerContributedColors(m_services, description);
     registerContributedConfigurations(m_services, description);
-    registerContributedStatuses(m_services, description);
+    // 状态栏项不在声明面（VSCode 无 contributes.statusbar）：由各 contribution 运行时
+    // 经 StatusbarService::addEntry 登记；deactivate 时按 extensionId 兜底撤销。
     // 数据格式声明进数据面：汇总仓内扩展点 contributes.datatypes（基准 1.148.0 无此贡献点、
     // 也无对位物，见 docs/design/vscode-alignment.md §3.1）。
     // 同 id 后声明者覆盖内容、顺序保留首现位次，与 DatatypesRegistry::declare 同口径。

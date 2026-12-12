@@ -63,7 +63,7 @@ struct CommandPaletteMenuItem
 };
 
 // contributes.menus 其余 place[]（§3.0.1 固定枚举）：
-//   editor/context | view/title | view/item/context | menubar/<pageId> | statusbar
+//   editor/context | view/title | view/item/context | menubar/<pageId>
 // 条目 {command, group, when}；label/icon/order 为本仓呈现扩展（VSCode 用命令 title）。
 // place 存原串；menubar/<pageId> 的 pageId 由外壳按 place 查页，不解析业务 id。
 // manifest 贡献的菜单条目：对位基准 IExtensionContributions.menus 的值类型
@@ -121,8 +121,10 @@ struct IColor
     QString light; // #RRGGBB
 };
 
-// contributes.statusbar[] —— 状态栏项声明。定位元数据 id/alignment/priority 对位基准
-// addEntry(entry, id, alignment, priority) 的入参（statusbarPart.ts:59），内容与基准 IStatusbarEntry 同形。
+// 状态栏项运行时槽位（非 manifest 声明点）——StatusbarService 内部存储，addEntry 登记后落此表。
+// 定位元数据 id/alignment/priority 对位基准 addEntry(entry, id, alignment, priority) 的入参
+// （statusbarPart.ts:59），内容与基准 IStatusbarEntry 同形。VSCode 无 contributes.statusbar：
+// 状态栏项一律走运行时 createStatusBarItem/addEntry，故此结构不承载任何 manifest 字段。
 struct ContributedStatus
 {
     QString id;                                              // addEntry 的 id 参数
@@ -225,23 +227,22 @@ struct IExtensionContributions
     // DatatypesRegistry 改为消费本键；dataload 仍不 include 任何 toolbox、不 dlopen。
     QList<ILanguageContribution> datatypes;
 
-    // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/状态栏条目/动态提供器。
+    // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/动态提供器。
     // 对位 menusExtensionPoint.ts（menus 的 place/group）与 actions.ts（MenuId/MenuItem.group）。
-    // manifest 解析的 contributes.statusbar 条目解析后转成 ContributedStatus 收进 statuses，
-    // 运行时只认这一份声明（StatusbarService 注册与卸载都走它）；内容契约是 IStatusbarEntry。
+    // 状态栏项不在此声明面：VSCode 无 contributes.statusbar，一律走运行时
+    // StatusbarService::addEntry（createStatusBarItem 对位），故无 statuses 字段。
     QList<RibbonPageDescriptor> ribbonPages;
     QList<RibbonGroupDescriptor> ribbonGroups;
     QList<UiAction> actions;
     QList<ActivityItem> activities;
     QList<ThemeTokenSpec> themeTokens;
-    QList<ContributedStatus> statuses;
 
     bool isEmpty() const
     {
         return commands.isEmpty() && commandPalette.isEmpty() && viewContainers.isEmpty() && views.isEmpty() &&
                menuItems.isEmpty() && colors.isEmpty() && customEditors.isEmpty() && configurations.isEmpty() &&
                languages.isEmpty() && datatypes.isEmpty() && ribbonPages.isEmpty() && ribbonGroups.isEmpty() &&
-               actions.isEmpty() && activities.isEmpty() && themeTokens.isEmpty() && statuses.isEmpty();
+               actions.isEmpty() && activities.isEmpty() && themeTokens.isEmpty();
     }
 };
 

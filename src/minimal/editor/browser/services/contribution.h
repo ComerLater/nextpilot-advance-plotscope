@@ -150,9 +150,9 @@ struct IStatusbarEntry
     QString extensionId;       // extensionId?: 提供该条目的扩展 identifier
 };
 
-// 本仓 contributes.statuses 声明条目定义在 workbench/common/contributions.h（ContributedStatus），
-// 定位元数据 id/alignment/priority 对位基准 addEntry(entry, id, alignment, priority) 的入参
-// （statusbarPart.ts:59）；内容契约是上面的 IStatusbarEntry。
+// 状态栏项运行时槽位定义在 workbench/common/contributions.h（ContributedStatus）——非 manifest
+// 声明点（VSCode 无 contributes.statusbar）。定位元数据 id/alignment/priority 对位基准
+// addEntry(entry, id, alignment, priority) 的入参（statusbarPart.ts:59）；内容契约是上面的 IStatusbarEntry。
 
 // 一个 Activity Bar 入口：点击后切左栏 section 栈并同步 Ribbon 页。
 // 纯数据，不持有 QWidget；实际控件由外壳按描述创建。

@@ -57,11 +57,10 @@ target_link_libraries(ps_test_open_with_picker PRIVATE ps_test_main
 set_target_properties(ps_test_open_with_picker PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_open_with_picker TEST_PREFIX "openwith." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# === 工作台模式（PS_WORKBENCH_ONLY=ON）：只建 src/minimal 的测试 ===
-# contrib / toolbox 在裸壳阶段不参与编译与测试；下方历史用例大量引用业务模块与已退役概念，
-# 在工作台模式下会把 generation 直接打断（例如已删除的 ActionBar.cpp、ps_context）。
-# 因此这里显式给出工作台测试集并提前返回，业务测试集只在 NOT PS_WORKBENCH_ONLY 时生效。
-if(PS_WORKBENCH_ONLY)
+# === minimal 测试集（两种模式都编）===
+# 这些用例只依赖 src/minimal 骨架 + 两个轻量 contrib 夹具（hello 示例、scintillaeditor），
+# 属于工作台自身的可扩展性 / 编辑器验收。按编译模式定义，src/minimal 所有模式必编，
+# 它的测试同样两种模式都编——全量模式此前因 return 提前退出而漏编这一整组，本次纠正。
     # MenuId / MenuRegistry / ActionBar。
     add_executable(ps_test_actions test_actions.cpp)
     target_include_directories(ps_test_actions PRIVATE
@@ -244,9 +243,11 @@ if(PS_WORKBENCH_ONLY)
         set_tests_properties(plotscope-minimal_contributions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 
-    # 工作台测试集到此结束：下面的业务测试依赖 contrib 包，裸壳配置不编译，提前返回。
-    # 返回前也要走一遍 DLL 部署，否则 Windows 上 workbench-only 的 ctest 找不到 ads.dll
-    # 直接 0xc0000135（全量分支末尾同样有这条）。
+# === 工作台模式到此为止 ===
+# 下面的业务测试依赖外围 contrib 包，工作台模式不编，故提前返回。
+# 返回前也要走一遍 DLL 部署，否则 Windows 上 workbench-only 的 ctest 找不到 ads.dll
+# 直接 0xc0000135（全量分支末尾同样有这条）。
+if(PS_WORKBENCH_ONLY)
     ps_deploy_windows_runtime_all()
     return()
 endif()
@@ -399,17 +400,11 @@ target_link_libraries(ps_test_dataset_standalone PRIVATE ps_dataset Qt6::Core ps
 set_target_properties(ps_test_dataset_standalone PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_dataset_standalone TEST_PREFIX "ps_dataset_standalone.")
 
-# === M4 第 2 笔验收：MenuId / MenuRegistry / ActionBar ===
-# ActionBar.cpp 已删除（类迁入 ps_workbench_actions 库），不再单独编进测试；与工作台
-# 模式下的 ps_test_actions 定义保持一致，只编 test_actions.cpp。
-add_executable(ps_test_actions test_actions.cpp)
-target_include_directories(ps_test_actions PRIVATE ${CMAKE_SOURCE_DIR}/src/minimal/workbench/browser)
-target_link_libraries(ps_test_actions PRIVATE ps_base_browser ps_actions ps_contributions ps_views ps_keybinding Qt6::Widgets Qt6::Gui Qt6::Core ps_test_main)
-set_target_properties(ps_test_actions PROPERTIES AUTOMOC ON)
-# GUI 用例建 QApplication：必须 offscreen，与工作台模式定义一致（本机无 X 时避免 xcb abort）。
-ps_doctest_discover_tests(ps_test_actions TEST_PREFIX "actions." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+# ps_test_actions / ps_test_command / ps_test_contribution_parser / ps_test_instantiation
+# 已上移到公共 minimal 测试集（两种模式都编），此处不再重复定义。
 
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_parser_catalog）
+# 业务测试：工作台模式下不建（ps_test_parser_catalog）
+if(NOT PS_WORKBENCH_ONLY)
 add_executable(ps_test_parser_catalog test_parser_catalog.cpp)
 # 需要真实解析器自注册进注册表：link OBJECT 库带进 CsvParser 等内置解析器 TU。
 target_link_libraries(ps_test_parser_catalog PRIVATE ps_context ps_toolbox_common Qt6::Core ps_test_main)
@@ -427,20 +422,7 @@ target_link_libraries(ps_test_data_table PRIVATE ps_data_tablemodel ps_dataset Q
 set_target_properties(ps_test_data_table PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_data_table TEST_PREFIX "ps_data_table.")
 
-# === ps_command 验收（IKXGYH 基线 13）：when 白名单语法 / 编译缓存 / 三层作用域 / 键位冲突 ===
-
 endif()
-add_executable(ps_test_command test_command.cpp)
-target_link_libraries(ps_test_command PRIVATE ps_commands ps_keybinding ps_test_main)
-set_target_properties(ps_test_command PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(ps_test_command TEST_PREFIX "command.")
-
-
-# A8b-M1 贡献解析：只链 ps_actions ps_contributions ps_views + Qt6::Core，纯解析无副作用。
-add_executable(ps_test_contribution_parser test_contribution_parser.cpp)
-target_link_libraries(ps_test_contribution_parser PRIVATE ps_actions ps_contributions ps_views Qt6::Core ps_test_main)
-set_target_properties(ps_test_contribution_parser PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(ps_test_contribution_parser TEST_PREFIX "contribution_parser.")
 
 # A8b-M1 扩展注册表的 contributes 属性面：mount/unmount/owner 索引/整批撤回，只链 ps_actions ps_contributions ps_views。
 
@@ -689,11 +671,7 @@ ps_doctest_discover_tests(ps_test_apbin_parser TEST_PREFIX "ps_apbin_parser.")
 
 endif()
 
-# ps_instantiation 独立验收（IKXUTD A1b §1.1）：注册/类型安全取用/同 id 拒绝/倒序撤。
-add_executable(ps_test_instantiation test_instantiation.cpp)
-target_link_libraries(ps_test_instantiation PRIVATE ps_instantiation ps_test_main Qt6::Core)
-set_target_properties(ps_test_instantiation PROPERTIES AUTOMOC OFF)
-ps_doctest_discover_tests(ps_test_instantiation TEST_PREFIX "instantiation.")
+# ps_test_instantiation 已上移到公共 minimal 测试集（两种模式都编），此处不再重复定义。
 
 # ps_workbench_common 契约验收（IKXUTD A1b §1.3）：接口可编译 + NullWindow 全 no-op + Subscription。
 

@@ -105,6 +105,12 @@ if(PS_USE_CCACHE)
     endif()
 endif()
 
+# 编译模式：默认全量（外围 + minimal 一起编）；工作台模式只编 minimal 相关代码与测试。
+# 两种模式下 src/minimal 都是必编的；PS_WORKBENCH_ONLY=ON 只是把外围 contrib/toolbox
+# 关掉，不是用来"保护 minimal 不被跳过"——全量模式同样编 minimal 及其测试。
+# 必须在 add_subdirectory(src/tests) 之前定义，src 与 tests 都按它分流。
+option(PS_WORKBENCH_ONLY "只编译工作台 minimal 相关代码与测试（跳过外围 contrib/toolbox）" OFF)
+
 # 测试目标开关：日常迭代只编主程序，验收时开回来。
 # 关闭时 ctest 无用例可跑，这是预期行为。
 option(PS_BUILD_TESTS "构建测试目标（关闭可显著缩短日常迭代构建）" ON)

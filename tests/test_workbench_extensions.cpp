@@ -292,11 +292,6 @@ TEST_CASE("test workbench extensions")
     menuItem.when = QStringLiteral("true");
     menuItem.order = 10;
     viewDesc.contributes.menuItems.append(menuItem);
-    ContributedStatus statusSpec;
-    statusSpec.id = QStringLiteral("test.status");
-    statusSpec.alignment = StatusbarAlignment::RIGHT;
-    statusSpec.entry.text = QStringLiteral("就绪");
-    viewDesc.contributes.statuses.append(statusSpec);
     ThemeTokenSpec themeToken;
     themeToken.id = QStringLiteral("test.ext.accent");
     themeToken.fallback = QStringLiteral("#123456");
@@ -318,9 +313,7 @@ TEST_CASE("test workbench extensions")
     const auto titleActions = window->viewPane()->titleActions(window, QStringLiteral("test.view"));
     CHECK(titleActions.size() == 1);
     CHECK(titleActions.first()->text() == QStringLiteral("测试菜单"));
-    const auto specs = window->statusbarService().specs();
-    CHECK(specs.size() == 1);
-    CHECK(specs.first().entry.extensionId == viewDesc.identifier);
+    // 状态栏项无声明面（VSCode 无 contributes.statusbar）：运行时契约由下方 addEntry 段覆盖。
 
     // 基准 IStatusbarEntry 契约语义（statusbar.ts:142）：addEntry(entry, id, alignment, priority)
     // 返回 IStatusbarEntryAccessor；entry 内容为 name/text/ariaLabel/tooltip/kind/extensionId。
@@ -435,12 +428,10 @@ TEST_CASE("test workbench extensions")
     CHECK(window->extensionService()->isActivated(viewDesc.identifier));
     CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).size() == 1);
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).size() == 1);
-    CHECK(window->statusbarService().specs().size() == 1);
     CHECK(window->themeManager()->color(QStringLiteral("test.ext.accent")) == QColor(QStringLiteral("#123456")));
     CHECK(window->extensionService()->deactivateExtension(viewDesc.identifier));
     CHECK(window->viewsRegistry()->viewsIn(viewContainer.id).isEmpty());
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).isEmpty());
-    CHECK(window->statusbarService().specs().isEmpty());
 
     // activateByEvent 也命中了 test.config 的 "*" 事件；再次卸掉，保持后续配置计数不变。
     CHECK(window->extensionService()->deactivateExtension(QStringLiteral("test.config")));
@@ -465,10 +456,6 @@ TEST_CASE("test workbench extensions")
     unactivatedMenu.command = QStringLiteral("hello.say");
     unactivatedMenu.group = QStringLiteral("unactivated");
     unactivatedDesc.contributes.menuItems.append(unactivatedMenu);
-    ContributedStatus unactivatedStatus;
-    unactivatedStatus.id = QStringLiteral("test.unactivated.status");
-    unactivatedStatus.entry.text = QStringLiteral("未激活");
-    unactivatedDesc.contributes.statuses.append(unactivatedStatus);
     IConfigurationNode unactivatedConfig;
     unactivatedConfig.id = QStringLiteral("test.unactivated.settings");
     unactivatedConfig.title = QStringLiteral("未激活配置");
@@ -482,16 +469,16 @@ TEST_CASE("test workbench extensions")
     CHECK(!window->extensionService()->isActivated(unactivatedDesc.identifier));
     CHECK(window->viewsRegistry()->viewsIn(unactivatedContainer.id).size() == 1);
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).size() == 1);
-    CHECK(window->statusbarService().specs().size() == 1);
     CHECK(configSpecs->configurations().size() == configCount);
     CHECK(!window->extensionService()->deactivateExtension(unactivatedDesc.identifier));
     CHECK(window->viewsRegistry()->viewsIn(unactivatedContainer.id).isEmpty());
     CHECK(menuRegistry->getMenuItems(QStringLiteral("view/title")).isEmpty());
-    CHECK(window->statusbarService().specs().isEmpty());
     CHECK(configSpecs->configurations().size() == configCount - 1);
 
-    // views.when / statuses.when 在消费点求值：false 不显示；unregister 彻底移除登记，
+    // views.when 在消费点求值：false 不显示；unregister 彻底移除登记，
     // 同一 id 可再次 register（与 deactivate 的“保留登记”语义区分）。
+    // 状态栏项无声明面（VSCode 无 contributes.statusbar），其可见性由运行时
+    // updateEntryVisibility 覆盖（见上方运行时契约段）。
     IExtensionDescription whenDesc;
     whenDesc.identifier = QStringLiteral("test.when");
     whenDesc.activationEvents = {QStringLiteral("onCommand:test.never")};
@@ -506,19 +493,12 @@ TEST_CASE("test workbench extensions")
     whenView.container = whenContainer.id;
     whenView.when = QStringLiteral("false");
     whenDesc.contributes.views.append(whenView);
-    ContributedStatus whenStatus;
-    whenStatus.id = QStringLiteral("test.when.status");
-    whenStatus.entry.text = QStringLiteral("不应显示");
-    whenStatus.when = QStringLiteral("false");
-    whenDesc.contributes.statuses.append(whenStatus);
     CHECK(workbench.registerExtension(whenDesc,
                                       [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));
     CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).size() == 1);
     CHECK(window->viewsService()->viewsInContainer(whenContainer.id).isEmpty());
-    CHECK(window->statusBar()->findChild<QLabel *>(QStringLiteral("status.item.test.when.status")) == nullptr);
     CHECK(window->extensionService()->unregisterExtension(QStringLiteral("test.when")));
     CHECK(window->viewsRegistry()->viewsIn(whenContainer.id).isEmpty());
-    CHECK(window->statusbarService().specs().isEmpty());
     // 彻底移除后可复用同一 id；deactivateExtension 不具备这个能力。
     CHECK(workbench.registerExtension(whenDesc,
                                       [](const instantiation::ServicesAccessor &) { return new PhaseProbe(); }));

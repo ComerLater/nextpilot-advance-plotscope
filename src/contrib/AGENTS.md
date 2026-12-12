@@ -28,8 +28,8 @@ Contribution **没有** `ExtensionDescription`、`activationEvents`、`contribut
 ## 目录现状
 
 - `src/contrib/scripting`：已接入的普通 Contribution，target `ps_contrib_scripting`。
-- `src/contrib` 其余业务包（report / analysis / workspace 等）：默认全量编译编入，`PS_WORKBENCH_ONLY=ON` 时跳过；按本契约维护，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）。
-- `src/contrib/examples/hello`：示例库，演示内置 Extension（`ExtensionDescription` + `registerBuiltinExtension`），不是普通 Contribution 模板；它不随 `plotscope-minimal` 链接。
+- `src/contrib` 其余业务包（report / analysis / workspace / scripting / protocol / plotting / recording / dataload / mcp 等）：默认全量编译（`PS_WORKBENCH_ONLY=OFF`）编入，工作台模式（`ON`）跳过；按本契约维护，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）。
+- 两个例外夹具两种模式都编，但都不进 `plotscope-minimal` 链接闭包：`src/contrib/examples/hello`（示例库，演示内置 Extension `ExtensionDescription` + `registerBuiltinExtension`，不是普通 Contribution 模板）、`src/contrib/scintillaeditor`（文本编辑器贡献，只链 `ps_minimal` + vendored scintilla/lexilla）。它们供 minimal 的扩展闭环 / 编辑器测试验收。
 
 ## 边界
 
