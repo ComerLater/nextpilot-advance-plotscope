@@ -31,8 +31,10 @@ QApplication &app()
     static int argc = 1;
     static char arg0[] = "ps_test_data_file_viewer";
     static char *argv[] = {arg0, nullptr};
-    static QApplication instance(argc, argv);
-    return instance;
+    // 堆分配且不析构：函数内 static 会把析构推迟到 exit()，那时 Qt 全局对象
+    // 已先销毁，QApplication 析构会撞悬空子对象 SEGFAULT。进程退出由 OS 回收。
+    static QApplication *instance = new QApplication(argc, argv);
+    return *instance;
 }
 
 QString fixture(const QString &name) { return QString::fromUtf8(PS_TEST_FIXTURE_DIR) + QLatin1Char('/') + name; }

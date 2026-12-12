@@ -20,8 +20,10 @@ QApplication &app()
     static char arg0[] = "test_quick_input";
     static char *argv[] = {arg0};
     static int argc = 1;
-    static QApplication instance(argc, argv);
-    return instance;
+    // 堆分配且不析构：函数内 static 会把析构推迟到 exit()，那时 Qt 全局对象
+    // 已先销毁，QApplication 析构会撞悬空子对象 SEGFAULT。进程退出由 OS 回收。
+    static QApplication *instance = new QApplication(argc, argv);
+    return *instance;
 }
 
 IQuickPickItem makeItem(const QString &id, const QString &label, const QString &desc = {})

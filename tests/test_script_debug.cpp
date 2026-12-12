@@ -142,7 +142,8 @@ TEST_CASE("script_debug: Scintilla 实现 ICodeEditor 接缝 + DebugModel 断点
     static int argc = 1;
     static char arg0[] = "ps_test_script_debug";
     static char *argv[] = {arg0, nullptr};
-    static QApplication app(argc, argv);
+    // 堆分配且不析构：避开 exit() 阶段 QApplication 与 Qt 全局 pointing device 的双重析构。
+    static QApplication *app = new QApplication(argc, argv);
 
     QTemporaryDir dir;
     CHECK(dir.isValid());
@@ -194,7 +195,8 @@ TEST_CASE("script_debug: toggleBreakpoint 命令对位 VSCode ToggleBreakpointAc
     static int argc = 1;
     static char arg0[] = "ps_test_script_debug2";
     static char *argv[] = {arg0, nullptr};
-    static QApplication app2(argc, argv);
+    // 堆分配且不析构：避开 exit() 阶段 QApplication 与 Qt 全局 pointing device 的双重析构。
+    static QApplication *app2 = new QApplication(argc, argv);
 
     QTemporaryDir dir;
     REQUIRE(dir.isValid());

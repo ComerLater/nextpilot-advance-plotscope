@@ -29,14 +29,18 @@
 namespace {
 
 // QApplication 只建一次：doctest 的 main 在 ps_test_main 里，不带 Qt 事件循环。
+// 用堆分配且进程生命周期内不析构：函数内 static 会把析构推迟到 exit()，
+// 那时 Qt 全局 pointing device 已被销毁，QApplication 析构时的 deleteChildren
+// 会撞上悬空子对象而 SEGFAULT（本地 Qt 6.4.2 offscreen 下稳定复现）。
+// 故意不 delete 是这里唯一安全的生命周期：进程退出时由 OS 回收，避开析构顺序。
 QApplication &qapp()
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     static int argc = 1;
     static char arg0[] = "ps_test_editor_multiview";
     static char *argv[] = {arg0, nullptr};
-    static QApplication instance(argc, argv);
-    return instance;
+    static QApplication *instance = new QApplication(argc, argv);
+    return *instance;
 }
 
 // 把事件循环推到定时器到点：防抖 150ms，留足余量。
