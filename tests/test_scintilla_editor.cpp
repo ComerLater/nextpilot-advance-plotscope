@@ -113,7 +113,7 @@ public:
     int m_flashCount = 0;
 };
 
-// W50-5：Scintilla 不再自带后缀表，语言由 ILanguageService 判。本文件的产品路径都经它拿
+// Scintilla 不自带后缀表，语言由 ILanguageService 判。本文件的产品路径都经它拿
 // languageId，故测试给一份只含 lua/python 的语言服务，语义与 ScintillaEditorContribution 一致。
 namespace {
 workbench::LanguageService *scintillaLanguages()
@@ -141,7 +141,7 @@ TEST_CASE("test scintilla editor")
     int _argc = 1;
     QApplication app(_argc, _argv);
 
-    // lexer 工厂：只按 languageId 造（W50-5 起后缀→语言归 ILanguageService，
+    // lexer 工厂：只按 languageId 造（后缀→语言归 ILanguageService，
     // 本工厂不再自带 languageForPath 后缀表）。本产品语言集各生成 ILexer5，未知语言返回空。
     Scintilla::ILexer5 *lua = scintillaeditor::createLexer(QStringLiteral("lua"));
     CHECK(lua != nullptr);
@@ -209,7 +209,7 @@ TEST_CASE("test scintilla editor")
         CHECK(editor.send(SCI_GETCARETLINEBACK) == 0xEEEEEE);
     }
 
-    // W50-5：Scintilla 接管所有本地文件（scheme=file），语言只决定 lexer、不决定能否打开。
+    // Scintilla 接管所有本地文件（scheme=file），语言只决定 lexer、不决定能否打开。
     scintillaeditor::ScintillaEditorProvider provider(nullptr, nullptr, nullptr, nullptr, scintillaLanguages());
     workbench::IResourceEditorInput luaRef{QStringLiteral("x.lua"), QStringLiteral("text/plain"),
                                            QStringLiteral("x.lua")};

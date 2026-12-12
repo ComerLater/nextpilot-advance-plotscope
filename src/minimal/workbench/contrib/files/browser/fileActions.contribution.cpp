@@ -17,7 +17,7 @@
 #include "platform/files/common/files.h"
 #include "platform/quickinput/common/quickInput.h"                   // Extensions::QuickInputService
 #include "workbench/services/editor/browser/editorResolverService.h" // Extensions::EditorResolverService
-#include "workbench/services/editor/browser/openWithEditorPicker.h"  // W50-4 OpenWithEditorPicker
+#include "workbench/services/editor/browser/openWithEditorPicker.h"  // OpenWithEditorPicker
 #include "workbench/common/contributions.h"
 #include "workbench/services/lifecycle/common/lifecycle.h" // WorkbenchPhase
 #include "workbench/services/editor/common/editorService.h"
@@ -154,7 +154,7 @@ void FileActionsContribution::registerCommands()
         return QVariant();
     }));
 
-    // Open With...（W50-4）：OpenWithEditorPicker 选编辑器，选完以该编辑器打开，不改关联。
+    // Open With...：OpenWithEditorPicker 选编辑器，选完以该编辑器打开，不改关联。
     // 对位基准 fileCommands.ts:354-370（OPEN_WITH_EXPLORER_COMMAND_ID handler）。
     reg(m_commands->registerCommand(kOpenWith, [this](const QVariantMap &) {
         openWithFocused();
@@ -185,7 +185,7 @@ void FileActionsContribution::registerCommands()
         const QString dest = QDir(destDir).filePath(info.fileName());
         if (QFile::exists(dest))
             return QVariant();
-        const bool cut = false; // 基准按 FileCopiedContext 区分；本仓 copy 语义，cut 由 W50-4 细化
+        const bool cut = false; // 基准按 FileCopiedContext 区分；本仓 copy 语义
         (void)cut;
         return QVariant(QFile::copy(src, dest));
     }));
@@ -234,7 +234,7 @@ void FileActionsContribution::registerCommands()
     reg(m_commands->registerCommand(kDelete, deleteHandler));
 
     // Compare 系（fileConstants.ts:13-16）：暂存比较源 / 打开两个资源；本仓编辑器暂不做 diff，
-    // 保留命令注册（对位基准命令存在性），handler 把第二文件记录进 context key 供 W50-4 扩展。
+    // 保留命令注册（对位基准命令存在性），handler 把第二文件记录进 context key。
     reg(m_commands->registerCommand(kSelectForCompare, [this](const QVariantMap &) {
         m_contextKeys->set(ci::ContextKeyScope::View, QStringLiteral("resourceSelectedForCompare"),
                            focusedPath(m_contextKeys));
@@ -351,7 +351,7 @@ void FileActionsContribution::registerMenus()
               QString());
     addEditor(QStringLiteral("workbench.action.files.saveAs"), QStringLiteral("另存为..."),
               QStringLiteral("1_close_save"), 20, QString());
-    // W50-4：Reopen Editor With...（对位 editor.contribution.ts:426）
+    // Reopen Editor With...（对位 editor.contribution.ts:426）
     // group 1_open / order 10 / when activeEditorAvailableEditorIds。
     addEditor(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("重新打开编辑器方式..."),
               QStringLiteral("1_open"), 10, QStringLiteral("activeEditorAvailableEditorIds == true"));
@@ -412,7 +412,7 @@ void FileActionsContribution::openFocused() const
     (void)m_editorService->openEditor(viewType, ref);
 }
 
-// W50-4 explorer.openWith：右键资源 → OpenWithEditorPicker.pick → 以选中 viewType 打开。
+// explorer.openWith：右键资源 → OpenWithEditorPicker.pick → 以选中 viewType 打开。
 // 对位基准 fileCommands.ts:358-367：picker.pick({resource}) 返回 options.override → openEditor。
 // 默认 pick 不写关联；只有 picker 内齿轮项才写（对位 openWithEditorPicker.ts:73-81）。
 void FileActionsContribution::openWithFocused() const

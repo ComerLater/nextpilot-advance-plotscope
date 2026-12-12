@@ -46,7 +46,7 @@ IExtensionContributions settingsContributes()
     // files.associations：文件 glob → 语言 id 的用户关联（对位基准
     // files.contribution.ts:205-211 的 FILES_ASSOCIATIONS_CONFIG）。
     // 与 workbench.editorAssociations 同层声明，由 ILanguageService.updateMime() 消费：
-    // 显式关联优先于 contributes.languages 的后缀声明（W50-5 语言判定第一级）。
+    // 显式关联优先于 contributes.languages 的后缀声明（语言判定第一级）。
     {
         IConfigurationPropertySchema schema;
         schema.key = QStringLiteral("files.associations");

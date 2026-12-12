@@ -5,7 +5,7 @@
 //
 // 实现范围声明（同 debugService.h 骨架范式）：契约名/方法名逐字对齐基准；本仓无
 // URI / ITextModel / Position / Selection 全套，以字符串 uri + int 行号承载；只实现
-// IL0JGB 调试需要的方法子集，其余基准方法不注册空实现。
+// 调试接入需要的方法子集，其余基准方法不注册空实现。
 //   ICodeEditor.hasModel()                 → editorBrowser.ts:1272
 //   ICodeEditor.getModel().uri             → editorBrowser.ts:890（本仓 modelUri()）
 //   ICodeEditor.getModel().getValue()      → 本仓 modelValue()（QByteArray）

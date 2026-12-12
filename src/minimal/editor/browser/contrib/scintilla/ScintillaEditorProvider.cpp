@@ -162,7 +162,7 @@ ScintillaEditorProvider::ScintillaEditorProvider(workbench::IThemeService *theme
 
 bool ScintillaEditorProvider::canOpen(const workbench::IResourceEditorInput &ref) const
 {
-    // 所有本地文件都接：Scintilla 是内置文本编辑器的实现（W50-5 owner 裁定）。
+    // 所有本地文件都接：Scintilla 是内置文本编辑器的实现。
     // 语言只决定 lexer（高亮/折叠），不决定能不能打开——未注册语言按纯文本显示。
     Q_UNUSED(ref);
     return true;

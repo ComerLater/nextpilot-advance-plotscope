@@ -37,7 +37,7 @@ QString textEditorViewType();
 QString fileExplorerOwner();
 
 // 内置文件能力的声明面（`contributes` 结构：views + 内置文本编辑器）。
-// W50-5：文本编辑器**不在** `customEditors` 里——它是内置编辑器（对位基准 TextFileEditor），
+// 文本编辑器**不在** `customEditors` 里——它是内置编辑器（对位基准 TextFileEditor），
 // 本函数是"声明面不含文本编辑器"的验收入口。
 nextpilot::plotscope::workbench::IExtensionContributions fileExplorerContributes();
 

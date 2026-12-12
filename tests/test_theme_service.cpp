@@ -220,7 +220,7 @@ TEST_CASE("test theme service")
           "coveredLanguages 外走 contributes.languages[].icon");
 
     // --- datatype 层（contributes.datatypes，仓内扩展点）：数据格式不是语言 ---
-    // `.csv`/`.ulg`/`.mdf4` 是数据格式（W50-5 起归 DatatypesRegistry），不进 ILanguageService；
+    // `.csv`/`.ulg`/`.mdf4` 是数据格式（归 DatatypesRegistry），不进 ILanguageService；
     // `.csv` 官方 Seti fe 表覆盖走第 2 层，其余格式仅当声明携带 icon 时在第 4 层兜底。
     DatatypesRegistry datatypes;
     IExtensionContributions dtContributes;

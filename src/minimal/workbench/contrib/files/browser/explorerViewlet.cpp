@@ -6,7 +6,7 @@
 #include "workbench.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/common/editor/editorInput.h"
-// W50-3：右键菜单宿主 + menuId 渲染（explorer/context）。
+// 右键菜单宿主 + menuId 渲染（explorer/context）。
 #include "platform/actions/common/actions.h" // MenuId（基准 actions.ts 同文件）
 #include "platform/contextkey/browser/contextKeyService.h"
 #include "platform/contextview/common/contextView.h" // IContextMenuMenuDelegate
@@ -108,7 +108,7 @@ ExplorerViewPaneContainer::ExplorerViewPaneContainer(Workbench &workbench, QStri
     for (int column = 1; column < m_model->columnCount(); ++column)
         m_tree->hideColumn(column);
 
-    // W50-3：文件树右键 → explorer/context 菜单（Open With... 的入口）。
+    // 文件树右键 → explorer/context 菜单（Open With... 的入口）。
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QTreeView::customContextMenuRequested, this, &ExplorerViewPaneContainer::onCustomContextMenu);
 
@@ -142,7 +142,7 @@ void ExplorerViewPaneContainer::onCustomContextMenu(const QPoint &pos)
     const QString path = index.isValid() ? m_model->filePath(index) : QString();
     auto &ctx = commands::contextKeyService();
     // 绑定上下文键（对位基准 files.ts:44-55 的 Explorer*Context，逐字照抄键名）。
-    // 命令的 when 与 handler 都从这些键求值：W50-4 的 explorer.openWith 从 focused 读 path。
+    // 命令的 when 与 handler 都从这些键求值：explorer.openWith 从 focused 读 path。
     const QFileInfo info(path);
     const bool isFile = info.isFile();
     const bool isFolder = info.isDir();

@@ -113,7 +113,7 @@ public:
     static Theme activeTheme();
     static QColor themeColor(const QString &token);
     // 解析后的语义色：内置表优先，未命中查模块/包声明的扩展 token 兜底色。
-    // 供上层绘制代码（如 AxesView）把 token 实色推给下层绘图库（验收 8 消费面）。
+    // 供上层绘制代码（如 AxesView）把 token 实色推给下层绘图库。
     static QColor resolvedColor(const QString &token);
     // 图标取用入口：对位基准 `IWorkbenchThemeService.getProductIconTheme()` 的消费面。
     // `ThemeIcon.color` 有值时按该 token 着色，否则用 `foreground`。
@@ -129,7 +129,7 @@ public:
     //      contributes.languages[].icon（ILanguageContribution.iconLight/iconDark）兜底。
     //   4) datatypes：仓内扩展点 contributes.datatypes 的 icon 兜底（基准无对位物）。
     //      `.csv`/`.ulg`/`.mdf4` 这类数据格式**不是语言**，不进 ILanguageService
-    //      （W50-5 已把数据格式从 languages 迁出）；`.csv` 官方 Seti fe 表已覆盖走 2)，
+    //      `.csv` 官方 Seti fe 表已覆盖走 2)，
     //      其余格式仅当声明携带 icon 时在此层覆盖 default。
     // SVG 自带 light/dark 官方配色，按当前主题选资源（不经单色重着色，对位 fileIconTheme
     // 图标 fontColor 不被 workbench.colorCustomizations 覆盖）。官方命中但本仓资源子集

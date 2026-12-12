@@ -134,7 +134,7 @@ void registerWorkbenchActions(workbench::MenuRegistry &menus, commands::Commands
                  QStringLiteral("Ctrl+S"), QString());
     // 重新打开编辑器（对位 VSCode `workbench.action.reopenWithEditor`，editorCommands.ts:935-1010）：
     // 候选由 OpenWithEditorPicker（QuickPick）提供，选完当场切换、默认不改关联
-    // （W50-4；旧版 QInputDialog + 写关联已删）。when 对位 ActiveEditorAvailableEditorIdsContext。
+    // when 对位 ActiveEditorAvailableEditorIdsContext。
     declareShell(QStringLiteral("workbench.action.reopenWithEditor"), QStringLiteral("重新打开编辑器..."),
                  QStringLiteral("视图"), QString(), QStringLiteral("activeEditorAvailableEditorIds == true"));
     // 另存为（对位 VSCode SAVE_FILE_AS_COMMAND_ID / Ctrl+Shift+S）：命令层取 activeEditor，

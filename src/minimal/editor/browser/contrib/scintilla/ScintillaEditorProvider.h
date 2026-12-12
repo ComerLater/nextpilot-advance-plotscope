@@ -22,7 +22,7 @@ namespace nextpilot::plotscope::scintillaeditor {
 class ScintillaEditorWidget;
 
 // 把 Scintilla 编辑器注册为文本 customEditor（priority option，接 .py/.lua；Lua lexer 高亮）。
-// 语言归属由 ILanguageService 判定（W50-5）：本 provider 只问"该资源是什么 languageId"。
+// 语言归属由 ILanguageService 判定：本 provider 只问"该资源是什么 languageId"。
 // 契约形状对齐 TextEditorProvider：provider 只负责创建（canOpen/createInput/createView），
 // 保存与脏态下沉到 ScintillaEditorInput（对位 VSCode EditorInput.save/isDirty/onDidChangeDirty）。
 class ScintillaEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider

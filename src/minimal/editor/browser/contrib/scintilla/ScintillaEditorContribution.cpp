@@ -40,14 +40,14 @@ ScintillaEditorContribution::ScintillaEditorContribution(
 
     // 语言声明（对位 VSCode contributes.languages）：Scintilla 是本产品语言集的 lexer
     // 提供者，语言声明随它走。后缀→languageId 的唯一事实源是 ILanguageService，
-    // lexer 工厂只按 languageId 造 lexer（W50-5：Scintilla 不再自持后缀表）。
+    // lexer 工厂只按 languageId 造 lexer（Scintilla 不自持后缀表）。
     // 语言 id / 后缀对位 VSCode 1.148.0 内置语言（c/cpp/json/yaml/markdown/shellscript/...）。
     m_languages = accessor.get(workbench::Extensions::LanguageService);
     if (m_languages)
     {
         // icon 形参 = 对位 VSCode contributes.languages[].icon 的 seti 基础图标 id，
         // 供文件图标 languageIds 兜底层（WorkbenchThemeService::fileIconIdFor）在
-        // 文件名/扩展名未命中时经 ILanguageService 取用（评审 P1-5）。
+        // 文件名/扩展名未命中时经 ILanguageService 取用。
         const auto reg = [this](const QString &id, const QStringList &extensions, const QString &alias,
                                 const QString &mime, const QString &setiIcon, const QStringList &filenames = {}) {
             workbench::ILanguageContribution lang;
@@ -84,8 +84,8 @@ ScintillaEditorContribution::ScintillaEditorContribution(
         reg(QStringLiteral("html"), {QStringLiteral(".html"), QStringLiteral(".htm")}, QStringLiteral("HTML"),
             QStringLiteral("text/html"), QStringLiteral("html"));
         // 对位 VSCode 1.148.0 内置语言：xml 有独立 languageId（不并入 html）。
-        // lexer 工厂与配色表早已支持 "xml"（lmHTML / SCE_H_*），此前语言服务把 .xml
-        // 映射成 html，导致 createLexer("xml")/styleTableFor("xml") 两分支永不可达。
+        // lexer 工厂与配色表对 "xml"（lmHTML / SCE_H_*）与 "html" 是两个分支，
+        // languageId 必须区分，否则 createLexer("xml")/styleTableFor("xml") 不可达。
         reg(QStringLiteral("xml"), {QStringLiteral(".xml"), QStringLiteral(".xsl")}, QStringLiteral("XML"),
             QStringLiteral("text/xml"), QStringLiteral("xml"));
         reg(QStringLiteral("sql"), {QStringLiteral(".sql")}, QStringLiteral("SQL"), QStringLiteral("text/x-sql"),
@@ -172,10 +172,10 @@ workbench::IWebviewEditor ScintillaEditorContribution::editorDeclaration()
     editor.viewType = QString::fromLatin1(kViewType);
     editor.displayName = QStringLiteral("Scintilla Text Editor");
     editor.owner = QString::fromLatin1(kOwner);
-    // 所有本地文件都默认走 Scintilla（owner 裁定）：selector 只按 scheme 声明，
+    // 所有本地文件都默认走 Scintilla：selector 只按 scheme 声明，
     // 不再按后缀抢文件——哪种后缀配哪种语言完全由 ILanguageService 判
     // （contributes.languages 声明 + files.associations 覆盖），Scintilla 只负责显示。
-    // A 编辑器收口（2026-12-12）：产品和裸壳均链 ps_editor_scintilla，本声明以 Default
+    // 产品和裸壳均链 ps_editor_scintilla，本声明以 Default
     // priority 接管全部本地文件，builtin 手写编辑器在装配期让位 —— 生产路径只有 Scintilla。
     workbench::ContributedEditorSelector fileSelector;
     fileSelector.scheme = QStringLiteral("file");

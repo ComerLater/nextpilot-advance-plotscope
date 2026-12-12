@@ -131,17 +131,17 @@ struct ContributedStatus
     StatusbarAlignment alignment = StatusbarAlignment::LEFT; // addEntry 的 alignment 参数
     int priority = 0;                                        // addEntry 的 priority 参数
     QString when;                                            // 可见性表达式（空=总是显示）
-    QString icon;                                            // Qt 图标名（基准用 $(icon) 内联 text，形式差异）
-    IStatusbarEntry entry;                                   // 基准内容契约
+    QString icon;          // Qt 图标名（基准用 $(icon) 内联 text，形式差异）
+    IStatusbarEntry entry; // 基准内容契约
 };
 
 // contributes.languages[] —— VSCode 语言声明（languagesExtensionPoint.ts 的
-// ILanguageExtensionPoint）。W50-5 起恢复基准语义：**编辑器语言**（python/lua/json/...），
+// ILanguageExtensionPoint）。语义与基准逐项一致：**编辑器语言**（python/lua/json/...），
 // 字段与基准逐项对位：id 唯一；extensions 带点（".py"）；filenames 精确文件名；
 // filenamePatterns 为 glob；mimetypes 为 MIME 列表；firstLine 为正则串；aliases 为展示别名；
 // configuration 为 language 配置文件路径；icon 为 {light, dark} 双主题图标。
 //
-// 数据格式声明（ulog/csv/mdf4/... 由哪个解析器提供）不再占用本键，迁到
+// 数据格式声明（ulog/csv/mdf4/... 由哪个解析器提供）不占用本键，归
 // `contributes.datatypes`（见 IExtensionContributions::datatypes 与 DatatypesRegistry）。
 struct ILanguageContribution
 {
@@ -223,8 +223,8 @@ struct IExtensionContributions
     // datatypes 声明（仓内扩展点，基准 1.148.0 无此键、也无对位物：VSCode 里"某种字节用哪个
     // 解析器"是各扩展内部实现，不构成宿主契约。登记见 docs/design/vscode-alignment.md §3.1）。
     // 语义：**某数据格式由谁提供**——id + 后缀 + 首行特征 + 别名，宿主按后缀/首行发现
-    // 解析器。原承载在 contributes.languages，W50-5 语言层恢复基准语义后迁到本键，
-    // DatatypesRegistry 改为消费本键；dataload 仍不 include 任何 toolbox、不 dlopen。
+    // 解析器。contributes.languages 只承载编辑器语言，本键是解析器发现的唯一声明面，
+    // DatatypesRegistry 消费本键；dataload 仍不 include 任何 toolbox、不 dlopen。
     QList<ILanguageContribution> datatypes;
 
     // 内置扩展（原模块）代码侧 UI 声明：ribbon 页/组/动作/活动/主题令牌/动态提供器。
@@ -253,7 +253,7 @@ struct IExtensionContributions
 // 命名与对位：基准只有 `LanguagesRegistry`（收 `contributes.languages`），没有数据格式
 // 注册表，本类是仓内扩展点（见 docs/design/vscode-alignment.md §3.1）。取 `datatypes` +
 // `Registry` 的构词，与 `LanguagesRegistry` 平行但**不冒充**基准类型。
-// 消费源是 datatypes 而非 languages：languages 已归还编辑器语言语义（W50-5）。
+// 消费源是 datatypes 而非 languages：languages 只承载编辑器语言语义。
 //
 // 冲突口径：同 id 后声明者覆盖内容，声明顺序保留首次出现的位次（对位基准
 // `LanguagesRegistry` 的 `registerLanguage` 覆盖语义 + 本仓 claimId 的"先占位"口径）。

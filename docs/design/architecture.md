@@ -1043,7 +1043,7 @@ QWidget *p = ui.openView("automotive.canBrowser");
    headless 测试则**故意不链**，借此守住 CLI 不含 `libQt6Widgets`。
 
 `test_gui` 的闭环：扩展经 contributes.views 声明 → provider 装配生效 → 模块
-按 id openView 打开到面板 → 标题/形态由扩展决定。启动期校验（验收 4）确保
+按 id openView 打开到面板 → 标题/形态由扩展决定。启动期校验确保
 引用面与声明面对账。
 
 ### 6.4 主题子系统：token 化配色，深浅双主题

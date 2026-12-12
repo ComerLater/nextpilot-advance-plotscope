@@ -4,7 +4,7 @@
 // （`src/vs/editor/common/services/languageService.ts` 的 `LanguageService` +
 //  `src/vs/workbench/services/language/common/languageService.ts` 的 `WorkbenchLanguageService`）。
 //
-// 本仓只补 W50-5 需要的最小面，不引入 LSP / tokenization / diagnostics / code actions：
+// 本仓只补语言判定需要的最小面，不引入 LSP / tokenization / diagnostics / code actions：
 // - `contributes.languages` 注册（id + extensions + filenames + filenamePatterns + firstLine）；
 // - 后缀 / 文件名 / 首行 → languageId（对位 `guessLanguageIdByFilepathOrFirstLine`）；
 // - `files.associations` 用户关联覆盖（对位 `updateMime()` + `languagesAssociations.ts` 三级顺序）。

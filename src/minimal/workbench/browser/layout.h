@@ -114,7 +114,7 @@ public:
     // 由 Workbench 装配注入；空时图标只走文件名/扩展名层（headless/单测）。
     void setLanguageService(const ILanguageService *languages) { m_languages = languages; }
     // 数据格式注册表（contributes.datatypes 汇总，仓内扩展点）：文件图标第 4 层兜底，
-    // 数据格式（.ulg/.mdf4/...）不是语言，不进 ILanguageService（W50-5 口径）。
+    // 数据格式（.ulg/.mdf4/...）不是语言，不进 ILanguageService。
     void setDatatypes(const DatatypesRegistry *datatypes) { m_datatypes = datatypes; }
 
     void registerPart(Part *part);

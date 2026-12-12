@@ -1,6 +1,6 @@
 #pragma once
 
-// A0-M7d 原生扩展加载器（IKZ621 冻结契约的实现侧）。
+// 原生扩展加载器（冻结契约的实现侧）。
 //
 // 实现约束（讨论收敛，写死不留二选一）：
 //   - 只用 QLibrary::resolve + C 函数指针；禁用 QPluginLoader（绑定 Qt 插件 ABI）。
@@ -32,7 +32,7 @@ struct NativeProvider
 struct NativeLoadResult
 {
     QList<NativeProvider> providers; // 与 manifest providers[] 一一对应
-    QString error;                   // 非空 = 失败原因（缺符号 / abi 不匹配 / 校验失败 / probe 失败）
+    QString error; // 非空 = 失败原因（缺符号 / abi 不匹配 / 校验失败 / probe 失败）
 };
 
 // 加载扩展库并校验。expectedProviders 来自 manifest（扫描器已校验词表）。

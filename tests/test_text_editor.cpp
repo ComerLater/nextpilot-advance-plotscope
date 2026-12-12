@@ -1,4 +1,4 @@
-// A0-M7i：内置文本编辑器的最小可用增强（行号 / 缩进 / 括号 / 查找替换 / 高亮选型）。
+// 内置文本编辑器的最小可用增强（行号 / 缩进 / 括号 / 查找替换 / 高亮选型）。
 // 只测编辑器自己的行为，不经过工作台装配，避免用例被壳的启动流程拖慢。
 #include "workbench/common/editor/editorInput.h"
 #include "editor/contrib/find/browser/findController.h"

@@ -30,7 +30,7 @@
 #include "workbench/services/views/browser/viewsService.h"
 #include "platform/quickinput/browser/commandsQuickAccess.h"
 #include "platform/quickinput/common/quickAccess.h"
-#include "platform/quickinput/common/quickInput.h"       // Extensions::QuickInputService（W50-4）
+#include "platform/quickinput/common/quickInput.h"       // Extensions::QuickInputService
 #include "workbench/services/editor/common/codeEditor.h" // ICodeEditorService / ICodeEditor（状态栏项数据源）
 #include "editor/common/languageService.h"               // ILanguageService（语言模式 picker）
 #include "workbench/services/editor/browser/openWithEditorPicker.h" // OpenWithEditorPicker
@@ -43,7 +43,7 @@
 #include "keybindings.contribution.h"
 #include "platform/keybinding/common/keybindingsRegistry.h"
 #include "platform/contextkey/common/contextkey.h"
-#include "platform/contextkey/browser/contextKeyService.h" // W50-3：activeEditorAvailableEditorIds 键绑定
+#include "platform/contextkey/browser/contextKeyService.h" // activeEditorAvailableEditorIds 键绑定
 #include "base/browser/ui/actionbar/actionbar.h"
 
 #include <DockManager.h>
@@ -59,7 +59,7 @@
 
 #include <QHBoxLayout>
 #include "platform/actions/common/actions.h"
-#include "platform/contextview/common/contextView.h" // W50-3：编辑器页签右键 menuId delegate
+#include "platform/contextview/common/contextView.h" // 编辑器页签右键 menuId delegate
 #include "platform/actions/common/actions.h"
 #include "platform/theme/common/iconRegistry.h" // 缩略图绘制器归业务 contributions，工作台只按 id 查 IconRegistry
 #include "workbenchThemeService.h"
@@ -419,7 +419,7 @@ void Workbench::startup()
     m_viewsRegistry = &workbench::viewsRegistry();
     m_viewProviderService = accessor.get(Extensions::ViewProviderService);
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
-    // W50-4：OpenWithEditorPicker（对位基准 OpenWithEditorPicker）注入 QuickInput + Resolver。
+    // OpenWithEditorPicker（对位基准）注入 QuickInput + Resolver。
     if (auto *quickInput = accessor.get(quickinput::Extensions::QuickInputService); quickInput && m_editorResolver)
         m_openWithPicker = std::make_unique<OpenWithEditorPicker>(quickInput, m_editorResolver);
     // 关联设置（workbench.editorAssociations）的读写落点：解析器只认接口，
@@ -627,7 +627,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     if (m_services)
         m_layout->setLanguageService(m_services->accessor().get(Extensions::LanguageService));
     // 数据格式图标兜底层（contributes.datatypes，仓内扩展点）：`.ulg`/`.mdf4` 等数据格式
-    // 不是语言，不进 ILanguageService（W50-5 口径）；声明携带 icon 时在级联第 4 层生效。
+    // 不是语言，不进 ILanguageService；声明携带 icon 时在级联第 4 层生效。
     if (m_extensionService)
         m_layout->setDatatypes(&m_extensionService->datatypesRegistry());
     m_parts.ribbon = std::make_unique<BrowserTitlebarPart>();
@@ -643,7 +643,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
     // 编辑器标签栏右侧"拆分编辑器"按钮（对位 VSCode Split Editor）：走同一条命令路径。
     m_parts.editor->setSplitEditorHandler(
         [this]() { (void)executeCommand(QStringLiteral("workbench.action.splitEditor")); });
-    // 编辑器页签右键（W50-3）：组合根注入——Part 无 DI 访问器，由这里经 DI 取
+    // 编辑器页签右键：组合根注入——Part 无 DI 访问器，由这里经 DI 取
     // IContextMenuService，按 editor/title/context 弹菜单。对位基准
     // workbench/common/contextkeys.ts:92 的 activeEditorAvailableEditorIds 键。
     m_parts.editor->setContextMenuHandler([this](const QPoint &screenPos, int tabIndex) {
@@ -719,7 +719,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
                          [this]() { m_parts.ribbon->refresh(); });
 
     // 通知中心（对位 VSCode NotificationsCenter）：订阅 NotificationService.model，
-    // 渲染 toast + 中心列表 + 进度 + 行为按钮；替代此前"只投影状态栏"的最小形态。
+    // 渲染 toast + 中心列表 + 进度 + 行为按钮。
     if (auto *notifyService = dynamic_cast<notification::NotificationService *>(m_notificationService))
     {
         m_notificationsCenter = std::make_unique<NotificationsCenter>(&notifyService->model(), this);
@@ -782,7 +782,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             // tracker 订阅脏态/内容变化落备份，恢复时打开编辑器并 resolve 回填。
             WorkingCopyBackupTracker::instance().setWorkingCopyService(&WorkingCopyService::instance());
             WorkingCopyBackupTracker::instance().setEditorService(m_editor);
-            // IL0JGB：对位 VSCode `collection.set(IDebugService/ICodeEditorService, instance)`。
+            // 对位 VSCode `collection.set(IDebugService/ICodeEditorService, instance)`。
             // DebugService 为进程单例；EditorPart 承载 ICodeEditorService（取聚焦/激活编辑器）。
             m_serviceCollection->set(Extensions::DebugService, static_cast<IDebugService *>(&DebugService::instance()));
             m_serviceCollection->set(Extensions::CodeEditorService,
@@ -792,7 +792,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
             setPanelReferenceContext(m_spec.defaultPanels, m_viewsService, m_editorService);
         }
     }
-    // 状态栏：先接好信号，模块 onAttach（activate 内）声明状态项时即可排布（验收 7）。
+    // 状态栏：先接好信号，模块 onAttach（activate 内）声明状态项时即可排布。
     setupStatusBar();
 
     m_parts.activitybar->setActivatedHandler([this](const ActivityItem &spec) {
@@ -835,7 +835,7 @@ void Workbench::build(nextpilot::plotscope::instantiation::InstantiationService 
         // rebuild() 与装配尾部同一条幂等入口，先铲旧 category 再重建，不会累积。
         m_parts.ribbon->refresh();
         m_layout->applyDockTheme(*m_theme);
-        // 语义色的消费由画布自己完成（验收 8）：AxesView 订阅 palette change 后
+        // 语义色的消费由画布自己完成：AxesView 订阅 palette change 后
         // 从 WorkbenchThemeService 取实色重推；换肤经 themeChanged/palette 传播，
         // 工作台不再持有跨画布色表，也不经任何"token 读回服务"重推。
     });
@@ -1199,11 +1199,11 @@ bool Workbench::setPartHidden(bool hidden, Parts part)
         case Parts::Panel: {
             // VSCode 底部面板默认含 问题/输出/调试控制台 三个 tab（对位
             // builtinWorkbenchViewContributes 的三个内置 view；基准第四 tab Terminal 本仓
-            // 无终端实现，按 owner 裁定不造假 tab，差异登记 §3.1）。本仓 lazily 建：
+            // 无终端实现，不造假 tab，差异登记 §3.1）。本仓 lazily 建：
             // 首次显示前把三个内置 view 都 openView 出来，否则面板只长出一个 tab，且
             // toggleBottomPanel 找不到 dock 时快捷键表现为"没反应"。下沉到服务实现，
             // 让 Action2 的 run 保持基准语义（accessor.get(layout).isVisible/setPartHidden）。
-            // owner 裁定：默认激活 Problems（不是"最后 open 的视图"），故 markers 用 focus=true。
+            // 默认激活 Problems（不是"最后 open 的视图"），故 markers 用 focus=true。
             if (target && m_layout && m_viewsService)
             {
                 static const char *kPanelViews[] = {"workbench.panel.output", "workbench.panel.markers",
@@ -2227,9 +2227,9 @@ QList<CommandPalette::Item> Workbench::buildLineItems(const QString &query) cons
     if (!ok || line <= 0)
         return items;
 
-    // 活动文本编辑器：走 ICodeEditor（与 workbench.action.gotoLine 同一条路，评审六 P1 阻断修复）。
-    // Scintilla 实现 ICodeEditor；此前只 dynamic_cast<AbstractTextEditor*> 导致 Scintilla 恒空、
-    // : provider 静默失效。现两类编辑器统一经 getActiveCodeEditor() 取用（Scintilla 唯一生产路径）。
+    // 活动文本编辑器：走 ICodeEditor（与 workbench.action.gotoLine 同一条路）。
+    // 必须经 getActiveCodeEditor() 取用：Scintilla 不实现 AbstractTextEditor，
+    // dynamic_cast<AbstractTextEditor*> 会恒空，: provider 将静默失效（Scintilla 是唯一生产路径）。
     ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
     if (!editor || !editor->hasModel())
         return items;
@@ -2258,8 +2258,8 @@ QList<CommandPalette::Item> Workbench::buildSymbolItems(const QString &query) co
 {
     Q_UNUSED(query); // 过滤与排序统一交给面板的 scoreFuzzy，这里只产出候选全集。
     QList<CommandPalette::Item> items;
-    // 活动编辑器走 ICodeEditor（评审六 P1 阻断修复）：老编辑器与 Scintilla 统一可用，
-    // 此前 dynamic_cast<AbstractTextEditor*> 对 Scintilla 恒空 → @ provider 静默失效。
+    // 活动编辑器走 ICodeEditor：老编辑器与 Scintilla 统一可用；
+    // dynamic_cast<AbstractTextEditor*> 对 Scintilla 恒空，@ provider 会静默失效。
     ICodeEditor *editor = m_parts.editor ? m_parts.editor->getActiveCodeEditor() : nullptr;
     if (!editor || !editor->hasModel())
         return items;

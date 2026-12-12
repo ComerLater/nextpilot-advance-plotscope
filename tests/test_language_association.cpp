@@ -1,4 +1,4 @@
-// W50-5（IL27DJ）：语言层——contributes.languages + files.associations，Scintilla 让出
+// 语言层——contributes.languages + files.associations，Scintilla 让出
 // "后缀→语言"的所有权；编辑器归属则相反：产品里 Scintilla 是唯一的文本编辑器，
 // minimal 的内置文本编辑器只在没有 Default 编辑器时兜底（裸壳装配）。
 //
@@ -211,7 +211,7 @@ TEST_CASE("language.byFirstLine")
 
 TEST_CASE("scintilla.defaultEditor")
 {
-    // owner 裁定：Scintilla 是 .py/.lua 的默认编辑器（default），文本编辑器是 builtin 兜底。
+    // Scintilla 是 .py/.lua 的默认编辑器（default），文本编辑器是 builtin 兜底。
     // 让位的是"后缀→语言"的所有权，不是编辑器归属。
     workbench::EditorResolverService resolver;
     StubProvider scintillaProvider;
@@ -276,7 +276,7 @@ TEST_CASE("textEditor.yieldsToDefaultEditor")
 
 TEST_CASE("language.vscodeAlignment")
 {
-    // W50-5 1:1 对齐 VSCode 1.148.0 `languagesAssociations.ts` 三处语义：
+    // 1:1 对齐 VSCode 1.148.0 `languagesAssociations.ts` 三处语义：
     //   ① 同级打平取后声明者（getAssociationByPath / getAssociationByFirstline 倒序遍历）；
     //   ② firstLine 扫全部注册关联；
     //   ③ glob '**' 可跨路径段、单 '*' 不跨（glob.parse）。

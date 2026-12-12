@@ -30,7 +30,7 @@ class SyntaxHighlighter;
 // 本仓编辑器面板自带容器，故 QPlainTextEdit 同时承担这两层的编辑面，类名与继承关系
 // 仍按 VSCode：`TextFileEditor` 继承本类。
 //
-// 编辑辅助能力（A0-M7i）：行号、语法高亮、查找替换、缩进与自动缩进、
+// 编辑辅助能力：行号、语法高亮、查找替换、缩进与自动缩进、
 // 括号匹配与自动补全、当前行高亮。只做到「看得懂、改得动」这一档，
 // 不含符号表、代码补全、LSP 与代码折叠。
 class AbstractTextEditor : public QPlainTextEdit

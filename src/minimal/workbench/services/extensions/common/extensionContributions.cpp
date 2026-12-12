@@ -1,5 +1,5 @@
 #include "workbench/services/extensions/common/extensionContributions.h"
-#include "platform/actions/common/menusExtensionPoint.h" // W50-3：place 白名单走单表，不重复枚举
+#include "platform/actions/common/menusExtensionPoint.h" // place 白名单走单表，不重复枚举
 
 namespace nextpilot::plotscope::workbench {
 
@@ -312,7 +312,7 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
             for (auto place = menus.constBegin(); place != menus.constEnd(); ++place)
             {
                 const QString placeKey = place.key();
-                // W50-3：place 白名单以 menusExtensionPoint 单表为唯一真源（对位基准
+                // place 白名单以 menusExtensionPoint 单表为唯一真源（对位基准
                 // menusExtensionPoint.ts 的 menuMap），不再两处手写枚举。
                 if (!isKnownMenuPlace(placeKey))
                 {
@@ -514,7 +514,7 @@ ParseResult parseManifestContributes(const QJsonObject &contributes, const QStri
                 result.doc.languages.append(lang);
             }
         }
-        // ---------- datatypes（数据格式声明层：W50-5 从 languages 迁出的新键）----------
+        // ---------- datatypes（数据格式声明层）----------
         else if (key == QLatin1String("datatypes"))
         {
             if (!top.value().isArray())
@@ -828,8 +828,8 @@ QString normalizeSuffix(QString suffix)
 
 void DatatypesRegistry::declare(const IExtensionContributions &contributes)
 {
-    // 消费 contributes.datatypes：数据格式声明已从 languages 迁出（W50-5），
-    // languages 归还编辑器语言语义后不再承载解析器发现。
+    // 消费 contributes.datatypes：数据格式声明不进 contributes.languages，
+    // 编辑器语言声明不承载解析器发现。
     for (const ILanguageContribution &lang : contributes.datatypes)
     {
         ILanguageContribution stamped = lang;

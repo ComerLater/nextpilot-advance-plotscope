@@ -501,7 +501,7 @@ ScintillaEditorWidget::~ScintillaEditorWidget()
 void ScintillaEditorWidget::configureLexer(const QString &firstLine)
 {
     // languageId 由 ILanguageService 判（contributes.languages → files.associations 覆盖 →
-    // firstLine 内容嗅探 → plaintext），本 widget 不再自猜后缀（W50-5）。
+    // firstLine 内容嗅探 → plaintext），本 widget 不自猜后缀。
     // 语言未注册时按纯文本显示。
     m_languageId =
         m_languages ? m_languages->guessLanguageIdByFilepathOrFirstLine(m_ref.resource, firstLine) : QString();

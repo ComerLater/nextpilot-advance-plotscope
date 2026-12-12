@@ -7,7 +7,7 @@
 
 #include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
-#include "workbench/common/contributions.h" // IWorkbenchContribution
+#include "workbench/common/contributions.h"                         // IWorkbenchContribution
 #include "workbench/services/editor/browser/openWithEditorPicker.h" // OpenWithEditorPicker（unique_ptr 成员需完整类型）
 
 #include <memory>
@@ -50,7 +50,7 @@ private:
     void reg(std::unique_ptr<base::IDisposable> d);
     QString currentParent() const;
     void openFocused() const;
-    void openWithFocused() const; // W50-4 explorer.openWith：OpenWithEditorPicker 选型后打开
+    void openWithFocused() const; // explorer.openWith：OpenWithEditorPicker 选型后打开
 
     commands::ContextKeyService *m_contextKeys = nullptr;
     commands::CommandsRegistry *m_commands = nullptr;

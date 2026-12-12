@@ -758,7 +758,7 @@ QString WorkbenchThemeService::fileIconIdFor(const QString &pathOrName, const IL
         }
     }
     // 4) contributes.datatypes 图标层（仓内扩展点，基准无对位物）。`.csv`/`.ulg`/`.mdf4`
-    //    这类数据格式不是语言（W50-5 已从 languages 迁到 datatypes），不进 ILanguageService；
+    //    这类数据格式不是语言（声明归 datatypes），不进 ILanguageService；
     //    `.csv` 官方 Seti fe 表已覆盖走 2)，其余格式仅当声明携带 icon 时在此覆盖 default。
     if (datatypes)
     {

@@ -6,7 +6,7 @@
 // 不编 Lexilla 上游 src/Lexilla.cxx（它静态引用全部 lexer），这里只接本产品语言集
 // （Lua/Python/C/C++/JSON/YAML/Markdown/Shell/CMake/CSS/HTML/SQL/INI/Makefile/Diff/Batch）。
 //
-// W50-5：语言判定归 ILanguageService（`contributes.languages` + `files.associations`），
+// 语言判定归 ILanguageService（`contributes.languages` + `files.associations`），
 // 本工厂只按 languageId 造 lexer，不再自按后缀猜语言（原 `languageForPath` 已删：
 // 后缀→语言的唯一事实源是 ILanguageService，Scintilla 不再自持一份）。
 

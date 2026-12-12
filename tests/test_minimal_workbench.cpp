@@ -90,7 +90,7 @@ TEST_CASE("test minimal workbench")
         CHECK(storageLayerFor(ConfigurationScope::LanguageOverridable) == ConfigurationStorageLayer::Document);
     }
 
-    // A0-M7j 目标一：模糊打分。对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)。
+    // 模糊打分。对位基准 scoreFuzzy(target, query, queryLower, allowNonContiguousMatches)。
     // 连续/前缀命中分更高；子序列跳字分低；不匹配返回 -1。
     {
         using nextpilot::plotscope::base::scoreFuzzy;
@@ -164,7 +164,7 @@ TEST_CASE("test minimal workbench")
 
     QTemporaryDir dir;
     CHECK(dir.isValid());
-    // A0-M7j "%" 文件搜索的 workspace 根：放两个带符号的文件供扫描。
+    // "%" 文件搜索的 workspace 根：放两个带符号的文件供扫描。
     spec.workspaceFolder = dir.path();
     const QString symbolsPath = dir.filePath(QStringLiteral("sample.cpp"));
     {
@@ -417,7 +417,7 @@ TEST_CASE("test minimal workbench")
             CHECK(commands::commandsRegistry().getCommandPresentation(QString::fromLatin1(id)) != nullptr);
         }
 
-        // 命令面板：Ctrl+Shift+P 预填 ">" 进入命令 provider（A0-M7j 目标二）。
+        // 命令面板：Ctrl+Shift+P 预填 ">" 进入命令 provider。
         window->showCommandPalette();
         auto *palette = window->commandPalette();
         CHECK(palette != nullptr);
@@ -454,10 +454,9 @@ TEST_CASE("test minimal workbench")
         CHECK(palette->mode() == QStringLiteral("goto"));
         palette->closePalette();
 
-        // A0-M7j 新数据源 + 评审六 P1 阻断修复：把带符号的 Scintilla 编辑器放进中央区，
-        // 验证 @ 符号 / : 跳转 / % 文件搜索在「Scintilla 唯一编辑器」下真正可用。
-        // 此前用 TextFileEditor(QPlainTextEdit) 夹具，provider 的 dynamic_cast 只认它，
-        // 换成生产实际的 Scintilla 后才能覆盖「: / @ 静默失效」这条回归。
+        // 把带符号的 Scintilla 编辑器放进中央区（生产实际夹具），
+        // 验证 @ 符号 / : 跳转 / % 文件搜索在「Scintilla 唯一编辑器」下真正可用；
+        // provider 走 ICodeEditor，TextFileEditor(QPlainTextEdit) 夹具覆盖不到这条链。
         window->layout()->dockHost(window, window->editorPart());
         nextpilot::plotscope::workbench::ILanguageContribution cppLang;
         cppLang.id = QStringLiteral("cpp");
@@ -530,7 +529,6 @@ TEST_CASE("test minimal workbench")
         CHECK(stateChanges == 2); // Initializing + Running（对位 onDidChangeState 生命周期）
 
         // State::Stopped 真实迁移（对位 debug.ts:217 会话暂停）：Running→Stopped→Running。
-        // 此前 Stopped 只在 getStateLabel 的 switch 出现，无 setState 可达（死枚举）。
         debug.setPaused(true);
         CHECK(debug.state() == State::Stopped);
         CHECK(stateChanges == 3);
@@ -618,8 +616,8 @@ TEST_CASE("test minimal workbench")
     }
 
     // keybinding when 通用分派：QAction 快捷键触发前必须按 keybinding.when 求值。
-    // 审查发现此前只有 nextEditor/closeActiveEditor 两条硬编码命令过 when，其余 QAction
-    // 无条件 executeCommand。此处用 navigateBack（默认 when=editorIsOpen）验证全链路。
+    // 任何 QAction 快捷键都必须先过 when 再 executeCommand，不允许硬编码旁路；
+    // 用 navigateBack（默认 when=editorIsOpen）验证全链路。
     {
         Workbench workbench(spec, settingsPath);
         workbench.startup();

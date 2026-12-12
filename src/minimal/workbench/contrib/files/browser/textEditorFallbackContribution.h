@@ -1,6 +1,6 @@
 #pragma once
 
-// W50-5：内置文本编辑器（对位基准 TextFileEditor / viewType `workbench.editor.text`）的兜底装配。
+// 内置文本编辑器（对位基准 TextFileEditor / viewType `workbench.editor.text`）的兜底装配。
 //
 // 基准里文本编辑器是 EditorPane（files.contribution.ts 装配 TextFileEditorTracker），
 // 不在 EditorResolverService 的 customEditor 表里；本仓没有 EditorPane 注册表，用
