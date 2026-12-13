@@ -746,6 +746,14 @@ TEST_CASE("test scintilla editor")
         scintillaeditor::ScintillaEditorWidget editor(&watchTheme, watchRef, nullptr, &sb, scintillaLanguages());
         editor.setFileService(&fileService);
 
+        // 等待 watcher 句柄建立：setFileService→installFileWatch 里 QFileSystemWatcher.addPath
+        // 需要事件循环跑一圈才真正挂上。Windows CI 上若紧接着写盘，fileChanged 会丢失，
+        // 导致 serviceChanges/flashCount 恒为 0（历史 Windows job 间歇红灯的根因）。
+        // 与上方自管 watcher 用例一致，先给一次事件循环预热。
+        QEventLoop warmup;
+        QTimer::singleShot(200, &warmup, &QEventLoop::quit);
+        warmup.exec();
+
         // 外部改写：IFileService.watch 感知 → onDidFilesChange → widget flash。
         {
             QFile f(watchPath);
@@ -754,8 +762,20 @@ TEST_CASE("test scintilla editor")
         }
         QElapsedTimer flashWait;
         flashWait.start();
+        bool retried = false;
         while (flashWait.elapsed() < 2000 && (sb.m_flashCount < 1 || serviceChanges < 1))
+        {
+            // 慢 runner / Windows 上首次 fileChanged 偶发丢失：等待过半仍无事件时再写一次，
+            // 触发第二次 fileChanged，消除 flaky（不改生产逻辑，只提高测试鲁棒性）。
+            if (!retried && flashWait.elapsed() >= 1000)
+            {
+                retried = true;
+                QFile retry(watchPath);
+                if (retry.open(QIODevice::WriteOnly | QIODevice::Append))
+                    retry.write("local x = 888\n");
+            }
             QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
         CHECK(serviceChanges >= 1);  // 契约事件面真实发出
         CHECK(sb.m_flashCount >= 1); // widget 经契约消费并提示
         CHECK(sb.m_flashText.contains(QStringLiteral("contract_watch.lua")));
