@@ -182,8 +182,14 @@ add_subdirectory(minimal/base/parts/sandbox)
 # 消息解析契约与 C ABI / 摄取逻辑库 / 内置解析器：均属外围业务，仅全量模式编。
 # 工作台模式不消费这些库（数据摄取/协议页贡献都不在 minimal 闭包内）。
 if(NOT PS_WORKBENCH_ONLY)
-  # 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）。
-  add_subdirectory(contrib/protocol/common/parser)
+  # plotscope 树（产品底座 + 数据平面）：base/common/result.h、dataset/common 的
+  # uischema 参数表契约、parser 契约与 provider 注册底座、transform 适配都在这里。
+  # 只有全量模式编：minimal（qcodelite）要能独立复用，骨架闭包不引 plotscope 任何一件。
+  # 必须先于消费者（dataload 摄取链、protocol 页贡献）定义。
+  # 二进制目录显式落到 build/plotscope：产品可执行文件就叫 plotscope，产物写在
+  # build/src/plotscope，默认 add_subdirectory 会在同名位置建目录，链接期直接
+  # "cannot open output file src/plotscope: Is a directory"（Linux/macOS 实测）。
+  add_subdirectory(plotscope "${CMAKE_BINARY_DIR}/plotscope")
   # 完整版 ps_parser（含 IMessageParser→uischema）内部已按同开关守卫。
 
   # 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
