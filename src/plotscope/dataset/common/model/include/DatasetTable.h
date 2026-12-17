@@ -14,7 +14,7 @@
 
 #include "plotscope/base/common/result.h"
 #include "Dataset.h"
-#include "ErrorCodes.h"
+#include "plotscope/base/common/ErrorCodes.h"
 #include "base/common/errors.h"
 
 #include <QMap>

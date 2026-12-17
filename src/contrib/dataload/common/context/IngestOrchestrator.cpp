@@ -2,7 +2,7 @@
 #include "IngestOrchestrator.h"
 
 #include "recording/Recorders.h"
-#include "ErrorCodes.h"
+#include "plotscope/base/common/ErrorCodes.h"
 
 #include "DatasetTable.h"
 #include "IngestPipeline.h"

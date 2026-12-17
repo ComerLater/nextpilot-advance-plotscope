@@ -15,7 +15,7 @@ extern "C" {
 #include <cstdio>
 #include <cstring>
 
-#include "ErrorCodes.h"
+#include "plotscope/base/common/ErrorCodes.h"
 using namespace nextpilot::plotscope::foundation;
 namespace err = nextpilot::plotscope::foundation::err;
 

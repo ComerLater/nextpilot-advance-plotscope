@@ -14,7 +14,7 @@ extern "C" {
 #include <QJsonObject>
 #include <QJsonValue>
 
-#include "ErrorCodes.h"
+#include "plotscope/base/common/ErrorCodes.h"
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::uischema;
 
