@@ -789,7 +789,7 @@ ps_doctest_discover_tests(ps_test_uischema_standalone TEST_PREFIX "ps_uischema_s
 
 # TransformParam -> ParamSpec 适配链路验收（headless，链 core 但不拉 GUI）。
 add_executable(ps_test_transform_adapter test_transform_adapter.cpp)
-target_link_libraries(ps_test_transform_adapter PRIVATE ps_context ps_uischema Qt6::Core ps_test_main)
+target_link_libraries(ps_test_transform_adapter PRIVATE ps_context ps_transform ps_uischema Qt6::Core ps_test_main)
 set_target_properties(ps_test_transform_adapter PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_transform_adapter TEST_PREFIX "ps_transform_adapter.")
 

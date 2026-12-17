@@ -182,8 +182,8 @@ add_subdirectory(minimal/base/parts/sandbox)
 # 消息解析契约与 C ABI / 摄取逻辑库 / 内置解析器：均属外围业务，仅全量模式编。
 # 工作台模式不消费这些库（数据摄取/协议页贡献都不在 minimal 闭包内）。
 if(NOT PS_WORKBENCH_ONLY)
-  # 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）。
-  add_subdirectory(contrib/protocol/common/parser)
+  # 消息解析契约与 C ABI（IMessageParser / parserProviders / ps_*_spi）已随 plotscope 树
+  # 迁到 plotscope/dataset/common/parser，统一由下面的 add_subdirectory(plotscope) 挂。
   # 完整版 ps_parser（含 IMessageParser→uischema）内部已按同开关守卫。
 
   # 摄取逻辑库（IngestOrchestrator/Pipeline/ParserCatalog/StorageService 等）：
@@ -255,7 +255,10 @@ else()
 # === 协议逻辑库（顺序段协议解码内核）===
 # 纯逻辑（只 Qt Core），协议页与 SPI 解析器共用；两者都是外围业务，工作台模式不编。
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/protocol/common/protocol" "${CMAKE_CURRENT_BINARY_DIR}/contrib/protocol/common/protocol")
-add_subdirectory(contrib/common)
+# plotscope 树：base / platform / dataset / workbench 四层。
+# 现有的 dataset 契约（parser / uischema（core） / transform）与
+# workbench 渲染件（uischema widgets）都从这里挂进来；contrib 只剩业务包。
+add_subdirectory(plotscope)
 add_subdirectory(contrib/report)
 # 工具箱按业务领域组织：common / autopilot / automotive / robotics / gnss。
 # 每个领域一个包，保留格式声明层与 SPI 解析器；旧 Pack 机制（PS_REGISTER_PACK）已删除。

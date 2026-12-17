@@ -14,10 +14,11 @@ add_library(ps_parser_core STATIC
 target_include_directories(ps_parser_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(ps_parser_core PUBLIC Qt6::Core ps_foundation)
 
-# ps_parser：完整消息解析契约（含 IMessageParser → ParamSpec/uischema）。
-# IMessageParser 依赖 ps_uischema（机制库，但经 MenuIcons 连带 theme 服务）。
+# ps_parser：完整消息解析契约（含 IMessageParser → ParamSpec）。
+# IMessageParser 依赖 ps_uischema 的 core（ParamSpec），二者同属 dataset 层，无跨层倒挂；
+# 渲染件 uischema widgets 在 workbench 层，本库不牵连主题服务。
 # 工作台模式没有任何 target 消费完整版（协议页贡献链的是 ps_protocol），
-# 数据摄取走 ps_parser_core，故工作台模式不定义 ps_parser，避免吞 uischema 依赖链。
+# 数据摄取走 ps_parser_core，故工作台模式不定义 ps_parser。
 if(NOT PS_WORKBENCH_ONLY)
   add_library(ps_parser STATIC
       src/IMessageParser.cpp

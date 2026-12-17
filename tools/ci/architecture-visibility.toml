@@ -76,8 +76,11 @@ contrib   = 'src/contrib/**'
 toolbox   = 'src/toolbox/**'
 plugin    = 'src/plugin/**'
 protocol  = 'src/contrib/protocol/**/common/**'
-plotscope      = 'src/plotscope/**'
-plotscope-base = 'src/plotscope/base/**'
+plotscope           = 'src/plotscope/**'
+plotscope-base      = 'src/plotscope/base/**'
+plotscope-platform  = 'src/plotscope/platform/**'
+plotscope-dataset   = 'src/plotscope/dataset/**'
+plotscope-workbench = 'src/plotscope/workbench/**'
 
 # electron-browser / electron-main / electron-utility 一起管的环境层通配
 electron-any = 'src/**/electron-*/**'
@@ -109,6 +112,34 @@ header_suffixes = ['.h', '.hpp', '.hxx']
 # 尖括号 include（#include <x.h>）只在这些目录里找目标，其余一律当系统头、不参与判定。
 # 否则 vendored 代码里的 <assert.h> 会被认成 src 下的同名头，误判成跨区引用。
 angle_roots = ['src/3rdparty']
+
+# ---------------------------------------------------------------- plotscope 树
+# 层序：base ← platform ← dataset ← workbench。下层不许回头引上层，四层都不许引业务区。
+
+[[include]]
+path = '@plotscope-base'
+allow = ['@plotscope-base', '@third']
+forbid = ['@plotscope-platform', '@plotscope-dataset', '@plotscope-workbench', '@minimal', '@contrib', '@toolbox']
+note = 'plotscope 底座：零业务、零骨架依赖'
+
+[[include]]
+path = '@plotscope-platform'
+allow = ['@plotscope-platform', '@plotscope-base', '@third']
+forbid = ['@plotscope-dataset', '@plotscope-workbench', '@contrib', '@toolbox']
+note = 'plotscope platform 只引 plotscope base'
+
+[[include]]
+path = '@plotscope-dataset'
+allow = ['@plotscope-dataset', '@plotscope-platform', '@plotscope-base', '@minimal-common-api', '@third']
+forbid = ['@plotscope-workbench', '@contrib', '@toolbox']
+note = 'dataset 层：只引自身与 plotscope 下层；不引业务区（parser/uischema 倒挂就此断掉）'
+
+[[include]]
+path = '@plotscope-workbench'
+allow = ['@plotscope-workbench', '@plotscope-dataset', '@plotscope-platform', '@plotscope-base',
+         '@minimal-common-api', '@third']
+forbid = ['@contrib', '@toolbox']
+note = 'workbench 层：可引 dataset 与 plotscope 下层、骨架公共头'
 
 # ---------------------------------------------------------------- 骨架 minimal
 # 包方向：base ← platform ← editor ← workbench ← code，下层不许回头。
@@ -197,9 +228,10 @@ allow = [
     'src/minimal/editor/browser/services/codeEditorService.h',
     'src/minimal/workbench/workbench.common.main.h',
     '@protocol',
+    '@plotscope-dataset',
     '@third',
 ]
-note = '业务区引骨架公共面（状态栏登记、编辑器服务、上下文菜单、公共入口头）与解析契约'
+note = '业务区引骨架公共面（状态栏登记、编辑器服务、上下文菜单、公共入口头）、解析契约与 plotscope dataset 契约'
 
 # `~` 捕获路径里的这一段，allow / forbid / except 里再用 `~` 复用它：
 # 这条等于给 contrib 下每个子包各写一条「自己引自己 + 都能用业务公共库」。

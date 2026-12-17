@@ -44,7 +44,7 @@ target_include_directories(ps_contrib_scripting PUBLIC
 )
 target_link_libraries(ps_contrib_scripting PUBLIC ps_minimal lua::lua Qt6::Widgets Qt6::Core)
 
-# 以下机制只在全量模式编：LuaScriptLibrary.h 依赖 Transform.h（ps_uischema），而工作台
+# 以下机制只在全量模式编：LuaScriptLibrary.h 依赖 Transform.h（ps_transform），而工作台
 # 模式不编 contrib/common（无 uischema）。工作台模式保持 LuaEngine + 调试贡献的最小闭包。
 if(NOT PS_WORKBENCH_ONLY)
     target_sources(ps_contrib_scripting PRIVATE
@@ -60,7 +60,7 @@ if(NOT PS_WORKBENCH_ONLY)
         engines/MarkerEngine.h
         ${CMAKE_CURRENT_BINARY_DIR}/BundledFilters.cpp
     )
-    # ps_uischema 提供 Transform.h；它不在业务 target 前缀集合里，链接守卫不拦。
-    target_link_libraries(ps_contrib_scripting PUBLIC ps_uischema)
+    # ps_transform 提供 Transform.h（依赖 ps_uischema 的 ParamSpec）；两者都不在业务 target 前缀集合里，链接守卫不拦。
+    target_link_libraries(ps_contrib_scripting PUBLIC ps_transform)
 endif()
 set_target_properties(ps_contrib_scripting PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)

@@ -1,4 +1,4 @@
-#include "contrib/common/uischema/include/Selection.h"
+#include "plotscope/dataset/common/uischema/include/Selection.h"
 
 #include <QJsonArray>
 
