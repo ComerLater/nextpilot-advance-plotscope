@@ -1,4 +1,5 @@
 #include "platform/configuration/common/configurationRegistry.h"
+#include "platform/configuration/common/configuration.h" // getLanguageTagSettingPlainKey（workbench 侧自由函数）
 
 #include <QDebug>
 #include <QJsonArray>
@@ -103,7 +104,7 @@ IConfigurationNode ConfigurationRegistry::filterConfiguration(const IConfigurati
         else
         {
             if (!property.scope.has_value())
-                property.scope = parseScope(effectiveScope);
+                property.scope = configuration::parseScope(effectiveScope);
             if (!property.restricted)
                 property.restricted = restrictedProperties.contains(property.key);
         }
@@ -134,7 +135,8 @@ IConfigurationNode ConfigurationRegistry::filterConfiguration(const IConfigurati
             IRegisteredConfigurationPropertySchema registered;
             static_cast<IConfigurationPropertySchema &>(registered) = property;
             const std::optional<QString> error =
-                validateProperty(property.key, registered, effectiveExtension ? effectiveExtension->id : std::nullopt);
+                validateProperty(property.key, registered,
+                                 effectiveExtension ? std::optional<QString>(effectiveExtension->id) : std::nullopt);
             if (error.has_value())
             {
                 qWarning() << "Configuration property not registered:" << *error;

@@ -465,7 +465,7 @@ private:
                                    const QHash<QString, IConfigurationDefaultOverrideValue> &overrides);
     // 对位基准 registerOverridePropertyPatternKey（:1085-1100）/ updateOverridePropertyPatternKey
     // （:1073-1084）：[id] 覆盖键的 patternProperties 与逐标识符 properties 条目。
-    static void registerOverridePropertyPatternKey();
+    void registerOverridePropertyPatternKey();
     void updateOverridePropertyPatternKey();
     // 对位基准 doRegisterDefaultConfigurations / doDeregisterDefaultConfigurations：
     // 只动数据不 fire，被覆盖键收进 bucket。
