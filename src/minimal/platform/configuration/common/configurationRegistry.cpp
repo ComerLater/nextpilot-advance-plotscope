@@ -181,6 +181,11 @@ bool isConfigurationDefaultSourceEquals(const std::optional<ConfigurationDefault
 QStringList overrideIdentifiersFromKey(const QString &key)
 {
     QStringList ids;
+    // 对位基准 configurationRegistry.ts:1141：先以 OVERRIDE_PROPERTY_PATTERN（自带 ^$ 锚点）
+    // 做全键 test，非覆盖键（如 "foo[bar]"）基准直接返回空数组，不做局部匹配。
+    static const QRegularExpression overrideRe(OVERRIDE_PROPERTY_PATTERN);
+    if (!overrideRe.match(key).hasMatch())
+        return ids;
     static const QRegularExpression re(QStringLiteral("\\[([^\\]]+)\\]"));
     QRegularExpressionMatchIterator it = re.globalMatch(key);
     while (it.hasNext())
@@ -263,9 +268,11 @@ std::optional<QString> validateProperty(const QString &property, const IRegister
     static const QRegularExpression overrideRe(OVERRIDE_PROPERTY_PATTERN);
     if (overrideRe.match(property).hasMatch())
         return QStringLiteral("Cannot register '") + property +
-               QStringLiteral("'. This matches language-specific settings pattern; use configurationDefaults.");
+               QStringLiteral(
+                   "'. This matches property pattern '\\[.*\\]$' for describing language specific editor settings. Use 'configurationDefaults' contribution.");
     if (ConfigurationRegistry::instance().getConfigurationProperties().contains(property))
-        return QStringLiteral("Cannot register '") + property + QStringLiteral("'. Already registered.");
+        return QStringLiteral("Cannot register '") + property +
+               QStringLiteral("'. This property is already registered.");
     return std::nullopt;
 }
 

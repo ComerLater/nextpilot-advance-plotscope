@@ -299,6 +299,9 @@ inline QString getLanguageTagSettingPlainKey(const QString &settingKey)
 
 // 对位基准 configuration.ts:252 addToValueTree 的内部递归（按 segments 逐级下钻并逐层写回）。
 // QJsonObject 为写时复制值语义，递归返回后必须把 childObj 写回 node，否则嵌套修改丢失。
+// 承载差异登记：基准 `typeof [] === 'object'` 且非 null，会把数组当下钻容器写入；Qt 的
+// QJsonArray::isObject() 为 false，本仓在 !child.isObject() 分支走冲突上报。配置树的值语义
+// 不接受数组作为中间容器（基准此处写入数组也是未定义行为边缘），属 C++/Qt 类型差异，登记在案。
 inline void addToValueTreeImpl(QJsonObject &node, const QString &key, const QStringList &segments, int index,
                                const QJsonValue &value, const std::function<void(const QString &)> &conflictReporter)
 {
@@ -398,6 +401,9 @@ inline QJsonValue getConfigurationValue(const QJsonObject &config, const QString
 }
 
 // 对位基准 configuration.ts:341 merge：递归合并 add 到 base，overwrite 控制同名非对象键覆盖，跳过 __proto__。
+// 承载差异登记：基准 types.isObject([]) 为真（数组当作可递归合并对象），Qt QJsonArray 的
+// isObject() 为 false，本仓对数组键走 overwrite 覆盖而非递归合并。配置 schema 的默认值/属性
+// 树不出现同名数组键需深度合并的场景，属 C++/Qt 类型差异，登记在案。
 inline void merge(QJsonObject &base, const QJsonObject &add, bool overwrite)
 {
     for (auto it = add.constBegin(); it != add.constEnd(); ++it)
