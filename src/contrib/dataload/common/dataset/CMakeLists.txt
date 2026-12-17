@@ -15,7 +15,7 @@ add_library(ps_dataset STATIC
     include/ContentFingerprint.h
 )
 
-# src/ 根：DatasetTable.h include "contrib/common/result.h" 等跨层头走完整路径。
+# src/ 根：DatasetTable.h include "plotscope/base/common/result.h" 等跨层头走完整路径。
 # contrib/common/include：ErrorCodes.h（显式声明）。
 target_include_directories(ps_dataset PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
                            ${CMAKE_SOURCE_DIR}/src/contrib/common/include)

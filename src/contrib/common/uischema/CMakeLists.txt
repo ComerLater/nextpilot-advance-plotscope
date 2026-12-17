@@ -16,7 +16,7 @@ add_library(ps_uischema STATIC
     include/Selection.h
     include/PropertySchema.h
 )
-# 源码 include 用 "contrib/common/result.h"/"base/common/errors.h" 这类从 src/ 起算的路径，
+# 源码 include 用 "plotscope/base/common/result.h"/"base/common/errors.h" 这类从 src/ 起算的路径，
 # 与 ps_dataset 等机制库一致，需把 src/ 根加进 include 路径——源码按 "contrib/common/…"
 # 这类从 src/ 起算的路径写 include。
 target_include_directories(ps_uischema PUBLIC

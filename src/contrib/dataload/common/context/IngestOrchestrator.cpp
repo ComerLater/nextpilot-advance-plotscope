@@ -1,4 +1,4 @@
-#include "contrib/common/result.h"
+#include "plotscope/base/common/result.h"
 #include "IngestOrchestrator.h"
 
 #include "recording/Recorders.h"

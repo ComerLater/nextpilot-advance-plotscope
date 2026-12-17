@@ -76,6 +76,8 @@ contrib   = 'src/contrib/**'
 toolbox   = 'src/toolbox/**'
 plugin    = 'src/plugin/**'
 protocol  = 'src/contrib/protocol/**/common/**'
+plotscope      = 'src/plotscope/**'
+plotscope-base = 'src/plotscope/base/**'
 
 # electron-browser / electron-main / electron-utility 一起管的环境层通配
 electron-any = 'src/**/electron-*/**'
@@ -147,8 +149,8 @@ note = 'electron-main 不能引 electron-browser（对位 VSCode codeLayers）'
 
 [[include]]
 path = '@minimal'
-forbid = ['@contrib', '@plugin', '@toolbox']
-note = '骨架不依赖业务区、插件区与工具箱'
+forbid = ['@plotscope', '@contrib', '@plugin', '@toolbox']
+note = '骨架不依赖 plotscope 树、业务区、插件区与工具箱'
 
 # ---------------------------------------------------------------- 环境分层
 # 对位 VSCode codeLayers：common 是环境无关层，不许依赖 browser / node / electron-* / worker。
@@ -211,8 +213,8 @@ note = '业务区渲染主题图标（对位 platform/theme/browser/iconsStyleSh
 
 [[include]]
 path = 'src/contrib/~/**'
-allow = ['src/contrib/~/**', 'src/contrib/common/**']
-note = '业务区每个子包内部自引，并都能用业务公共库'
+allow = ['src/contrib/~/**', 'src/contrib/common/**', 'src/plotscope/base/common/**']
+note = '业务区每个子包内部自引，并都能用业务公共库与 plotscope 底座公共类型（result.h）'
 
 [[include]]
 path = 'src/toolbox/~/**'
