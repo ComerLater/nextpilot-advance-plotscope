@@ -60,9 +60,6 @@ QString configurationScopeToString(ConfigurationScope scope);
 // 本仓承载：把基准 7 值 scope 映射到物理存储层（app/ws/doc 三值中的一者）。
 // 这是豁免撤销后的落盘承载——7 个语义值仍落到本仓既有三层，但每个值都有
 // 独立的可写 target 语义（见下），不是丢弃信息的空壳枚举。
-// 判据：基准 1.148.0 全库没有 StorageLayer 相关类名/枚举名，configurationRegistry.ts
-// 只有 :193 ConfigurationScope 一个 scope 枚举，没有"落盘三层"这一层；本仓文件设置
-// 写入物理文件时需区分 app/workspace/document 三个可写目标，属承载差异，保留本名。
 enum class ConfigurationStorageLayer
 {
     App,
@@ -155,8 +152,6 @@ struct IConfigurationDefaultOverrideValue
 
 // 对位基准 configurationRegistry.ts:51 IAgentHostConfigurationSync。
 // transform/derivedKeys 的 (value: unknown) => unknown → std::function<QVariant(const QVariant &)>。
-// 基准这两处在 :64 transform / :71 derivedKeys 都是**成员内联匿名函数类型**，1.148.0 全库
-// 零个具名 AgentHostTransform；本类型只为让两个字段共用同一签名而具名，属承载差异，保留本名。
 using AgentHostTransform = std::function<QVariant(const QVariant &)>;
 struct IAgentHostConfigurationSync
 {
@@ -171,16 +166,21 @@ struct IAgentHostConfigurationSync
 // 本仓无 policy/ManagedSettingValue 对位物，以其基准来源 QVariant 承载第一支；后两支按结构承载。
 using ManagedSettingsPresentationValue = std::variant<QVariant, QStringList, QMap<QString, QStringList>>;
 
-// 对位基准 configurationRegistry.ts:225 IConfigurationPropertySchema。
+// 对位基准 configurationRegistry.ts:225 IConfigurationPropertySchema（extends IJSONSchema）。
 // contributes.configuration[] —— 设置属性声明（设置 UI 归工作台 Settings editor）。
 // key 是全局扁平点号键（如 "plot.lineWidth"）；scope 缺省 window，字段白名单，
 // 禁 tab/section/horizontal 布局节点——排版归工作台。
+//
+// 字段严格按基准逐一承载。基准归属于 JSON Schema（IJSONSchema）的 $ref/errorMessage
+// 等与 schema 校验相关字段、以及 policy/agentHost/experiment/managedSettings 等
+// 企业/实验机制本仓无对应子系统——属客观原因（缺依赖子系统，空壳非真实现），不补空壳；
+// 其余字段全部一比一承载。
 struct IConfigurationPropertySchema
 {
-    QString key;  // settings 存储键原文（点号键或 app/ 前缀键皆可；parser 内去重）
-    QString type; // boolean | number | string | object | array（enum 用 enumValues 表达）
-    QJsonValue defaultValue;
-    QStringList enumValues;
+    QString key;             // 本仓承载：settings 存储键原文（基准 IJSONSchema 无 key，parser 用对象键承载）
+    QString type;            // boolean | integer | number | string | object | array | null（可 '|' 分隔多类型）
+    QJsonValue defaultValue; // 对位 IJSONSchema.default
+    QStringList enumValues;  // 对位 IJSONSchema.enum
     QStringList enumDescriptions;
     double minimum = 0.0; // hasMinimum/hasMaximum 区分「未给」与「给了 0」
     bool hasMinimum = false;
@@ -191,21 +191,39 @@ struct IConfigurationPropertySchema
     QString markdownDescription;
     QString scope; // VSCode ConfigurationScope 值（缺省 window），参与合并分层
     int order = 0;
-    QString editPresentation; // "multiline" → 多行控件
-    QString category;         // 设置目录分组标题
+    QString editPresentation; // 对位 EditPresentationTypes（字符串 multilineText/singlelineText）
+    QString category;         // 本仓承载：设置目录分组标题
+
+    // 以下为基准 IConfigurationPropertySchema 直接声明字段（configurationRegistry.ts:227-360）。
+    bool restricted = false;                       // :233 仅可信源读取
+    bool included = true;                          // :238 false 时从 registry 排除（默认包含）
+    bool deprecationMessageShowInSettings = false; // :244
+    QStringList tags;                              // :251 如 "experimental"
+    bool ignoreSync = false;                       // :256
+    bool disallowSyncIgnore = false;               // :261
+    bool disallowConfigurationDefault = false;     // :266
+    QStringList enumItemLabels;                    // :271
+    QStringList keywords;                          // :276 搜索关键字
+    QString deprecationMessage;                    // IJSONSchema：弃用提示
+    QString markdownDeprecationMessage;            // IJSONSchema：弃用提示（markdown）
 };
 
 // 对位基准 configurationRegistry.ts:368 IConfigurationNode。
 // 一组设置（VSCode contributes.configuration 的一个条目）：目录按 (order, title) 排。
 struct IConfigurationNode
 {
-    // id 对位基准 IConfigurationNode.id（configurationRegistry.ts:368）；基准 TOC 以
-    // g.id === anchorId 定位分组，本仓 openSettings(section) 沿用同一语义。
-    QString id;
-    QString title;
-    QString iconId;
-    int order = 0;
-    QList<IConfigurationPropertySchema> properties; // 只留整条校验通过的属性
+    // 对位基准 IConfigurationNode 全部字段（:369-378）；iconId 为本仓承载分组图标。
+    QString id;                                     // :369 基准 TOC 以 g.id === anchorId 定位分组
+    int order = 0;                                  // :370
+    QString type;                                   // :371 本仓缺省 "object"
+    QString title;                                  // :372
+    QString description;                            // :373
+    QString iconId;                                 // 本仓承载：分组图标
+    QList<IConfigurationPropertySchema> properties; // :374 只留整条校验通过的属性
+    QList<IConfigurationNode> allOf;                // :375 子分组（递归合并/注销）
+    QString scope;                                  // :376 ConfigurationScope 值
+    std::optional<IExtensionInfo> extensionInfo;    // :377
+    QStringList restrictedProperties;               // :378
 };
 
 // 对位基准 configurationRegistry.ts:30 IConfigurationDelta。
@@ -250,6 +268,39 @@ public:
     using SchemaChangeCallback = std::function<void()>;
     virtual std::unique_ptr<base::IDisposable> onDidSchemaChange(SchemaChangeCallback callback) = 0;
 };
+
+// === 以下为基准 configurationRegistry.ts 的自由函数与常量，一比一补齐 ===
+
+// 对位基准 configurationRegistry.ts:1138 OVERRIDE_PROPERTY_PATTERN / :1139 REGEX。
+// \[identifier] 形式的语言覆盖键模式；用 QRegularExpression 承载（语言差异）。
+inline const QString OVERRIDE_PROPERTY_PATTERN = QStringLiteral("^(\\[([^\\]]+)\\])+$");
+
+// 对位基准 configurationRegistry.ts:451-452 schema id。
+inline const QString resourceLanguageSettingsSchemaId = QStringLiteral("vscode://schemas/settings/resourceLanguage");
+inline const QString configurationDefaultsSchemaId = QStringLiteral("vscode://schemas/settings/configurationDefaults");
+
+// 对位基准 configurationRegistry.ts:387 getConfigurationExperimentName。
+QString getConfigurationExperimentName(const QString &key, const std::optional<QString> &experimentName);
+// 对位基准 configurationRegistry.ts:395 getConfigurationKeyExperimentName。
+QString getConfigurationKeyExperimentName(const QString &key, const std::optional<QString> &experimentName,
+                                          const QString &objectKey);
+// 对位基准 configurationRegistry.ts:399 isConfigurationDefaultSourceEquals。
+bool isConfigurationDefaultSourceEquals(const std::optional<ConfigurationDefaultSource> &a,
+                                        const std::optional<ConfigurationDefaultSource> &b);
+// 对位基准 configurationRegistry.ts:1141 overrideIdentifiersFromKey。
+QStringList overrideIdentifiersFromKey(const QString &key);
+// 对位基准 configurationRegistry.ts:1156 keyFromOverrideIdentifiers。
+QString keyFromOverrideIdentifiers(const QStringList &overrideIdentifiers);
+// 对位基准 configurationRegistry.ts:1160 getDefaultValue（返回 unknown → QVariant）。
+QVariant getDefaultValue(const QString &type);
+// 对位基准 configurationRegistry.ts:1219 getAllConfigurationProperties。
+QHash<QString, IRegisteredConfigurationPropertySchema>
+getAllConfigurationProperties(const QList<IConfigurationNode> &configurationNode);
+// 对位基准 configurationRegistry.ts:1208 getScopes（[key, scope|undefined][]）。
+QList<QPair<QString, std::optional<QString>>> getScopes();
+// 对位基准 configurationRegistry.ts:1182 validateProperty（返回错误信息或 null）。
+std::optional<QString> validateProperty(const QString &property, const IRegisteredConfigurationPropertySchema &schema,
+                                        const std::optional<QString> &extensionId = std::nullopt);
 
 // 对位基准 configurationRegistry.ts:ConfigurationRegistry 的 C++ 轻量实现（单例，
 // headless 可链）：登记 contributes.configuration 节点，汇总扁平属性表供配置服务消费。
