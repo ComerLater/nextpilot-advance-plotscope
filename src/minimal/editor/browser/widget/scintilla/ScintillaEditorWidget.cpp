@@ -1044,6 +1044,8 @@ void ScintillaEditorWidget::trigger(const QString &source, const QString &handle
     // 其余 Handler（composition 系列 / replacePreviousChar）无 Qt 承载，静默无操作。
 }
 
+QString ScintillaEditorWidget::getEditorType() const { return editor::EditorType::ICodeEditor; }
+
 editor::ITextModel *ScintillaEditorWidget::getModel() const { return m_textModel.get(); }
 
 bool ScintillaEditorWidget::hasTextFocus() const { return hasFocus(); }

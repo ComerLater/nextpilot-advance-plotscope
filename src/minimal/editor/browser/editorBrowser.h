@@ -112,6 +112,9 @@ public:
     // ICodeEditor extends editorCommon.IEditor 所继承的 getId；供 ICodeEditorService 注册表
     // 以 id 为键（基准 addCodeEditor/removeCodeEditor 的 editor.getId()）。
     virtual QString getId() const { return {}; }
+    // IEditor.getEditorType(): string（editorCommon.ts:245）：类型判别键，供 isCodeEditor 使用。
+    // 本仓内联承载惯例（不继承 IEditor），默认空串表示非代码编辑器。
+    virtual QString getEditorType() const { return {}; }
     // ICodeEditor.getModel(): ITextModel | null（editorBrowser.ts:890）。
     virtual editor::ITextModel *getModel() const { return nullptr; }
     // IEditor.hasTextFocus(): boolean（editorCommon.ts:283）：文本区是否持键盘焦点
@@ -231,9 +234,7 @@ public:
     {
         return {};
     }
-    // 对位 ICodeEditor.changeDecorations<T>(callback): T（editorBrowser.ts:1343，IActiveCodeEditor 面）。
-    // C++ 承载：回调经 IModelDecorationsChangeAccessor 批量增删；泛型返回值由调用方经捕获带回。
-    virtual void changeDecorations(const std::function<void(IModelDecorationsChangeAccessor &)> & /*callback*/) {}
+    // changeDecorations 属 IActiveCodeEditor 面（editorBrowser.ts:1343），见下方 IActiveCodeEditor。
 
     // ---- 选项面（对位 editorBrowser.ts:647 onDidChangeConfiguration / :905 getOptions /
     //      :910 getOption / :915 getRawOptions；updateOptions 承 IEditor，editorCommon.ts:250）----
@@ -599,6 +600,10 @@ public:
     virtual editor::ITextModel *getModel() const = 0;
     // 对位 getDomNode(): HTMLElement（:1325）。
     virtual QVariant getDomNode() const { return QVariant(); }
+    // 对位 IActiveCodeEditor.changeDecorations<T>(callback): T（editorBrowser.ts:1343）。
+    // 基准归 IActiveCodeEditor（非 ICodeEditor）：仅激活态编辑器可批量改装饰。
+    // C++ 承载：回调经 IModelDecorationsChangeAccessor 批量增删；泛型返回值由捕获带回。
+    virtual void changeDecorations(const std::function<void(IModelDecorationsChangeAccessor &)> & /*callback*/) {}
 };
 
 // 对位 editorBrowser.ts:1358 IDiffEditor。
@@ -610,13 +615,32 @@ public:
     //（editorCommon.ts:239）：同 ICodeEditor，按本仓内联承载惯例补 id 面，供
     // AbstractCodeEditorService 的 diff 编辑器注册表以 id 为键。
     virtual QString getId() const { return {}; }
+    // IEditor.getEditorType(): string（editorCommon.ts:245）：diff 编辑器类型判别键。
+    virtual QString getEditorType() const { return {}; }
     virtual bool ignoreTrimWhitespace() const { return false; }
     virtual bool renderSideBySide() const { return true; }
     virtual QVariant getOriginalEditor() const = 0;
     virtual QVariant getModifiedEditor() const = 0;
 };
 
+// ---- 编辑器类型判别辅助（对位 editorBrowser.ts:1478 isCodeEditor / :1510 getCodeEditor）----
+// 基准用 getEditorType() 字符串判别以避免 instanceof；本仓 QString 承载 EditorType 值，逐字对位。
+inline bool isCodeEditor(const ICodeEditor *editor)
+{
+    return editor != nullptr && editor->getEditorType() == EditorType::ICodeEditor;
+}
+
+inline bool isDiffEditor(const IDiffEditor *editor)
+{
+    return editor != nullptr && editor->getEditorType() == EditorType::IDiffEditor;
+}
+
+// 对位 getCodeEditor(thing)：code editor 直接返回；diff editor 取 modified 侧。
+// 本仓无 composite editor（基准 isCompositeEditor 分支），按基准顺序保留前两支。
+inline ICodeEditor *getCodeEditor(ICodeEditor *editor) { return isCodeEditor(editor) ? editor : nullptr; }
+
 } // namespace nextpilot::plotscope::editor
 
 #include <QObject>
 Q_DECLARE_INTERFACE(nextpilot::plotscope::editor::ICodeEditor, "nextpilot.ps.ICodeEditor/1.0")
+Q_DECLARE_INTERFACE(nextpilot::plotscope::editor::IActiveCodeEditor, "nextpilot.ps.IActiveCodeEditor/1.0")

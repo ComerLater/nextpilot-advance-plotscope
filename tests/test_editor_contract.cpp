@@ -250,10 +250,11 @@ TEST_CASE("ICodeEditor 契约：deltaDecorations 增删查与 id 回收")
     CHECK(codeEditor->getLineDecorations(3).size() == 1);
 }
 
-TEST_CASE("ICodeEditor 契约：changeDecorations 经 accessor 批量增删，整批一次事件")
+TEST_CASE("IActiveCodeEditor 契约：changeDecorations 经 accessor 批量增删，整批一次事件")
 {
     TestEditor t("alpha\nbeta\n");
-    editor::ICodeEditor *codeEditor = &t.editorWidget;
+    // changeDecorations 对位基准归 IActiveCodeEditor（editorBrowser.ts:1343）。
+    editor::IActiveCodeEditor *codeEditor = &t.editorWidget;
 
     int events = 0;
     auto sub = codeEditor->onDidChangeModelDecorations([&events]() { ++events; });
@@ -417,4 +418,22 @@ TEST_CASE("ITextModel 契约：装饰查询 getLinesDecorations/getAllDecoration
     // ownerId 过滤：本仓装饰归属者为 "editor"（载体差异），传匹配值保留、不匹配值过滤为空。
     CHECK(model->getAllDecorations(QStringLiteral("editor")).size() == 2);
     CHECK(model->getAllDecorations(QStringLiteral("other")).isEmpty());
+}
+
+// ---- 编辑器类型判别（对位 editorBrowser.ts:1478 isCodeEditor / :1510 getCodeEditor）----
+
+TEST_CASE("编辑器契约：getEditorType/isCodeEditor/getCodeEditor 对位基准")
+{
+    TestEditor t("x\n");
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+
+    // 对位基准 EditorType.ICodeEditor = 'vs.editor.ICodeEditor'（editorCommon.ts:741）。
+    CHECK(codeEditor->getEditorType() == QStringLiteral("vs.editor.ICodeEditor"));
+    CHECK(editor::isCodeEditor(codeEditor));
+    CHECK(editor::getCodeEditor(codeEditor) == codeEditor);
+
+    // widget 同时满足 IActiveCodeEditor（对位 IActiveCodeEditor extends ICodeEditor）。
+    editor::IActiveCodeEditor *active = &t.editorWidget;
+    REQUIRE(active != nullptr);
+    CHECK(editor::isCodeEditor(active)); // 继承面的 getEditorType 同样可达
 }

@@ -54,10 +54,13 @@ class ScintillaViewModel;
 // 缩进、Lua/Python 语法高亮，颜色随工作台主题切换。契约形状对齐其它 customEditor
 // （save / dirty / 脏回调 / resource，见 ProtocolEditorProvider / PlotEditorProvider）。
 // 直接继承 ScintillaEditBase，不多包一层 QWidget。
-class ScintillaEditorWidget final : public ScintillaEditBase, public editor::ICodeEditor
+// 对位基准 IActiveCodeEditor extends ICodeEditor：只直接继承 IActiveCodeEditor（它已含 ICodeEditor 面），
+// 避免菱形继承导致 ICodeEditor 成为歧义基类。Q_INTERFACES 同声明两个接口，供 qobject_cast 取用。
+class ScintillaEditorWidget final : public ScintillaEditBase, public editor::IActiveCodeEditor
 {
     Q_OBJECT
     Q_INTERFACES(nextpilot::plotscope::editor::ICodeEditor)
+    Q_INTERFACES(nextpilot::plotscope::editor::IActiveCodeEditor)
 public:
     ScintillaEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                           const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
@@ -192,6 +195,8 @@ public:
     std::optional<editor::ICodeEditorViewState> saveViewState() override;
     void restoreViewState(const editor::ICodeEditorViewState &state) override;
     // ---- 编辑区标准命令的契约面（对位 IEditor / ICodeEditor / IViewModel）----
+    // IEditor.getEditorType()：返回 EditorType::ICodeEditor，供 isCodeEditor/getCodeEditor 判别。
+    QString getEditorType() const override;
     // ICodeEditor.getModel(): ITextModel | null。
     editor::ITextModel *getModel() const override;
     // IEditor.hasTextFocus()：文本区是否持键盘焦点（基准 clipboard 命令的前置守卫）。
