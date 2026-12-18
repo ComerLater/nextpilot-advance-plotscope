@@ -29,6 +29,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 
 #include <functional>
@@ -193,6 +194,29 @@ public:
     virtual bool pushUndoStop() { return false; }
     // 对位 ICodeEditor.popUndoStop(): boolean（editorBrowser.ts:1021）。
     virtual bool popUndoStop() { return false; }
+
+    // ==================== 装饰 ====================
+    // 对位 ICodeEditor.onDidChangeModelDecorations: Event<IModelDecorationsChangedEvent>（editorBrowser.ts:672）。
+    virtual std::unique_ptr<base::IDisposable> onDidChangeModelDecorations(std::function<void()> listener)
+    {
+        (void)listener;
+        return nullptr;
+    }
+    // 对位 ICodeEditor.getLineDecorations(lineNumber): IModelDecoration[] | null（editorBrowser.ts:1059）。
+    // C++ 承载：无装饰时返回空列表（替代基准的 null）。
+    virtual QList<IModelDecoration> getLineDecorations(int /*lineNumber*/) const { return {}; }
+    // 对位 ICodeEditor.getDecorationsInRange(range): IModelDecoration[] | null（editorBrowser.ts:1064）。
+    virtual QList<IModelDecoration> getDecorationsInRange(const editor::core::Range & /*range*/) const { return {}; }
+    // 对位 ICodeEditor.deltaDecorations(oldDecorations, newDecorations): string[]（editorBrowser.ts:1077）。
+    // 旧 id 回收、新装饰入表，返回新 id 列表；id 语义照 IModel。
+    virtual QStringList deltaDecorations(const QStringList & /*oldDecorations*/,
+                                         const QList<IModelDeltaDecoration> & /*newDecorations*/)
+    {
+        return {};
+    }
+    // 对位 ICodeEditor.changeDecorations<T>(callback): T（editorBrowser.ts:1343，IActiveCodeEditor 面）。
+    // C++ 承载：回调经 IModelDecorationsChangeAccessor 批量增删；泛型返回值由调用方经捕获带回。
+    virtual void changeDecorations(const std::function<void(IModelDecorationsChangeAccessor &)> & /*callback*/) {}
 };
 
 // ICodeEditorService 载体已归位基准 browser/services/codeEditorService.ts，

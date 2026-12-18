@@ -232,6 +232,14 @@ public:
     bool pushUndoStop() override;
     bool popUndoStop() override;
 
+    // ---- 装饰（对位 ICodeEditor 装饰面：editorBrowser.ts:672/1059/1064/1077/1343）----
+    std::unique_ptr<base::IDisposable> onDidChangeModelDecorations(std::function<void()> listener) override;
+    QList<editor::IModelDecoration> getLineDecorations(int lineNumber) const override;
+    QList<editor::IModelDecoration> getDecorationsInRange(const editor::core::Range &range) const override;
+    QStringList deltaDecorations(const QStringList &oldDecorations,
+                                 const QList<editor::IModelDeltaDecoration> &newDecorations) override;
+    void changeDecorations(const std::function<void(editor::IModelDecorationsChangeAccessor &)> &callback) override;
+
     // ---- 调试视图（对位 VSCode BreakpointEditorContribution / current-line decoration）----
     // 断点状态归 DebugModel，装饰的绘制/增删归 workbench 侧 BreakpointEditorContribution：
     // 编辑器只声明断点栏与 marker 编号、对外发 margin 点击信号（marginClickedAt）。
@@ -280,6 +288,9 @@ signals:
     // 可视区首行变化（对位 ICodeEditor.onDidScrollChange 的宿主通知面）：
     // 只在首可见行真的变化时发，避免 SCN_UPDATEUI 的高频重复。
     void scrolled();
+    // 装饰集合变化（对位 ICodeEditor.onDidChangeModelDecorations 的宿主通知面）：
+    // deltaDecorations / changeDecorations 落地后发一次。
+    void decorationsChanged();
 
 protected:
     // 跟随控件尺寸重排 minimap 几何与 Scintilla 右侧留白。
@@ -296,6 +307,24 @@ protected:
 private:
     // 首可见行（0 基）：onDidScrollChange 的自上次记录，用于只在真正滚动时发 scrolled。
     int m_lastFirstVisibleLine = -1;
+
+    // ---- 装饰承载（对位 ICodeEditor 装饰面）----
+    // 载体差异：基准装饰挂在 ITextModel 并由各 contribution 下推多槽位 indicator；本仓
+    // 以单张 id→装饰表承载增删查，可见高亮统一用独立 indicator 槽位（避开 contrib 占用
+    // 的 0-12 槽），查询从表反查。装饰的业务语义仍归贡献侧。
+    static constexpr int kDecorationIndicator = 13;
+    struct HeldDecoration
+    {
+        editor::core::Range range;
+        editor::IModelDecorationOptions options;
+        QString ownerId;
+    };
+    QHash<QString, HeldDecoration> m_decorations;
+    int m_nextDecorationId = 1;
+    void applyDecorationHighlight(const QString &id, const editor::core::Range &range, bool add);
+    // 装饰增删的实际落表；emitSignal=false 供 changeDecorations 批量内复用，收敛为一次事件。
+    QStringList applyDelta(const QStringList &oldDecorations,
+                           const QList<editor::IModelDeltaDecoration> &newDecorations, bool emitSignal);
     FindWidget *findWidget(bool create);
     // minimap 懒创建 + 几何同步；enabled=false 时隐藏并收回右侧留白。
     void syncMinimap();

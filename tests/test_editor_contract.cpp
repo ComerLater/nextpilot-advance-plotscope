@@ -191,3 +191,70 @@ TEST_CASE("ICodeEditor 契约：pushUndoStop/popUndoStop 配对承载撤销单�
     codeEditor->getModel()->undo();
     CHECK(codeEditor->getValue() == QStringLiteral("alpha\nbeta\n"));
 }
+
+// ---- 装饰组（对位 ICodeEditor 装饰面 :672/:1059/:1064/:1077/:1343）----
+
+TEST_CASE("ICodeEditor 契约：deltaDecorations 增删查与 id 回收")
+{
+    TestEditor t("alpha\nbeta\ngamma\n");
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+
+    int events = 0;
+    auto sub = codeEditor->onDidChangeModelDecorations([&events]() { ++events; });
+    REQUIRE(sub != nullptr);
+
+    editor::IModelDeltaDecoration first;
+    first.range = editor::core::Range(1, 1, 1, 6);
+    first.options.className = QStringLiteral("hl");
+    editor::IModelDeltaDecoration second;
+    second.range = editor::core::Range(3, 1, 3, 6);
+    second.options.className = QStringLiteral("hl");
+
+    const QStringList ids = codeEditor->deltaDecorations({}, {first, second});
+    REQUIRE(ids.size() == 2);
+    CHECK(events == 1);
+
+    // 经基类指针查询：按行、按区间反查都命中，options 指向落表值。
+    CHECK(codeEditor->getLineDecorations(1).size() == 1);
+    CHECK(codeEditor->getLineDecorations(2).isEmpty());
+    CHECK(codeEditor->getDecorationsInRange(editor::core::Range(1, 1, 3, 6)).size() == 2);
+    CHECK(codeEditor->getLineDecorations(1).first().options->className == QStringLiteral("hl"));
+
+    // 回收一个 id：该行不再命中，事件再发一次。
+    codeEditor->deltaDecorations({ids.first()}, {});
+    CHECK(codeEditor->getLineDecorations(1).isEmpty());
+    CHECK(codeEditor->getLineDecorations(3).size() == 1);
+    CHECK(events == 2);
+
+    // 重复删除不存在的 id 幂等：不新增事件、不改表。
+    codeEditor->deltaDecorations({ids.first()}, {});
+    CHECK(events == 2);
+    CHECK(codeEditor->getLineDecorations(3).size() == 1);
+}
+
+TEST_CASE("ICodeEditor 契约：changeDecorations 经 accessor 批量增删，整批一次事件")
+{
+    TestEditor t("alpha\nbeta\n");
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+
+    int events = 0;
+    auto sub = codeEditor->onDidChangeModelDecorations([&events]() { ++events; });
+    REQUIRE(sub != nullptr);
+
+    QString added;
+    codeEditor->changeDecorations([&added](editor::IModelDecorationsChangeAccessor &accessor) {
+        editor::IModelDeltaDecoration delta;
+        delta.range = editor::core::Range(2, 1, 2, 5);
+        delta.options.className = QStringLiteral("mark");
+        added = accessor.addDecoration(delta);
+    });
+    CHECK_FALSE(added.isEmpty());
+    CHECK(codeEditor->getLineDecorations(2).size() == 1);
+    // 整批（本例一次 add）完成后只发一次事件。
+    CHECK(events == 1);
+
+    codeEditor->changeDecorations(
+        [&added](editor::IModelDecorationsChangeAccessor &accessor) { accessor.removeDecoration(added); });
+    CHECK(codeEditor->getLineDecorations(2).isEmpty());
+    CHECK(events == 2);
+}

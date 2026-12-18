@@ -1230,6 +1230,139 @@ bool ScintillaEditorWidget::popUndoStop()
     return true;
 }
 
+// ---- 装饰承载（对位 ICodeEditor 装饰面）----
+
+void ScintillaEditorWidget::applyDecorationHighlight(const QString & /*id*/, const editor::core::Range &range, bool add)
+{
+    // 载体差异：统一用独立 indicator 槽位承载可见高亮（对位基准由贡献侧各自下推多槽位）。
+    const Scintilla::Position start = positionFromLineColumn(range.startLineNumber, range.startColumn);
+    const Scintilla::Position end = positionFromLineColumn(range.endLineNumber, range.endColumn);
+    send(SCI_SETINDICATORCURRENT, static_cast<uptr_t>(kDecorationIndicator));
+    if (add)
+        send(SCI_INDICATORFILLRANGE, static_cast<uptr_t>(start), static_cast<uptr_t>(end - start));
+    else
+        send(SCI_INDICATORCLEARRANGE, static_cast<uptr_t>(start), static_cast<uptr_t>(end - start));
+}
+
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeModelDecorations(std::function<void()> listener)
+{
+    const QMetaObject::Connection connection = connect(this, &ScintillaEditorWidget::decorationsChanged, this,
+                                                       [callback = std::move(listener)]() { callback(); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+QList<editor::IModelDecoration> ScintillaEditorWidget::getLineDecorations(int lineNumber) const
+{
+    QList<editor::IModelDecoration> result;
+    for (auto it = m_decorations.constBegin(); it != m_decorations.constEnd(); ++it)
+    {
+        const HeldDecoration &held = it.value();
+        if (lineNumber < held.range.startLineNumber || lineNumber > held.range.endLineNumber)
+            continue;
+        editor::IModelDecoration decoration;
+        decoration.id = it.key();
+        decoration.ownerId = held.ownerId;
+        decoration.range = held.range;
+        decoration.options = &held.options;
+        result.append(decoration);
+    }
+    return result;
+}
+
+QList<editor::IModelDecoration> ScintillaEditorWidget::getDecorationsInRange(const editor::core::Range &range) const
+{
+    QList<editor::IModelDecoration> result;
+    for (auto it = m_decorations.constBegin(); it != m_decorations.constEnd(); ++it)
+    {
+        const HeldDecoration &held = it.value();
+        // 相交判定：两区间在行/列上重叠即命中（对位 getDecorationsInRange 过滤区间装饰）。
+        const bool disjoint =
+            held.range.endLineNumber < range.startLineNumber || held.range.startLineNumber > range.endLineNumber ||
+            (held.range.endLineNumber == range.startLineNumber && held.range.endColumn < range.startColumn) ||
+            (held.range.startLineNumber == range.endLineNumber && held.range.startColumn > range.endColumn);
+        if (disjoint)
+            continue;
+        editor::IModelDecoration decoration;
+        decoration.id = it.key();
+        decoration.ownerId = held.ownerId;
+        decoration.range = held.range;
+        decoration.options = &held.options;
+        result.append(decoration);
+    }
+    return result;
+}
+
+QStringList ScintillaEditorWidget::applyDelta(const QStringList &oldDecorations,
+                                              const QList<editor::IModelDeltaDecoration> &newDecorations,
+                                              bool emitSignal)
+{
+    // 对位 deltaDecorations(oldIds, newDeltas)：先回收旧 id，再按 newDeltas 建装饰，返回新 id 列表。
+    bool changed = false;
+    for (const QString &id : oldDecorations)
+    {
+        auto it = m_decorations.find(id);
+        if (it == m_decorations.end())
+            continue;
+        applyDecorationHighlight(id, it.value().range, false);
+        m_decorations.erase(it);
+        changed = true;
+    }
+    QStringList ids;
+    ids.reserve(newDecorations.size());
+    for (const editor::IModelDeltaDecoration &delta : newDecorations)
+    {
+        const QString id = QStringLiteral("deco-%1").arg(m_nextDecorationId++);
+        HeldDecoration held;
+        held.range = delta.range;
+        held.options = delta.options;
+        held.ownerId = QStringLiteral("editor");
+        m_decorations.insert(id, held);
+        applyDecorationHighlight(id, held.range, true);
+        ids.append(id);
+        changed = true;
+    }
+    // 幂等：无实际增删（如重复删除不存在的 id）不发事件。
+    if (emitSignal && changed)
+        Q_EMIT decorationsChanged();
+    return ids;
+}
+
+QStringList ScintillaEditorWidget::deltaDecorations(const QStringList &oldDecorations,
+                                                    const QList<editor::IModelDeltaDecoration> &newDecorations)
+{
+    return applyDelta(oldDecorations, newDecorations, true);
+}
+
+void ScintillaEditorWidget::changeDecorations(
+    const std::function<void(editor::IModelDecorationsChangeAccessor &)> &callback)
+{
+    // 对位 changeDecorations(callback)：经 accessor 批量增删，整批完成后发一次 onDidChangeModelDecorations。
+    // 本仓 accessor 复用 model 层 IModelDecorationsChangeAccessor 类型，各操作转回本类表且不各自发事件。
+    struct LocalAccessor final : editor::IModelDecorationsChangeAccessor
+    {
+        explicit LocalAccessor(ScintillaEditorWidget *owner) : m_owner(owner) {}
+        QString addDecoration(const editor::IModelDeltaDecoration &decoration) override
+        {
+            return m_owner->applyDelta({}, {decoration}, false).value(0);
+        }
+        void removeDecoration(const QString &id) override { m_owner->applyDelta({id}, {}, false); }
+        void changeDecoration(const QString &id, const editor::IModelDeltaDecoration &decoration) override
+        {
+            m_owner->applyDelta({id}, {decoration}, false);
+        }
+        void deltaDecorations(const QStringList &remove, const QList<editor::IModelDeltaDecoration> &add) override
+        {
+            m_owner->applyDelta(remove, add, false);
+        }
+
+    private:
+        ScintillaEditorWidget *m_owner;
+    } accessor(this);
+    if (callback)
+        callback(accessor);
+    Q_EMIT decorationsChanged();
+}
+
 void ScintillaEditorWidget::notifyStatusChanged()
 {
     // 对位 VSCode codeEditorWidget 落在 onDidChangeCursorPosition / onDidChangeModel 上的事件：
