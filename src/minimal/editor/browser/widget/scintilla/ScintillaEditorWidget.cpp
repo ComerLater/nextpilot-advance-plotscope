@@ -620,6 +620,9 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
                 // 装载/同步写入不是用户编辑（基准里视图是模型镜像，写视图不回灌模型），按 m_internalUpdate 抑制。
                 if (!m_internalUpdate && m_contentChangedCallback)
                     m_contentChangedCallback();
+                // 对位 ITextModel.onDidChangeModelContent：模型事件不区分写入来源，
+                // 装载/同步写入同样通知（订阅方自行按需忽略）。
+                Q_EMIT ScintillaEditorWidget::contentChanged();
                 if (m_minimap)
                     m_minimap->scheduleRefresh();
                 // 增删行会改变 totalLines，interval 的末行/relative 的行号都需重算。
@@ -1092,6 +1095,141 @@ std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorPosit
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
+QString ScintillaEditorWidget::getValue() const
+{
+    // 对位 ICodeEditor.getValue()：整篇内容（modelValue 已保留内嵌 \0）。
+    return QString::fromUtf8(modelValue());
+}
+
+void ScintillaEditorWidget::setValue(const QString &value)
+{
+    // 对位 setValue(value)：整篇替换；基准经 model.setValue 落栈，故撤销栈随替换重置。
+    applyModelText(value.toUtf8());
+}
+
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeModelContent(std::function<void()> listener)
+{
+    const QMetaObject::Connection connection =
+        connect(this, &ScintillaEditorWidget::contentChanged, this, [callback = std::move(listener)]() { callback(); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+editor::core::Position ScintillaEditorWidget::getPosition() const
+{
+    return editor::core::Position{currentLine(), currentColumn()};
+}
+
+void ScintillaEditorWidget::setPosition(const editor::core::Position &position, const QString &source)
+{
+    // 对位 setPosition(position, source?)：光标移到指定行列并滚动可见（decision: 基准置位后 reveal 由
+    // 调用方决定，本仓无「只置位不滚动」的承载手段，按 revealPosition 语义落地）。
+    Q_UNUSED(source);
+    revealPosition(position.lineNumber, position.column);
+}
+
+QList<editor::core::Selection> ScintillaEditorWidget::getSelections() const
+{
+    // 对位 getSelections()：主选区在前，其余按 Scintilla 多选集合顺序。
+    const int count = static_cast<int>(send(SCI_GETSELECTIONS));
+    if (count <= 1)
+        return {getSelection()};
+
+    QList<editor::core::Selection> selections;
+    selections.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto start = lineColumnFromPosition(
+            static_cast<Scintilla::Position>(send(SCI_GETSELECTIONNSTART, static_cast<uptr_t>(i))));
+        const auto end = lineColumnFromPosition(
+            static_cast<Scintilla::Position>(send(SCI_GETSELECTIONNEND, static_cast<uptr_t>(i))));
+        selections.append(editor::core::Selection(start.lineNumber, start.column, end.lineNumber, end.column));
+    }
+    return selections;
+}
+
+void ScintillaEditorWidget::setSelections(const QList<editor::core::Selection> &selections, const QString &source)
+{
+    Q_UNUSED(source);
+    if (selections.isEmpty())
+        return;
+
+    // 基准语义：列表首项为主选区，其余为附加选区。本仓附加选区由 CursorController 经
+    // SCI_ADDSELECTION 组配（多光标命令面），契约面保证主选区正确、附加选区不残留。
+    for (int i = static_cast<int>(send(SCI_GETSELECTIONS)) - 1; i >= 1; --i)
+        send(SCI_DROPSELECTIONN, static_cast<uptr_t>(i));
+    setSelection(selections.first());
+}
+
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorSelection(std::function<void()> listener)
+{
+    // 事件源为 selectionChanged（见头注：SCI_SETSEL 不 arm idler，故置位与 updateUi 两路都发）。
+    const QMetaObject::Connection connection = connect(this, &ScintillaEditorWidget::selectionChanged, this,
+                                                       [callback = std::move(listener)]() { callback(); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+int ScintillaEditorWidget::getScrollTop() const
+{
+    // 本仓按行承载（首可见行 0 基）；像素级滚动量在 Scintilla 承载下不单独暴露，见契约注释。
+    return static_cast<int>(send(SCI_GETFIRSTVISIBLELINE));
+}
+
+QList<editor::core::Range> ScintillaEditorWidget::getVisibleRanges() const
+{
+    // 对位 getVisibleRanges()：首可见行到屏内末行的一整段模型区间。
+    const int lineCount = static_cast<int>(send(SCI_GETLINECOUNT));
+    if (lineCount <= 0)
+        return {};
+    const int firstVisible = getScrollTop();
+    const int linesOnScreen = qMax(1, static_cast<int>(send(SCI_LINESONSCREEN)));
+    const int startLine = qBound(0, firstVisible, lineCount - 1);
+    const int endLine = qBound(startLine, firstVisible + linesOnScreen - 1, lineCount - 1);
+    const int endColumn = m_textModel ? m_textModel->getLineMaxColumn(endLine + 1) : 1;
+    return {editor::core::Range(startLine + 1, 1, endLine + 1, qMax(1, endColumn))};
+}
+
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidScrollChange(std::function<void()> listener)
+{
+    const QMetaObject::Connection connection =
+        connect(this, &ScintillaEditorWidget::scrolled, this, [callback = std::move(listener)]() { callback(); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+bool ScintillaEditorWidget::executeEdits(const QString &source, const QList<editor::core::ISingleEditOperation> &edits)
+{
+    Q_UNUSED(source);
+    if (edits.isEmpty())
+        return false;
+
+    // 对位 executeEdits(source, edits)：批次内各区间替换按顺序落地，整批为单个撤销单元。
+    pushUndoStop();
+    for (const editor::core::ISingleEditOperation &edit : edits)
+    {
+        const Scintilla::Position start = positionFromLineColumn(edit.range.startLineNumber, edit.range.startColumn);
+        const Scintilla::Position end = positionFromLineColumn(edit.range.endLineNumber, edit.range.endColumn);
+        const QByteArray text = edit.text.has_value() ? edit.text->toUtf8() : QByteArray();
+        send(SCI_SETTARGETSTART, static_cast<uptr_t>(start));
+        send(SCI_SETTARGETEND, static_cast<uptr_t>(end));
+        send(SCI_REPLACETARGET, static_cast<uptr_t>(text.size()), reinterpret_cast<sptr_t>(text.constData()));
+    }
+    popUndoStop();
+    return true;
+}
+
+bool ScintillaEditorWidget::pushUndoStop()
+{
+    // 对位 pushUndoStop()（基准 model.pushStackElement）：开一个撤销动作单元。
+    send(SCI_BEGINUNDOACTION);
+    return true;
+}
+
+bool ScintillaEditorWidget::popUndoStop()
+{
+    // 对位 popUndoStop()（基准 model.popStackElement）：闭合撤销动作单元。
+    send(SCI_ENDUNDOACTION);
+    return true;
+}
+
 void ScintillaEditorWidget::notifyStatusChanged()
 {
     // 对位 VSCode codeEditorWidget 落在 onDidChangeCursorPosition / onDidChangeModel 上的事件：
@@ -1217,6 +1355,13 @@ void ScintillaEditorWidget::onUpdateUi()
     // 括号匹配高亮已让位 contrib/bracketMatching 的 BracketMatchingController
     // （对位 VSCode bracketMatchingController——基准中该职责全在贡献侧；此处
     // 原自造 SCI_BRACEHIGHLIGHT 段随贡献落地移除，避免双高亮，登记于头注差异 7）。
+    // 可视区首行变化 → 对位 ICodeEditor.onDidScrollChange（SCN_UPDATEUI 是承载侧唯一滚动通知面）。
+    const int firstVisibleLine = static_cast<int>(send(SCI_GETFIRSTVISIBLELINE));
+    if (firstVisibleLine != m_lastFirstVisibleLine)
+    {
+        m_lastFirstVisibleLine = firstVisibleLine;
+        Q_EMIT scrolled();
+    }
 }
 
 void ScintillaEditorWidget::applyTheme()

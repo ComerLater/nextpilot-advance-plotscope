@@ -16,6 +16,7 @@
 //   ICodeEditorService.getFocusedCodeEditor / getActiveCodeEditor → codeEditorService.ts:44/59
 
 #include "editor/common/core/2d/dimension.h"
+#include "editor/common/core/editOperation.h"
 #include "editor/common/core/position.h"
 #include "editor/common/core/range.h"
 #include "editor/common/core/selection.h"
@@ -133,6 +134,65 @@ public:
         (void)listener;
         return nullptr;
     }
+
+    // ==================== 模型与内容 ====================
+    // 对位 ICodeEditor.getValue(): string（editorBrowser.ts:892）。默认空串：无文档的替身编辑器。
+    virtual QString getValue() const { return {}; }
+    // 对位 ICodeEditor.setValue(value): void（editorBrowser.ts:893）：整篇替换，撤销栈随之重置。
+    virtual void setValue(const QString &) {}
+    // 对位 ICodeEditor.onDidChangeModelContent: Event<IModelContentChangedEvent>（editorBrowser.ts:690）。
+    // C++ 承载：回调 + IDisposable 句柄（同 onDidChangeCursorPosition）。
+    virtual std::unique_ptr<base::IDisposable> onDidChangeModelContent(std::function<void()> listener)
+    {
+        (void)listener;
+        return nullptr;
+    }
+
+    // ==================== 位置与选区 ====================
+    // 对位 ICodeEditor.getPosition(): Position | null（editorBrowser.ts:1290）。本仓无位置时返回 {1,1}。
+    virtual editor::core::Position getPosition() const { return {}; }
+    // 对位 ICodeEditor.setPosition(position, source?): void（editorBrowser.ts:1305）。
+    virtual void setPosition(const editor::core::Position &, const QString &source = QString()) { (void)source; }
+    // 对位 ICodeEditor.getSelections(): Selection[]（editorBrowser.ts:1300）。
+    virtual QList<editor::core::Selection> getSelections() const { return {}; }
+    // 对位 ICodeEditor.setSelections(selections, source?): void（editorBrowser.ts:1310）。
+    virtual void setSelections(const QList<editor::core::Selection> &, const QString &source = QString())
+    {
+        (void)source;
+    }
+    // 对位 ICodeEditor.onDidChangeCursorSelection: Event<ICursorSelectionChangedEvent>（editorBrowser.ts:706）。
+    virtual std::unique_ptr<base::IDisposable> onDidChangeCursorSelection(std::function<void()> listener)
+    {
+        (void)listener;
+        return nullptr;
+    }
+
+    // ==================== 可见区与滚动 ====================
+    // 对位 ICodeEditor.getScrollTop(): number（editorBrowser.ts:1002）。本仓按行承载（首可见行，0 基），
+    // 与 getVisibleRanges() 同单位；像素级滚动量在 Scintilla 承载下不单独暴露。
+    virtual int getScrollTop() const { return 0; }
+    // 对位 ICodeEditor.getVisibleRanges(): Range[]（editorBrowser.ts:1075）：当前可见的模型区间。
+    virtual QList<editor::core::Range> getVisibleRanges() const { return {}; }
+    // 对位 ICodeEditor.onDidScrollChange: Event<IScrollEvent>（editorBrowser.ts:735）。
+    virtual std::unique_ptr<base::IDisposable> onDidScrollChange(std::function<void()> listener)
+    {
+        (void)listener;
+        return nullptr;
+    }
+
+    // ==================== 编辑与撤销 ====================
+    // 对位 ICodeEditor.executeEdits(source, edits, endCursorState?): boolean（editorBrowser.ts:1177）。
+    // C++ 承载：第三参（多光标终态）本仓命令层按 Selection 另行设定，故省略；返回是否落地。
+    virtual bool executeEdits(const QString &source, const QList<editor::core::ISingleEditOperation> &edits)
+    {
+        (void)source;
+        (void)edits;
+        return false;
+    }
+    // 对位 ICodeEditor.pushUndoStop(): boolean（editorBrowser.ts:1157）。
+    virtual bool pushUndoStop() { return false; }
+    // 对位 ICodeEditor.popUndoStop(): boolean（editorBrowser.ts:1168）。
+    virtual bool popUndoStop() { return false; }
 };
 
 // ICodeEditorService 载体已归位基准 browser/services/codeEditorService.ts，

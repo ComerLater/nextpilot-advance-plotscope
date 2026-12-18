@@ -209,6 +209,28 @@ public:
     // 对位 ICodeEditor.onDidChangeCursorPosition：光标/选区变化的事件面（本仓事件源为 statusChanged）。
     std::unique_ptr<base::IDisposable> onDidChangeCursorPosition(std::function<void()> listener) override;
 
+    // ---- 模型与内容（对位 editorBrowser.ts:892 getValue / :893 setValue / :690 onDidChangeModelContent）----
+    QString getValue() const override;
+    void setValue(const QString &value) override;
+    std::unique_ptr<base::IDisposable> onDidChangeModelContent(std::function<void()> listener) override;
+
+    // ---- 位置与选区（对位 editorBrowser.ts:1290/1305/1300/1310/706）----
+    editor::core::Position getPosition() const override;
+    void setPosition(const editor::core::Position &position, const QString &source = QString()) override;
+    QList<editor::core::Selection> getSelections() const override;
+    void setSelections(const QList<editor::core::Selection> &selections, const QString &source = QString()) override;
+    std::unique_ptr<base::IDisposable> onDidChangeCursorSelection(std::function<void()> listener) override;
+
+    // ---- 可见区与滚动（对位 editorBrowser.ts:1002/1075/735）----
+    int getScrollTop() const override;
+    QList<editor::core::Range> getVisibleRanges() const override;
+    std::unique_ptr<base::IDisposable> onDidScrollChange(std::function<void()> listener) override;
+
+    // ---- 编辑与撤销（对位 editorBrowser.ts:1177/1157/1168）----
+    bool executeEdits(const QString &source, const QList<editor::core::ISingleEditOperation> &edits) override;
+    bool pushUndoStop() override;
+    bool popUndoStop() override;
+
     // ---- 调试视图（对位 VSCode BreakpointEditorContribution / current-line decoration）----
     // 断点状态归 DebugModel，装饰的绘制/增删归 workbench 侧 BreakpointEditorContribution：
     // 编辑器只声明断点栏与 marker 编号、对外发 margin 点击信号（marginClickedAt）。
@@ -251,6 +273,13 @@ signals:
     // 都发本信号，订阅方按「当前态与上次记录态是否相等」幂等处理重复通知。
     void selectionChanged();
 
+    // 文档内容变化（对位 ICodeEditor.onDidChangeModelContent 的宿主通知面）：
+    // 每次 SCN_MODIFIED 之后发一次，不区分脏状态是否翻转。
+    void contentChanged();
+    // 可视区首行变化（对位 ICodeEditor.onDidScrollChange 的宿主通知面）：
+    // 只在首可见行真的变化时发，避免 SCN_UPDATEUI 的高频重复。
+    void scrolled();
+
 protected:
     // 跟随控件尺寸重排 minimap 几何与 Scintilla 右侧留白。
     void resizeEvent(QResizeEvent *event) override;
@@ -264,6 +293,8 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    // 首可见行（0 基）：onDidScrollChange 的自上次记录，用于只在真正滚动时发 scrolled。
+    int m_lastFirstVisibleLine = -1;
     FindWidget *findWidget(bool create);
     // minimap 懒创建 + 几何同步；enabled=false 时隐藏并收回右侧留白。
     void syncMinimap();
