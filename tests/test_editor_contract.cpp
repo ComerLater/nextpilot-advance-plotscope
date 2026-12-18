@@ -8,6 +8,7 @@
 // 模式沿用 test_editor_word_highlighter（QApplication 静态实例 + offscreen + 直接构造 widget）。
 
 #include <QApplication>
+#include <QEventLoop>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -42,13 +43,26 @@ workbench::IResourceEditorInput makeRef(const QTemporaryDir &dir, const char *na
     return workbench::IResourceEditorInput{path, QStringLiteral("text/plain"), QStringLiteral("contract.cpp")};
 }
 
-struct TestEditor
+// Scintilla 的通知走 idle：编程改可视区/选区后要让事件循环转几圈才拿得到。
+void pump()
+{
+    for (int i = 0; i < 20; ++i)
+        QApplication::processEvents(QEventLoop::AllEvents, 10);
+}
+
+// QApplication 必须先于任何 QWidget 构造：基类夹具在成员之前跑，承载这一步。
+struct Fixture
+{
+    Fixture() { (void)app(); }
+};
+
+struct TestEditor : Fixture
 {
     explicit TestEditor(const QByteArray &text) : ref(makeRef(dir, "contract.cpp", text))
     {
         editorWidget.applyModelText(text);
         editorWidget.show();
-        QApplication::processEvents();
+        pump();
     }
 
     QTemporaryDir dir;
@@ -129,7 +143,7 @@ TEST_CASE("ICodeEditor 契约：可见区与滚动")
     auto subscription = codeEditor->onDidScrollChange([&scrollEvents]() { ++scrollEvents; });
     REQUIRE(subscription != nullptr);
     t.editorWidget.send(SCI_SETFIRSTVISIBLELINE, 120);
-    QApplication::processEvents();
+    pump();
     CHECK(codeEditor->getScrollTop() == 120);
     CHECK(scrollEvents >= 1);
     // 滚动后可见区起点跟随首可见行（0 基 120 → 行 121）。
