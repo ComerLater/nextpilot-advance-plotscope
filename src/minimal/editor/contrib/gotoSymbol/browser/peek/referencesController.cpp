@@ -3,8 +3,6 @@
 #include <QFrame>
 #include <QVBoxLayout>
 
-#include "Scintilla.h"
-
 namespace nextpilot::plotscope::editor {
 
 IPeekViewService *ReferencesController::s_peekViewService = nullptr;
@@ -33,11 +31,9 @@ void ReferencesWidget::showReferences(const ReferencesModel &model)
     m_summary = model.summary();
     if (m_listLabel)
         m_listLabel->setText(buildListText(model));
-    // 对位基准 show(position)：锚点 = 编辑器当前光标。
-    const long pos = editor_->send(SCI_GETCURRENTPOS);
-    core::Position anchor;
-    anchor.lineNumber = static_cast<int>(editor_->send(SCI_LINEFROMPOSITION, pos)) + 1;
-    anchor.column = static_cast<int>(editor_->send(SCI_GETCOLUMN, pos)) + 1;
+    // 对位基准 show(position)：锚点 = 编辑器当前光标（editor.getPosition()，取代
+    // GETCURRENTPOS + LINEFROMPOSITION + GETCOLUMN 三处裸 SCI）。
+    const core::Position anchor = editor_->getPosition();
     ZoneWidget::show(std::variant<core::Range, core::Position>(anchor), 5);
 }
 
@@ -99,9 +95,11 @@ void ReferencesController::openReference(const OneReference &ref)
     // 对位 :150-160 _openReference：reveal 到引用位置（revealRangeInCenter 语义）。
     if (!m_editor)
         return;
-    m_editor->send(SCI_SETCURRENTPOS,
-                   m_editor->positionFromLineColumn(ref.range.startLineNumber, ref.range.startColumn));
-    m_editor->revealPosition(ref.range.startLineNumber, ref.range.startColumn);
+    // 对位基准 _openReference 定位：setPosition(position)（契约，取代 SETCURRENTPOS +
+    // positionFromLineColumn 裸 SCI）。载体差异：基准 setPosition 只置位、揭示另由
+    // revealRangeInCenter 承担；本仓 widget 的 setPosition 内部已含 revealPosition 语义，
+    // 故此处不重复揭示。
+    m_editor->setPosition(core::Position(ref.range.startLineNumber, ref.range.startColumn));
 }
 
 } // namespace nextpilot::plotscope::editor
