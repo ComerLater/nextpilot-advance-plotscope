@@ -136,11 +136,11 @@ public:
     }
 
     // ==================== 模型与内容 ====================
-    // 对位 ICodeEditor.getValue(): string（editorBrowser.ts:892）。默认空串：无文档的替身编辑器。
+    // 对位 ICodeEditor.getValue(): string（editorBrowser.ts:945）。默认空串：无文档的替身编辑器。
     virtual QString getValue() const { return {}; }
-    // 对位 ICodeEditor.setValue(value): void（editorBrowser.ts:893）：整篇替换，撤销栈随之重置。
+    // 对位 ICodeEditor.setValue(value): void（editorBrowser.ts:951）：整篇替换，撤销栈随之重置。
     virtual void setValue(const QString &) {}
-    // 对位 ICodeEditor.onDidChangeModelContent: Event<IModelContentChangedEvent>（editorBrowser.ts:690）。
+    // 对位 ICodeEditor.onDidChangeModelContent: Event<IModelContentChangedEvent>（editorBrowser.ts:627）。
     // C++ 承载：回调 + IDisposable 句柄（同 onDidChangeCursorPosition）。
     virtual std::unique_ptr<base::IDisposable> onDidChangeModelContent(std::function<void()> listener)
     {
@@ -151,16 +151,16 @@ public:
     // ==================== 位置与选区 ====================
     // 对位 ICodeEditor.getPosition(): Position | null（editorBrowser.ts:1290）。本仓无位置时返回 {1,1}。
     virtual editor::core::Position getPosition() const { return {}; }
-    // 对位 ICodeEditor.setPosition(position, source?): void（editorBrowser.ts:1305）。
+    // 对位 IEditor.setPosition(position, source?): void（editorCommon.ts:321，ICodeEditor 继承面）。
     virtual void setPosition(const editor::core::Position &, const QString &source = QString()) { (void)source; }
     // 对位 ICodeEditor.getSelections(): Selection[]（editorBrowser.ts:1300）。
     virtual QList<editor::core::Selection> getSelections() const { return {}; }
-    // 对位 ICodeEditor.setSelections(selections, source?): void（editorBrowser.ts:1310）。
+    // 对位 IEditor.setSelections(selections, source?): void（editorCommon.ts:406，ICodeEditor 继承面）。
     virtual void setSelections(const QList<editor::core::Selection> &, const QString &source = QString())
     {
         (void)source;
     }
-    // 对位 ICodeEditor.onDidChangeCursorSelection: Event<ICursorSelectionChangedEvent>（editorBrowser.ts:706）。
+    // 对位 ICodeEditor.onDidChangeCursorSelection: Event<ICursorSelectionChangedEvent>（editorBrowser.ts:657）。
     virtual std::unique_ptr<base::IDisposable> onDidChangeCursorSelection(std::function<void()> listener)
     {
         (void)listener;
@@ -168,12 +168,12 @@ public:
     }
 
     // ==================== 可见区与滚动 ====================
-    // 对位 ICodeEditor.getScrollTop(): number（editorBrowser.ts:1002）。本仓按行承载（首可见行，0 基），
+    // 对位 ICodeEditor.getScrollTop(): number（editorBrowser.ts:979）。本仓按行承载（首可见行，0 基），
     // 与 getVisibleRanges() 同单位；像素级滚动量在 Scintilla 承载下不单独暴露。
     virtual int getScrollTop() const { return 0; }
-    // 对位 ICodeEditor.getVisibleRanges(): Range[]（editorBrowser.ts:1075）：当前可见的模型区间。
+    // 对位 ICodeEditor.getVisibleRanges(): Range[]（editorBrowser.ts:1108）：当前可见的模型区间。
     virtual QList<editor::core::Range> getVisibleRanges() const { return {}; }
-    // 对位 ICodeEditor.onDidScrollChange: Event<IScrollEvent>（editorBrowser.ts:735）。
+    // 对位 ICodeEditor.onDidScrollChange: Event<IScrollEvent>（editorBrowser.ts:829）。
     virtual std::unique_ptr<base::IDisposable> onDidScrollChange(std::function<void()> listener)
     {
         (void)listener;
@@ -181,7 +181,7 @@ public:
     }
 
     // ==================== 编辑与撤销 ====================
-    // 对位 ICodeEditor.executeEdits(source, edits, endCursorState?): boolean（editorBrowser.ts:1177）。
+    // 对位 ICodeEditor.executeEdits(source, edits, endCursorState?): boolean（editorBrowser.ts:1030）。
     // C++ 承载：第三参（多光标终态）本仓命令层按 Selection 另行设定，故省略；返回是否落地。
     virtual bool executeEdits(const QString &source, const QList<editor::core::ISingleEditOperation> &edits)
     {
@@ -189,9 +189,9 @@ public:
         (void)edits;
         return false;
     }
-    // 对位 ICodeEditor.pushUndoStop(): boolean（editorBrowser.ts:1157）。
+    // 对位 ICodeEditor.pushUndoStop(): boolean（editorBrowser.ts:1016）。
     virtual bool pushUndoStop() { return false; }
-    // 对位 ICodeEditor.popUndoStop(): boolean（editorBrowser.ts:1168）。
+    // 对位 ICodeEditor.popUndoStop(): boolean（editorBrowser.ts:1021）。
     virtual bool popUndoStop() { return false; }
 };
 

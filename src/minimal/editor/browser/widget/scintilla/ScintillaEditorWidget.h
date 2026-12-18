@@ -209,24 +209,25 @@ public:
     // 对位 ICodeEditor.onDidChangeCursorPosition：光标/选区变化的事件面（本仓事件源为 statusChanged）。
     std::unique_ptr<base::IDisposable> onDidChangeCursorPosition(std::function<void()> listener) override;
 
-    // ---- 模型与内容（对位 editorBrowser.ts:892 getValue / :893 setValue / :690 onDidChangeModelContent）----
+    // ---- 模型与内容（对位 editorBrowser.ts:945 getValue / :951 setValue / :627 onDidChangeModelContent）----
     QString getValue() const override;
     void setValue(const QString &value) override;
     std::unique_ptr<base::IDisposable> onDidChangeModelContent(std::function<void()> listener) override;
 
-    // ---- 位置与选区（对位 editorBrowser.ts:1290/1305/1300/1310/706）----
+    // ---- 位置与选区（editorBrowser.ts:1290 getPosition / :1300 getSelections / :657 onDidChangeCursorSelection；
+    //      editorCommon.ts:321 setPosition / :406 setSelections，ICodeEditor 继承面）----
     editor::core::Position getPosition() const override;
     void setPosition(const editor::core::Position &position, const QString &source = QString()) override;
     QList<editor::core::Selection> getSelections() const override;
     void setSelections(const QList<editor::core::Selection> &selections, const QString &source = QString()) override;
     std::unique_ptr<base::IDisposable> onDidChangeCursorSelection(std::function<void()> listener) override;
 
-    // ---- 可见区与滚动（对位 editorBrowser.ts:1002/1075/735）----
+    // ---- 可见区与滚动（对位 editorBrowser.ts:979 getScrollTop / :1108 getVisibleRanges / :829 onDidScrollChange）----
     int getScrollTop() const override;
     QList<editor::core::Range> getVisibleRanges() const override;
     std::unique_ptr<base::IDisposable> onDidScrollChange(std::function<void()> listener) override;
 
-    // ---- 编辑与撤销（对位 editorBrowser.ts:1177/1157/1168）----
+    // ---- 编辑与撤销（对位 editorBrowser.ts:1030 executeEdits / :1016 pushUndoStop / :1021 popUndoStop）----
     bool executeEdits(const QString &source, const QList<editor::core::ISingleEditOperation> &edits) override;
     bool pushUndoStop() override;
     bool popUndoStop() override;
