@@ -240,6 +240,9 @@ public:
     std::unique_ptr<base::IDisposable> onDidChangeModelDecorations(std::function<void()> listener) override;
     QList<editor::IModelDecoration> getLineDecorations(int lineNumber) const override;
     QList<editor::IModelDecoration> getDecorationsInRange(const editor::core::Range &range) const override;
+    // ITextModel 装饰查询（IL43YG）的只读数据入口：返回当前装饰表全量快照，不改表、不重绘。
+    // 装饰表本仓挂在编辑器承载层（基准挂在 ITextModel），故由 ScintillaTextModel 经此桥读取。
+    QList<editor::IModelDecoration> getAllDecorationsForModel() const;
     QStringList deltaDecorations(const QStringList &oldDecorations,
                                  const QList<editor::IModelDeltaDecoration> &newDecorations) override;
     void changeDecorations(const std::function<void(editor::IModelDecorationsChangeAccessor &)> &callback) override;

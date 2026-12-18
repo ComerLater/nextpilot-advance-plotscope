@@ -1344,6 +1344,24 @@ QList<editor::IModelDecoration> ScintillaEditorWidget::getDecorationsInRange(con
     return result;
 }
 
+QList<editor::IModelDecoration> ScintillaEditorWidget::getAllDecorationsForModel() const
+{
+    // ITextModel 装饰查询的只读全量快照（IL43YG）：按 id→装饰表逐项投影，不改表、不重绘。
+    QList<editor::IModelDecoration> result;
+    result.reserve(m_decorations.size());
+    for (auto it = m_decorations.constBegin(); it != m_decorations.constEnd(); ++it)
+    {
+        const HeldDecoration &held = it.value();
+        editor::IModelDecoration decoration;
+        decoration.id = it.key();
+        decoration.ownerId = held.ownerId;
+        decoration.range = held.range;
+        decoration.options = &held.options;
+        result.append(decoration);
+    }
+    return result;
+}
+
 QStringList ScintillaEditorWidget::applyDelta(const QStringList &oldDecorations,
                                               const QList<editor::IModelDeltaDecoration> &newDecorations,
                                               bool emitSignal)

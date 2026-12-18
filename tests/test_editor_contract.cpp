@@ -373,3 +373,48 @@ TEST_CASE("ICodeEditor 契约：setScrollPosition/getLayoutInfo/onDidLayoutChang
     CHECK(snapshots.first().width == firstWidth); // 前一次快照未被改写
     CHECK(snapshots.last().width != firstWidth);  // 后一次是新事件时刻快照（尺寸确实变化）
 }
+
+// ---- ITextModel 装饰查询（IL43YG，对位 model.ts:1153/:1174/:1188）----
+
+TEST_CASE("ITextModel 契约：装饰查询 getLinesDecorations/getAllDecorations/getOverviewRulerDecorations")
+{
+    TestEditor t("l1\nl2\nl3\nl4\nl5\n");
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+    editor::ITextModel *model = codeEditor->getModel();
+    REQUIRE(model != nullptr);
+
+    // 空表：三条查询都返回空（对位基准：无装饰时空数组）。
+    CHECK(model->getAllDecorations().isEmpty());
+    CHECK(model->getLinesDecorations(1, 5).isEmpty());
+    CHECK(model->getOverviewRulerDecorations().isEmpty());
+
+    // 下推两条装饰：第一条跨行 2-3 且带 overviewRuler，第二条在第 4 行不带 overviewRuler。
+    editor::IModelDeltaDecoration first;
+    first.range = editor::core::Range(2, 1, 3, 3);
+    first.options.overviewRuler = editor::IModelDecorationOverviewRulerOptions{};
+    editor::IModelDeltaDecoration second;
+    second.range = editor::core::Range(4, 1, 4, 5);
+    const QStringList ids = codeEditor->deltaDecorations({}, {first, second});
+    REQUIRE(ids.size() == 2);
+
+    // getAllDecorations：经 ITextModel* 断言全量可达。
+    const QList<editor::IModelDecoration> all = model->getAllDecorations();
+    CHECK(all.size() == 2);
+
+    // getLinesDecorations：对位基准 textModel.ts:1813 的相交语义——构造行区间后走区间树查相交项，
+    // 非"被行区间完全包含"。第一条 range(2,1)-(3,3) 与 [2,3]/[2,2]/[3,3] 均相交；第二条在第 4 行。
+    CHECK(model->getLinesDecorations(2, 2).size() == 1);
+    CHECK(model->getLinesDecorations(2, 3).size() == 1); // 第一条相交命中；第二条(行4)不相交
+    CHECK(model->getLinesDecorations(3, 3).size() == 1); // 跨行装饰尾行仍相交
+    CHECK(model->getLinesDecorations(4, 4).size() == 1); // 命中第二条
+    CHECK(model->getLinesDecorations(1, 1).isEmpty());
+
+    // getOverviewRulerDecorations：只返回带 overviewRuler 的那条。
+    const QList<editor::IModelDecoration> ruler = model->getOverviewRulerDecorations();
+    REQUIRE(ruler.size() == 1);
+    CHECK(ruler.first().options != nullptr);
+
+    // ownerId 过滤：本仓装饰归属者为 "editor"（载体差异），传匹配值保留、不匹配值过滤为空。
+    CHECK(model->getAllDecorations(QStringLiteral("editor")).size() == 2);
+    CHECK(model->getAllDecorations(QStringLiteral("other")).isEmpty());
+}
