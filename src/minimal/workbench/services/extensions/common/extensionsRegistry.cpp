@@ -116,6 +116,9 @@ ExtensionsRegistryImpl &extensionsRegistryInstance()
 
 } // namespace
 
+// 基准 extensionsRegistry.ts 模块顶层 `export const ExtensionsRegistry`：C++ 以函数内 static
+// 首取构造承载实例，全局引用静态初始化期接线是本层既有模式。
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization)
 ExtensionsRegistryImpl &ExtensionsRegistry = extensionsRegistryInstance();
 
 } // namespace nextpilot::plotscope::workbench
