@@ -90,9 +90,9 @@ TEST_CASE("ICodeEditor 契约：getValue/setValue 与内容事件")
     CHECK(contentEvents >= 1);
 
     const int afterSetValue = contentEvents;
-    subscription.reset();
+    subscription->dispose();
     codeEditor->setValue(QStringLiteral("three\n"));
-    // 句柄释放即退订（对位 Event 的 dispose）。
+    // 退订走 dispose（对位基准 Event 的 dispose 语义：LambdaDisposable 析构不自动撤销）。
     CHECK(contentEvents == afterSetValue);
 }
 
