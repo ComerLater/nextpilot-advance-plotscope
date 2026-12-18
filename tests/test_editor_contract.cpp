@@ -303,9 +303,9 @@ TEST_CASE("ICodeEditor 契约：选项读默认、改值经基类指针可达并
     // 经基类指针读回：raw 反映传入值，computed 按 EditorOption 取生效值。
     const editor::config::IEditorOptions raw = codeEditor->getRawOptions();
     REQUIRE(raw.readOnly.has_value());
-    CHECK(*raw.readOnly == true);
+    CHECK(raw.readOnly.value_or(false) == true);
     REQUIRE(raw.ariaLabel.has_value());
-    CHECK(*raw.ariaLabel == QStringLiteral("code cell"));
+    CHECK(raw.ariaLabel.value_or(QString()) == QStringLiteral("code cell"));
 
     const std::any ro = codeEditor->getOption(editor::config::EditorOption::readOnly);
     REQUIRE(ro.has_value());
