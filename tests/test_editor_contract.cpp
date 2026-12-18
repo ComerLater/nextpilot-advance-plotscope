@@ -258,3 +258,55 @@ TEST_CASE("ICodeEditor 契约：changeDecorations 经 accessor 批量增删，�
     CHECK(codeEditor->getLineDecorations(2).isEmpty());
     CHECK(events == 2);
 }
+
+// ---- 选项组（对位 ICodeEditor 选项面 :647/:905/:910/:915，updateOptions 承 editorCommon.ts:250）----
+
+TEST_CASE("ICodeEditor 契约：选项读默认、改值经基类指针可达并发事件")
+{
+    TestEditor t("alpha\nbeta\n");
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+
+    // 默认：未 updateOptions 时 raw 全空，getOption 取不到值。
+    const editor::config::IEditorOptions initial = codeEditor->getRawOptions();
+    CHECK_FALSE(initial.readOnly.has_value());
+    const std::any none = codeEditor->getOption(editor::config::EditorOption::readOnly);
+    CHECK_FALSE(none.has_value());
+    CHECK(&codeEditor->getOptions() != nullptr);
+
+    int events = 0;
+    auto sub = codeEditor->onDidChangeConfiguration([&events]() { ++events; });
+    REQUIRE(sub != nullptr);
+
+    editor::config::IEditorOptions patch;
+    patch.readOnly = true;
+    patch.ariaLabel = QStringLiteral("code cell");
+    codeEditor->updateOptions(patch);
+
+    // 经基类指针读回：raw 反映传入值，computed 按 EditorOption 取生效值。
+    const editor::config::IEditorOptions raw = codeEditor->getRawOptions();
+    REQUIRE(raw.readOnly.has_value());
+    CHECK(*raw.readOnly == true);
+    REQUIRE(raw.ariaLabel.has_value());
+    CHECK(*raw.ariaLabel == QStringLiteral("code cell"));
+
+    const std::any ro = codeEditor->getOption(editor::config::EditorOption::readOnly);
+    REQUIRE(ro.has_value());
+    CHECK(std::any_cast<bool>(ro) == true);
+    const std::any label = codeEditor->getOption(editor::config::EditorOption::ariaLabel);
+    REQUIRE(label.has_value());
+    CHECK(std::any_cast<QString>(label) == QStringLiteral("code cell"));
+
+    // getOptions() 的计算视图与 getOption 一致。
+    const std::any viaOptions = codeEditor->getOptions().get(editor::config::EditorOption::readOnly);
+    REQUIRE(viaOptions.has_value());
+    CHECK(std::any_cast<bool>(viaOptions) == true);
+    CHECK(events == 1);
+
+    // 再次 updateOptions 仅改部分项：未提及的项保留，事件再发一次。
+    editor::config::IEditorOptions patch2;
+    patch2.readOnly = false;
+    codeEditor->updateOptions(patch2);
+    CHECK(std::any_cast<bool>(codeEditor->getOption(editor::config::EditorOption::readOnly)) == false);
+    CHECK(codeEditor->getRawOptions().ariaLabel.has_value());
+    CHECK(events == 2);
+}

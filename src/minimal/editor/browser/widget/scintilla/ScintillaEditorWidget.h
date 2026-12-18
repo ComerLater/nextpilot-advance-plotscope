@@ -240,6 +240,13 @@ public:
                                  const QList<editor::IModelDeltaDecoration> &newDecorations) override;
     void changeDecorations(const std::function<void(editor::IModelDecorationsChangeAccessor &)> &callback) override;
 
+    // ---- 选项面（对位 editorBrowser.ts:647/905/910/915，updateOptions 承 editorCommon.ts:250）----
+    std::unique_ptr<base::IDisposable> onDidChangeConfiguration(std::function<void()> listener) override;
+    const editor::config::IComputedEditorOptions &getOptions() const override;
+    std::any getOption(editor::config::EditorOption id) const override;
+    editor::config::IEditorOptions getRawOptions() const override;
+    void updateOptions(const editor::config::IEditorOptions &newOptions) override;
+
     // ---- 调试视图（对位 VSCode BreakpointEditorContribution / current-line decoration）----
     // 断点状态归 DebugModel，装饰的绘制/增删归 workbench 侧 BreakpointEditorContribution：
     // 编辑器只声明断点栏与 marker 编号、对外发 margin 点击信号（marginClickedAt）。
@@ -291,6 +298,9 @@ signals:
     // 装饰集合变化（对位 ICodeEditor.onDidChangeModelDecorations 的宿主通知面）：
     // deltaDecorations / changeDecorations 落地后发一次。
     void decorationsChanged();
+    // 选项变化（对位 ICodeEditor.onDidChangeConfiguration 的宿主通知面）：
+    // updateOptions 落地后发一次。
+    void configurationChanged();
 
 protected:
     // 跟随控件尺寸重排 minimap 几何与 Scintilla 右侧留白。
@@ -307,6 +317,34 @@ protected:
 private:
     // 首可见行（0 基）：onDidScrollChange 的自上次记录，用于只在真正滚动时发 scrolled。
     int m_lastFirstVisibleLine = -1;
+
+    // ---- 选项承载（对位 ICodeEditor 选项面委托 IEditorConfiguration.options）----
+    // 载体差异：基准由 IEditorConfiguration 统一计算并缓存 IComputedEditorOptions；
+    // 本仓 Scintilla 以轻量快照承载，get(id) 按 EditorOption 枚举键取生效值。
+    class ComputedOptionsSnapshot final : public editor::config::IComputedEditorOptions
+    {
+    public:
+        std::any get(std::any id) const override
+        {
+            if (id.type() == typeid(editor::config::EditorOption))
+            {
+                const int key = static_cast<int>(std::any_cast<editor::config::EditorOption>(id));
+                const auto it = m_values.constFind(key);
+                if (it != m_values.constEnd())
+                    return it.value();
+            }
+            return {};
+        }
+        void set(editor::config::EditorOption id, std::any value)
+        {
+            m_values.insert(static_cast<int>(id), std::move(value));
+        }
+
+    private:
+        QHash<int, std::any> m_values;
+    };
+    editor::config::IEditorOptions m_rawOptions;
+    ComputedOptionsSnapshot m_computedOptions;
 
     // ---- 装饰承载（对位 ICodeEditor 装饰面）----
     // 载体差异：基准装饰挂在 ITextModel 并由各 contribution 下推多槽位 indicator；本仓

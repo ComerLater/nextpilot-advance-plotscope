@@ -1363,6 +1363,58 @@ void ScintillaEditorWidget::changeDecorations(
     Q_EMIT decorationsChanged();
 }
 
+// ---- 选项面（对位 ICodeEditor 委托 IEditorConfiguration.options；载体差异见头注）----
+
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeConfiguration(std::function<void()> listener)
+{
+    const QMetaObject::Connection connection = connect(this, &ScintillaEditorWidget::configurationChanged, this,
+                                                       [callback = std::move(listener)]() { callback(); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+const editor::config::IComputedEditorOptions &ScintillaEditorWidget::getOptions() const { return m_computedOptions; }
+
+std::any ScintillaEditorWidget::getOption(editor::config::EditorOption id) const
+{
+    // std::any 作为 get 的键：与 IComputedEditorOptions::get 的约定一致（EditorOption 枚举装箱）。
+    return m_computedOptions.get(id);
+}
+
+editor::config::IEditorOptions ScintillaEditorWidget::getRawOptions() const
+{
+    // 对位 getRawOptions()：返回未校验、未补默认值的原始选项（仅本单经 updateOptions 合入的项）。
+    return m_rawOptions;
+}
+
+void ScintillaEditorWidget::updateOptions(const editor::config::IEditorOptions &newOptions)
+{
+    // 对位 updateOptions(newOptions)：把传入项合入 raw 快照、刷新 computed 生效值，
+    // 并把真实可落地的项作用到 Scintilla，最后发一次 onDidChangeConfiguration。
+    if (newOptions.readOnly.has_value())
+    {
+        m_rawOptions.readOnly = newOptions.readOnly;
+        m_computedOptions.set(editor::config::EditorOption::readOnly, *newOptions.readOnly);
+        send(SCI_SETREADONLY, *newOptions.readOnly ? 1 : 0);
+    }
+    if (newOptions.ariaLabel.has_value())
+    {
+        m_rawOptions.ariaLabel = newOptions.ariaLabel;
+        m_computedOptions.set(editor::config::EditorOption::ariaLabel, *newOptions.ariaLabel);
+        setAccessibleName(*newOptions.ariaLabel);
+    }
+    if (newOptions.lineNumbers.has_value())
+    {
+        m_rawOptions.lineNumbers = newOptions.lineNumbers;
+        m_computedOptions.set(editor::config::EditorOption::lineNumbers, *newOptions.lineNumbers);
+    }
+    if (newOptions.glyphMargin.has_value())
+    {
+        m_rawOptions.glyphMargin = newOptions.glyphMargin;
+        m_computedOptions.set(editor::config::EditorOption::glyphMargin, *newOptions.glyphMargin);
+    }
+    Q_EMIT configurationChanged();
+}
+
 void ScintillaEditorWidget::notifyStatusChanged()
 {
     // 对位 VSCode codeEditorWidget 落在 onDidChangeCursorPosition / onDidChangeModel 上的事件：

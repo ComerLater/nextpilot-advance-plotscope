@@ -23,9 +23,11 @@
 #include "editor/common/editorCommon.h"
 #include "editor/common/model.h"
 #include "editor/common/viewModel.h"
+#include "editor/common/config/editorOptions.h"
 #include "base/common/lifecycle.h"
 #include "platform/instantiation/common/instantiation.h"
 
+#include <any>
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -217,6 +219,24 @@ public:
     // 对位 ICodeEditor.changeDecorations<T>(callback): T（editorBrowser.ts:1343，IActiveCodeEditor 面）。
     // C++ 承载：回调经 IModelDecorationsChangeAccessor 批量增删；泛型返回值由调用方经捕获带回。
     virtual void changeDecorations(const std::function<void(IModelDecorationsChangeAccessor &)> & /*callback*/) {}
+
+    // ---- 选项面（对位 editorBrowser.ts:647 onDidChangeConfiguration / :905 getOptions /
+    //      :910 getOption / :915 getRawOptions；updateOptions 承 IEditor，editorCommon.ts:250）----
+    // 基准 ICodeEditor 的选项面全部委托给内部 IEditorConfiguration.options；
+    // 本仓 Scintilla 承载以选项快照实现该委托（载体差异，见承载头注）。
+    virtual std::unique_ptr<base::IDisposable> onDidChangeConfiguration(std::function<void()> /*listener*/)
+    {
+        return nullptr;
+    }
+    virtual const config::IComputedEditorOptions &getOptions() const
+    {
+        static const config::IComputedEditorOptions empty;
+        return empty;
+    }
+    // C++ 无 TS 的条件返回类型，按 EditorOption id 返回 std::any 生效值（语言差异）。
+    virtual std::any getOption(config::EditorOption /*id*/) const { return {}; }
+    virtual config::IEditorOptions getRawOptions() const { return {}; }
+    virtual void updateOptions(const config::IEditorOptions & /*newOptions*/) {}
 };
 
 // ICodeEditorService 载体已归位基准 browser/services/codeEditorService.ts，
