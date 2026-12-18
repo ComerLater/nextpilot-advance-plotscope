@@ -21,6 +21,8 @@
 #include "editor/common/core/range.h"
 #include "editor/common/core/selection.h"
 #include "editor/common/editorCommon.h"
+#include "editor/common/cursorEvents.h"
+#include "editor/common/textModelEvents.h"
 #include "editor/common/model.h"
 #include "editor/common/viewModel.h"
 #include "editor/common/config/editorOptions.h"
@@ -40,6 +42,11 @@
 #include <variant>
 
 namespace nextpilot::plotscope::editor {
+
+// 内容变更事件负载：基准 textModelEvents.IModelContentChangedEvent 落在本仓
+// editor::textModelEvents 子命名空间。此处引入 editor 层别名，便于 ICodeEditor 契约签名
+// 以 editor::IModelContentChangedEvent 表达（与 issue IL42CQ 负载类型口径一致）。
+using IModelContentChangedEvent = textModelEvents::IModelContentChangedEvent;
 
 // 对位 ICodeEditor：编辑器视图契约（qobject_cast 取实现，实现方为 QObject）。
 class ICodeEditor
@@ -77,8 +84,9 @@ public:
     virtual void setEol(const QString &) {}
     virtual void setLanguageId(const QString &) {}
     virtual void setIndentation(int, bool) {}
-    // gotoLine：把光标移到 1 基行号（对位 revealLine）。默认无操作。
-    virtual void revealLine(int) {}
+    // gotoLine：把光标移到 1 基行号（对位 IEditor.revealLine(lineNumber, scrollType?)，editorCommon.ts:326）。
+    // 默认无操作；scrollType 带默认值，兼容既有单参调用方（对位基准 Smooth≈0 / Immediate≈1 两档）。
+    virtual void revealLine(int, ScrollType = ScrollType::Immediate) {}
     // 对位 ICodeEditor.revealPosition(position)：行列定位（1 基）。
     // 默认退化为只跳行——不支持列的编辑器不会因此失效（对位基准的 revealPosition 允许列忽略）。
     virtual void revealPosition(int lineNumber, int column)
@@ -129,10 +137,12 @@ public:
     // IEditor.restoreViewState(state)（editorCommon.ts:407）：按快照恢复视口。
     virtual void restoreViewState(const editor::ICodeEditorViewState &) {}
 
-    // 对位 ICodeEditor.onDidChangeCursorPosition: Event<ICursorPositionChangedEvent>。
-    // C++ 承载：回调 + IDisposable 句柄（语言差异，同 IConfigurationService.onDidChangeConfiguration）。
+    // 对位 ICodeEditor.onDidChangeCursorPosition: Event<ICursorPositionChangedEvent>（editorBrowser.ts:632）。
+    // C++ 承载：回调 + IDisposable 句柄（语言差异，同 IConfigurationService.onDidChangeConfiguration）；
+    // 负载 ICursorPositionChangedEvent 为事件时刻快照，对位基准 fire(e)，不用回调里 getter 回读顶替。
     // 无事件源的替身实现返回空句柄，调用方按"不订阅"处理。
-    virtual std::unique_ptr<base::IDisposable> onDidChangeCursorPosition(std::function<void()> listener)
+    virtual std::unique_ptr<base::IDisposable>
+    onDidChangeCursorPosition(std::function<void(const editor::ICursorPositionChangedEvent &)> listener)
     {
         (void)listener;
         return nullptr;
@@ -144,8 +154,9 @@ public:
     // 对位 ICodeEditor.setValue(value): void（editorBrowser.ts:951）：整篇替换，撤销栈随之重置。
     virtual void setValue(const QString &) {}
     // 对位 ICodeEditor.onDidChangeModelContent: Event<IModelContentChangedEvent>（editorBrowser.ts:627）。
-    // C++ 承载：回调 + IDisposable 句柄（同 onDidChangeCursorPosition）。
-    virtual std::unique_ptr<base::IDisposable> onDidChangeModelContent(std::function<void()> listener)
+    // C++ 承载：回调 + IDisposable 句柄（同 onDidChangeCursorPosition）；负载为事件时刻快照。
+    virtual std::unique_ptr<base::IDisposable>
+    onDidChangeModelContent(std::function<void(const editor::IModelContentChangedEvent &)> listener)
     {
         (void)listener;
         return nullptr;
@@ -164,7 +175,9 @@ public:
         (void)source;
     }
     // 对位 ICodeEditor.onDidChangeCursorSelection: Event<ICursorSelectionChangedEvent>（editorBrowser.ts:657）。
-    virtual std::unique_ptr<base::IDisposable> onDidChangeCursorSelection(std::function<void()> listener)
+    // 负载 ICursorSelectionChangedEvent 含 oldSelections（事件前选区快照），对位基准每次通知携带。
+    virtual std::unique_ptr<base::IDisposable>
+    onDidChangeCursorSelection(std::function<void(const editor::ICursorSelectionChangedEvent &)> listener)
     {
         (void)listener;
         return nullptr;
@@ -177,7 +190,9 @@ public:
     // 对位 ICodeEditor.getVisibleRanges(): Range[]（editorBrowser.ts:1108）：当前可见的模型区间。
     virtual QList<editor::core::Range> getVisibleRanges() const { return {}; }
     // 对位 ICodeEditor.onDidScrollChange: Event<IScrollEvent>（editorBrowser.ts:829）。
-    virtual std::unique_ptr<base::IDisposable> onDidScrollChange(std::function<void()> listener)
+    // 负载 IScrollEvent 为事件时刻快照（scrollTop/Left 及变化位），对位基准 fire(e)。
+    virtual std::unique_ptr<base::IDisposable>
+    onDidScrollChange(std::function<void(const editor::IScrollEvent &)> listener)
     {
         (void)listener;
         return nullptr;
@@ -237,6 +252,20 @@ public:
     virtual std::any getOption(config::EditorOption /*id*/) const { return {}; }
     virtual config::IEditorOptions getRawOptions() const { return {}; }
     virtual void updateOptions(const config::IEditorOptions & /*newOptions*/) {}
+
+    // ---- 滚动/布局面（对位 editorBrowser.ts:819 onDidLayoutChange / :992 setScrollPosition /
+    //      :1102 getLayoutInfo）----
+    // 说明：基准 ScrollType（editorCommon.ts:216 / standaloneEnums.ts:851）仅 Smooth/Immediate 两值，
+    // 与本仓一致；issue 所列 Relative/Top/Center/Bottom/PageUp/PageDown 非 ScrollType 成员，
+    // 按不自造名原则不追加（滚动落点在基准由 reveal/setScrollTop 等 API 表达，已另有承载）。
+    // 负载 EditorLayoutInfo 为事件时刻快照（fire(layoutInfo)）：期间再发生布局，前一次回调仍拿旧快照。
+    virtual std::unique_ptr<base::IDisposable>
+    onDidLayoutChange(std::function<void(const config::EditorLayoutInfo &)> /*listener*/)
+    {
+        return nullptr;
+    }
+    virtual void setScrollPosition(const INewScrollPosition & /*position*/, ScrollType /*scrollType*/) {}
+    virtual config::EditorLayoutInfo getLayoutInfo() const { return {}; }
 };
 
 // ICodeEditorService 载体已归位基准 browser/services/codeEditorService.ts，

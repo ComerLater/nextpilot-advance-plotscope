@@ -594,6 +594,7 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
         if (m_selectionChangedCallback)
             m_selectionChangedCallback();
         emit selectionChanged();
+        emitCursorSelectionEvent();
         // relative/interval 行号随光标移动重算（对位基准 onDidChangeCursorPosition 触发行号重绘）。
         refreshLineNumbers();
     });
@@ -623,6 +624,13 @@ ScintillaEditorWidget::ScintillaEditorWidget(nextpilot::plotscope::workbench::IT
                 // 对位 ITextModel.onDidChangeModelContent：模型事件不区分写入来源，
                 // 装载/同步写入同样通知（订阅方自行按需忽略）。
                 Q_EMIT ScintillaEditorWidget::contentChanged();
+                // 契约事件负载：事件时刻快照（对位基准 fire(e)，不用回调里回读 getter）。
+                {
+                    editor::IModelContentChangedEvent event;
+                    event.versionId = m_textModel ? static_cast<double>(m_textModel->getVersionId()) : 0.0;
+                    event.eol = eol();
+                    Q_EMIT ScintillaEditorWidget::modelContentEvent(event);
+                }
                 if (m_minimap)
                     m_minimap->scheduleRefresh();
                 // 增删行会改变 totalLines，interval 的末行/relative 的行号都需重算。
@@ -912,13 +920,18 @@ void ScintillaEditorWidget::setIndentation(int tabSize, bool insertSpaces)
     notifyStatusChanged();
 }
 
-void ScintillaEditorWidget::revealLine(int lineNumber)
+void ScintillaEditorWidget::revealLine(int lineNumber, editor::ScrollType scrollType)
 {
-    // 对位 revealLine（1 基 → Scintilla 0 基）。越界按基准夹紧：小于 1 落首行、超过末行落末行。
+    // 对位 IEditor.revealLine(lineNumber, scrollType?)（editorCommon.ts:326）：1 基 → Scintilla 0 基。
+    // 越界按基准夹紧：小于 1 落首行、超过末行落末行。
     const int lineCount = static_cast<int>(send(SCI_GETLINECOUNT));
     const int clamped = qBound(1, lineNumber, qMax(1, lineCount));
     const int line = clamped - 1;
     send(SCI_GOTOLINE, static_cast<uptr_t>(line));
+    // 载体差异：本仓 Scintilla 行跳转为同步置位，ScrollType 的 Smooth/Immediate 两档以是否
+    // 立即 update 区分（基准由 view 层按 scrollType 选平滑动画，C++ 载体无对应动画管线）。
+    if (scrollType == editor::ScrollType::Immediate)
+        update();
     setFocus();
     updateCursorStatus();
     notifyStatusChanged();
@@ -1061,6 +1074,35 @@ void ScintillaEditorWidget::setSelection(const editor::core::Selection &selectio
     // SCI_SETSEL 只置 Scintilla 内部的 needUpdateUI 标记，不 arm idler，SCN_UPDATEUI 可能
     // 迟迟不发；对位 onDidChangeCursorSelection 要求每次改选区都立即通知，故此处同步补发。
     emit selectionChanged();
+    emitCursorSelectionEvent();
+}
+
+void ScintillaEditorWidget::emitCursorSelectionEvent()
+{
+    // 对位基准 onDidChangeCursorSelection(e)：负载为事件时刻快照，e.selection 是当前选区、
+    // e.oldSelections 是上一次发出的选区快照（变化前态），e.source / reason 按本仓承载填默认值。
+    editor::ICursorSelectionChangedEvent event;
+    const QList<editor::core::Selection> current = getSelections();
+    event.selection = current.isEmpty() ? getSelection() : current.first();
+    for (int i = 1; i < current.size(); ++i)
+        event.secondarySelections.append(current.at(i));
+    if (!m_lastEmittedSelections.isEmpty())
+    {
+        QVector<editor::core::Selection> old;
+        old.reserve(m_lastEmittedSelections.size());
+        for (const editor::core::Selection &sel : m_lastEmittedSelections)
+            old.append(sel);
+        event.oldSelections = std::move(old);
+    }
+    event.modelVersionId = m_textModel ? m_textModel->getVersionId() : 0;
+    event.source = QStringLiteral("api");
+    // 更新快照基准：本次发出的选区成为下一次的 old（载体差异：基准由模型记账，本仓以发射点快照承载）。
+    m_lastEmittedSelections.clear();
+    for (const editor::core::Selection &sel : current)
+        m_lastEmittedSelections.append(sel);
+    if (m_lastEmittedSelections.isEmpty())
+        m_lastEmittedSelections.append(event.selection);
+    Q_EMIT cursorSelectionEvent(event);
 }
 
 editor::core::Position ScintillaEditorWidget::lineColumnFromPosition(Scintilla::Position position) const
@@ -1087,11 +1129,14 @@ Scintilla::Position ScintillaEditorWidget::positionFromLineColumn(int lineNumber
     return qBound<Scintilla::Position>(lineStart, position, lineEnd);
 }
 
-std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorPosition(std::function<void()> listener)
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorPosition(
+    std::function<void(const editor::ICursorPositionChangedEvent &)> listener)
 {
     // 订阅句柄：析构即断开连接（对位基准 Event 的 dispose，用 base::toDisposable 承载）。
-    const QMetaObject::Connection connection =
-        connect(this, &ScintillaEditorWidget::statusChanged, this, [callback = std::move(listener)]() { callback(); });
+    // 负载是 emit 时刻构造的快照，这里只转发，不在回调里回读 getter（对位 IL42CQ ⑦第7条）。
+    const QMetaObject::Connection connection = connect(
+        this, &ScintillaEditorWidget::cursorPositionEvent, this,
+        [callback = std::move(listener)](const editor::ICursorPositionChangedEvent &event) { callback(event); });
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
@@ -1107,10 +1152,12 @@ void ScintillaEditorWidget::setValue(const QString &value)
     applyModelText(value.toUtf8());
 }
 
-std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeModelContent(std::function<void()> listener)
+std::unique_ptr<base::IDisposable>
+ScintillaEditorWidget::onDidChangeModelContent(std::function<void(const editor::IModelContentChangedEvent &)> listener)
 {
     const QMetaObject::Connection connection =
-        connect(this, &ScintillaEditorWidget::contentChanged, this, [callback = std::move(listener)]() { callback(); });
+        connect(this, &ScintillaEditorWidget::modelContentEvent, this,
+                [callback = std::move(listener)](const editor::IModelContentChangedEvent &event) { callback(event); });
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
@@ -1160,11 +1207,14 @@ void ScintillaEditorWidget::setSelections(const QList<editor::core::Selection> &
     setSelection(selections.first());
 }
 
-std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorSelection(std::function<void()> listener)
+std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorSelection(
+    std::function<void(const editor::ICursorSelectionChangedEvent &)> listener)
 {
-    // 事件源为 selectionChanged（见头注：SCI_SETSEL 不 arm idler，故置位与 updateUi 两路都发）。
-    const QMetaObject::Connection connection = connect(this, &ScintillaEditorWidget::selectionChanged, this,
-                                                       [callback = std::move(listener)]() { callback(); });
+    // 事件源为 cursorSelectionEvent（见头注：SCI_SETSEL 不 arm idler，故置位与 updateUi 两路都发，
+    // 两路各自构造快照后 emit，负载含 oldSelections）。
+    const QMetaObject::Connection connection = connect(
+        this, &ScintillaEditorWidget::cursorSelectionEvent, this,
+        [callback = std::move(listener)](const editor::ICursorSelectionChangedEvent &event) { callback(event); });
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
@@ -1188,10 +1238,12 @@ QList<editor::core::Range> ScintillaEditorWidget::getVisibleRanges() const
     return {editor::core::Range(startLine + 1, 1, endLine + 1, qMax(1, endColumn))};
 }
 
-std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidScrollChange(std::function<void()> listener)
+std::unique_ptr<base::IDisposable>
+ScintillaEditorWidget::onDidScrollChange(std::function<void(const editor::IScrollEvent &)> listener)
 {
     const QMetaObject::Connection connection =
-        connect(this, &ScintillaEditorWidget::scrolled, this, [callback = std::move(listener)]() { callback(); });
+        connect(this, &ScintillaEditorWidget::scrollEvent, this,
+                [callback = std::move(listener)](const editor::IScrollEvent &event) { callback(event); });
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
@@ -1415,11 +1467,72 @@ void ScintillaEditorWidget::updateOptions(const editor::config::IEditorOptions &
     Q_EMIT configurationChanged();
 }
 
+// ---- 滚动/布局面（对位 ICodeEditor onDidLayoutChange/setScrollPosition/getLayoutInfo）----
+
+std::unique_ptr<base::IDisposable>
+ScintillaEditorWidget::onDidLayoutChange(std::function<void(const editor::config::EditorLayoutInfo &)> listener)
+{
+    const QMetaObject::Connection connection =
+        connect(this, &ScintillaEditorWidget::layoutEvent, this,
+                [callback = std::move(listener)](const editor::config::EditorLayoutInfo &event) { callback(event); });
+    return base::toDisposable([connection]() { QObject::disconnect(connection); });
+}
+
+void ScintillaEditorWidget::setScrollPosition(const editor::INewScrollPosition &position, editor::ScrollType scrollType)
+{
+    // 对位 setScrollPosition(position, scrollType)（editorBrowser.ts:992）：
+    // scrollLeft 像素 → SCI_SETXOFFSET；scrollTop 像素 → 首可见行。
+    // 载体差异：本仓可见区按行承载，scrollTop 像素精度取整到行（见契约注释，逐字段登记）；
+    // 基准 ScrollType 仅 Smooth/Immediate 两档，此处按是否立即刷新区分（Scintilla 同步置位）。
+    if (position.scrollLeft.has_value())
+        send(SCI_SETXOFFSET, static_cast<uptr_t>(qMax(0, *position.scrollLeft)));
+    if (position.scrollTop.has_value())
+    {
+        const int lineCount = static_cast<int>(send(SCI_GETLINECOUNT));
+        const int lineHeight = static_cast<int>(send(SCI_TEXTHEIGHT, 0));
+        const int pixelTop = qMax(0, *position.scrollTop);
+        // 像素 → 行折算（载体差异：取整到行）。
+        const int target = lineHeight > 0 ? qBound(0, pixelTop / lineHeight, qMax(0, lineCount - 1))
+                                          : qBound(0, pixelTop, qMax(0, lineCount - 1));
+        send(SCI_SETFIRSTVISIBLELINE, static_cast<uptr_t>(target));
+    }
+    if (scrollType == editor::ScrollType::Immediate)
+        update();
+}
+
+editor::config::EditorLayoutInfo ScintillaEditorWidget::getLayoutInfo() const
+{
+    // 对位 getLayoutInfo()（editorBrowser.ts:1102），与 onDidLayoutChange 同源取值。
+    // 载体差异逐字段登记（EditorLayoutInfo 共 19 字段）：
+    //   width/height/viewportColumn —— 从控件尺寸与 SCI_LINESONSCREEN/SCI_TEXTHEIGHT 折算（已落地）；
+    //   glyphMargin*/lineNumbers*/decorations*/contentLeft/contentWidth —— 本仓 Scintilla margin/indicator
+    //     布局与基准 view 层不同，不单独暴露这些像素几何，留零值（无消费者）；
+    //   minimap/overviewRuler/isWordWrapMinified/isViewportWrapping/wrappingColumn/
+    //     verticalScrollbarWidth/horizontalScrollbarHeight —— 本仓未计算，留默认（std::any 空 / 0 / false）。
+    editor::config::EditorLayoutInfo info{};
+    info.width = static_cast<double>(width());
+    const double lineHeight = static_cast<double>(send(SCI_TEXTHEIGHT, 0));
+    const int lines = qMax(1, static_cast<int>(send(SCI_LINESONSCREEN)));
+    info.height = lineHeight * lines;
+    info.viewportColumn = static_cast<double>(lines);
+    return info;
+}
+
 void ScintillaEditorWidget::notifyStatusChanged()
 {
     // 对位 VSCode codeEditorWidget 落在 onDidChangeCursorPosition / onDidChangeModel 上的事件：
     // 编辑器只发事件，取数与写状态栏归 workbench 侧的编辑器状态贡献。
     Q_EMIT statusChanged();
+    // 契约事件负载：光标位置在事件时刻的快照（对位基准 fire(e)）。
+    editor::ICursorPositionChangedEvent event;
+    event.position = getPosition();
+    const QList<editor::core::Selection> selections = getSelections();
+    for (int i = 1; i < selections.size(); ++i)
+    {
+        const editor::core::Selection &sel = selections.at(i);
+        event.secondaryPositions.append(editor::core::Position{sel.positionLineNumber(), sel.positionColumn()});
+    }
+    Q_EMIT cursorPositionEvent(event);
 }
 
 void ScintillaEditorWidget::onCharAdded(int ch)
@@ -1546,6 +1659,12 @@ void ScintillaEditorWidget::onUpdateUi()
     {
         m_lastFirstVisibleLine = firstVisibleLine;
         Q_EMIT scrolled();
+        // 契约事件负载：滚动量在事件时刻的快照（scrollTop 本仓按行承载，见 getScrollTop 头注）。
+        editor::IScrollEvent event;
+        event.scrollTop = firstVisibleLine;
+        event.scrollLeft = static_cast<int>(send(SCI_GETXOFFSET));
+        event.scrollTopChanged = true;
+        Q_EMIT scrollEvent(event);
     }
 }
 
@@ -2046,6 +2165,11 @@ void ScintillaEditorWidget::resizeEvent(QResizeEvent *event)
         scintillaeditor::StickyScrollWidget *sticky = m_stickyController->stickyScroll();
         sticky->setGeometry(0, 0, width(), sticky->height());
     }
+    // 对位 ICodeEditor.onDidLayoutChange：视口尺寸变化后发一次。
+    Q_EMIT layoutChanged();
+    // 契约事件负载 fire(layoutInfo)：在事件时刻取快照。期间若再发生一次布局，
+    // 前一次回调持有的仍是此刻快照（值传递），而非回读最新 layoutInfo。
+    Q_EMIT layoutEvent(getLayoutInfo());
 }
 
 void ScintillaEditorWidget::showEditorContextMenu(const QPoint &screenPos)

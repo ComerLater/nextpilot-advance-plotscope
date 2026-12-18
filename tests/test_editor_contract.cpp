@@ -80,14 +80,19 @@ TEST_CASE("ICodeEditor 契约：getValue/setValue 与内容事件")
     CHECK(codeEditor->getValue() == QStringLiteral("alpha\nbeta\ngamma\n"));
 
     int contentEvents = 0;
-    std::unique_ptr<nextpilot::plotscope::base::IDisposable> subscription =
-        codeEditor->onDidChangeModelContent([&contentEvents]() { ++contentEvents; });
+    double lastVersionId = -1.0;
+    std::unique_ptr<nextpilot::plotscope::base::IDisposable> subscription = codeEditor->onDidChangeModelContent(
+        [&contentEvents, &lastVersionId](const editor::IModelContentChangedEvent &event) {
+            ++contentEvents;
+            lastVersionId = event.versionId; // 负载是事件时刻快照，非回调回读 getter
+        });
     REQUIRE(subscription != nullptr);
 
     codeEditor->setValue(QStringLiteral("one\ntwo\n"));
     CHECK(codeEditor->getValue() == QStringLiteral("one\ntwo\n"));
     // 基准 ITextModel 事件不分写入来源，置值同样通知。
     CHECK(contentEvents >= 1);
+    CHECK(lastVersionId >= 0.0); // payload 携带到事件代际快照
 
     const int afterSetValue = contentEvents;
     subscription->dispose();
@@ -114,7 +119,13 @@ TEST_CASE("ICodeEditor 契约：位置与选区")
     CHECK(selections.first().positionColumn() == 5);
 
     int selectionEvents = 0;
-    auto subscription = codeEditor->onDidChangeCursorSelection([&selectionEvents]() { ++selectionEvents; });
+    int selectionRows = 0;
+    auto subscription = codeEditor->onDidChangeCursorSelection(
+        [&selectionEvents, &selectionRows](const editor::ICursorSelectionChangedEvent &event) {
+            ++selectionEvents;
+            selectionRows = event.selection.positionLineNumber(); // 负载携带当前选区快照
+            CHECK(event.oldSelections.has_value());               // 基准每次通知携带变化前选区
+        });
     REQUIRE(subscription != nullptr);
     codeEditor->setSelections({editor::core::Selection(3, 1, 3, 4)});
     CHECK(selectionEvents >= 1);
@@ -140,12 +151,19 @@ TEST_CASE("ICodeEditor 契约：可见区与滚动")
     CHECK(ranges.first().endLineNumber >= 1);
 
     int scrollEvents = 0;
-    auto subscription = codeEditor->onDidScrollChange([&scrollEvents]() { ++scrollEvents; });
+    int scrollTopSnapshot = -1;
+    auto subscription =
+        codeEditor->onDidScrollChange([&scrollEvents, &scrollTopSnapshot](const editor::IScrollEvent &event) {
+            ++scrollEvents;
+            scrollTopSnapshot = event.scrollTop; // 负载是事件时刻滚动量快照
+            CHECK(event.scrollTopChanged);
+        });
     REQUIRE(subscription != nullptr);
     t.editorWidget.send(SCI_SETFIRSTVISIBLELINE, 120);
     pump();
     CHECK(codeEditor->getScrollTop() == 120);
     CHECK(scrollEvents >= 1);
+    CHECK(scrollTopSnapshot == 120); // payload 携带事件时刻首可见行快照
     // 滚动后可见区起点跟随首可见行（0 基 120 → 行 121）。
     const QList<editor::core::Range> scrolled = codeEditor->getVisibleRanges();
     REQUIRE(scrolled.size() == 1);
@@ -309,4 +327,49 @@ TEST_CASE("ICodeEditor 契约：选项读默认、改值经基类指针可达并
     CHECK(std::any_cast<bool>(codeEditor->getOption(editor::config::EditorOption::readOnly)) == false);
     CHECK(codeEditor->getRawOptions().ariaLabel.has_value());
     CHECK(events == 2);
+}
+
+// ---- 滚动/布局面（对位 ICodeEditor 滚动组 :819/:992/:1102）----
+
+TEST_CASE("ICodeEditor 契约：setScrollPosition/getLayoutInfo/onDidLayoutChange")
+{
+    // 足够多行使首可见行可被推动（视口约容纳数十行，内容需远超一屏才能滚动）。
+    QByteArray scrollText;
+    for (int i = 1; i <= 200; ++i)
+        scrollText += "line " + QByteArray::number(i) + "\n";
+    TestEditor t(scrollText);
+    editor::ICodeEditor *codeEditor = &t.editorWidget;
+
+    // 布局信息经基类指针可读：宽高为正、按屏行数折算视口列。
+    const editor::config::EditorLayoutInfo info = codeEditor->getLayoutInfo();
+    CHECK(info.width > 0.0);
+    CHECK(info.height > 0.0);
+    CHECK(info.viewportColumn >= 1.0);
+
+    // setScrollPosition 的 scrollTop 是像素偏移（对位 INewScrollPosition）：本仓按行承载，
+    // 折算取整到行（载体差异）。用 lineHeight*N 像素推动，首可见行应为 N。
+    const int lineHeight = static_cast<int>(t.editorWidget.send(SCI_TEXTHEIGHT, 0));
+    REQUIRE(lineHeight > 0);
+    editor::INewScrollPosition pos;
+    pos.scrollLeft = 0;
+    pos.scrollTop = lineHeight * 5;
+    codeEditor->setScrollPosition(pos, editor::ScrollType::Immediate);
+    CHECK(codeEditor->getScrollTop() == 5);
+
+    // onDidLayoutChange 事件可达：resize 触发一次，且负载是事件时刻快照。
+    // 对位基准 fire(layoutInfo)：连续两次 resize，前一次回调持有的 info 副本不得被后一次改写。
+    QVector<editor::config::EditorLayoutInfo> snapshots;
+    auto sub = codeEditor->onDidLayoutChange(
+        [&snapshots](const editor::config::EditorLayoutInfo &event) { snapshots.append(event); });
+    REQUIRE(sub != nullptr);
+    t.editorWidget.resize(640, 480);
+    CHECK(snapshots.size() >= 1); // 一次 resize 只发一次
+    const double firstWidth = snapshots.isEmpty() ? -1.0 : snapshots.first().width;
+    CHECK(firstWidth > 0.0);
+
+    // 第二次 resize 后，第一次回调拿到的快照仍是旧值（证明负载是快照而非回读最新值）。
+    t.editorWidget.resize(900, 700);
+    REQUIRE(snapshots.size() >= 2);
+    CHECK(snapshots.first().width == firstWidth); // 前一次快照未被改写
+    CHECK(snapshots.last().width != firstWidth);  // 后一次是新事件时刻快照（尺寸确实变化）
 }
