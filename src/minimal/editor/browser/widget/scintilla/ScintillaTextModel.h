@@ -45,6 +45,8 @@ public:
     void pushStackElement() override;
     void undo() override;
     void redo() override;
+    bool mightContainUnusualLineTerminators() const override;
+    void removeUnusualLineTerminators(const QList<editor::core::Selection> &selections) override;
     int getLineMaxColumn(int lineNumber) const override;
     QString getValueInRange(const editor::core::Range &range) const override;
 

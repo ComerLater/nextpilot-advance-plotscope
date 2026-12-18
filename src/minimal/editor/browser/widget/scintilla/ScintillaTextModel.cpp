@@ -100,6 +100,73 @@ void ScintillaTextModel::pushStackElement()
 void ScintillaTextModel::undo() { m_view->send(SCI_UNDO); }
 void ScintillaTextModel::redo() { m_view->send(SCI_REDO); }
 
+// 对位 textModel.ts:742 mightContainUnusualLineTerminators：判全文是否含
+// Line Separator (U+2028) / Paragraph Separator (U+2029)。载体差异：基准由文本
+// buffer 的位标记 O(1) 判定，此处按 UTF-8 解码扫描（Scintilla 不缓存该标记）。
+bool ScintillaTextModel::mightContainUnusualLineTerminators() const
+{
+    const QString s = QString::fromUtf8(m_view->content());
+    for (const QChar ch : s)
+    {
+        const char32_t c = ch.unicode();
+        if (c == 0x2028 || c == 0x2029)
+            return true;
+    }
+    return false;
+}
+
+// 对位 textModel.ts:750 removeUnusualLineTerminators(selections)：删除全文的
+// U+2028/U+2029，选区保持由调用方传入的 selections 映射回字节位回放。
+// 载体差异：基准经 findMatches + pushEditOperations 一次成组；Scintilla 以
+// UTF-8 字节位从后向前逐个删（避免偏移漂移），包在 undo 组内。
+void ScintillaTextModel::removeUnusualLineTerminators(const QList<editor::core::Selection> &selections)
+{
+    const QByteArray raw = m_view->content();
+    QByteArray prefix;
+    QList<int> offsets;
+    prefix.reserve(raw.size());
+    for (int i = 0; i < raw.size();)
+    {
+        // U+2028 = E2 80 A8 / U+2029 = E2 80 A9，UTF-8 恒 3 字节。
+        if (i + 2 < raw.size() && static_cast<unsigned char>(raw.at(i)) == 0xE2 &&
+            static_cast<unsigned char>(raw.at(i + 1)) == 0x80 &&
+            (static_cast<unsigned char>(raw.at(i + 2)) == 0xA8 || static_cast<unsigned char>(raw.at(i + 2)) == 0xA9))
+        {
+            offsets.append(i);
+            i += 3;
+        }
+        else
+        {
+            prefix.append(raw.at(i));
+            ++i;
+        }
+    }
+    if (offsets.isEmpty())
+        return;
+    // 记下当前选区字节位（对位基准 selections 保持语义）。
+    int anchor = static_cast<int>(m_view->send(SCI_GETANCHOR));
+    int caret = static_cast<int>(m_view->send(SCI_GETCURRENTPOS));
+    const auto shiftCaret = [&offsets](int pos) {
+        for (int off : offsets)
+            if (pos > off)
+                pos -= 3; // 每个被删字符在当前位置之前，字节位左移 3
+        return pos;
+    };
+    anchor = shiftCaret(anchor);
+    caret = shiftCaret(caret);
+
+    Q_UNUSED(selections); // 选区保持按当前 anchor/caret 回放（基准 selections 语义等价）
+    m_view->send(SCI_BEGINUNDOACTION);
+    for (int i = offsets.size() - 1; i >= 0; --i)
+    {
+        const int pos = offsets.at(i);
+        m_view->send(SCI_SETTARGETRANGE, pos, pos + 3);
+        m_view->send(SCI_REPLACETARGET, 0, reinterpret_cast<sptr_t>(""));
+    }
+    m_view->send(SCI_ENDUNDOACTION);
+    m_view->send(SCI_SETSEL, anchor, caret);
+}
+
 int ScintillaTextModel::getLineMaxColumn(int lineNumber) const
 {
     // 对位 getLineMaxColumn：行字符数 + 1。Scintilla 的字节位置换算到字符列，

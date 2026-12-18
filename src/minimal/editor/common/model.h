@@ -11,6 +11,7 @@
 #include "base/common/uri.h"
 #include "editor/common/core/position.h"
 #include "editor/common/core/range.h"
+#include "editor/common/core/selection.h"
 
 #include <QList>
 #include <QString>
@@ -185,6 +186,12 @@ public:
     virtual void pushStackElement() {}
     virtual void undo() {}
     virtual void redo() {}
+    // 对位 textModel.ts:742 ITextModel.mightContainUnusualLineTerminators(): boolean。
+    virtual bool mightContainUnusualLineTerminators() const { return false; }
+    // 对位 textModel.ts:750 ITextModel.removeUnusualLineTerminators(selections)。
+    // 删除全文的 Line Separator (U+2028) / Paragraph Separator (U+2029)；selections
+    // 用于编辑后的选区保持（基准经 pushEditOperations 的 selections 参数承载）。
+    virtual void removeUnusualLineTerminators(const QList<core::Selection> &selections) { Q_UNUSED(selections); }
     virtual core::Range getFullModelRange() const
     {
         const int lineCount = getLineCount();
