@@ -230,7 +230,8 @@ public:
     std::unique_ptr<base::IDisposable>
     onDidChangeCursorSelection(std::function<void(const editor::ICursorSelectionChangedEvent &)> listener) override;
 
-    // ---- 可见区与滚动（对位 editorBrowser.ts:979 getScrollTop / :1108 getVisibleRanges / :829 onDidScrollChange）----
+    // ---- 可见区与滚动（对位 editorBrowser.ts:965 getScrollLeft / :979 getScrollTop / :1108 getVisibleRanges / :829 onDidScrollChange）----
+    int getScrollLeft() const override;
     int getScrollTop() const override;
     QList<editor::core::Range> getVisibleRanges() const override;
     std::unique_ptr<base::IDisposable>

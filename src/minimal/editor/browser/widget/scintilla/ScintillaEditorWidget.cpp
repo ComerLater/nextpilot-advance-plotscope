@@ -1220,6 +1220,12 @@ std::unique_ptr<base::IDisposable> ScintillaEditorWidget::onDidChangeCursorSelec
     return base::toDisposable([connection]() { QObject::disconnect(connection); });
 }
 
+int ScintillaEditorWidget::getScrollLeft() const
+{
+    // 对位 editorBrowser.ts:965 getScrollLeft：水平滚动像素量，Scintilla 的 X offset 即该值。
+    return static_cast<int>(send(SCI_GETXOFFSET));
+}
+
 int ScintillaEditorWidget::getScrollTop() const
 {
     // 本仓按行承载（首可见行 0 基）；像素级滚动量在 Scintilla 承载下不单独暴露，见契约注释。

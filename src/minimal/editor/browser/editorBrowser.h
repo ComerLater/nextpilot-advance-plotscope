@@ -187,6 +187,8 @@ public:
     }
 
     // ==================== 可见区与滚动 ====================
+    // 对位 ICodeEditor.getScrollLeft(): number（editorBrowser.ts:965）。水平滚动量（像素）。
+    virtual int getScrollLeft() const { return 0; }
     // 对位 ICodeEditor.getScrollTop(): number（editorBrowser.ts:979）。本仓按行承载（首可见行，0 基），
     // 与 getVisibleRanges() 同单位；像素级滚动量在 Scintilla 承载下不单独暴露。
     virtual int getScrollTop() const { return 0; }

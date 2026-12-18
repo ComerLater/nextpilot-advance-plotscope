@@ -2,8 +2,6 @@
 
 #include "editor/browser/editorExtensions.h"
 
-#include "Scintilla.h"
-
 namespace nextpilot::plotscope::editor {
 
 // ---- editorState.ts:92 / :131 两个 CancellationTokenSource ----
@@ -26,23 +24,14 @@ TextModelCancellationTokenSource::TextModelCancellationTokenSource(QObject *mode
 namespace {
 using scintillaeditor::ScintillaEditorWidget;
 
-// 载体差异 3：modelVersionId 指纹（`uri#len:lines:modify`）——内容变化必改其一。
+// 对位 editorState.ts:39 modelVersionId 指纹 `uri#versionId`（原载体差异 3 的
+// `uri#len:lines:modify` 三 SCI 读数，收敛为契约 model.getVersionId()）。
 QString modelVersionId(ScintillaEditorWidget *editor)
 {
     if (!editor || !editor->hasModel())
         return QString();
-    const long len = static_cast<long>(editor->send(SCI_GETTEXTLENGTH));
-    const long lines = static_cast<long>(editor->send(SCI_GETLINECOUNT));
-    const long modified = editor->send(SCI_GETMODIFY);
-    return QStringLiteral("%1#%2:%3:%4")
-        .arg(editor->modelUri(), QString::number(len), QString::number(lines), QString::number(modified));
-}
-
-int currentPositionColumn1(ScintillaEditorWidget *editor)
-{
-    // SCI_GETCOLUMN 以字节列承载（对位基准 Position.column 1 基）。
-    const long pos = editor->send(SCI_GETCURRENTPOS);
-    return static_cast<int>(editor->send(SCI_GETCOLUMN, pos)) + 1;
+    const int versionId = editor->getModel()->getVersionId();
+    return QStringLiteral("%1#%2").arg(editor->modelUri(), QString::number(versionId));
 }
 
 } // namespace
@@ -54,9 +43,11 @@ EditorState::EditorState(ScintillaEditorWidget *editor, int flags) : m_flags(fla
         m_modelVersionId = modelVersionId(editor);
     if ((m_flags & Position) != 0)
     {
+        // 对位 editorState.ts:43 editor.getPosition()（行列一次读取，取代 GETCURRENTPOS+GETCOLUMN）。
         m_hasPosition = true;
-        m_positionLine1 = editor ? editor->currentLine() : 0;
-        m_positionColumn1 = editor ? currentPositionColumn1(editor) : 0;
+        const core::Position pos = editor ? editor->getPosition() : core::Position();
+        m_positionLine1 = pos.lineNumber;
+        m_positionColumn1 = pos.column;
     }
     if ((m_flags & Selection) != 0)
     {
@@ -69,9 +60,9 @@ EditorState::EditorState(ScintillaEditorWidget *editor, int flags) : m_flags(fla
     }
     if ((m_flags & Scroll) != 0)
     {
-        // 载体差异：本仓 editor 无直读滚动面——SCI_GETXOFFSET/GETFIRSTVISIBLELINE 承载。
-        m_scrollLeft = static_cast<long>(editor ? editor->send(SCI_GETXOFFSET) : -1);
-        m_scrollTop = static_cast<long>(editor ? editor->send(SCI_GETFIRSTVISIBLELINE) : -1);
+        // 对位 editorState.ts:47 editor.getScrollLeft()/getScrollTop()（契约滚动面）。
+        m_scrollLeft = static_cast<long>(editor ? editor->getScrollLeft() : -1);
+        m_scrollTop = static_cast<long>(editor ? editor->getScrollTop() : -1);
     }
     else
     {
