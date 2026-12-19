@@ -864,18 +864,13 @@ void ScintillaEditorWidget::dispose()
 
 ScintillaEditorWidget::~ScintillaEditorWidget()
 {
-    // 对位基准：贡献 dispose 由宿主在编辑器存活时显式调用（见 dispose()）。
-    // 析构体执行时本对象的 ICodeEditor 子对象虚表已回退到抽象基类，贡献里经契约
-    // 回调本对象会落到纯虚槽（pure virtual method called）——故此处只释放、不驱动。
-    if (!m_disposed && m_contributions)
-        qWarning("ScintillaEditorWidget destroyed without dispose(): editor contributions "
-                 "were not disposed by the owner");
-    if (m_themeConnection)
-        QObject::disconnect(m_themeConnection);
-    // 三个退订句柄捕获的 this（config / fileService / provider）都是外部注入的原始指针，
-    // 寿命不保证长于本 widget（测试里常是局部构造）。此时 dispose() 会解引用已析构的
-    // 捕获对象 → UAF（实测 QFileSystemWatcher::removePath 跳 0x0）。故不在此 dispose，
-    // 交给 unique_ptr 析构只 delete；被捕获对象死后这些 listener 也不会再被 fire。
+    // 对位基准 CodeEditorWidget.dispose：编辑器生命终结即显式释放贡献、断订阅。
+    // 必须放在析构体首行——此刻本对象的 ICodeEditor / IActiveCodeEditor 契约子对象
+    // 尚未析构、Qt 子对象树（Scintilla 控件及其缓冲）仍完整，贡献 dispose 里的宿主
+    // 调用是真实操作；若把释放留给成员 `m_contributions` 的析构（成员析构阶段在
+    // 本析构体之后、基类析构之前，动态类型已退化），实例清理会落到纯虚槽，或落到
+    // QObject 父子树里与 Scintilla 缓冲的销毁顺序竞争（macOS / 高负载下实测 SIGSEGV）。
+    dispose();
 }
 
 std::intptr_t ScintillaEditorWidget::send(unsigned int message, std::uintptr_t wParam, std::intptr_t lParam) const
