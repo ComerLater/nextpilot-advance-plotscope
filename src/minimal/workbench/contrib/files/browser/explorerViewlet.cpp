@@ -27,10 +27,7 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
-#include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QFrame>
@@ -728,6 +725,40 @@ void ExplorerViewPaneContainer::buildTree()
                     return;
                 applyExcludeHiding(proxyParent);
             });
+    // 展开态持久化（对位基准 view state：refresh 保留展开集，不因重读目录而折叠）：
+    // 视图的瞬时展开态会被 QFileSystemModel 的异步重排（layoutChanged/modelReset）清掉，
+    // 故以 m_wantExpanded 为持久真源，用户在树上的展开/折叠动作回写意图，模型每次结构
+    // 变化后幂等重放到视图。m_suppressExpandSync 挡住重放/collapseAll 自身的回写。
+    connect(m_tree, &QTreeView::expanded, this, [this](const QModelIndex &idx) {
+        if (m_suppressExpandSync || !m_model || !m_iconProxy)
+            return;
+        const QModelIndex src = m_iconProxy->mapToSource(idx);
+        if (src.isValid())
+            m_wantExpanded.insert(m_model->filePath(src));
+    });
+    connect(m_tree, &QTreeView::collapsed, this, [this](const QModelIndex &idx) {
+        if (m_suppressExpandSync || !m_model || !m_iconProxy)
+            return;
+        const QModelIndex src = m_iconProxy->mapToSource(idx);
+        if (src.isValid())
+            m_wantExpanded.remove(m_model->filePath(src));
+    });
+    // 模型结构每次变化都从头重放全量意图，不是"一次性成功即退订"，后到的 relayout 清掉
+    // 展开态也会被下一轮重放补回。
+    //
+    // 关键：结构信号必须挂在**代理** m_iconProxy 上，而不是源模型 m_model。QTreeView 连的是
+    // 代理的 layoutChanged/modelReset（其内部重建 viewItems 会清掉展开态）；挂在源模型上会让
+    // 重放先于 QTreeView 的清理执行——刚展开就被同一批次后续的 viewItems 重建吞掉，这正是
+    // asan 偶发红灯的根因。代理层按连接顺序转发：QTreeView 的槽在 setModel 时先连、先清理，
+    // 这里的重放后连、后展开，故每轮都以"已展开"收尾。
+    auto reapply = [this]() { reapplyExpansionIntents(); };
+    connect(m_iconProxy, &QAbstractItemModel::rowsInserted, this, reapply);
+    connect(m_iconProxy, &QAbstractItemModel::layoutChanged, this, reapply);
+    connect(m_iconProxy, &QAbstractItemModel::modelReset, this, reapply);
+    // directoryLoaded 是 QFileSystemModel 专有、代理不转发：目录后台加载完成时补一轮（此时
+    // 目标目录的 index() 才有效）。它不带行重排，连源模型即可。
+    connect(m_model, &QFileSystemModel::directoryLoaded, this, [this](const QString &) { reapplyExpansionIntents(); });
+
     // 首屏兜底：QFileSystemModel 对本地目录可能在 setRootPath 内同步填充（早于上面
     // 的信号接线），rowsInserted 错过——对工作区 rootIndex 层显式应用一次。
     applyExcludeHiding(m_tree->rootIndex());
@@ -1444,137 +1475,71 @@ void ExplorerViewPaneContainer::refreshTree()
 {
     if (!m_tree || !m_model)
         return;
-    // 记录旧展开集（绝对路径；对位基准 explorerService.refresh 的展开保持语义）。
-    QSet<QString> expanded;
-    // 遍历起点是视图的根行（buildTree 里 setRootIndex 到工作区根），不是源模型的顶层：
-    // 从 QModelIndex() 起会遍历文件系统根的项，工作区里的目录一个也碰不到。
-    const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &proxyParent) {
-        for (int r = 0; r < m_iconProxy->rowCount(proxyParent); ++r)
-        {
-            const QModelIndex proxyIdx = m_iconProxy->index(r, 0, proxyParent);
-            if (m_tree->isExpanded(proxyIdx))
-                expanded.insert(m_model->filePath(m_iconProxy->mapToSource(proxyIdx)));
-            collect(proxyIdx);
-        }
-    };
-    collect(m_tree->rootIndex());
-
-    // 整树重建（全新"模型 + 代理 + 树"对象图）：外部新增/删除的条目重新可见；
-    // 模型/代理层同步换新，不残留旧对象的过滤态。
-    buildTree();
-
-    // 展开集恢复：QFileSystemModel 逐目录异步加载（macOS 上比 Linux 慢一档）。
-    // 同步阶段对本命令内可见的展开集做稳定等待（对齐原实现）：调用方（含验收测试）
-    // 在 refresh 返回后立即读展开态，纯异步回调来不及；每轮重查已展开项，扛 relayout。
-    // 同步窗口仍未恢复的（慢加载目录）留给下面的 directoryLoaded + 定时器异步兜底。
-    QSet<QString> stillPending = expanded;
-    QElapsedTimer settle;
-    settle.start();
-    while (!stillPending.isEmpty() && settle.elapsed() < 2000)
-    {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        bool stable = true;
-        for (const QString &path : stillPending)
-        {
-            QModelIndex src = m_model->index(path);
-            if (!src.isValid())
-            {
-                const QFileInfo fi(path);
-                const QModelIndex parent = m_model->index(fi.absolutePath());
-                if (parent.isValid() && m_model->canFetchMore(parent))
-                    m_model->fetchMore(parent);
-                src = m_model->index(path);
-            }
-            if (!src.isValid())
-            {
-                stable = false;
-                continue;
-            }
-            const QModelIndex proxyIdx = m_iconProxy->mapFromSource(src);
-            if (!proxyIdx.isValid())
-            {
-                stable = false;
-                continue;
-            }
-            if (!m_tree->isExpanded(proxyIdx))
-                m_tree->expand(proxyIdx);
-            if (!m_tree->isExpanded(proxyIdx))
-                stable = false;
-        }
-        if (stable)
-        {
-            stillPending.clear();
-            break;
-        }
-    }
-    m_pendingExpand = stillPending;
-    if (m_pendingExpand.isEmpty())
-        return;
-    QObject::connect(m_model, &QFileSystemModel::directoryLoaded, this, [this](const QString &) {
-        restorePendingExpand();
-        if (m_pendingExpand.isEmpty())
-            QObject::disconnect(m_model, &QFileSystemModel::directoryLoaded, this, nullptr);
-    });
-    // 异步重试兜底：目录已加载但代理行映射/视图首帧还没就绪时，directoryLoaded 不会再发，
-    // 靠 16ms 一轮的重试把剩下的补上（上限 ~3.2s，超过即放弃并清集，不阻塞事件循环）。
-    m_expandRestoreTries = 0;
-    if (!m_expandRestoreTimer.isActive())
-    {
-        m_expandRestoreTimer.setInterval(16);
-        QObject::disconnect(&m_expandRestoreTimer, nullptr, this, nullptr);
-        QObject::connect(&m_expandRestoreTimer, &QTimer::timeout, this, [this] {
-            if (m_expandRestoreTries++ >= 200 || m_pendingExpand.isEmpty())
-            {
-                m_expandRestoreTimer.stop();
-                if (m_pendingExpand.isEmpty())
-                    m_pendingExpand.clear();
-                return;
-            }
-            restorePendingExpand();
-            if (m_pendingExpand.isEmpty())
-                m_expandRestoreTimer.stop();
-        });
-        m_expandRestoreTimer.start();
-    }
+    // 展开集是容器级持久意图（m_wantExpanded），由树上的 expanded/collapsed 信号持续维护，
+    // 不随对象图重建而丢。重建期间抑制回写：delete 旧树/model 时 Qt 可能发 collapsed，
+    // 且 buildTree 对新树 setModel 的首屏填充会发 expanded——两者都不该改写用户意图。
+    m_suppressExpandSync = true;
+    buildTree(); // 整树重建（全新"模型+代理+树"）：外部新增/删除条目重新可见。
+    m_suppressExpandSync = false;
+    // 立即重放一轮：本地目录多数在 buildTree 内同步填充完，调用方（含验收测试）在
+    // refresh 返回后会立刻读展开态，不能等异步信号。目录尚未加载的意图项由新模型上的
+    // directoryLoaded/rowsInserted/layoutChanged/modelReset 信号持续重放补齐（见 buildTree）。
+    reapplyExpansionIntents();
 }
 
-void ExplorerViewPaneContainer::restorePendingExpand()
+void ExplorerViewPaneContainer::reapplyExpansionIntents()
 {
-    if (!m_tree || !m_model || !m_iconProxy || m_pendingExpand.isEmpty())
+    if (m_reapplying || !m_tree || !m_model || !m_iconProxy || m_wantExpanded.isEmpty())
         return;
-    // 从浅到深：祖先先展开，深层目录的行才会被视图真正展开。
-    QStringList paths = m_pendingExpand.values();
+    // 重放期间抑制回写：expand() 自身的 expanded 信号会把路径重复写回集合（幂等但无谓），
+    // 更深层的隐患是 relayout 触发的 collapsed 会把尚未重放到的意图误删。
+    // 保存原值而非无条件改回：refreshTree 在 buildTree 外层已置抑制，不能被内层重放提前解除。
+    const bool prevSuppress = m_suppressExpandSync;
+    m_reapplying = true;
+    m_suppressExpandSync = true;
+
+    // 从浅到深：祖先先展开，深层目录的行才会被视图真正创建、才谈得上展开。
+    QStringList paths = m_wantExpanded.values();
     std::sort(paths.begin(), paths.end(),
               [](const QString &a, const QString &b) { return a.count(QLatin1Char('/')) < b.count(QLatin1Char('/')); });
     for (const QString &path : paths)
     {
-        QModelIndex restored = m_model->index(path);
-        if (!restored.isValid())
+        QModelIndex src = m_model->index(path);
+        if (!src.isValid())
         {
-            // QFileSystemModel 对未加载的目录 index() 返回无效，且不会主动加载：
-            // 逐级 fetchMore 父目录把目标目录拉进模型（否则同步窗口内永远恢复不到）。
+            // QFileSystemModel 对未加载目录 index() 返回无效且不主动加载：fetchMore 父目录
+            // 把目标拉进模型。本轮可能来不及（后台线程加载），后续 directoryLoaded 再重放。
             const QFileInfo fi(path);
             const QModelIndex parent = m_model->index(fi.absolutePath());
             if (parent.isValid() && m_model->canFetchMore(parent))
                 m_model->fetchMore(parent);
-            restored = m_model->index(path);
+            src = m_model->index(path);
         }
-        if (!restored.isValid())
-            continue; // 仍未加载，等下一次 directoryLoaded / 重试
-        const QModelIndex pIdx = m_iconProxy->mapFromSource(restored);
+        if (!src.isValid())
+            continue;
+        const QModelIndex pIdx = m_iconProxy->mapFromSource(src);
         if (!pIdx.isValid())
             continue;
         if (!m_tree->isExpanded(pIdx))
             m_tree->expand(pIdx);
-        if (m_tree->isExpanded(pIdx))
-            m_pendingExpand.remove(path);
+        // 注意：不从集合移除已展开项。意图是持久真源，每次结构变化都全量重放，
+        // 这样后到的 relayout 清掉展开态也会被下一轮补回——不再有"一次性成功即退订"的窗口。
     }
+
+    m_suppressExpandSync = prevSuppress;
+    m_reapplying = false;
 }
 
 void ExplorerViewPaneContainer::collapseAll()
 {
-    if (m_tree)
-        m_tree->collapseAll();
+    if (!m_tree)
+        return;
+    // 全折叠是用户显式意图：清空持久集合，且在 collapseAll 触发的 collapsed 信号期间抑制
+    // 回写，否则边折叠边 remove 虽结果相同，但混入了模型自身行为，语义不纯。
+    m_suppressExpandSync = true;
+    m_tree->collapseAll();
+    m_wantExpanded.clear();
+    m_suppressExpandSync = false;
 }
 
 void ExplorerViewPaneContainer::onCustomContextMenu(const QPoint &pos)

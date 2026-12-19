@@ -123,11 +123,9 @@ public:
     bool isEmptyState() const;
 
     // 对位基准 workbench.files.action.refreshFilesExplorer（explorerView.ts:1156）：
-    // 重建对象图强制重扫并按旧展开集恢复（外部新增文件重新可见）。
+    // 重建对象图强制重扫（外部新增文件重新可见）；展开集由持久意图 m_wantExpanded
+    // 在重建后的模型信号驱动下幂等重放，不依赖任何一次性恢复窗口。
     void refreshTree();
-    // 展开集恢复的一轮尝试：按路径深度从浅到深展开 pending 中的目录，成功的从 pending 移除。
-    // QFileSystemModel 逐目录异步加载，调用点由新模型的 directoryLoaded 驱动（不靠固定超时）。
-    void restorePendingExpand();
     // 对位基准 ExplorerView.collapseAll（explorerView.ts:1186 命令入口）：全树折叠。
     void collapseAll();
 
@@ -160,6 +158,10 @@ private:
     void setFocusContextKeys(const QFileInfo &info) const;
     // 构建"模型 + 代理 + 树"对象图并装入布局（初始化与 refreshTree 共用）。
     void buildTree();
+    // 幂等重放展开意图：按路径深度从浅到深，把 m_wantExpanded 里的目录在新模型上展开。
+    // 由模型每次结构变化（layoutChanged/modelReset/rowsInserted/directoryLoaded）驱动，
+    // 每次都从头重放全量意图——不设"一次性成功即退订"的窗口，后到的 relayout 也会被覆盖。
+    void reapplyExpansionIntents();
     // files.exclude 视图层落地：对 proxyParent 下已加载行应用 setRowHidden
     // （排除表命中隐藏；QFileSystemModel 懒加载/外部增删经 rowsInserted 陆续到达，
     // 逐批覆盖；layoutChanged 会清 hidden 标记，需重应用）。对位基准
@@ -233,11 +235,16 @@ private:
     QListWidget *m_openEditorsList = nullptr;
     // 已订阅 onDidModelChange 的组模型（refreshOpenEditors 懒补订，防重复订阅）。
     QSet<const void *> m_groupModelSubscribed;
-    // refresh 重建后尚未恢复展开态的目录（绝对路径）；directoryLoaded 每到一个目录重试一轮，
-    // 并配一个短周期异步重试兜底（代理行映射、视图首帧可能晚于目录加载一个事件循环）。
-    QSet<QString> m_pendingExpand;
-    QTimer m_expandRestoreTimer;
-    int m_expandRestoreTries = 0;
+    // 展开意图（绝对路径）：用户/命令希望展开的目录集合，是展开态的持久真源。
+    // 视图的瞬时展开态会被 QFileSystemModel 的异步重排（layoutChanged/modelReset）清掉，
+    // 所以不把展开态存在视图里，而是存意图，并在每次模型结构变化后幂等重放到视图。
+    // 对位基准 explorerView.ts 的 view state：refresh 保留展开集，不因重读目录而折叠。
+    QSet<QString> m_wantExpanded;
+    // 正在按意图重放（或 collapseAll 全折叠）时抑制 expanded/collapsed 回写意图，
+    // 否则重放自身触发的 collapsed 会把意图清空。
+    bool m_suppressExpandSync = false;
+    // reapply 防重入：fetchMore 会触发 rowsInserted→再次 reapply，挡住嵌套。
+    bool m_reapplying = false;
     // 列表行 → (viewType, resource, mime, dirty)：refreshOpenEditors 填充。
     struct OpenEditorRow
     {
