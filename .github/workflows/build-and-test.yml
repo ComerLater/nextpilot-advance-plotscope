@@ -360,7 +360,9 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PS_REQUIRE_PY_NUMPY: '1'
       # Qt leaves heap blocks behind on exit; leak detection would only produce noise here.
-      ASAN_OPTIONS: detect_leaks=0
+      # handle_abort：pure virtual / terminate 这类 abort 也打栈——否则只剩一行
+      # "pure virtual method called"，无法定位调用方（析构期虚调用曾因此排查了两轮）。
+      ASAN_OPTIONS: detect_leaks=0:handle_abort=1
       # UBSan is recover-only on day one: the bundled Lua / ads / saribbon sources are compiled
       # into this leg too, and their known UB would red the gate permanently before we have
       # triaged a single line of our own. Memory errors (ASan) still abort and fail the test;

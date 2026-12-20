@@ -864,12 +864,13 @@ void ScintillaEditorWidget::dispose()
 
 ScintillaEditorWidget::~ScintillaEditorWidget()
 {
-    // 对位基准 CodeEditorWidget.dispose：编辑器生命终结即显式释放贡献、断订阅。
-    // 必须放在析构体首行——此刻本对象的 ICodeEditor / IActiveCodeEditor 契约子对象
-    // 尚未析构、Qt 子对象树（Scintilla 控件及其缓冲）仍完整，贡献 dispose 里的宿主
-    // 调用是真实操作；若把释放留给成员 `m_contributions` 的析构（成员析构阶段在
-    // 本析构体之后、基类析构之前，动态类型已退化），实例清理会落到纯虚槽，或落到
-    // QObject 父子树里与 Scintilla 缓冲的销毁顺序竞争（macOS / 高负载下实测 SIGSEGV）。
+    // 对位基准 CodeEditorWidget.dispose：编辑器生命终结即断订阅、释放定时器。
+    // 先置拆卸标记：本仓会直接 delete 编辑器（测试、对话框），此时析构期契约虚表
+    // 已退化，贡献清理里的宿主回调会落到纯虚槽（asan 实测），故标记后只做不回调
+    // 宿主的收尾。页签关闭走 deleteLater，DeferredDelete 挂点已在对象完整时做过
+    // 完整 dispose（见 event()）。
+    if (m_contributions)
+        m_contributions->markHostTearingDown();
     dispose();
 }
 

@@ -39,6 +39,16 @@ void CodeEditorContributions::dispose()
     m_disposed = true;
     // 对位基准 dispose 里的 clearTimeout：Eventually 档不再延迟实例化。
     m_eventuallyTimer.stop();
+    // 宿主正在销毁（析构体首行 markTearingDown）：契约虚表已退化，实例 dispose 里
+    // 经 ICodeEditor 回主的机会全部作废（asan 下实测落到纯虚槽）。此路径只清账，
+    // 不驱动实例清理——与 Qt 侧「直接 delete 编辑器」承载方式配套，见
+    // docs/design/vscode-alignment.md 的 C 类登记。
+    if (m_hostTearingDown)
+    {
+        m_instances.clear();
+        m_pending.clear();
+        return;
+    }
     // 对位基类 Disposable dispose（贡献实例以编辑器为 Qt 父对象由父子树兜底；
     // 显式 dispose 走契约，保证订阅/装饰先于析构清理）。
     for (IEditorContribution *instance : m_instances)
