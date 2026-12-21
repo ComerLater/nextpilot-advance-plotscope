@@ -27,7 +27,7 @@ def exe() -> str | None:
     """git 可执行文件：``PS_GIT`` 覆盖 → ``find_command``（PATH + 受管 bin）→ 注册表目录。
 
     注册表那条是给「装了 git 但当前 shell 的 PATH 里没有」准备的（Windows 常态）：
-    目录由 ``psc install`` / ``psc repair`` 让组件扫到后登记，本模块只按名字去目录里找。
+    目录由 ``psc setup install`` / ``psc setup repair`` 让组件扫到后登记，本模块只按名字去目录里找。
     """
     override = os.environ.get("PS_GIT")
     if override and Path(override).is_file():
@@ -62,7 +62,7 @@ def git(root: Path | str, *args: str, text: bool = True, check: bool = False) ->
     found = exe()
     if not found:
         print(
-            "缺 git：`psc install git`（或 `psc repair` 让它扫到本机安装），也可设 PS_GIT=<git 可执行文件>",
+            "缺 git：`psc setup install git`（或 `psc setup repair` 让它扫到本机安装），也可设 PS_GIT=<git 可执行文件>",
             file=sys.stderr,
         )
     return proc.run(

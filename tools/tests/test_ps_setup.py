@@ -85,7 +85,7 @@ class SingleFileEntryTest(unittest.TestCase):
         from runtime.command import Command
         from runtime.toolchain import ToolBase
 
-        help_text = Command.registry["install"]().parser("psc install").format_help()
+        help_text = Command.registry["setup/install"]().parser("psc setup install").format_help()
         for flag, _text, _env in ToolBase.get_all_flags():
             with self.subTest(flag=flag):
                 self.assertIn(flag, help_text)

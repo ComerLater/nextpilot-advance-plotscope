@@ -6,15 +6,18 @@
 
 发现 = 把 ``tools`` 下的脚本 import 一遍，模板类的 ``__init_subclass__`` 在 import
 时把子类收进 ``Command.registry``；psc 只是把这张表按名字排序后当门面用。
-``runtime`` 是契约层、不是域，不进扫描面：它贡献的命令（六个工具链动词、``check``
-门禁导演）由本模块显式 import 一次。
-新增一级命令 = 在某个域写一个 ``Command`` 子类，psc、help、注册表都不用改。
+``runtime`` 是契约层、不是域，不进扫描面：它贡献的命令（``setup`` 域连同其六个动词、
+``check`` 门禁导演）由本模块显式 import 一次。
+新增命令 = 在某个域写一个 ``Command`` 子类，psc、help、注册表都不用改。
+
+两级：``domain`` 为空是一级命令；非空是域内动词（``psc <域> <动词>``），注册键带域前缀，
+所以不同域可以各有 ``install``。域自己也是一个 Command（``psc setup`` 不带动词 = 编排）。
 
 缺 ``name`` / ``summary``、命令名重名、或缺 ``parser`` / ``run``，由
 ``tools/ci/check-psc-registry.py`` 在门禁里拦。
 
 对齐 git 的接口哲学：一级即动词、模式用 flag、help 一处生成（来自类自己的 parser）。
-命令名不做深层嵌套；``check`` 占门禁、``doctor`` 占工具链体检（避开重名）。
+只做两层（域 + 动词），不再往下嵌套；``check`` 占门禁、``setup doctor`` 占工具链体检。
 """
 
 from __future__ import annotations
@@ -42,18 +45,20 @@ PROBLEMS: tuple[LoadProblem, ...] = ()
 
 @dataclass(frozen=True)
 class CommandInfo:
-    """一条一级命令（持有类本身，字段直接读类属性）。
+    """一条命令（持有类本身，字段直接读类属性）。
 
-    cls      命令类；``psc <name>`` 时才实例化
+    cls      命令类；敲到它时才实例化
     name     动词名，用户敲的词（类的 ``name``）
-    summary  一行说明，进 ``psc --help``
-    hidden   True 时不进 ``psc --help``（内部接口，如 prepare）
+    summary  一行说明，进 ``psc --help``（域内动词进 ``psc <域> --help``）
+    hidden   True 时不进 help（内部接口，如 prepare）
+    domain   所属域；空 = 一级命令
     """
 
     cls: type[Command]
     name: str
     summary: str
     hidden: bool = False
+    domain: str = ""
 
     def instance(self) -> Command:
         """实例化命令类（类在 import 时已就绪，这里只是建对象）。"""
@@ -61,10 +66,12 @@ class CommandInfo:
 
     def parser(self, prog: str | None = None) -> argparse.ArgumentParser:
         """命令的参数 parser —— 由命令类自己提供（参数说明只有这一份）。"""
-        return self.instance().parser(prog or f"psc {self.name}")
+        command = self.instance()
+        # 缺省 prog 由命令自己给：域内动词两级、一级命令一层，与门面 help 保持一致。
+        return command.parser(prog or command.default_prog())
 
 
-def _build() -> dict[str, CommandInfo]:
+def _build() -> tuple[dict[str, CommandInfo], dict[str, dict[str, CommandInfo]]]:
     global PROBLEMS
     PROBLEMS = tuple(load_all(TOOLS_DIR, "*.py", SKIP_DIRS))
 
@@ -77,24 +84,32 @@ def _build() -> dict[str, CommandInfo]:
             f"{name}: {first.__module__}.{first.__qualname__} 与 {second.__module__}.{second.__qualname__}"
             for name, first, second in Command.conflicts
         )
-        raise RuntimeError(f"一级命令重名：{detail}")
+        raise RuntimeError(f"命令重名：{detail}")
 
     commands: dict[str, CommandInfo] = {}
-    for name, cls in Command.registry.items():
-        commands[name] = CommandInfo(
+    domains: dict[str, dict[str, CommandInfo]] = {}
+    for key, cls in Command.registry.items():
+        # 注册键对域内动词是 ``<domain>/<name>``；用户看到的仍是两级 `psc setup install`。
+        domain, _, verb = key.partition("/")
+        info = CommandInfo(
             cls=cls,
-            name=name,
+            name=verb or domain,
             summary=str(cls.summary or ""),
             hidden=bool(cls.hidden),
+            domain=domain if verb else "",
         )
-    return commands
+        if info.domain:
+            domains.setdefault(info.domain, {})[info.name] = info
+        else:
+            commands[info.name] = info
+    return commands, domains
 
 
-COMMANDS: dict[str, CommandInfo] = _build()
+COMMANDS, DOMAIN_COMMANDS = _build()
 
 
 def visible_commands() -> list[CommandInfo]:
-    """``psc --help`` 里列出的命令（隐藏内部接口，按命令名排序）。
+    """``psc --help`` 里列出的一级命令（隐藏内部接口，按命令名排序）。
 
     排序不靠 import 顺序：命令表的插入序取决于各域模块被 import 的先后，
     那个顺序随时会随耦合变化，help 必须稳定。
@@ -103,5 +118,14 @@ def visible_commands() -> list[CommandInfo]:
     return sorted(listed, key=lambda c: c.name)
 
 
-def get(name: str) -> CommandInfo | None:
+def visible_verbs(domain: str) -> list[CommandInfo]:
+    """某个域下可敲的动词（``psc <域> --help`` 与错误提示用），按名字排序。"""
+    listed = (c for c in DOMAIN_COMMANDS.get(domain, {}).values() if not c.hidden)
+    return sorted(listed, key=lambda c: c.name)
+
+
+def get(name: str, domain: str = "") -> CommandInfo | None:
+    """按（域, 动词）取命令；domain 为空取一级命令。"""
+    if domain:
+        return DOMAIN_COMMANDS.get(domain, {}).get(name)
     return COMMANDS.get(name)

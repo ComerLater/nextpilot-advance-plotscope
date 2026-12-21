@@ -102,7 +102,7 @@ class CcacheTool(ToolBase):
     # 不是 GCC 的 -MD/.d；实测 direct hit 可能不回放包含链，Ninja depfile 缺头文件依赖，
     # 改接口头文件不触发重编 → 陈旧 TU 虚表槽位错位崩溃（IL2K1T）。正确性优先于命中速度。
     _CONF_COMMON_HEAD = (
-        "# 由 psc repair 生成；纯策略，与路径无关。\n"
+        "# 由 psc setup repair 生成；纯策略，与路径无关。\n"
         "# 改这里对命令行 / IDE / CI 同时生效（不要用 shell export 覆盖）。\n"
         "max_size = 5G\n"
     )
@@ -337,7 +337,7 @@ class CcacheTool(ToolBase):
             "reason": "",
         }
         if not path:
-            state["reason"] = "未找到 ccache（psc install ccache）"
+            state["reason"] = "未找到 ccache（psc setup install ccache）"
             return state
         disable = os.environ.get("CCACHE_DISABLE", "")
         if disable and disable != "0":

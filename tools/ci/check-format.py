@@ -46,7 +46,7 @@ def pinned_prettier_version() -> str:
     """prettier 版本只有一个来源：`toolchain.json` 的 `toolchains.prettier.require`。
 
     CI 用 `.github/scripts/toolchain-ver.cjs prettier` 读同一份，本地由
-    `psc install prettier` 装同一版；`PRETTIER_VERSION` 环境变量只作临时覆盖。
+    `psc setup install prettier` 装同一版；`PRETTIER_VERSION` 环境变量只作临时覆盖。
     """
     override = os.environ.get("PRETTIER_VERSION", "").strip()
     if override:
@@ -271,7 +271,7 @@ class Format(CheckerBase):
             if files:
                 if not PRETTIER:
                     RC |= missing(
-                        "prettier（受管安装：psc install prettier）",
+                        "prettier（受管安装：psc setup install prettier）",
                         "",
                         soft=staged,
                     )
@@ -287,7 +287,7 @@ class Format(CheckerBase):
             files = select(ctx, "*.py", exclude=THIRD_PARTY)
             if files:
                 if not RUFF:
-                    RC |= missing("ruff", "psc install ruff", soft=staged)
+                    RC |= missing("ruff", "psc setup install ruff", soft=staged)
                 elif write:
                     rc = py_write(files)
                     RC |= rc

@@ -196,7 +196,7 @@ def prepare(
         rows = [t.resolve(os.environ.get("RUSTUP_TOOLCHAIN", "")) for t in in_category_order(tools.values())]
         missing = [r["tool"] for r in rows if not r["ok"]]
     if missing:
-        messages.append(f"仍有缺失：{', '.join(missing)}（psc doctor 看修法）")
+        messages.append(f"仍有缺失：{', '.join(missing)}（psc setup doctor 看修法）")
 
     extras, gate_ok = _collect_extras(tools, rows, ns, messages, warnings)
     ok = all(r["ok"] for r in rows) and gate_ok

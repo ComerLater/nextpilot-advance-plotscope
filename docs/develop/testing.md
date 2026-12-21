@@ -4,7 +4,7 @@
 
 ```bash
 psc check
-psc install
+psc setup install
 ```
 
 跑完新开终端即可；未跑脚本时手工设置 `PS_QT_DIR` 与 `LD_LIBRARY_PATH`。

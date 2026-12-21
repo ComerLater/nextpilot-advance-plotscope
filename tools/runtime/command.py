@@ -5,7 +5,10 @@
 import 一遍就能读到 ``Command.registry``，不需要扫描源码，也不要求命令类长成某个形态。
 
 约定（守卫 ``tools/ci/check-psc-registry.py`` 拦）：
-- 类属性 ``name`` 必填且全局唯一，``summary`` 必填，``hidden`` 可选；
+- 类属性 ``name`` 必填，``summary`` 必填，``hidden`` 可选；
+- 两级：``domain`` 为空是 psc 一级命令；非空是域内动词（``psc <domain> <name>``），
+  注册键带域前缀（``<domain>/<name>``），所以不同域可以各有 ``install``；
+- ``domain`` 必须对应一个真的一级命令，否则动词敲不出来；
 - ``parser(prog)`` 给 psc 渲染 ``-h``：默认走 ``configure``，特殊命令可整体 override
   （如借下游已有 parser 的命令）；
 - ``run(argv, repo_root)`` 必填，签名为原始参数列表 —— psc 不替命令解析参数，
@@ -44,6 +47,9 @@ class Command:
 
     #: 动词名，用户敲的词（`psc <name>`）
     name: str = ""
+    #: 所属域：空 = 一级命令（`psc <name>`）；非空 = 域内动词（`psc <domain> <name>`）。
+    #: 域只承载"哪一层"（安装/配置/buid/检查），动词只承载"一件事"。
+    domain: str = ""
     #: 一行说明，进 `psc --help`
     summary: str = ""
     #: True 时不进 `psc --help`（内部接口）
@@ -57,11 +63,24 @@ class Command:
         """
         return cls.name if isinstance(cls.name, str) else ""
 
-    def __init_subclass__(cls, **kwargs: object) -> None:
-        """子类定义即注册：只有自己声明了名字的类才算一级命令。"""
-        super().__init_subclass__(**kwargs)
+    @classmethod
+    def get_registry_key(cls) -> str:
+        """注册表的键：域内动词写成 ``<domain>/<name>``，一级命令就是 ``name``。
+
+        用带域前缀的键登记，不同域可以各有 ``install`` 而互不冲突；
+        ``Command.registry`` 的键因此不直接等于用户敲的词（用户看到的是两级）。
+        """
         name = cls.get_command_name()
         if not isinstance(name, str) or not name:
+            return ""
+        domain = cls.domain if isinstance(cls.domain, str) else ""
+        return f"{domain}/{name}" if domain else name
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        """子类定义即注册：只有自己声明了名字的类才算一条命令。"""
+        super().__init_subclass__(**kwargs)
+        name = cls.get_registry_key()
+        if not name:
             return
         registered = Command.registry.get(name)
         same = registered is not None and _owner(registered) == _owner(cls)
@@ -75,9 +94,18 @@ class Command:
         """往 parser 里加本命令的参数（参数说明的唯一定义处）。"""
         raise NotImplementedError(f"{type(self).__name__}.configure 未实现")
 
+    def default_prog(self) -> str:
+        """默认 prog：域内动词两级（``psc setup install``），一级命令一层（``psc build``）。
+
+        用 ``get_command_name()`` 而不是 ``name``：检查器类只声明短名（``doc-links``），
+        用户敲到的词是 ``check-doc-links``，prog 必须照用户敲的写。
+        """
+        name = self.get_command_name()
+        return f"psc {self.domain} {name}" if self.domain else f"psc {name}"
+
     def parser(self, prog: str | None = None) -> argparse.ArgumentParser:
         """本命令的参数 parser。默认走 configure；借下游 parser 的命令可整体 override。"""
-        ap = argparse.ArgumentParser(prog=prog or f"psc {self.name}")
+        ap = argparse.ArgumentParser(prog=prog or self.default_prog())
         self.configure(ap)
         return ap
 

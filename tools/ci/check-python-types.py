@@ -70,7 +70,7 @@ class PythonTypes(CheckerBase):
     def check(self, ctx: CheckContext, args: argparse.Namespace) -> Result:
         cmd = find_mypy()
         if not cmd:
-            return make_skipped("没有 mypy：psc install python 装受管 venv（requirements.txt 里钉了版本）")
+            return make_skipped("没有 mypy：psc setup install python 装受管 venv（requirements.txt 里钉了版本）")
         result = proc.run(
             cmd,
             root=ctx.root,

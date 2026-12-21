@@ -90,7 +90,7 @@ class QtTool(ToolBase):
         if PLATFORM.is_windows and not MsvcTool(self.m, self.root).detect_version():
             raise RuntimeError(
                 "没找到 MSVC：Windows 的 Qt 预编译包必须与编译器 ABI 配套。\n"
-                "先装编译器：psc install msvc"
+                "先装编译器：psc setup install msvc"
                 "（用 winget 装 VS 2022 Build Tools 最小负载），或手工装 VS 后重跑。"
             )
         return self.get_default_abi()
@@ -367,7 +367,7 @@ class QtTool(ToolBase):
         return self.get_prepare_entry(row, getattr(args, "cc", "") or None, bool(getattr(args, "qt_dir", "")), warnings)
 
     def install_hint(self) -> str:
-        return "psc install qt   # 或 cmake -DPS_QT_DIR=<Qt 前缀（含 lib/cmake/Qt6）>"
+        return "psc setup install qt   # 或 cmake -DPS_QT_DIR=<Qt 前缀（含 lib/cmake/Qt6）>"
 
 
 if __name__ == "__main__":

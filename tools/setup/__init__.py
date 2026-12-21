@@ -14,7 +14,7 @@
     顺序与分组          stage / category 两个字符串，词表与排序在 runtime.toolchain
     入口挂载            winterm.py / vscode.py / profile.py，挂载目标即组件
 
-本域不出命令：``psc install`` 等六个一级命令由 ``runtime.toolchain.commands`` 提供，
+本域不出命令：``psc setup install`` 等六个一级命令由 ``runtime.toolchain.commands`` 提供，
 按名字调到这里每个组件自己的同名方法；本域不认识 psc。
 
 导入本包即把全部组件收进 ``ToolBase.__subclasses__()``：注册表靠 import，不靠名单。

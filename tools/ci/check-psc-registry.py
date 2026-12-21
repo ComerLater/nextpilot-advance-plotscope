@@ -7,6 +7,8 @@
 - 命令回流 ``tools/psc/commands/``（psc 不持有任何一级命令）；
 - 类缺 ``name`` / ``summary``，或 ``hidden`` 类型不对；
 - 命令名重复（重复会让注册表覆盖，用户敲到哪份实现取决于 import 顺序）；
+- 域内动词挂在不存在的域上：``domain`` 必须对应一个真的一级命令（``psc <域>``），
+  否则动词能被 import 到却敲不出来；
 - 类没实现 ``run(argv, repo_root)``，或既没 override ``parser`` 也没 ``configure``
   （``-h`` 的正文就是空壳）；
 - 类体又写回 ``USAGE`` / ``DETAIL`` / ``FLAGS`` 这类手写 help：参数说明只认 parser。
@@ -42,7 +44,7 @@ class PscRegistry(CheckerBase):
 
     name = "psc-registry"
     category = "guard"
-    description = "psc 一级命令注册守卫：Command 子类自描述齐全、名字唯一、psc 不持有命令"
+    description = "psc 命令注册守卫：Command 子类自描述齐全、注册键唯一、域挂在真的一级命令上、psc 不持有命令"
     stages = ("commit", "push", "ci")
 
     def check(self, ctx: CheckContext, args: argparse.Namespace) -> Result:
@@ -54,13 +56,20 @@ class PscRegistry(CheckerBase):
             problems.append(f"{FORBIDDEN_DIR.as_posix()}：一级命令不许回流 psc 自身，命令类写在各自域的脚本里")
 
         # 守卫用与 psc 门面同一条发现路径：import 一遍，模板类自注册。
-        from psc.registry import COMMANDS, PROBLEMS
+        from psc.registry import COMMANDS, DOMAIN_COMMANDS, PROBLEMS
 
         for load_problem in PROBLEMS:
             problems.append(f"{load_problem.path.name}：加载失败 {load_problem.error}")
 
-        for cls in Command.registry.values():
+        for key, cls in Command.registry.items():
             rel = _rel(root, cls)
+            domain = getattr(cls, "domain", "")
+            if not isinstance(domain, str):
+                problems.append(f"{rel}：{cls.__qualname__} 的 domain 应为 str")
+            elif domain and domain not in DOMAIN_COMMANDS:
+                problems.append(f"{rel}：{cls.__qualname__} 的 domain={domain!r} 没有对应的一级命令 psc {domain}")
+            if cls.get_registry_key() != key:
+                problems.append(f"{rel}：{cls.__qualname__} 的注册键 {key!r} 与自身声明不一致")
             summary = str(getattr(cls, "summary", "") or "").strip()
             if not summary:
                 problems.append(f"{rel}：{cls.__qualname__} 缺少 summary")
@@ -81,8 +90,9 @@ class PscRegistry(CheckerBase):
             for problem in problems:
                 print(f"[FAIL] {problem}")
             return make_failed(f"{len(problems)} 处注册问题")
-        domains = sorted({_rel(root, cls).split("/")[1] for cls in Command.registry.values()})
-        return make_passed(f"{len(COMMANDS)} 个命令，来自 {', '.join(domains)}")
+        verbs = sum(len(verbs) for verbs in DOMAIN_COMMANDS.values())
+        domains = ", ".join(f"psc {name}（{len(verbs)}）" for name, verbs in sorted(DOMAIN_COMMANDS.items()))
+        return make_passed(f"{len(COMMANDS)} 个一级命令 + {verbs} 个域内动词" + (f"；域：{domains}" if domains else ""))
 
 
 def _rel(root: Path, cls: type) -> str:

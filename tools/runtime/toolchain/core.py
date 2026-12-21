@@ -92,7 +92,7 @@ class ToolBase:
     """组件契约。子类只覆写需要的那几个方法，六个契约动词是必须能跑的：
 
     ``install`` / ``uninstall`` / ``check`` / ``repair`` / ``update`` / ``prepare``
-    —— 由 ``psc install`` 等六个一级命令按 stage 顺序逐个调用，工具自己不需要认识 psc。
+    —— 由 ``psc setup install`` 等六个一级命令按 stage 顺序逐个调用，工具自己不需要认识 psc。
     体检结论统一由 ``check()`` 组装，不各写一套判定。
     uninstall 红线：只删 $PS_DEPS_ROOT/toolchain 与 <root>/bin 下自己的链接，
     绝不碰 env.sh / profile 挂载 / 系统组件。"""
@@ -122,7 +122,7 @@ class ToolBase:
     reports_row: bool = False
     #: 是否支持只补一部分（pip 包这类）；支持的话 ``install_partial`` 要能用。
     partial: bool = False
-    #: 是否出现在 ``psc install`` / ``psc doctor`` 的可选组件清单里；挂载类组件不露面。
+    #: 是否出现在 ``psc setup install`` / ``psc setup doctor`` 的可选组件清单里；挂载类组件不露面。
     visible: bool = True
 
     def __init__(self, m: DepsManifest, root: Path):
@@ -273,7 +273,7 @@ class ToolBase:
 
     def install_hint(self) -> str:
         """缺了怎么补：默认就是本内核的 install 子命令，特殊工具覆盖。"""
-        return f"psc install {self.name}"
+        return f"psc setup install {self.name}"
 
     def install(self) -> None:
         """契约动词 ``install``：子类实现安装；系统组件（gcc）不支持自动装。"""
@@ -282,7 +282,7 @@ class ToolBase:
     def repair(self) -> None:
         """契约动词 ``repair``：重新接线（写配置、挂 hooks、重生成入口壳）；默认没有。
 
-        重写了本方法的组件会进 ``psc repair`` 的收尾表，也随 ``install`` 立即执行一次。
+        重写了本方法的组件会进 ``psc setup repair`` 的收尾表，也随 ``install`` 立即执行一次。
         """
         return None
 

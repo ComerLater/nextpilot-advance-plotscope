@@ -1,6 +1,6 @@
 """结论怎么呈现：体检记录的判定、文本表、``--json`` 与失败项的修法。
 
-判定口径就是组件自己的 ``resolve()``（与 ``psc doctor`` 同一份），这里只负责摆格式；
+判定口径就是组件自己的 ``resolve()``（与 ``psc setup doctor`` 同一份），这里只负责摆格式；
 修法由组件 ``install_hint()`` 回答，本模块不写任何工具私有的提示。
 """
 
@@ -64,7 +64,9 @@ def render_detail(m: DepsManifest, root: Path, rows: list[dict]) -> str:
         lines += ["", "  修法："]
         for r in bad:
             name = r["tool"]
-            lines.append(f"    {name:<8} {tools[name].install_hint() if name in tools else f'psc install {name}'}")
+            lines.append(
+                f"    {name:<8} {tools[name].install_hint() if name in tools else f'psc setup install {name}'}"
+            )
     return "\n".join(lines)
 
 

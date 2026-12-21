@@ -7,10 +7,10 @@
 | 场景               | 命令                                                                | 文件                                                                  |
 | ------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Windows 构建与运行 | 只记 `cmake --preset default` / `cmake --build --preset default -j` | 无包装命令                                                            |
-| 环境安装与体检     | `psc install` / `psc doctor`（两平台同一条命令）                    | `setup/` 域（一 tool 一文件），门面在 `runtime/toolchain/commands.py` |
+| 环境安装与体检     | `psc setup install` / `psc setup doctor`（两平台同一条命令）        | `setup/` 域（一 tool 一文件），门面在 `runtime/toolchain/commands.py` |
 | 推前门禁           | `tools/psc/psc check --stage push`；C++ 或全量用 `--stage ci`       | `tools/psc/psc` → `runtime/checker/preflight.py`                      |
 
-Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `psc install` 准备，并生成 `%USERPROFILE%\.ps-deps\env.ps1`，注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；不提供 `dev.bat build/test/run` 这类第二套命令。手动兜底只有 `%USERPROFILE%\.ps-deps\env.bat` 一个入口。
+Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `psc setup install` 准备，并生成 `%USERPROFILE%\.ps-deps\env.ps1`，注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；不提供 `dev.bat build/test/run` 这类第二套命令。手动兜底只有 `%USERPROFILE%\.ps-deps\env.bat` 一个入口。
 
 其余是内部工具，命令与参数不承诺稳定；改调用方前先查本表。
 
@@ -20,7 +20,7 @@ Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `psc install` 准备�
 
 git 式一级命令：`psc [命令] [开关…]`。一级命令由各域自己写——命令就是一个继承 `runtime.command.Command` 的类，住在它干活的脚本里：`runtime/toolchain/commands.py` 的六个工具链动词、`runtime/checker/preflight.py` 的 `Check`、每个 `ci/check-*.py` 的检查器（命令名 `check-<短名>`）、`build/commands.py` 的 `Build`、`codegen/commands.py` 的 `Gen`、`pack/commands.py` 的 `Pack`。类定义即注册：模板类的 `__init_subclass__` 在 import 时把子类收进 `Command.registry`，psc 把 `tools` 下的脚本 import 一遍按这张表发现并分发，自己不持有任何命令，也不扫描源码（`runtime` 是契约层不进扫描面，其六个动词与 `check` 门禁导演由 `psc/registry.py` 显式 import 一次）。新增一级命令只在该域写一个类（`name` / `summary` + `configure` / `run`），psc 与 help 都不用改；漏声明 / 重名 / 缺契约由 `ci/check-psc-registry.py` 拦。两种调用：仓库内源码直调 `python3 -m psc <命令>`（CI 与本地），装好后用 `<root>/bin` 的入口壳 `psc <命令>`。
 
-入口壳只做一件事——从 cwd 向上定位 `tools/psc` + `toolchain.json` 的仓库根，设好 PYTHONPATH 转给 `python -m psc`；不含版本逻辑、不写死仓库路径，多版本 checkout 各自识别。三壳同源：`psc`（POSIX sh）、`psc.ps1` + `psc.cmd`（Windows，cmd 绕 ExecutionPolicy），`psc install` 成功后自举装到 `<root>/bin`。命令实现与转调在各自域的脚本里，`tools/psc/` 只管发现、解析、分发与 help。
+入口壳只做一件事——从 cwd 向上定位 `tools/psc` + `toolchain.json` 的仓库根，设好 PYTHONPATH 转给 `python -m psc`；不含版本逻辑、不写死仓库路径，多版本 checkout 各自识别。三壳同源：`psc`（POSIX sh）、`psc.ps1` + `psc.cmd`（Windows，cmd 绕 ExecutionPolicy），`psc setup install` 成功后自举装到 `<root>/bin`。命令实现与转调在各自域的脚本里，`tools/psc/` 只管发现、解析、分发与 help。
 
 顶层用标准 argparse `add_subparsers()` 注册每个一级命令：命令识别、未知命令报错走 argparse；子 parser 只接 `-h` 与 REMAINDER，透传参数从原始 argv 切片保序。命令自己的参数由它继承的 `configure(parser)` 定义——`psc <cmd> -h` 与 `psc help <cmd>` 都拿它 `format_help()` 渲染，参数说明只有这一份（六个工具链动词在 `runtime/toolchain/commands.py`，check 借 `runtime/checker/preflight.py` 的 `build_parser`，build 借 `build.commands.build_parser`，检查器就是它自己的 `configure`）；注册表读类对象的 `name` / `summary` / `hidden` 供 `psc --help` 列表（按命令名排序），不存任何参数文本。
 
@@ -42,13 +42,13 @@ git 式一级命令：`psc [命令] [开关…]`。一级命令由各域自己�
 - `repair`：只修接线：重写 env.sh / env.ps1 / env.bat、重生成自举壳、重挂 git hooks 与 profile / Windows Terminal / VSCode；`--check` 只比对自举壳（CI 用）
 - `update [组件…]`：列当前钉住的版本（`--json` 给 CI / 打包）；`--update-hashes` 重算 sha256，默认只列差异，`--write` 回写 `toolchain.json`
 
-内部接口只有一条（CMake configure 门禁），跟上面同级、也是子命令，只是不出现在 `--help` 里，`psc install --help` 可查：
+内部接口只有一条（CMake configure 门禁），跟上面同级、也是子命令，只是不出现在 `--help` 里，`psc help setup prepare` 可查：
 
 - `prepare`：configure 门禁，输出一份 JSON 给 CMake（`--cc` / `--out` / `--no-install`）
 
 开关只挂在用它的子命令上：`--dry-run` 在 `install` / `uninstall`，`--json` 在 `check` / `update`，`--check` 在 `repair`，`--cc` / `--out` / `--no-install` 在 `prepare`。位置写错 argparse 直接报错，不再有「哪都能写、写了没生效」的开关。
 
-全局开关只有 `--version`（读 `versions.env` 的 `PS_APP_VERSION`）与 `--root`（环境根，剥掉它之后按 `PS_DEPS_ROOT` → `~/.ps-deps` 取默认）。`--root` 在子命令前后都认（`psc --root X install qt` 与 `psc install qt --root X` 等价）。组件自己的开关由组件声明（`--qt-dir` 属 qt、`--ccache-dir` 属 ccache，`psc install qt --help` 可查），不挂在门面上。`doctor --json` 的字段是 `ok` / `ps_deps_root` / `tools[{tool,require,actual,source,ok,path}]`（`update --json` 给 CI 与打包列钉住的版本），`prepare` 的 `env` / `qt` / `ccache` / `git_hook` 见其实现。
+全局开关只有 `--version`（读 `versions.env` 的 `PS_APP_VERSION`）与 `--root`（环境根，剥掉它之后按 `PS_DEPS_ROOT` → `~/.ps-deps` 取默认）。`--root` 跟在命令后面（`psc setup install qt --root X`）。组件自己的开关由组件声明（`--qt-dir` 属 qt、`--ccache-dir` 属 ccache，`psc setup install qt --help` 可查），不挂在门面上。`psc setup doctor --json` 的字段是 `ok` / `ps_deps_root` / `tools[{tool,require,actual,source,ok,path}]`（`psc setup update --json` 给 CI 与打包列钉住的版本），`psc setup prepare` 的 `env` / `qt` / `ccache` / `git_hook` 见其实现。
 
 版本与哈希来自仓库根 `toolchain.json`（唯一声明处）；下载源（镜像）仍写在各 `Tool` 类里。`tools/psc/{psc,psc.ps1,psc.cmd}` 是入口壳；`tools/psc/bootstrap.{sh,ps1}` 由 python 组件生成，裸机上先下受管 Python 再 exec 回 `-m psc`。macOS 不在自动化支持范围（清单只有 linux/windows 产物），`check` 仍可识别系统已装工具。
 
@@ -116,8 +116,8 @@ class DocLinks(CheckerBase):
 - `ci/check-workflow-drift.py`：校验 workflow 手写构建参数与单一真源逐字一致——`build/configs.py` 的 `SAN_FLAGS` / `SAN_LINK_FLAGS` 对照 `build-and-test.yml` 的 `test-sanitizers` 腿，防"本地能过、CI 红"；静态读 AST + 正则，weekly `sanitizers.yml` 全量腿不在对齐范围；契约表 `CONTRACTS` 新增一行即可扩到别的参数
 - `ci/check-psc-registry.py`：psc 一级命令注册守卫——读 `Command.registry` 的真类对象，拦命令回流 `tools/psc/commands/`、类缺 `name` / `summary`、`hidden` 类型不对、命令名重复、缺 `run` 或 `parser`、类体又写回 `USAGE` / `DETAIL` / `FLAGS` 这类手写 help；判据是和模板类逐方法比对，混入与多层继承天然成立
 - `ci/check-doc-links.py`：校验仓库内 markdown 的相对链接都能落到真实文件（外链与锚点不联网校验；`src/3rdparty/` 属上游裁剪文档，排除）
-- `actionlint`：workflow 语法 + `run` 块 shellcheck；版本只在 `toolchain.json` 的 `toolchains.actionlint`，CI 用 `.github/scripts/toolchain-ver.cjs actionlint` 读，本地用 `psc install actionlint` 装到受管 deps（缺了 preflight 标 skip）
-- `prettier`：markdown/json 格式化；版本同样只在 `toolchain.json` 的 `toolchains.prettier`，CI 用 `toolchain-ver.cjs prettier` 读，本地 `psc install prettier` 装进 `toolchain/prettier` 并挂 `bin/prettier`——`check-format.py` 命中它就不再走 `npx --yes`（省掉每次 npm 解析与冷启动下包）
+- `actionlint`：workflow 语法 + `run` 块 shellcheck；版本只在 `toolchain.json` 的 `toolchains.actionlint`，CI 用 `.github/scripts/toolchain-ver.cjs actionlint` 读，本地用 `psc setup install actionlint` 装到受管 deps（缺了 preflight 标 skip）
+- `prettier`：markdown/json 格式化；版本同样只在 `toolchain.json` 的 `toolchains.prettier`，CI 用 `toolchain-ver.cjs prettier` 读，本地 `psc setup install prettier` 装进 `toolchain/prettier` 并挂 `bin/prettier`——`check-format.py` 命中它就不再走 `npx --yes`（省掉每次 npm 解析与冷启动下包）
 - `ci/check-licenses.py`：第三方许可台账校验（表里列的文本存在、无未登记文本、随包拷贝没漏、vendor 许可副本没漂）
 - `.github/workflows/lint.yml` / `tidy.yml`：lint 在所有分支跑秒级检查；tidy 按 C++ 路径触发（`paths` 只能配在 workflow 上，所以单列）
 

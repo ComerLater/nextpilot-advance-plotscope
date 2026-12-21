@@ -208,7 +208,7 @@ class RustTool(ToolBase):
         return rec
 
     def install_hint(self) -> str:
-        return "psc install rust   # 或 rustup toolchain install <钉住的版本>"
+        return "psc setup install rust   # 或 rustup toolchain install <钉住的版本>"
 
 
 if __name__ == "__main__":

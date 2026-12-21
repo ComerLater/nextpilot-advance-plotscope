@@ -68,7 +68,7 @@ Windows PowerShell 下用 `tools\psc\psc.ps1 check --stage push`（同一入口�
 >
 > 目录可见性不在 push 阶段跑：它要全量扫全仓 include，十几秒。CI 侧 `lint:guards` 按 `--scope all` 跑同一份契约，比增量更强。
 >
-> 格式与对位留在 push：两者都是改动面判定，且都靠外部工具，成本主要来自进程启动而非文件数——改 1 个文件和改 50 个文件差不多。prettier 不再走 `npx --yes`：`psc install prettier` 把它装在受管 deps 的 `toolchain/prettier` 并挂到 `bin/`，`check-format` 探测到就直接用，改动行格式从 8 s 降到 5.7 s。
+> 格式与对位留在 push：两者都是改动面判定，且都靠外部工具，成本主要来自进程启动而非文件数——改 1 个文件和改 50 个文件差不多。prettier 不再走 `npx --yes`：`psc setup install prettier` 把它装在受管 deps 的 `toolchain/prettier` 并挂到 `bin/`，`check-format` 探测到就直接用，改动行格式从 8 s 降到 5.7 s。
 >
 > `tidy` 只断新增行：`tools/ci/check-clang-tidy.py --log` 取 diff 新增行号与 warning 行号的交集，存量约 329 条不阻断。命中存量行说明基准错了。
 
@@ -148,12 +148,12 @@ CI 全绿不等于可合。主线合并前同时满足：
 ## hook
 
 ```bash
-psc install        # 环境 + 仓库存在 .githooks 时注册 hook
-psc repair  # 只重挂 hooks 与入口（状态用 check 看，卸载工具链用 uninstall <组件|all>）
+psc setup install        # 环境 + 仓库存在 .githooks 时注册 hook
+psc setup repair  # 只重挂 hooks 与入口（状态用 check 看，卸载工具链用 uninstall <组件|all>）
 ```
 
 - `pre-commit`：`--stage commit`，格式化暂存区（只修不拦），并对疑似整文件重排告警；合并、变基、拣选、回滚进行中或暂存区为空时跳过自动格式化。
 - `pre-push`：`--stage push`，失败阻断。只校验分支 ref：纯删除分支、推 tag/notes 等不含 `refs/heads/*` 的推送直接跳过；比对基线按 `origin/main` → `<remote>/main` → 本地 `main` 解析，不假定远端名是 `origin`。
 - 非 Git 工作树跳过 hook 注册与检查；在 Git 工作树内 `.githooks` 缺失时 `check git-hook` 直接失败。
-- CMake configure 会自动注册 hook，并跑一次 `psc prepare`（缺件默认自动补装，`--no-install` 才只体检）；补装后复查仍不过才终止配置并给出手动命令；CI 环境跳过。
+- CMake configure 会自动注册 hook，并跑一次 `psc setup prepare`（缺件默认自动补装，`--no-install` 才只体检）；补装后复查仍不过才终止配置并给出手动命令；CI 环境跳过。
 - 绕过：`SKIP_PREFLIGHT=1 git push`、`git commit --no-verify`。不建议，CI 仍会拦。

@@ -56,7 +56,7 @@
 
 ```bash
 # Linux
-tools/psc/psc install
+tools/psc/psc setup install
 cmake --preset default && cmake --build --preset default -j
 ctest --test-dir build --output-on-failure
 ```

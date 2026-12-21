@@ -299,7 +299,9 @@ class PythonTool(ToolBase):
             )
         missing = [q["name"] for q in pkgs if not q["ok"]]
         if missing:
-            lines.append("    缺/不符：{} → psc install python --only {}".format("、".join(missing), " ".join(missing)))
+            lines.append(
+                "    缺/不符：{} → psc setup install python --only {}".format("、".join(missing), " ".join(missing))
+            )
         return lines
 
     def install_package(self, spec: str) -> None:
@@ -406,7 +408,7 @@ class PythonTool(ToolBase):
     #: 自举只做一件事：搞到受管解释器，再把参数原样交给 `-m psc`。
     BOOT_SH = """#!/usr/bin/env sh
 # bootstrap.sh — 裸机自举：下载受管 Python 后交给 psc，由 python.py 渲染，勿手改。
-# 改 Python 版本后重跑：python3 -m psc repair
+# 改 Python 版本后重跑：python3 -m psc setup repair
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -464,7 +466,7 @@ exec "$PBS_PY" -m psc "$@"
 """
 
     BOOT_PS1 = """# bootstrap.ps1 — 裸机自举：下载受管 Python 后交给 psc，由 python.py 渲染，勿手改。
-# 改 Python 版本后重跑：python3 -m psc repair
+# 改 Python 版本后重跑：python3 -m psc setup repair
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $DepsRoot = if ($env:PS_DEPS_ROOT) { $env:PS_DEPS_ROOT } else { "$env:USERPROFILE\\.ps-deps" }

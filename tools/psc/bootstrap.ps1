@@ -1,5 +1,5 @@
 ﻿# bootstrap.ps1 — 裸机自举：下载受管 Python 后交给 psc，由 python.py 渲染，勿手改。
-# 改 Python 版本后重跑：python3 -m psc repair
+# 改 Python 版本后重跑：python3 -m psc setup repair
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $DepsRoot = if ($env:PS_DEPS_ROOT) { $env:PS_DEPS_ROOT } else { "$env:USERPROFILE\.ps-deps" }

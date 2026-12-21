@@ -161,7 +161,7 @@ class GitTool(ToolBase):
                 messages.append(f"Git hooks 挂载失败：{e}")
             ok, cur = GitTool.is_hooks_installed()
         if not ok:
-            messages.append("Git hooks 仍未就位（psc repair）")
+            messages.append("Git hooks 仍未就位（psc setup repair）")
         return ok, cur, action
 
     #: git 的体检行是 hooks 而不是版本，所以要显式声明"我也出一行"，行名也叫 git-hook。

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # bootstrap.sh — 裸机自举：下载受管 Python 后交给 psc，由 python.py 渲染，勿手改。
-# 改 Python 版本后重跑：python3 -m psc repair
+# 改 Python 版本后重跑：python3 -m psc setup repair
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

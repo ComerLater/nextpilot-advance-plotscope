@@ -60,7 +60,7 @@ function(ps_enable_pch target)
                 "       该组合下 ccache 会把全部编译判为不可缓存（实测 Hits 0/0），PCH 的代价\n"
                 "       白付、ccache 的收益全丢，属于净负收益。\n"
                 "       二选一：\n"
-                "         跑 psc install 生成含 sloppiness 的 ccache.conf；\n"
+                "         跑 psc setup install 生成含 sloppiness 的 ccache.conf；\n"
                 "         或 export CCACHE_SLOPPINESS=pch_defines,time_macros 后重新 configure；\n"
                 "         或 -DPS_USE_CCACHE=OFF 只留 PCH。\n"
                 "       实测数据见构建加速文档。")

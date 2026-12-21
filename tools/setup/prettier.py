@@ -51,7 +51,7 @@ class PrettierTool(ToolBase):
                 return
         npm = find_command("npm")
         if not npm:
-            raise RuntimeError("prettier 是 npm 包：先装 Node.js 18+（自带 npm），再跑 psc install prettier")
+            raise RuntimeError("prettier 是 npm 包：先装 Node.js 18+（自带 npm），再跑 psc setup install prettier")
         self.home.mkdir(parents=True, exist_ok=True)
         log.info(f"npm install prettier@{ver} → {self.home}")
         r = proc.run(

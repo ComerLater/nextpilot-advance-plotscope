@@ -170,7 +170,7 @@ class DepsManifest:
             if os_key not in ("linux", "windows"):
                 raise RuntimeError(
                     f"{os_key} 不在自动化支持范围（清单只有 linux/windows 产物）：请自备 {name}，"
-                    f"体检仍可用 `psc doctor`（系统安装的会被识别）"
+                    f"体检仍可用 `psc setup doctor`（系统安装的会被识别）"
                 ) from e
             raise
 

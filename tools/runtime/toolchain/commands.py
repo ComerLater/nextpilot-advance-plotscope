@@ -1,4 +1,10 @@
-"""六条 psc 一级命令：install / uninstall / doctor / repair / update / prepare。
+"""setup 域的命令：install / uninstall / doctor / repair / update / prepare，外加域自身的编排。
+
+命令树按"层"分域，域内动词只做一件事：
+
+    psc setup                # 域默认动作 = 编排（装 → 接线 → 对账）
+    psc setup install ...    # 只放工件
+    psc setup repair ...     # 只对账
 
 这里只有命令身份与参数声明：``VerbCommand`` 收公共部分（环境根、组件私有开关、清单、
 异常兜底），子类只声明自己的开关并把活交给 ``director.py``。命令与实现都只有一份，
@@ -46,6 +52,8 @@ class VerbCommand(Command):
     子类只写自己的专属开关（``configure``）与动作（``perform``），参数与行为各一份。
     """
 
+    #: 这些动词都住在 setup 域下（`psc setup <动词>`）：它们准备的是开发环境，不是构建/门禁。
+    domain = "setup"
     #: 契约动词名（组件侧敲的那个词）；``doctor`` 对应契约里的 ``check``。
     verb = ""
     #: 这个动词是否作用于单个组件（是则参数第一个位置就是组件名）。
@@ -219,7 +227,7 @@ class Repair(VerbCommand):
         for tool in in_stage_order(ToolRegistry.get_tools(ctx.m, ctx.root).values()):
             for item in tool.verify():
                 bad += 1
-                print(f"{tool.name}：{item} 与清单不一致；跑 psc repair 重新生成", file=sys.stderr)
+                print(f"{tool.name}：{item} 与清单不一致；跑 psc setup repair 重新生成", file=sys.stderr)
         if bad:
             return 1
         log.info("组件产物与清单一致")
@@ -288,3 +296,50 @@ class Prepare(VerbCommand):
                 print(text)
                 sys.stdout.flush()
         return 0 if rep["ok"] else 1
+
+
+class Setup(Command):
+    """setup 域本身：不定具体动词时，按顺序把开发环境准备走一遍。
+
+    编排是**唯一**允许跨动作的地方，且每一步都打印自己在动什么；
+    原子动作仍是 ``psc setup install|repair|…``，脚本与 CI 应当直接调它们。
+    当前两步等价于 ``psc setup install`` 后接 ``psc setup repair``。
+    """
+
+    name = "setup"
+    summary = "准备开发环境：装工具链 → 接线并对账"
+    #: 装完把入口壳落到 <root>/bin（与 install 同一收尾）。
+    bootstrap = True
+
+    def configure(self, ap: argparse.ArgumentParser) -> None:
+        ap.add_argument("--root", default="", help="环境根；缺省按 $PS_DEPS_ROOT 或 ~/.ps-deps")
+        ap.add_argument("--dry-run", action="store_true", help="只列出将做什么，不改磁盘")
+        ap.add_argument(
+            "--skip-install",
+            action="store_true",
+            help="只做接线与对账（已经装齐、只需重跑后一步时用）",
+        )
+
+    def run(self, argv: list[str], repo_root: Path) -> int:
+        args = self.parser("psc setup").parse_args(argv)
+        common = ["--root", args.root] if args.root else []
+        steps: list[tuple[str, Command, list[str]]] = []
+        if not args.skip_install:
+            steps.append(("安装工具链组件", Install(), [*common, *(["--dry-run"] if args.dry_run else [])]))
+        steps.append(("接线并对账（env / 自举壳 / hooks / 入口）", Repair(), list(common)))
+
+        total = len(steps)
+        for index, (title, command, extra) in enumerate(steps, start=1):
+            log.info(f"[{index}/{total}] {title}")
+            if args.dry_run and index > 1:
+                # dry-run 一律不落盘：后面的步骤只报名，不执行（否则会重写 env / 钩子）。
+                log.info(f"[{index}/{total}] dry-run：跳过（{title}）")
+                continue
+            rc = command.run(extra, repo_root)
+            if rc:
+                log.error(
+                    f"[{index}/{total}] {title} 失败（退出码 {rc}）：修完重跑 psc setup，或单独跑 "
+                    f"psc setup {command.name}"
+                )
+                return int(rc)
+        return 0

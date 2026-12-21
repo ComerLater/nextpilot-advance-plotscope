@@ -19,21 +19,25 @@ from psc import registry  # noqa: E402
 from runtime.checker import CheckerBase  # noqa: E402
 from runtime.command import Command  # noqa: E402
 
-# 命令 → 贡献它的模块第一段。加命令时这里跟着长，注册表本身不用改。
-# 六个工具链动词与 check 门禁导演是 runtime 契约层的命令（装 / 卸 / 体检 / 修 / 版本 /
-# prepare 是工具契约，check 是按 stage 挑选检查器的导演，都不属于任何域的业务），
-# 其余命令住在各自域。都不在 psc 自身。
+# 一级命令 → 贡献它的模块第一段。加命令时这里跟着长，注册表本身不用改。
+# check 是门禁导演（按 stage 挑检查器），与 setup 域同住在 runtime 契约层；
+# 其余住各自域。都不在 psc 自身。
 DOMAINS = {
+    "setup": "runtime",
+    "check": "runtime",
+    "build": "build",
+    "gen": "codegen",
+    "pack": "pack",
+}
+
+# setup 域的动词：装 / 卸 / 体检 / 修 / 版本 / prepare 是工具契约，不在 setup/ 目录里。
+SETUP_VERBS = {
     "install": "runtime",
     "uninstall": "runtime",
     "doctor": "runtime",
     "repair": "runtime",
     "update": "runtime",
     "prepare": "runtime",
-    "check": "runtime",
-    "build": "build",
-    "gen": "codegen",
-    "pack": "pack",
 }
 
 
@@ -54,6 +58,15 @@ class CommandRegistryTest(unittest.TestCase):
     def test_registry_covers_all_commands(self):
         self.assertEqual(set(registry.COMMANDS), set(expected_commands()))
 
+    def test_setup_domain_holds_its_verbs(self):
+        # 域只承载"哪一层"，动词只承载"一件事"：装/卸/体检/修/版本全在 setup 门下。
+        self.assertEqual(set(registry.DOMAIN_COMMANDS), {"setup"})
+        self.assertEqual(set(registry.DOMAIN_COMMANDS["setup"]), set(SETUP_VERBS))
+        for verb, domain in SETUP_VERBS.items():
+            with self.subTest(verb=verb):
+                self.assertEqual(registry.DOMAIN_COMMANDS["setup"][verb].cls.__module__.split(".")[0], domain)
+                self.assertEqual(registry.get(verb), None, f"{verb} 不该再是一级命令")
+
     def test_every_checker_is_a_first_level_command(self):
         # 检查器自己就是 psc 一级命令：不起 check-<名字> 就说明它没接进门面。
         checkers = [cls for cls in Command.registry.values() if issubclass(cls, CheckerBase)]
@@ -64,10 +77,18 @@ class CommandRegistryTest(unittest.TestCase):
 
     def test_registry_is_the_runtime_table(self):
         # 注册表不是另存的一份清单：它就是模板类在 import 时收到的子类。
-        for name in expected_commands():
-            with self.subTest(name=name):
-                self.assertIs(registry.COMMANDS[name].cls, Command.registry[name])
-                self.assertTrue(issubclass(Command.registry[name], Command))
+        table = {
+            **{name: info for name, info in registry.COMMANDS.items()},
+            **{
+                f"{domain}/{verb}": info
+                for domain, verbs in registry.DOMAIN_COMMANDS.items()
+                for verb, info in verbs.items()
+            },
+        }
+        for key, info in table.items():
+            with self.subTest(key=key):
+                self.assertIs(info.cls, Command.registry[key])
+                self.assertTrue(issubclass(Command.registry[key], Command))
 
     def test_command_class_lives_in_its_domain(self):
         for name, domain in expected_commands().items():
@@ -77,8 +98,12 @@ class CommandRegistryTest(unittest.TestCase):
     def test_visible_commands_hide_prepare(self):
         names = {c.name for c in registry.visible_commands()}
         self.assertNotIn("prepare", names)
-        for name in ("install", "doctor", "check", "build", "gen", "pack"):
+        for name in ("setup", "check", "build", "gen", "pack"):
             self.assertIn(name, names)
+        verbs = {info.name for info in registry.visible_verbs("setup")}
+        self.assertNotIn("prepare", verbs)
+        for verb in ("install", "uninstall", "doctor", "repair", "update"):
+            self.assertIn(verb, verbs)
 
     def test_psc_holds_no_commands(self):
         # 一级命令归各域；psc 自己有 commands/ 就是回退。
@@ -93,12 +118,18 @@ class ParserTest(unittest.TestCase):
     """命令 help 由命令自己的 parser 生成，注册表不另存一份参数文本。"""
 
     def test_every_command_renders_help(self):
-        for name in registry.COMMANDS:
-            with self.subTest(name=name):
-                parser = registry.COMMANDS[name].parser()
-                self.assertIsNotNone(parser, f"{name} 没提供 parser")
-                self.assertEqual(parser.prog, f"psc {name}")
-                self.assertIn(f"psc {name}", parser.format_help())
+        one_level = dict(registry.COMMANDS)
+        two_level = {
+            f"{domain} {verb}": info
+            for domain, verbs in registry.DOMAIN_COMMANDS.items()
+            for verb, info in verbs.items()
+        }
+        for shown, info in {**one_level, **two_level}.items():
+            with self.subTest(shown=shown):
+                parser = info.parser()
+                self.assertIsNotNone(parser, f"{shown} 没提供 parser")
+                self.assertEqual(parser.prog, f"psc {shown}")
+                self.assertIn(f"psc {shown}", parser.format_help())
 
     def test_check_help_lists_its_own_flags(self):
         text = registry.COMMANDS["check"].parser().format_help()
@@ -107,7 +138,7 @@ class ParserTest(unittest.TestCase):
 
     def test_install_help_comes_from_the_verb_command(self):
         # 参数定义只有动词命令里那一份，单跑组件走它自己的 parser，不外挂第二套。
-        text = registry.COMMANDS["install"].parser().format_help()
+        text = registry.DOMAIN_COMMANDS["setup"]["install"].parser().format_help()
         self.assertIn("--dry-run", text)
         self.assertIn("--only", text)
 

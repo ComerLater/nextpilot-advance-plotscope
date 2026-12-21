@@ -5,8 +5,8 @@
 不要手装 Qt / Rust / Ninja 到系统里。用受管环境：
 
 ```bash
-psc install      # 装齐并生成 ~/.ps-deps/env.*（两个平台同一条命令）
-psc doctor       # 体检；缺件按提示补
+psc setup install      # 装齐并生成 ~/.ps-deps/env.*（两个平台同一条命令）
+psc setup doctor       # 体检；缺件按提示补
 ```
 
 装完新开终端（或 source `~/.ps-deps/env.sh`），再 `cmake --preset default`。

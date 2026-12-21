@@ -4,7 +4,7 @@
 统一入口 + 统一 help（注册表驱动），命令实现转调既有入口，不搬动其代码。
 
 - 源码直调：``python3 -m psc <命令>``（CI 与仓库内开发用这条，不依赖安装）
-- 全局入口：``psc <命令>``（``psc install`` 装到 ~/.ps-deps/bin，从 cwd 定位仓库后转调本包）
+- 全局入口：``psc <命令>``（``psc setup install`` 装到 ~/.ps-deps/bin，从 cwd 定位仓库后转调本包）
 """
 
 from __future__ import annotations

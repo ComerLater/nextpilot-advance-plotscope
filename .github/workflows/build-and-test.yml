@@ -853,9 +853,9 @@ jobs:
           PYTHONPATH: tools
         run: |
           python -m psc --help
-          python -m psc install --help
-          python -m psc update --json
-          python -m psc repair --check
+          python -m psc setup install --help
+          python -m psc setup update --json
+          python -m psc setup repair --check
 
       - name: Pure-function unit tests
         run: python -m unittest discover -s tools/tests -p "test_*.py" -v

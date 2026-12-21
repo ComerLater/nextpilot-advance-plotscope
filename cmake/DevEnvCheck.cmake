@@ -1,7 +1,7 @@
 # 开发环境门禁（configure 期一次，幂等）
 #
 # 分工：判定、补装缺失组件、复查、环境变量、Qt 发现、Git hooks、ccache 实测全部在
-# tools/runtime/toolchain/cli.py 的 `prepare` 里写一份（与 `doctor` 同一口径），输出一份 JSON。
+# tools/runtime/toolchain/commands.py 的 `prepare` 里写一份（与 `doctor` 同一口径），输出一份 JSON。
 # CMake 只做"落地"，四件事：
 #   1. 把 JSON 的 env{} 写进本进程环境（PATH / PS_DEPS_ROOT / PS_QT_DIR /
 #      CMAKE_PREFIX_PATH / CCACHE_DIR / LD_LIBRARY_PATH）；
@@ -35,7 +35,7 @@ endif()
 set(PS_QT_DIR "" CACHE PATH "Qt 前缀（-D 优先，其次环境变量 PS_QT_DIR / QTDIR / CMAKE_PREFIX_PATH，最后自动发现）")
 set(CCACHE_DIR "" CACHE PATH "ccache 缓存目录（-D 优先，其次环境变量；缺省 <PS_DEPS_ROOT>/caches/ccache）")
 
-# 调唯一入口 psc 的 prepare：系统里有 python 就直接以模块方式跑内核；
+# 调唯一入口 psc 的 setup prepare：系统里有 python 就直接以模块方式跑内核；
 # 没有就走自举壳（tools/psc/bootstrap.*，自己下受管解释器再 exec 内核），小白机器也能走通。
 # 结论写文件、CMake 读文件：stdout/stderr 只留给人看，日志与 JSON 不抢同一条流。
 function(_ps_prepare out_json out_log)
@@ -44,7 +44,7 @@ function(_ps_prepare out_json out_log)
     # 再把结果显式传给 python：python 自己只认环境变量与缺省，不读 -D，
     # 不传就会出现"CMake 用 A、python 装到 B"。
     ps_deps_root(_ps_root_declared)
-    set(_args prepare --root "${_ps_root_declared}" --out "${_ps_json_file}")
+    set(_args setup prepare --root "${_ps_root_declared}" --out "${_ps_json_file}")
     # ccache 的实编验收要用生成器最终选中的编译器，只有 CMake 知道它是谁。
     if(DEFINED CMAKE_C_COMPILER AND NOT "${CMAKE_C_COMPILER}" STREQUAL ""
        AND EXISTS "${CMAKE_C_COMPILER}")
@@ -61,24 +61,24 @@ function(_ps_prepare out_json out_log)
     endif()
     find_program(_ps_py NAMES python3 python QUIET)
     if(_ps_py)
-        # 与手敲 `psc prepare` 同一条路：-m psc + PYTHONPATH 指向仓库 tools。
+        # 与手敲 `psc setup prepare` 同一条路：-m psc + PYTHONPATH 指向仓库 tools。
         set(_ps_cmd "${CMAKE_COMMAND}" -E env "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools"
             "${_ps_py}" -m psc ${_args})
     elseif(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tools/psc/bootstrap.ps1")
         find_program(_ps_ps NAMES powershell pwsh QUIET)
         if(NOT _ps_ps)
-            message(FATAL_ERROR "[dev-env] 未找到 python/powershell，无法执行 tools/psc/bootstrap.ps1 prepare")
+            message(FATAL_ERROR "[dev-env] 未找到 python/powershell，无法执行 tools/psc/bootstrap.ps1 setup prepare")
         endif()
         set(_ps_cmd "${_ps_ps}" -NoProfile -ExecutionPolicy Bypass
             -File "${CMAKE_SOURCE_DIR}/tools/psc/bootstrap.ps1" ${_args})
     elseif(EXISTS "${CMAKE_SOURCE_DIR}/tools/psc/bootstrap.sh")
         find_program(_ps_bash NAMES bash sh QUIET)
         if(NOT _ps_bash)
-            message(FATAL_ERROR "[dev-env] 未找到 python/bash，无法执行 tools/psc/bootstrap.sh prepare")
+            message(FATAL_ERROR "[dev-env] 未找到 python/bash，无法执行 tools/psc/bootstrap.sh setup prepare")
         endif()
         set(_ps_cmd "${_ps_bash}" "${CMAKE_SOURCE_DIR}/tools/psc/bootstrap.sh" ${_args})
     else()
-        message(FATAL_ERROR "[dev-env] 未找到 python3，也没有 tools/psc 自举壳，无法执行 psc prepare")
+        message(FATAL_ERROR "[dev-env] 未找到 python3，也没有 tools/psc 自举壳，无法执行 psc setup prepare")
     endif()
     file(REMOVE "${_ps_json_file}")
     execute_process(
@@ -90,9 +90,9 @@ function(_ps_prepare out_json out_log)
     set(${out_log} "${_ps_out}${_ps_err}" PARENT_SCOPE)
     if(NOT EXISTS "${_ps_json_file}")
         message(FATAL_ERROR
-            "[dev-env] psc prepare 没写出结论（${_ps_json_file} 不存在，返回 ${_ps_rc}）：\n"
+            "[dev-env] psc setup prepare 没写出结论（${_ps_json_file} 不存在，返回 ${_ps_rc}）：\n"
             "${_ps_out}${_ps_err}\n"
-            "[dev-env] 手动跑一次看完整输出：psc prepare")
+            "[dev-env] 手动跑一次看完整输出：psc setup prepare")
     endif()
     file(READ "${_ps_json_file}" _ps_json)
     set(${out_json} "${_ps_json}" PARENT_SCOPE)
@@ -158,8 +158,8 @@ if(NOT _ps_ok)
     endif()
     message(FATAL_ERROR
         "[dev-env] 开发环境门禁未通过${_ps_missing_text}${_ps_hook_text}\n"
-        "[dev-env] psc prepare 输出尾部：\n${_ps_log}\n"
-        "[dev-env] 手动修复：psc doctor（逐项给实测/要求/落点/修法）")
+        "[dev-env] psc setup prepare 输出尾部：\n${_ps_log}\n"
+        "[dev-env] 手动修复：psc setup doctor（逐项给实测/要求/落点/修法）")
 endif()
 
 # ---- 3) Qt 前缀：固化进缓存 + 注入前缀链 ----
@@ -169,10 +169,10 @@ if(_ps_qt_path STREQUAL "")
         "[dev-env] 已按顺序找过：CMakeCache/env（PS_QT_DIR、QTDIR、CMAKE_PREFIX_PATH）→ "
         "受管前缀 ${_ps_root}/toolchain → 常见安装根 → 包管理器。\n"
         "[dev-env] 修法一：cmake -DPS_QT_DIR=<Qt 前缀，如 D:/program/Qt/6.8.3/msvc2022_64> ...\n"
-        "[dev-env] 修法二：psc install qt")
+        "[dev-env] 修法二：psc setup install qt")
 endif()
 if(NOT _ps_qt_src STREQUAL "cache")
-    set(PS_QT_DIR "${_ps_qt_path}" CACHE PATH "Qt 前缀（psc prepare 自动发现，可用 -D 覆盖）" FORCE)
+    set(PS_QT_DIR "${_ps_qt_path}" CACHE PATH "Qt 前缀（psc setup prepare 自动发现，可用 -D 覆盖）" FORCE)
 endif()
 set(ENV{PS_QT_DIR} "${_ps_qt_path}")
 list(FIND CMAKE_PREFIX_PATH "${_ps_qt_path}" _ps_qt_idx)
