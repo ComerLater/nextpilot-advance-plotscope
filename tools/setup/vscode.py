@@ -81,3 +81,47 @@ class VscodeMount(ToolBase):
             log.info(f"VSCode 默认终端已注册：{f}")
         else:
             log.info(f"VSCode 配置已就位，跳过：{f}")
+
+    def unmount(self) -> None:
+        """只删本工具那一个受管 profile 键；默认终端若指着它也一并复位。"""
+        f = get_user_settings()
+        if not f.is_file():
+            return
+        try:
+            cur = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            log.info(f"{f} 解析失败，跳过 VSCode 摘除")
+            return
+        if not isinstance(cur, dict):
+            return
+        profile_key = (
+            "terminal.integrated.profiles.windows" if PLATFORM.is_windows else "terminal.integrated.profiles.linux"
+        )
+        default_key = (
+            "terminal.integrated.defaultProfile.windows"
+            if PLATFORM.is_windows
+            else "terminal.integrated.defaultProfile.linux"
+        )
+        profiles = cur.get(profile_key)
+        if not isinstance(profiles, dict) or PROFILE_NAME not in profiles:
+            return
+        del profiles[PROFILE_NAME]
+        if cur.get(default_key) == PROFILE_NAME:
+            del cur[default_key]
+        userconfig.write(f, json.dumps(cur, ensure_ascii=False, indent=2) + "\n", validate=lambda t: json.loads(t))
+        log.info(f"已摘掉 VSCode 终端 profile：{f}")
+
+    def mount_status(self) -> str:
+        f = get_user_settings()
+        if not f.is_file():
+            return f"{f}：未挂（没有这个文件）"
+        try:
+            cur = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return f"{f}：解析失败，无法判定"
+        profile_key = (
+            "terminal.integrated.profiles.windows" if PLATFORM.is_windows else "terminal.integrated.profiles.linux"
+        )
+        profiles = cur.get(profile_key) if isinstance(cur, dict) else None
+        ok = isinstance(profiles, dict) and PROFILE_NAME in profiles
+        return f"{f}：{'已挂' if ok else '未挂'}"

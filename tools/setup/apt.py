@@ -27,6 +27,9 @@ class AptTool(ToolBase):
 
     name = "apt"
     stage = "system"  # 系统包最先：受管组件缺的系统依赖都在这一层兜
+    #: 它是"缺了就补装"的入口，不产出落点、不体检、清单里也没有版本项
+    #: （版本由发行版决定），所以不进注册表，也不出现在 doctor / install 的组件清单里。
+    visible = False
 
     def is_applicable(self) -> bool:
         """Windows 没有 apt：不参与安装表，也不体检。"""

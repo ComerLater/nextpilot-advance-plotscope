@@ -63,7 +63,6 @@ def install_tools(
             )
         with lock_root(root):
             target.install_partial(only)
-            Registry(root).write_env_files()
         return
     picks = _pick(tools, names, "install") if names else in_stage_order(tools.values())
     if skip_system:
@@ -79,7 +78,6 @@ def install_tools(
                     raise
                 fails.append(tool.name)
                 log.info(f"{tool.name} 装失败：{exc}")
-        Registry(root).write_env_files()
     if fails:
         raise RuntimeError(f"{'/'.join(fails)} 安装失败（{len(fails)} 个）：按上方提示补齐后重跑 install")
 
@@ -110,15 +108,57 @@ def uninstall_tools(m: DepsManifest, root: Path, names: list[str], force: bool) 
     with lock_root(root):
         for tool in picks:
             tool.uninstall_and_unregister()
-        Registry(root).write_env_files()
-    log.info("卸载完成。env 文件已按注册表重渲染（挂载与系统组件不受影响）")
+    log.info("卸载完成（挂载与 env.* 缓存不受影响；要刷新缓存跑 psc setup mount 或 psc setup env --render）")
 
 
-def mount_all(m: DepsManifest, root: Path) -> None:
-    """挂载各入口：谁有挂载动作谁来（默认实现是空的）。"""
-    for tool in sorted(ToolRegistry.get_tools(m, root).values(), key=lambda t: t.name):
+def mount_targets(m: DepsManifest, root: Path, names: list[str] | None = None) -> list:
+    """能挂载的组件（重写了 ``mount`` 的那几个）；``names`` 给了就只看点名的。"""
+    picks = sorted(ToolRegistry.get_tools(m, root).values(), key=lambda t: t.name)
+    targets = [t for t in picks if "mount" in vars(type(t))]
+    if names:
+        known = {t.name for t in targets}
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise RuntimeError(f"不是挂载目标：{'、'.join(unknown)}（可选：{'、'.join(sorted(known))}）")
+        targets = [t for t in targets if t.name in names]
+    return targets
+
+
+def mount_all(m: DepsManifest, root: Path, names: list[str] | None = None) -> None:
+    """挂载各入口：谁有挂载动作谁来。
+
+    挂载内容里有一类是"文件消费者"——cmd 的 ``call``、PowerShell 的 ``. env.ps1``、
+    VSCode / WT 的 profile 都读文件，不认 ``eval``。所以挂之前先把 ``env.*`` 缓存渲染一次，
+    这也是 ``env.*`` 唯一的写入点（``install`` / ``repair`` 不再写）。
+    """
+    Registry(root).write_env_files()
+    for tool in mount_targets(m, root, names):
+        if not tool.is_applicable():
+            continue
         tool.mount()
     log.info("挂载完成。新开终端 / VSCode 重开仓库即生效")
+
+
+def unmount_all(m: DepsManifest, root: Path, names: list[str] | None = None) -> None:
+    """摘除挂载：只撤回本工具写进去的受管块 / 受管键，用户自己的配置留着。"""
+    for tool in mount_targets(m, root, names):
+        if not tool.is_applicable():
+            continue
+        tool.unmount()
+    log.info("挂载已摘除。env.* 缓存留在环境根，可随时用 psc setup env --render 重生成")
+
+
+def mount_rows(m: DepsManifest, root: Path, names: list[str] | None = None) -> list[tuple[str, str]]:
+    """各挂载目标的现状（组件名, 一行描述）；不管挂载的组件不出现在这里。"""
+    rows: list[tuple[str, str]] = []
+    for tool in mount_targets(m, root, names):
+        if not tool.is_applicable():
+            rows.append((tool.name, "不适用（本平台没有这个入口）"))
+            continue
+        status = tool.mount_status()
+        if status:
+            rows.append((tool.name, status))
+    return rows
 
 
 def run_repair(m: DepsManifest, root: Path) -> int:

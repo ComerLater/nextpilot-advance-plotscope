@@ -54,6 +54,9 @@ class Command:
     summary: str = ""
     #: True 时不进 `psc --help`（内部接口）
     hidden: bool = False
+    #: True 表示 stdout 是本命令的产物（shell 代码 / JSON）：门面把自己的日志让到 stderr，
+    #: 否则 `eval "$(psc setup env)"` 会把 `[psc] 执行 …` 当成 shell 代码去执行。
+    raw_stdout: bool = False
 
     @classmethod
     def get_command_name(cls) -> str:

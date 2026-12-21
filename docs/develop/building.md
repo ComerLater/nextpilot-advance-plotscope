@@ -56,7 +56,44 @@ psc setup install qt      # 只补某一样
 
 新机器上系统 cmake 低于 3.24 时先跑 `install`：它会下载一份受管的 Python 与 cmake，装进 `$PS_DEPS_ROOT`，不碰系统包。
 
-装完后新开终端即可构建，不需要任何 `-D` 参数：
+装完后新开终端即可构建，不需要任何 `-D` 参数。环境是**现算**的，不靠全机共享文件：
+
+```bash
+eval "$(psc setup env)"        # 把当前仓库该有的 PATH / 变量装进这个 shell
+psc setup env --json           # 同样的内容，结构化输出（给编辑器/脚本取）
+psc setup env --render         # 落盘到 ~/.ps-deps/env.*，只给 cmd 的 call 与终端/编辑器配置用
+```
+
+一个 `~/.ps-deps/env.sh` 全机只有一份，多版本 checkout 会互相覆盖；`eval` 现算的输入是
+"cwd 所在仓库 + 注册表"，进哪个仓库就是哪套环境，重复 `eval` 也不会把 PATH 越叠越长。
+
+懒得每次手敲就装钩子（一次性）：
+
+```bash
+psc setup hook --install      # 写进 ~/.bashrc / ~/.zshrc 的标记块（Windows 写 $PROFILE）
+psc setup hook --status       # 看装没装、装在哪
+psc setup hook --uninstall    # 摘掉
+```
+
+钩子只在**目录变了、且当前目录是仓库根（有 `tools/psc/psc`）** 时才现算一次，
+其余目录直接返回——不拖慢提示符，也不会把别的项目的环境串进来。它写的就是
+`psc setup hook`（无参）打印的那段正文，`psc setup repair` 的 profile 挂载写的是同一块，
+不存在两份注入。
+
+### 一次性接线：`psc setup mount`
+
+钩子管"进目录自动现算"（每次 cd 用），接线管"这个终端 / 编辑器 / git 仓库从哪进来"（装一次就够）：
+
+```bash
+psc setup mount              # 全挂：profile / vscode / winterm（Win）/ git hooks
+psc setup mount --list       # 看现状：哪些已挂、挂在哪个文件
+psc setup mount vscode       # 只挂某一个目标
+psc setup mount --uninstall  # 只撤本工具写进去的块 / 键
+```
+
+它同时是 `env.*` 缓存**唯一**的写入点——cmd 的 `call`、PowerShell 的 `. env.ps1`、
+VSCode 与 Windows Terminal 的 profile 都读文件、不认 `eval`；`install` / `repair` 不再写。
+摘除只动受管块与受管键，用户自己的 `.bashrc` 内容和 `settings.json` 其它键原样保留。
 
 ```bash
 cmake --preset default                          # Release，落 build/release/
@@ -78,7 +115,7 @@ configure 会跑一次 `psc setup prepare` 做门禁：缺什么自动补装，�
 ## Windows
 
 ```powershell
-psc setup install     # 装齐并生成 %USERPROFILE%\.ps-deps\env.ps1
+psc setup install     # 装齐；落盘 %USERPROFILE%\.ps-deps\env.*（cmd 的 call 与终端配置用）
 # 关闭当前终端，重新开一个（或 VSCode 里新开终端）
 cmake --preset default
 cmake --build --preset default -j

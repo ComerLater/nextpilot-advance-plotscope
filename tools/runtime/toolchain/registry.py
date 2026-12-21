@@ -54,6 +54,23 @@ def _now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def _sh_strip_lines(variable: str, marker: str) -> list[str]:
+    """生成「把上次注入的前缀从 ``variable`` 里摘掉」的 sh 代码。
+
+    两种形态都要认：``V`` 可能整条就是上次注入的片段（原本为空），也可能是
+    ``M:原有值``。用 ``case`` 分两支，``dash`` 与 ``bash`` 行为一致。
+    这是 ``psc setup env`` 可以重复 ``eval`` 的前提。
+    """
+    return [
+        f'if [ -n "${{{marker}:-}}" ]; then',
+        f'  case "${{{variable}:-}}" in',
+        f'    "${{{marker}}}") {variable}="" ;;',
+        f'    "${{{marker}}}":*) {variable}="${{{variable}#"${{{marker}}}:"}}" ;;',
+        "  esac",
+        "fi",
+    ]
+
+
 def keep_known(kept: dict, entry: dict) -> dict:
     """逐段合并：这段这次没探到（空）而上次有，就沿用上次，不让一次采集失败清空环境。"""
     out = dict(entry)
@@ -244,40 +261,103 @@ class Registry:
         """PATH 前置片段：受管 bin + 组件声明的目录，三种方言共用同一份顺序。"""
         return [str(d) for d in (env.get_managed_bin(self.root), *self.get_path_list())]
 
-    def render_env_sh(self) -> str:
-        """POSIX shell 版：PATH 只前置受管片段，不固化用户当时的整条 PATH。"""
+    def render_env_sh(self, *, guard: bool = True) -> str:
+        """POSIX shell 版：PATH 只前置受管片段，不固化用户当时的整条 PATH。
+
+        ``guard`` 区分两种用法，语义不同、不是同一份文本换个开关：
+
+        - ``True``（落盘 ``env.sh``，``source`` 用）：带"已加载"守卫，同一 shell 里
+          重复 source 只在首次生效，适合"一次性接线"；
+        - ``False``（``psc setup env`` 现算，``eval`` 用）：每次都要覆盖，所以不用守卫，
+          但先把上一次注入的片段按 ``PS_DEPS_PATH_HEAD`` 摘掉，重复 eval 也不会层层叠加。
+        """
         head = ":".join(self._sh_unquoted(d) for d in self.get_path_head())
-        lines = [
-            "# 由 tools/setup 生成（注册表 registry.json 的投影）；改这里会被下次 install / repair 覆盖。",
-            "# 同一个 shell 里重复 source 只在首次生效，不层层追加 PATH。",
-            'if [ -z "${PS_DEPS_ENV_LOADED:-}" ]; then',
-            f'  export PS_DEPS_ROOT="{self.root}"',
-            f'  export PATH="{head}:$PATH"',
-        ]
+        lines: list[str] = []
+        if guard:
+            lines += [
+                "# 由 tools/setup 生成（注册表 registry.json 的投影）；改这里会被下次 install / repair 覆盖。",
+                "# 同一个 shell 里重复 source 只在首次生效，不层层追加 PATH。",
+                'if [ -z "${PS_DEPS_ENV_LOADED:-}" ]; then',
+                f'  export PS_DEPS_ROOT="{self.root}"',
+                f'  export PATH="{head}:$PATH"',
+            ]
+            indent = "  "
+        else:
+            lines += [
+                "# psc setup env 的现算输出：eval 它即可，不落盘、不进任何共享文件。",
+                "# 重复 eval 不会叠加 PATH：上一段注入记在 PS_DEPS_PATH_HEAD 里，先摘掉再装。",
+                f'export PS_DEPS_ROOT="{self.root}"',
+                *_sh_strip_lines("PATH", "PS_DEPS_PATH_HEAD"),
+                f'export PS_DEPS_PATH_HEAD="{head}"',
+                'export PATH="${PS_DEPS_PATH_HEAD}:${PATH}"',
+            ]
+            indent = ""
         for key, value in self.get_env_map().items():
-            lines.append(f"  export {key}={self._sh_value(value)}")
+            lines.append(f"{indent}export {key}={self._sh_value(value)}")
         for key, values in self.env_prepend().items():
-            head = ":".join(self._sh_unquoted(v) for v in values)
-            lines.append(f'  export {key}="{head}${{{key}:+:${key}}}"')
-        lines += ["  export PS_DEPS_ENV_LOADED=1", "fi", ""]
+            prep = ":".join(self._sh_unquoted(v) for v in values)
+            if guard:
+                lines.append(f'{indent}export {key}="{prep}${{{key}:+:${key}}}"')
+            else:
+                # 现算要可重复：上次前插的片段记在 PS_DEPS_PREPEND_<KEY> 里，先摘再插，
+                # 否则每 eval 一次 CMAKE_PREFIX_PATH 就多一份同样的前缀。
+                mark = f"PS_DEPS_PREPEND_{key}"
+                lines += _sh_strip_lines(key, mark)
+                lines.append(f'export {mark}="{prep}"')
+                lines.append(f'export {key}="${{{mark}}}${{{key}:+:${key}}}"')
+        if guard:
+            lines += ["  export PS_DEPS_ENV_LOADED=1", "fi", ""]
+        else:
+            lines.append("export PS_DEPS_ENV_LOADED=1")
+            lines.append("")
         return "\n".join(lines)
 
-    def render_env_ps1(self) -> str:
+    def render_env_ps1(self, *, guard: bool = True) -> str:
         """PowerShell 版：注入受管 PATH 与变量（编译器变量已是最终值，不再 call vcvars）。"""
         head = ";".join(self._ps_unquoted(d) for d in self.get_path_head())
-        lines = [
-            "# 由 tools/setup 生成（注册表 registry.json 的投影）；改这里会被下次 install / repair 覆盖。",
-            "# 同一个会话里重复加载只生效一次，不层层追加 PATH。",
-            "if (-not $env:PS_DEPS_ENV_LOADED) {",
-            f'  $env:PS_DEPS_ROOT = "{self.root}"',
-            f'  $env:PATH = "{head};" + $env:PATH',
-        ]
+        lines: list[str] = []
+        if guard:
+            lines += [
+                "# 由 tools/setup 生成（注册表 registry.json 的投影）；改这里会被下次 install / repair 覆盖。",
+                "# 同一个会话里重复加载只生效一次，不层层追加 PATH。",
+                "if (-not $env:PS_DEPS_ENV_LOADED) {",
+                f'  $env:PS_DEPS_ROOT = "{self.root}"',
+                f'  $env:PATH = "{head};" + $env:PATH',
+            ]
+            indent = "  "
+        else:
+            lines += [
+                "# psc setup env 的现算输出：在 PowerShell 里 `. (psc setup env --shell ps1)` 或 iex 它。",
+                "# 重复加载不会叠加 PATH：上一段注入记在 PS_DEPS_PATH_HEAD 里，先摘掉再装。",
+                f'$env:PS_DEPS_ROOT = "{self.root}"',
+                "if ($env:PS_DEPS_PATH_HEAD) {",
+                '  $env:PATH = $env:PATH -replace [regex]::Escape($env:PS_DEPS_PATH_HEAD + ";"), ""',
+                "}",
+                f'$env:PS_DEPS_PATH_HEAD = "{head}"',
+                '$env:PATH = $env:PS_DEPS_PATH_HEAD + ";" + $env:PATH',
+            ]
+            indent = ""
         for key, value in self.get_env_map().items():
-            lines.append(f"  $env:{key} = {self._ps_value(value)}")
+            lines.append(f"{indent}$env:{key} = {self._ps_value(value)}")
         for key, values in self.env_prepend().items():
             prep = ";".join(self._ps_unquoted(v) for v in values)
-            lines.append(f'  $env:{key} = "{prep}" + $(if ($env:{key}) {{ ";" + $env:{key} }} else {{ "" }})')
-        lines += ['  $env:PS_DEPS_ENV_LOADED = "1"', "}", ""]
+            if guard:
+                lines.append(f'{indent}$env:{key} = "{prep}" + $(if ($env:{key}) {{ ";" + $env:{key} }} else {{ "" }})')
+            else:
+                # 同 sh：上次前插的片段记在 PS_DEPS_PREPEND_<KEY> 里，先摘再插。
+                mark = f"PS_DEPS_PREPEND_{key}"
+                lines += [
+                    f"if ($env:{mark}) {{",
+                    f"  if ($env:{key} -eq $env:{mark}) {{ $env:{key} = '' }}",
+                    f'  else {{ $env:{key} = $env:{key} -replace [regex]::Escape($env:{mark} + ";"), "" }}',
+                    "}",
+                    f'$env:{mark} = "{prep}"',
+                    f'$env:{key} = $env:{mark} + $(if ($env:{key}) {{ ";" + $env:{key} }} else {{ "" }})',
+                ]
+        if guard:
+            lines += ['  $env:PS_DEPS_ENV_LOADED = "1"', "}", ""]
+        else:
+            lines += ['$env:PS_DEPS_ENV_LOADED = "1"', ""]
         return "\n".join(lines)
 
     def _cmd_unquoted(self, value: str | Path) -> str:
@@ -285,7 +365,11 @@ class Registry:
         return self._relative(value, "\\", ref="%PS_DEPS_ROOT%")
 
     def render_env_bat(self) -> str:
-        """cmd 版：先 call 环境脚本（vcvars 只能这样拿到），再叠加受管 PATH 与变量。"""
+        """cmd 版：先 call 环境脚本（vcvars 只能这样拿到），再叠加受管 PATH 与变量。
+
+        只有落盘这一种用法：cmd 里没有干净的"现算后 eval"姿势（延迟展开复制不了
+        变量名嵌套），所以 ``psc setup env --shell bat`` 直接报错并指向 ps1 / 落盘。
+        """
         lines = [
             "@echo off",
             "rem 由 tools/setup 生成（注册表 registry.json 的投影）；cmd 用 call 引入。",
@@ -303,6 +387,24 @@ class Registry:
             lines.append(f'set "{key}={prep};%{key}%"')
         lines.append("set PS_DEPS_ENV_LOADED=1")
         return "\r\n".join(lines) + "\r\n"
+
+    def render_env(self, shell: str) -> str:
+        """现算：产出可 eval 的 shell 代码（``guard=False`` 那一支）。"""
+        if shell == "sh":
+            return self.render_env_sh(guard=False)
+        if shell == "ps1":
+            return self.render_env_ps1(guard=False)
+        raise RuntimeError(f"--shell {shell} 没有现算姿势；cmd 请用 psc setup env --render 落盘 env.bat 再 call")
+
+    def to_dict(self) -> dict:
+        """环境事实的结构化视图：给 ``--json`` 与后续 mount / 编辑器接线用。"""
+        return {
+            "ps_deps_root": str(self.root),
+            "path_head": [str(d) for d in self.get_path_head()],
+            "env": self.get_env_map(),
+            "env_prepend": self.env_prepend(),
+            "pre_scripts": self.get_pre_scripts(),
+        }
 
     def write_env_files(self) -> list[Path]:
         """把 env 文件写全：sh 全平台，ps1/bat 只在 Windows 有意义。"""

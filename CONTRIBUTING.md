@@ -9,7 +9,7 @@ psc setup install      # 装齐并生成 ~/.ps-deps/env.*（两个平台同一�
 psc setup doctor       # 体检；缺件按提示补
 ```
 
-装完新开终端（或 source `~/.ps-deps/env.sh`），再 `cmake --preset default`。
+装完跑一次 `psc setup mount`（shell 钩子 / 终端 / 编辑器 / git hooks 一次接好），新开终端即自动带环境，再 `cmake --preset default`。
 版本只在 `toolchain.json` / `versions.env` / `src/plotscope/dataengine/common/model/kernel/rust-toolchain.toml` 里，
 不要写死在脚本或 workflow 里。
 

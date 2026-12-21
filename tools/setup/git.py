@@ -103,6 +103,25 @@ class GitTool(ToolBase):
         """判断仓库根是否在 git 工作树内（挂载 hooks 的前置条件）。"""
         return git(REPO.root, "rev-parse", "--is-inside-work-tree").stdout.strip() == "true"
 
+    def mount(self) -> None:
+        """``psc setup mount git`` 的入口：把 core.hooksPath 指到 .githooks。"""
+        self.mount_hooks()
+
+    def unmount(self) -> None:
+        """取消 core.hooksPath（只动本地仓库配置，不碰用户全局 git 配置）。"""
+        if not REPO.git.exists() and not GitTool.is_worktree():
+            return
+        if not GitTool.is_hooks_installed()[0]:
+            return
+        r = git(REPO.root, "config", "--local", "--unset", "core.hooksPath")
+        if r.returncode != 0:
+            raise RuntimeError(f"取消 core.hooksPath 失败：{r.stderr.strip()}")
+        log.info("已取消 Git hooks（core.hooksPath 已移除）")
+
+    def mount_status(self) -> str:
+        ok, cur = GitTool.is_hooks_installed()
+        return f"core.hooksPath={cur or '(未设)'}：{'已挂' if ok else '未挂'}"
+
     @staticmethod
     def mount_hooks() -> bool:
         """把 core.hooksPath 指向仓库 .githooks，并保证 hook 可执行。"""

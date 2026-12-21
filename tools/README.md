@@ -8,6 +8,9 @@
 | ------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Windows 构建与运行 | 只记 `cmake --preset default` / `cmake --build --preset default -j` | 无包装命令                                                            |
 | 环境安装与体检     | `psc setup install` / `psc setup doctor`（两平台同一条命令）        | `setup/` 域（一 tool 一文件），门面在 `runtime/toolchain/commands.py` |
+| 环境现算           | `psc setup env`（`eval` 它；`--render` 才落盘，`--json` 给编辑器）  | 注册表投影在 `runtime/toolchain/registry.py`                          |
+| 目录自动激活       | `psc setup hook`（打印 / `--install` / `--uninstall` / `--status`） | 钩子正文在 `runtime/toolchain/shell_hook.py`，profile 挂载共用同一块  |
+| 一次性接线         | `psc setup mount [目标]`（`--list` 看现状、`--uninstall` 摘除）     | 目标即组件：`profile` / `vscode` / `winterm` / `git`                  |
 | 推前门禁           | `tools/psc/psc check --stage push`；C++ 或全量用 `--stage ci`       | `tools/psc/psc` → `runtime/checker/preflight.py`                      |
 
 Windows 的编译环境（MSVC、Qt、受管 PATH）只由 `psc setup install` 准备，并生成 `%USERPROFILE%\.ps-deps\env.ps1`，注册到 PowerShell profile、Windows Terminal 和 VSCode 默认终端；不提供 `dev.bat build/test/run` 这类第二套命令。手动兜底只有 `%USERPROFILE%\.ps-deps\env.bat` 一个入口。

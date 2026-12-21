@@ -24,14 +24,17 @@ from runtime import env, log
 from runtime.command import Command
 from runtime.env import get_deps_root
 
+from . import shell_hook
 from .core import ToolBase, ToolRegistry, in_stage_order
 from .director import (
     _pick,
     install_tools,
     mount_all,
+    mount_rows,
     prepare,
     run_repair,
     uninstall_tools,
+    unmount_all,
 )
 from .manifest import DepsManifest
 from .registry import Registry, lock_root
@@ -93,13 +96,160 @@ class VerbCommand(Command):
         root = Path(args.root).expanduser() if args.root else get_deps_root()
         env.prepend_path(env.get_bin_dirs(root))  # 受管 bin 入 PATH，命令一律按名字解析
         m = DepsManifest()  # 第一次真正读清单；缺/坏清单在这里变成一句话，不是裸栈
-        quiet = self.verb == "prepare" or (self.verb == "check" and getattr(args, "json", False))
+        # 打印型动词（prepare 的 JSON、env 的 shell 代码）要让 stdout 只留产物。
+        quiet = self.verb in ("prepare", "env") or (self.verb == "check" and getattr(args, "json", False))
         if not quiet:
             log.info(f"工具链版本：{m.source}")
         return self.perform(VerbContext(m, root), args)
 
     def perform(self, ctx: VerbContext | None, args: argparse.Namespace) -> int:
         raise NotImplementedError(f"{type(self).__name__}.perform 未实现")
+
+
+class Env(VerbCommand):
+    """``psc setup env``：现算当前仓库该有的环境，打印成可 eval 的 shell 代码。
+
+    **为什么不落共享文件**：``~/.ps-deps/env.sh`` 全机只有一份，多版本 checkout 会互相
+    覆盖。现算的输入是"当前 cwd 所在仓库 + 环境根的注册表"，进哪个仓库就是哪套环境；
+    ``--render`` 保留落盘，是因为 cmd 的 vcvars 与编辑器/终端配置只认文件。
+    """
+
+    name = "env"
+    summary = "打印当前仓库该有的环境（eval 它，或 --render 落盘）"
+    verb = "env"
+    #: stdout 就是产物（shell 代码 / JSON）：门面日志必须让开。
+    raw_stdout = True
+
+    def configure(self, ap: argparse.ArgumentParser) -> None:
+        super().configure(ap)
+        ap.add_argument(
+            "--shell",
+            choices=("auto", "sh", "ps1", "bat"),
+            default="auto",
+            help="输出方言；缺省按平台（POSIX=sh，Windows=ps1），bat 只能配 --render",
+        )
+        ap.add_argument(
+            "--render",
+            action="store_true",
+            help="落盘到 <环境根>/env.*（带已加载守卫，source 用）；缺省只打印不落盘",
+        )
+        ap.add_argument("--json", action="store_true", help="输出结构化环境事实（路径 + 变量），不生成 shell 代码")
+
+    def perform(self, ctx: VerbContext | None, args: argparse.Namespace) -> int:
+        assert ctx is not None
+        registry = Registry(ctx.root)
+        shell = args.shell if args.shell != "auto" else ("ps1" if env.is_windows() else "sh")
+        # stdout 只留产物：日志（含脚本内部的 info）一律让到 stderr，`eval $(...)` 才安全。
+        with log.redirect(sys.stderr):
+            if args.render:
+                for path in registry.write_env_files():
+                    log.info(f"已落盘 {path}")
+                return 0
+            if args.json:
+                print(json.dumps(registry.to_dict(), ensure_ascii=False, indent=2))
+                return 0
+            print(registry.render_env(shell), end="")
+        return 0
+
+
+class Hook(VerbCommand):
+    """``psc setup hook``：目录自动激活——进仓库根就把环境现算一遍。
+
+    为什么不是 ``source ~/.ps-deps/env.sh``：那份全机只有一份，多版本 checkout 会
+    互相覆盖，而且"记得 source"不该由人承担。这里在 shell 启动时装一个小钩子，
+    目录变了且当前目录是仓库根，就 ``eval "$(psc setup env)"`` 一次。
+
+    一个动词一件事：它只碰 shell 启动文件里的标记块，写终端 / 编辑器配置是 ``mount``。
+    """
+
+    name = "hook"
+    summary = "目录自动激活：进仓库根就现算一次环境（装 / 卸 shell 钩子）"
+    verb = "hook"
+    #: 缺省动作是把钩子正文打到 stdout（给人加到自己 rc 里），属产物。
+    raw_stdout = True
+
+    def configure(self, ap: argparse.ArgumentParser) -> None:
+        super().configure(ap)
+        ap.add_argument(
+            "--shell",
+            choices=("auto", "sh", "ps1"),
+            default="auto",
+            help="钩子方言；缺省按平台（POSIX=sh，Windows=ps1）",
+        )
+        ap.add_argument("--install", action="store_true", help="写进 shell 启动文件（标记块内就地替换）")
+        ap.add_argument("--uninstall", action="store_true", help="从 shell 启动文件里摘掉标记块")
+        ap.add_argument("--status", action="store_true", help="只看装没装，不改磁盘")
+
+    def perform(self, ctx: VerbContext | None, args: argparse.Namespace) -> int:
+        assert ctx is not None
+        shell = args.shell if args.shell != "auto" else ("ps1" if env.is_windows() else "sh")
+        if args.uninstall:
+            touched = shell_hook.uninstall(shell)
+            # 没装过也算成功：摘除是幂等的，不该因为"本来就干净"报错。
+            for path in touched:
+                log.info(f"已摘掉 {path}")
+            if not touched:
+                log.info("没有装过钩子，未改动任何文件")
+            return 0
+        if args.install:
+            touched = shell_hook.install(shell)
+            for path in touched:
+                log.info(f"已写入 {path}")
+            if not touched:
+                log.info("标记块已是最新，未改动任何文件")
+                return 0
+            log.info("新开一个终端生效；已在跑的 shell 里手动 eval 一次 psc setup env 即可")
+            return 0
+        if args.status:
+            for path, installed in shell_hook.status(shell):
+                print(f"{'已安装' if installed else '未安装'}  {path}")
+            return 0
+        print(shell_hook.render(shell), end="")
+        return 0
+
+
+class Mount(VerbCommand):
+    """``psc setup mount``：一次性接线——把"打开就有的环境"挂到用户自己的壳上。
+
+    一次性和每次的区别就在这里：``hook`` 管"进目录自动现算"（每次 cd 用），
+    ``mount`` 管"这个终端 / 编辑器 / git 仓库从哪进来"（装一次就够）。
+
+    它同时是 ``env.*`` 缓存唯一的写入点：cmd 的 ``call``、PowerShell 的 ``. env.ps1``、
+    VSCode / Windows Terminal 的 profile 都读文件，不认 ``eval``。
+    """
+
+    name = "mount"
+    summary = "一次性接线：shell 钩子 / 终端 / 编辑器 / git hooks（--list 看现状）"
+    verb = "mount"
+    scoped = True
+
+    def configure(self, ap: argparse.ArgumentParser) -> None:
+        super().configure(ap)
+        ap.add_argument(
+            "names", nargs="*", metavar="目标", help="目标名（profile / vscode / winterm / git）；不给=全部"
+        )
+        ap.add_argument("--list", action="store_true", help="只看现状，不改磁盘")
+        ap.add_argument("--uninstall", action="store_true", help="摘除本工具写进去的挂载")
+
+    def perform(self, ctx: VerbContext | None, args: argparse.Namespace) -> int:
+        assert ctx is not None
+        names = list(args.names)
+        if args.list:
+            rows = mount_rows(ctx.m, ctx.root, names or None)
+            if not rows:
+                log.info("没有可挂载的入口")
+                return 0
+            width = max(len(name) for name, _ in rows)
+            for name, status in rows:
+                print(f"{name:<{width}}  {status}")
+            return 0
+        if args.uninstall:
+            with lock_root(ctx.root):
+                unmount_all(ctx.m, ctx.root, names or None)
+            return 0
+        with lock_root(ctx.root):
+            mount_all(ctx.m, ctx.root, names or None)
+        return 0
 
 
 class Install(VerbCommand):
@@ -142,10 +292,9 @@ class Install(VerbCommand):
         install_tools(ctx.m, ctx.root, names, skip_system=args.skip_system, only=only)
         if names:
             return 0
-        # 全量的收尾：env 已由 install_tools 落盘，这里体检 + 挂入口
+        # 全量的收尾：只体检并提示下一步。接线是 mount 的事，不在这里顺手做。
         report(ctx.m, ctx.root)
-        mount_all(ctx.m, ctx.root)
-        log.info("完成。新开终端 / VSCode / Windows Terminal 即已就绪，可直接 cmake --preset default")
+        log.info("组件已装齐。下一步接线：psc setup mount（shell 钩子 / 终端 / 编辑器 / git hooks）")
         return 0
 
 
@@ -203,7 +352,7 @@ class Doctor(VerbCommand):
 
 class Repair(VerbCommand):
     name = "repair"
-    summary = "重新接线（env / 自举壳 / hooks / 入口），状态用 doctor 看"
+    summary = "重新接线（自举壳 / hooks / 入口产物），状态用 doctor 看"
     verb = "repair"
 
     def configure(self, ap: argparse.ArgumentParser) -> None:
@@ -216,9 +365,7 @@ class Repair(VerbCommand):
             return self._check(ctx)
         with lock_root(ctx.root):
             Registry(ctx.root).reconcile(in_stage_order(ToolRegistry.get_tools(ctx.m, ctx.root).values()))
-            Registry(ctx.root).write_env_files()
             fails = run_repair(ctx.m, ctx.root)
-            mount_all(ctx.m, ctx.root)
         return 0 if fails == 0 else 1
 
     def _check(self, ctx: VerbContext) -> int:
@@ -257,7 +404,6 @@ class Update(VerbCommand):
             with lock_root(ctx.root):
                 for tool in _pick(tools, names, "update"):
                     tool.update()
-                Registry(ctx.root).write_env_files()
             log.info(f"已更新 {'/'.join(names)}")
             return 0
         vals = DepsManifest.get_exact_versions()
@@ -302,12 +448,13 @@ class Setup(Command):
     """setup 域本身：不定具体动词时，按顺序把开发环境准备走一遍。
 
     编排是**唯一**允许跨动作的地方，且每一步都打印自己在动什么；
-    原子动作仍是 ``psc setup install|repair|…``，脚本与 CI 应当直接调它们。
-    当前两步等价于 ``psc setup install`` 后接 ``psc setup repair``。
+    原子动作仍是 ``psc setup install|mount|…``，脚本与 CI 应当直接调它们。
+    三步等价于 ``psc setup install`` → ``psc setup repair`` → ``psc setup mount``：
+    装组件、把仓库产物对齐、再把入口接到用户的 shell / 终端 / 编辑器 / git 上。
     """
 
     name = "setup"
-    summary = "准备开发环境：装工具链 → 接线并对账"
+    summary = "准备开发环境：装工具链 → 对账 → 接线"
     #: 装完把入口壳落到 <root>/bin（与 install 同一收尾）。
     bootstrap = True
 
@@ -326,7 +473,8 @@ class Setup(Command):
         steps: list[tuple[str, Command, list[str]]] = []
         if not args.skip_install:
             steps.append(("安装工具链组件", Install(), [*common, *(["--dry-run"] if args.dry_run else [])]))
-        steps.append(("接线并对账（env / 自举壳 / hooks / 入口）", Repair(), list(common)))
+        steps.append(("核对仓库产物（注册表 / 自举壳 / hooks）", Repair(), list(common)))
+        steps.append(("接线（shell 钩子 / 终端 / 编辑器 / git hooks）", Mount(), list(common)))
 
         total = len(steps)
         for index, (title, command, extra) in enumerate(steps, start=1):

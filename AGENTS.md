@@ -9,7 +9,7 @@
 
 - **方案没有讨论清楚前，禁止写代码**——存在歧义、未裁定的分叉、半成品讨论时，继续讨论或补齐事实，不得以"先做起来看看"为名动手。
 - **正式写代码前，先复述工作内容**——收到修改类指令后，先用执行者自己的话复述对指令的理解（改什么、怎么改、含糊点），等用户对复述明确同意后才可动手；理解有误则纠正后再次确认。见 `.claude/skills/ai-develop-workflow/references/change-confirmation.md`。
-- **编译前，记得加载开发环境**——开发环境通过`psc setup install`安装，为了避免找不到工具链，编译前请加载环境变量，其中 Linux 加载`~/.ps-deps/env.sh`，Windows 加载`~/.ps-deps/env.sh`。
+- **编译前，记得加载开发环境**——开发环境通过`psc setup install`安装；环境不靠全机共享文件，`psc setup env` 现算当前仓库该有的变量，Linux/macOS 用 `eval "$(psc setup env)"`，Windows 用 `. (psc setup env --shell ps1)`。`psc setup env --render` 才落盘到 `~/.ps-deps/env.*`，那是给 cmd 的 `call` 与编辑器/终端配置用的。装一次 `psc setup mount` 后：进仓库根自动现算（shell 钩子），编辑器 / 终端 / git hooks 也已接好，不必手动 source。
 - **严格执行src/minimal/agents.md中铁律**——`src/minimal`是vscode的工作台壳，必须严格按照vscode 契约 1:1 进行搬迁，除了第三方底座、语言差异等客观原因，未经过宿主同意不接受任何偏离。
 
 ## 1. 工程归属

@@ -1,7 +1,9 @@
 """setup.profile：shell 启动文件挂载目标（.bashrc / $PROFILE）。
 
-只在标记块内追加，块外一个字不动；重复调用不叠加，可卸载。
-标记块里用实际环境根展开（根路径可覆盖，不硬编码 HOME）。
+写入的内容与 ``psc setup hook`` 完全一致——都是"进仓库根就现算一次环境"那个钩子，
+只是入口不同：``psc setup repair`` 走挂载链自动补齐，``psc setup hook --install``
+是显式装。**一个真源**：块正文只由 ``runtime/toolchain/shell_hook.py`` 生成，
+这里不再自己拼一份 source env.sh 的旧块（旧块会在写入时就地摘掉）。
 """
 
 from __future__ import annotations
@@ -16,12 +18,15 @@ if __package__ in (None, ""):
 
 from runtime import log, proc  # noqa: E402
 from runtime.env import PLATFORM, find_command  # noqa: E402
-from runtime.toolchain import ToolBase  # noqa: E402
+from runtime.toolchain import (
+    ToolBase,  # noqa: E402
+    shell_hook,  # noqa: E402
+)
 from runtime.utilities import userconfig  # noqa: E402
 
-#: 受管块的两行边界：块外一个字不改。
-MARK_BEGIN = "# >>> ps-setup env >>>"
-MARK_END = "# <<< ps-setup env <<<"
+#: 受管块的两行边界（与 ``psc setup hook`` 同一块，见 shell_hook.MARK_BEGIN）。
+MARK_BEGIN = shell_hook.MARK_BEGIN
+MARK_END = shell_hook.MARK_END
 
 
 def get_powershell_profiles() -> list[Path]:
@@ -57,22 +62,33 @@ class ProfileMount(ToolBase):
     visible = False
 
     def build_block(self, posix: bool) -> str:
-        if posix:
-            f = self.root / "env.sh"
-            return f'{MARK_BEGIN}\n[ -f "{f}" ] && . "{f}"\n{MARK_END}\n'
-        f = self.root / "env.ps1"
-        return f'{MARK_BEGIN}\nif (Test-Path "{f}") {{ . "{f}" }}\n{MARK_END}\n'
+        """块正文只有一份：``psc setup hook`` 打印的也就是它。"""
+        return shell_hook.render("sh" if posix else "ps1")
 
     def mount(self) -> None:
-        """往 shell 启动文件追加标记块，重复调用不会叠加。"""
+        """把钩子块写进 shell 启动文件；已存在就地替换，不叠加、不留旧块。"""
         posix = not PLATFORM.is_windows
         targets = [Path.home() / ".bashrc"] if posix else get_powershell_profiles()
         block = self.build_block(posix)
         for f in targets:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            text = f.read_text(encoding="utf-8", errors="ignore") if f.is_file() else ""
-            if MARK_BEGIN in text:
-                log.info(f"标记块已存在，跳过：{f}")
+            text = shell_hook.read_text(f)
+            updated = shell_hook.upsert_block(text, block)
+            if updated == text:
+                log.info(f"标记块已是最新，跳过：{f}")
                 continue
-            userconfig.write(f, (text + "\n" + block) if text else block)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            userconfig.write(f, updated)
             log.info(f"已写入 {f}")
+
+    def unmount(self) -> None:
+        """把标记块摘掉；块外内容原样保留（没挂过也正常返回）。"""
+        shell = "ps1" if PLATFORM.is_windows else "sh"
+        for path in shell_hook.uninstall(shell):
+            log.info(f"已摘掉 {path}")
+
+    def mount_status(self) -> str:
+        shell = "ps1" if PLATFORM.is_windows else "sh"
+        state = shell_hook.status(shell)
+        if not state:
+            return "无可写入的启动文件"
+        return "、".join(f"{p}：{'已挂' if ok else '未挂'}" for p, ok in state)

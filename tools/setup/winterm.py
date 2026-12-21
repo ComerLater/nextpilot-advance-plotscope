@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -61,6 +62,13 @@ class WintermMount(ToolBase):
     def is_applicable(self) -> bool:
         return PLATFORM.is_windows
 
+    @staticmethod
+    def fragment_dir() -> Path | None:
+        """fragment 落点；非 Windows 返回 None（没有这个入口）。"""
+        if not PLATFORM.is_windows:
+            return None
+        return Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows Terminal" / "Fragments" / "PlotScope"
+
     def mount(self) -> None:
         """挂载点：fragment（不改用户 settings.json）+ 默认终端。"""
         frag = self.write_fragment()
@@ -72,7 +80,9 @@ class WintermMount(ToolBase):
 
         profile 的 commandline 直接加载 env.ps1，不依赖用户是否启用了 PowerShell profile。
         """
-        base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows Terminal" / "Fragments" / "PlotScope"
+        base = self.fragment_dir()
+        if base is None:
+            return None
         if not get_settings_paths() and find_command("wt.exe") is None:
             log.info("未检测到 Windows Terminal，跳过 fragment（$PROFILE 已覆盖 WT 标签页）")
             return None
@@ -122,3 +132,21 @@ class WintermMount(ToolBase):
                 log.info(f"写 {f} 失败（{e}），跳过 WT 默认终端，可在设置里手动选 {PROFILE_NAME}")
                 continue
             log.info(f"WT 新窗口默认进入 {PROFILE_NAME}：{f}")
+
+    def unmount(self) -> None:
+        """删掉自己的 fragment 目录；用户 settings.json 里的默认终端选择不动。
+
+        那个键可能已经被用户改成别的 profile，硬改回去等于覆盖用户选择；
+        所以只在"仍指向我们"时提示需要手动改，不擅自改写。
+        """
+        frag = self.fragment_dir()
+        if frag is None or not frag.is_dir():
+            return
+        shutil.rmtree(frag, ignore_errors=True)
+        log.info(f"已摘掉 Windows Terminal fragment：{frag}（默认终端若仍指向本 profile，请在设置里改回）")
+
+    def mount_status(self) -> str:
+        frag = self.fragment_dir()
+        if frag is None:
+            return "未检测到 Windows Terminal"
+        return f"{frag / 'fragment.json'}：{'已挂' if (frag / 'fragment.json').is_file() else '未挂'}"

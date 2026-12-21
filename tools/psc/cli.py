@@ -13,10 +13,12 @@ psc 只做门面（发现 + 分发 + help），不持有任何一个命令。
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
 from runtime import env
+from runtime.command import Command
 from runtime.env import get_deps_root
 from runtime.log import detect_env, get_logger, is_ci
 
@@ -271,13 +273,22 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     shown = f"{domain} {cmd.name}" if domain else cmd.name
+    instance = cmd.instance()
+    # 产物型命令（env 的 shell 代码、prepare 的 JSON）：stdout 只留产物，
+    # 门面的"执行/完成"日志让到 stderr，`eval $(…)` 才拿得到干净的一段代码。
+    quiet_stdout = contextlib.nullcontext() if not instance.raw_stdout else log.redirect(sys.stderr)
+    with quiet_stdout:
+        return _dispatch(instance, shown, rest, root)
+
+
+def _dispatch(instance: Command, shown: str, rest: list[str], root: Path) -> int:
+    """跑一条命令并统一收尾：日志、自举壳、失败提示。"""
     log.info(f"执行 {shown}" + (f" {' '.join(rest)}" if rest else ""))
     # 分发前按注册表把受管 bin 前置：check / build 靠 PATH 找 prettier、ninja、clang-format，
     # 让门禁结果只取决于注册表，不取决于当前 shell 有没有 source 过 env。
     deps_root = _resolve_deps_root(rest)
     if deps_root is not None:
         env.prepend_path(env.get_bin_dirs(deps_root))
-    instance = cmd.instance()
     try:
         rc = int(instance.run(rest, root))
     except Exception as exc:  # 门面兜底：任何未捕获异常都要把问题打印出来，不能静默失败。

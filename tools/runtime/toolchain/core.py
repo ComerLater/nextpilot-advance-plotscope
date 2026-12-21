@@ -271,6 +271,17 @@ class ToolBase:
         """挂载动作：把自己的入口写进用户配置（终端 / 编辑器 / shell 启动文件）。"""
         return None
 
+    def unmount(self) -> None:
+        """摘除动作：把 ``mount`` 写进去的东西撤回，回到用户自己的配置。
+
+        撤销是幂等的：没挂过也要正常返回，不因为"本来就干净"报错。
+        """
+        return None
+
+    def mount_status(self) -> str:
+        """挂载现状一行（``psc setup mount --list`` 用）；空串表示本组件不管挂载。"""
+        return ""
+
     def install_hint(self) -> str:
         """缺了怎么补：默认就是本内核的 install 子命令，特殊工具覆盖。"""
         return f"psc setup install {self.name}"

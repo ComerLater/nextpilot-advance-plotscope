@@ -186,7 +186,17 @@ class LazyLoadTest(unittest.TestCase):
         import subprocess
 
         env = dict(os.environ, PYTHONPATH=str(TOOLS))
-        r = subprocess.run([sys.executable, "-m", "psc", "--help"], capture_output=True, text=True, timeout=30, env=env)
+        # encoding 必须显式：text=True 在 Windows 走 cp1252，psc 的中文 --help 会让
+        # reader 线程抛 UnicodeDecodeError（只是 returncode 仍 0，问题被掩盖）。
+        r = subprocess.run(
+            [sys.executable, "-m", "psc", "--help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            env=env,
+        )
         self.assertEqual(r.returncode, 0)
 
 

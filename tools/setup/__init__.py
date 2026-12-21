@@ -12,7 +12,8 @@
     组件               本域一 tool 一个文件，六个契约动词 install / uninstall / check /
                         repair / update / prepare，实现需要的那几个
     顺序与分组          stage / category 两个字符串，词表与排序在 runtime.toolchain
-    入口挂载            winterm.py / vscode.py / profile.py，挂载目标即组件
+    入口挂载            winterm.py / vscode.py / profile.py / git.py，挂载目标即组件，
+                        由 ``psc setup mount`` 统一挂 / 看现状 / 摘除
 
 本域不出命令：``psc setup install`` 等六个一级命令由 ``runtime.toolchain.commands`` 提供，
 按名字调到这里每个组件自己的同名方法；本域不认识 psc。

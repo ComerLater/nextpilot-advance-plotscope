@@ -38,6 +38,9 @@ SETUP_VERBS = {
     "repair": "runtime",
     "update": "runtime",
     "prepare": "runtime",
+    "env": "runtime",
+    "hook": "runtime",
+    "mount": "runtime",
 }
 
 
