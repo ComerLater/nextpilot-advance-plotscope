@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Packer.h"
 #include "RecordingFormat.h"
 #include "base/common/result.h"
 #include "Sink.h"
@@ -14,9 +15,6 @@ using nextpilot::plotscope::contrib::Error;
 using nextpilot::plotscope::contrib::fail;
 using nextpilot::plotscope::contrib::Result;
 
-class RawRecorder;
-class McapRecorder;
-
 // 一路录制：**格式 × 后端**的组合体。
 //
 // 这是需求「数据录制，可以同时录制多种格式（raw，mcap）、多种后端（文件,udp）」
@@ -25,11 +23,11 @@ class McapRecorder;
 // 组合关系：
 //
 //   Recorder
-//     ├── 成帧器（格式侧）：RawRecorder / McapRecorder —— 决定字节长什么样
-//     └── 输出端（后端侧）：FileSink / UdpSink        —— 决定字节送到哪
+//     ├── 成帧器（格式侧）：IPacker 实现，经格式注册的工厂创建 —— 决定字节长什么样
+//     └── 输出端（后端侧）：FileSink / UdpSink                  —— 决定字节送到哪
 //
-// 两侧独立注册（RecordingFormatRegistry / RecordingBackendRegistry），
-// 组合时按 id 查表创建——新增格式或后端都不需要改本类。
+// 格式走注册表（身份 + packer 工厂），后端为宿主固定集；
+// 组合时按 format id 查表取工厂——新增格式不需要改本类。
 class Recorder
 {
 public:
@@ -62,8 +60,7 @@ private:
     QString m_formatId;
     QString m_backendId;
     std::shared_ptr<IByteSink> m_sink;
-    std::shared_ptr<RawRecorder> m_raw;
-    std::shared_ptr<McapRecorder> m_mcap;
+    std::shared_ptr<IPacker> m_packer;
 };
 
 } // namespace nextpilot::plotscope::rec

@@ -80,6 +80,15 @@ bool RawRecorder::write(const QByteArray &data, QString *err)
     return write(reinterpret_cast<const uint8_t *>(data.constData()), data.size(), err);
 }
 
+bool RawRecorder::writeMessage(const QString &topic, const QByteArray &payload, quint64 timeNs, QString *err)
+{
+    Q_UNUSED(topic);
+    Q_UNUSED(timeNs);
+    return write(payload, err);
+}
+
+bool RawRecorder::writeBytes(const QByteArray &data, QString *err) { return write(data, err); }
+
 bool RawRecorder::close(QString *err)
 {
     if (!m_sink)

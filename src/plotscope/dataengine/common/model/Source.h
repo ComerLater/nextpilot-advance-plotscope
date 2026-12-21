@@ -50,17 +50,17 @@ struct ParserBinding
 
 // 一路录制的完整配置：**格式 × 后端**的正交组合。
 //
-// 格式（RecordingFormat）决定字节长什么样（容器结构：裸字节 / MCAP 消息容器）；
-// 后端（RecordingBackend）决定字节送到哪（文件 / UDP 组播）。
+// 格式（RecordingFormat，带 packer 工厂）决定字节长什么样（裸字节 / MCAP 消息容器）；
+// 后端（宿主固定集 file/udp）决定字节送到哪。
 //
 // 正交性使"同时录制多种格式、多种后端"成为自然结果：
 //   {raw, file, "/tmp/a.raw"} + {mcap, file, "/tmp/a.mcap"}
 //   + {raw, udp, "239.0.0.1:5600"}
-// 三路同时工作，互不干扰——不是特例代码，而是两个独立注册表的组合。
+// 三路同时工作，互不干扰——格式走注册表、后端是固定集，组合即可。
 struct RecordingTarget
 {
-    QString formatId;  // raw / mcap / 插件注册的自定义格式
-    QString backendId; // file / udp  / 插件注册的自定义后端
+    QString formatId;  // raw / mcap / 扩展格式（需注册 packer 工厂）
+    QString backendId; // file / udp（宿主固定集）
     QString endpoint;  // 文件路径或 "host:port"（按后端语义解释）
     bool enabled = true;
 

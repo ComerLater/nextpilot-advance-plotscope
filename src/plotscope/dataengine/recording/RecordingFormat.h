@@ -1,10 +1,15 @@
 #pragma once
 
+#include "Packer.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 namespace nextpilot::plotscope::rec {
+
+class RawRecorder;
+class McapRecorder;
 
 // 录制格式描述。
 //
@@ -33,7 +38,10 @@ struct RecordingFormat
     bool structured = false;   // 是否保留通道结构（mcap=true）
     bool supportsSeek = false; // 是否支持按时间随机定位
 
-    bool valid() const { return !id.isEmpty(); }
+    // 执行体工厂（与 parser vtable 对偶）：注册必填，缺省条目拒收。
+    PackerFactory create;
+
+    bool valid() const { return !id.isEmpty() && static_cast<bool>(create); }
 };
 
 // 录制格式注册表：进程内唯一，与 parserProviders 同构。
@@ -71,12 +79,15 @@ private:
     static QList<RecordingFormat> &table();
 };
 
-// 注册宏：录制格式实现 TU 末尾一行。
-//   PS_REGISTER_RECORDING_FORMAT(RawRecordingFormat)
-#define PS_REGISTER_RECORDING_FORMAT(Cls)                                                                              \
+// 注册宏：录制格式实现 TU 末尾一行，身份元数据与工厂一起登记。
+//   PS_REGISTER_RECORDING_FORMAT(RawRecordingFormat, [] { return std::make_shared<RawRecorder>(); })
+#define PS_REGISTER_RECORDING_FORMAT(Cls, Factory)                                                                     \
     namespace {                                                                                                        \
-    const bool g_ps_recfmt_reg_ =                                                                                      \
-        ::nextpilot::plotscope::rec::RecordingFormatRegistry::registerFormat(Cls::recordingFormat());                  \
+    const bool g_ps_recfmt_reg_ = [] {                                                                                 \
+        auto fmt = Cls::recordingFormat();                                                                             \
+        fmt.create = (Factory);                                                                                        \
+        return ::nextpilot::plotscope::rec::RecordingFormatRegistry::registerFormat(fmt);                              \
+    }();                                                                                                               \
     }
 
 namespace FormatId {

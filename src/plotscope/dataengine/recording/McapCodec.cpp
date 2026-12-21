@@ -96,6 +96,11 @@ quint16 McapRecorder::channelIdFor(const QString &topic, bool created)
     return id;
 }
 
+bool McapRecorder::open(std::shared_ptr<IByteSink> sink, const QByteArray &headerJson, QString *err)
+{
+    return open(sink, QStringLiteral("plotscope"), headerJson, err);
+}
+
 bool McapRecorder::open(std::shared_ptr<IByteSink> sink, const QString &profile, const QByteArray &schemaJson,
                         QString *err)
 {
@@ -170,6 +175,13 @@ bool McapRecorder::writeMessage(const QString &topic, const QByteArray &data, qu
         flushChunk();
     return true;
 }
+
+bool McapRecorder::writeBytes(const QByteArray &data, QString *err)
+{
+    return writeMessage(QStringLiteral("/raw"), data, 0, err);
+}
+
+qint64 McapRecorder::bytesWritten() const { return m_sink ? m_sink->bytesWritten() : 0; }
 
 void McapRecorder::flushChunk()
 {

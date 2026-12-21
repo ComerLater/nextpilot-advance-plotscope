@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Packer.h"
 #include "RecordingFormat.h"
 #include "Sink.h"
 
@@ -49,24 +50,31 @@ struct McapMessage
 //
 // 与 RawRecorder 同构：只管**成帧**（MCAP 记录结构），不管**送到哪**——
 // 去向由 IByteSink 决定。于是 mcap→file 与 mcap→udp 共用同一套成帧逻辑。
-class McapRecorder
+class McapRecorder final : public IPacker
 {
 public:
     McapRecorder() = default;
-    ~McapRecorder();
+    ~McapRecorder() override;
+
+    // IPacker：headerJson 作为自包含 Schema 元信息写入，profile 取内置默认。
+    bool open(std::shared_ptr<IByteSink> sink, const QByteArray &headerJson, QString *err = nullptr) override;
 
     // schemaJson：写进 Schema 记录的**自包含**元信息（plotscope 约定：
-    // {"parser":"<解析器 id>","options":{...}}）。空 → 写 "{}"（老行为，回放无模板）。
+    // {"parser":"<解析器 id>","options":{...}}）。空 → 写 "{}"（回放无模板）。
     // 有了它，mcap 自己就能说明"这段字节该用哪个解析器、什么模板解"。
-    bool open(std::shared_ptr<IByteSink> sink, const QString &profile = QStringLiteral("plotscope"),
-              const QByteArray &schemaJson = QByteArray(), QString *err = nullptr);
+    bool open(std::shared_ptr<IByteSink> sink, const QString &profile, const QByteArray &schemaJson,
+              QString *err = nullptr);
 
     // 写一条消息。topic 决定 channel（首次出现时创建）。
-    bool writeMessage(const QString &topic, const QByteArray &data, quint64 logTimeNs, QString *err = nullptr);
+    bool writeMessage(const QString &topic, const QByteArray &data, quint64 logTimeNs, QString *err = nullptr) override;
 
-    bool close(QString *err = nullptr);
+    // IPacker：无通道归属时用默认通道名。
+    bool writeBytes(const QByteArray &data, QString *err = nullptr) override;
 
-    bool isOpen() const { return m_sink != nullptr; }
+    bool close(QString *err = nullptr) override;
+
+    bool isOpen() const override { return m_sink != nullptr; }
+    qint64 bytesWritten() const override;
     int channelCount() const { return m_channels.size(); }
 
 private:

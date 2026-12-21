@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Packer.h"
 #include "RecordingFormat.h"
 #include "Sink.h"
 
@@ -41,25 +42,29 @@ public:
 // 关键：它只管**成帧**（加魔数与头），不管**送到哪**——
 // 去向由 IByteSink 决定（文件 / UDP）。于是 raw→file 与 raw→udp 走同一条成帧逻辑，
 // 这正是"格式 × 后端正交"的落点。
-class RawRecorder
+class RawRecorder final : public IPacker
 {
 public:
     RawRecorder() = default;
-    ~RawRecorder();
+    ~RawRecorder() override;
 
     // 打开输出端并写头部。headerJson 记录来源等元信息。
     // sink 由调用方持有（Recorder 组合 format × backend 时创建它）。
-    bool open(std::shared_ptr<IByteSink> sink, const QByteArray &headerJson, QString *err = nullptr);
+    bool open(std::shared_ptr<IByteSink> sink, const QByteArray &headerJson, QString *err = nullptr) override;
 
     // 追加原始字节。
     bool write(const uint8_t *data, qint64 size, QString *err = nullptr);
     bool write(const QByteArray &data, QString *err = nullptr);
 
-    // 关闭并收尾（不关闭 sink——sink 归调用方）。
-    bool close(QString *err = nullptr);
+    // IPacker：raw 只保真字节流，通道与时间戳不进入容器。
+    bool writeMessage(const QString &topic, const QByteArray &payload, quint64 timeNs, QString *err = nullptr) override;
+    bool writeBytes(const QByteArray &data, QString *err = nullptr) override;
 
-    bool isOpen() const { return m_sink != nullptr; }
-    qint64 bytesWritten() const { return m_bytes; }
+    // 关闭并收尾（不关闭 sink——sink 归调用方）。
+    bool close(QString *err = nullptr) override;
+
+    bool isOpen() const override { return m_sink != nullptr; }
+    qint64 bytesWritten() const override { return m_bytes; }
 
 private:
     std::shared_ptr<IByteSink> m_sink;

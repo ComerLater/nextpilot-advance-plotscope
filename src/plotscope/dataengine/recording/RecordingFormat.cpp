@@ -1,5 +1,8 @@
 #include "RecordingFormat.h"
 
+#include "McapCodec.h"
+#include "RawCodec.h"
+
 namespace nextpilot::plotscope::rec {
 
 // 进程一份、无生命周期、自注册的能力选项表：函数内 static 免疫跨 TU 初始化顺序。
@@ -76,6 +79,7 @@ void RecordingFormatRegistry::installBuiltinFormats()
     raw.description = QStringLiteral("原始字节流，无损零转码；适合单通道数据源");
     raw.structured = false;
     raw.supportsSeek = false;
+    raw.create = []() -> std::shared_ptr<IPacker> { return std::make_shared<RawRecorder>(); };
     registerFormat(raw);
 
     // mcap：带 schema/channel 的消息容器，可按 topic 选择性回放与按时间定位
@@ -86,6 +90,7 @@ void RecordingFormatRegistry::installBuiltinFormats()
     mcap.description = QStringLiteral("带 schema/channel 的消息容器；可按 topic 选择性回放与按时间定位");
     mcap.structured = true;
     mcap.supportsSeek = true;
+    mcap.create = []() -> std::shared_ptr<IPacker> { return std::make_shared<McapRecorder>(); };
     registerFormat(mcap);
 }
 

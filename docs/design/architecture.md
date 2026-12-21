@@ -271,14 +271,54 @@ Rust 里的 typed 表集合。C++ 侧只有门面（句柄 + schema 投影 + 有
 > 「其实就是配置是否需要录制，以及录制格式是什么。官方默认提供了 raw 和 mcap，
 > 插件可以定义其他的格式，注册进来就可以选。跟解析格式一样的……」
 
-**架构判断**：录制有两个**正交**的维度，各自独立注册：
+**架构判断**：录制是解析（load）的写方向镜像。两条数据流严格对偶：
 
-|            | 格式 RecordingFormat              | 后端 RecordingBackend         |
-| ---------- | --------------------------------- | ----------------------------- |
-| 回答什么   | 字节**长什么样**（容器结构）      | 字节**送到哪**（投递方式）    |
-| 内置       | raw（裸字节流）/ mcap（消息容器） | file（本地文件）/ udp（组播） |
-| 注册表     | `RecordingFormatRegistry`         | `RecordingBackendRegistry`    |
-| 插件可扩展 | 是                                | 是                            |
+```text
+load（读）:  句柄 → 字节流 → 解析器 → dataset
+record（写）: dataset/字节 → 打包器 → 字节流 → 句柄
+```
+
+对偶的每一层，两侧采取一致的处理：
+
+| 层         | load（解析）                              | record（录制）                        | 注册方式                      |
+| ---------- | ----------------------------------------- | ------------------------------------- | ----------------------------- |
+| 句柄（IO） | `IByteSource`：file / memory              | `IByteSink`：file / udp               | 两侧都不注册，宿主直接构造    |
+| 算法       | parser：`PsParserInfo` + `PsParserVtable` | packer：`RecordingFormat` + `IPacker` | 两侧都注册，按 format id 配对 |
+| 数据形态   | text/binary、dataset/裸流                 | dataset/裸流、seek/live               | 作为注册项的能力位声明        |
+| 一对多     | 一份字节扇出到多个 parser 通道            | 一份数据扇出到多个录制路              | 绑定表 + 自动扇出             |
+| 故障隔离   | 单通道失败不影响其它                      | 单路失败不影响其它                    | 实例与产出各自独立            |
+
+**身份 + 执行体一次注册**：解析侧 `parserProviders` 把 `PsParserInfo`（身份）与
+`PsParserVtable`（执行体）一起登记。录制侧 `RecordingFormatRegistry` 对偶处理：
+`RecordingFormat` 除元数据外携带一个 `IPacker` 工厂，注册时工厂必填。
+
+```cpp
+class IPacker {
+    virtual bool open(std::shared_ptr<IByteSink> sink, const QByteArray &headerJson, QString *err) = 0;
+    virtual bool writeMessage(const QString &topic, const QByteArray &payload, quint64 timeNs, QString *err) = 0;
+    virtual bool writeBytes(const QByteArray &data, QString *err) = 0;
+    virtual bool close(QString *err) = 0;
+    virtual qint64 bytesWritten() const = 0;
+};
+using PackerFactory = std::function<std::shared_ptr<IPacker>()>;
+
+struct RecordingFormat {
+    QString id;  // 与 parser 的 id 配对
+    // ...元数据
+    PackerFactory create;  // 必填，缺省的条目拒收
+};
+```
+
+`Recorder::create` 按 format id 查表取工厂建出成帧器，不再有 if/else。未注册 id 报
+`eformat`；表里不存在无执行体的条目，因此「能选就能造」是结构保证，不靠调用约定。
+
+**配对锚点**：format id 同时是解析器 id。一种数据格式在写方向有 packer、读方向有 parser，
+两侧用同一 id 关联。新增一种格式：写侧提供 `IPacker` 实现 + 一处注册，读侧提供 parser +
+一处注册，宿主代码不变。
+
+**句柄两侧都不注册**：`IByteSource` 与 `IByteSink` 都是宿主内置句柄（file / memory / udp），
+由构造点直接创建；句柄是 OS 能力，第三方贡献需求弱，宿主直接构造即可。UI 的后端选项
+来自宿主固定集。
 
 于是**一路录制 = (格式, 后端, 端点)**：
 
@@ -292,7 +332,7 @@ struct RecordingTarget {
 ```
 
 而一个数据源持有**一个 RecordingTarget 列表**——所以"同时录多种格式、多种后端"
-不是特例分支，而是两个独立注册表的自然组合结果：
+不是特例分支，而是格式注册表 × 宿主固定后端的自然组合结果：
 
 ```text
 {raw,  file, "/tmp/a.raw"}
@@ -304,8 +344,8 @@ struct RecordingTarget {
 
 ```text
 Recorder（组合层）
-  ├── 成帧器（格式侧）: RawRecorder / McapRecorder  —— 决定字节长什么样
-  └── 输出端（后端侧）: FileSink / UdpSink            —— 决定字节送到哪
+  ├── 成帧器（格式侧）: RawRecorder / McapRecorder  —— 经格式注册的工厂创建 —— 决定字节长什么样
+  └── 输出端（后端侧）: FileSink / UdpSink            —— 宿主构造点创建 —— 决定字节送到哪
 ```
 
 `raw→file` 与 `raw→udp` 走**同一条成帧逻辑**；`mcap→file` 与 `mcap→udp` 也是。
@@ -327,7 +367,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 | mcap | schema + channel | 是（有 chunk 索引） | 多通道源，需按 topic 选择性回放 |
 
 **归属层**：录制是 app 的**机制**，不是领域知识——所以 raw/mcap 由 app 官方提供，
-插件可定义自己的格式注册进同一张表。与解析格式同构，但注册表分开。
+扩展格式走 packer 工厂注册进同一张表。与解析格式对偶（同范式、按 id 配对），注册表分开。
 
 ### 3.6 进程级运行态：不设 AppContext / AppSession
 
@@ -352,7 +392,7 @@ raw 与 mcap 的差别只在**②③如何编码**；①都是原始字节——
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------- |
 | **进程级运行态** | `DatasetService`（DatasetRegistry / SourceRegistry / DerivedSeriesStore / IngestPipeline / LiveConnections / Recorders） | **`DataWorkbenchContribution` 持有，`Workbench` 组合根装配** | 生命周期 = 进程，与 GUI 无关，可序列化                        |
 | 会话级           | （暂不建）多窗口/多工作区                                                                                                | 未来需要时再引入                                             | 需要「多实例并存」才有价值                                    |
-| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry` / `RecordingBackendRegistry`                                                 | **保持全局静态**                                             | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
+| 编译期资产目录   | `ParserService` / `RecordingFormatRegistry`                                                                              | **保持全局静态**                                             | 靠静态初始化自注册，收进上下文会导致"多 App 实例时重复初始化" |
 | GUI 纯展示态     | ribbon 页签 / dock 布局 / 视口缩放 / 曲线高亮                                                                            | **留在 GUI 层**                                              | 不可序列化、CLI 不需要；放上下文会污染 headless               |
 
 装配顺序严格单向：
@@ -880,16 +920,16 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
 - 不设"门牌 + 全局注册树"（`RegistryNode` / `RegistryTree`）：活对象不进全局树，跨模块读
   数据走 `IDataEngineService` 契约 + `ServicesAccessor` 注入，模块之间不通过全局树互相认识。
 
-| 层                     | 表                                                     | 容器本体                                    | 工作台保留的领域语义                                                 |
-| ---------------------- | ------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------- |
-| **进程级静态表**       | `ParserService`                                        | 函数内 static `QMap<QString,ParserEntry>`   | C ABI 解析器资产（进程一份）；插件句柄单独 `QMap` 同 id 存放         |
-|                        | `RecordingBackendRegistry` / `RecordingFormatRegistry` | 函数内 static `QList` + register/unregister | 录制后端/格式自注册，空 id 与无效条目拒收；**归 `ps_recording`**     |
-| **工作台声明**         | `ViewRegistry`                                         | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）      |
-|                        | `ExtensionRegistry` / `MenuRegistry`                   | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单           |
-|                        | `TransformRegistry`                                    | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                          |
-| **运行态**（会话实例） | `DatasetRegistry`                                      | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDataEngineService` 独占持有 |
-|                        | `SourceRegistry`                                       | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                          |
-|                        | `DerivedSeriesStore`                                   | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                      |
+| 层                     | 表                                   | 容器本体                                    | 工作台保留的领域语义                                                                               |
+| ---------------------- | ------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **进程级静态表**       | `ParserService`                      | 函数内 static `QMap<QString,ParserEntry>`   | C ABI 解析器资产（进程一份）；插件句柄单独 `QMap` 同 id 存放                                       |
+|                        | `RecordingFormatRegistry`            | 函数内 static `QList` + register/unregister | 录制格式（元数据 + packer 工厂）自注册，无工厂/空 id 拒收；后端为宿主固定集，**归 `ps_recording`** |
+| **工作台声明**         | `ViewRegistry`                       | `QHash<viewId, 工厂 + owner>`               | 视图/编辑器 provider 表（`registerViewProvider`；owner 整批撤）                                    |
+|                        | `ExtensionRegistry` / `MenuRegistry` | contributes 声明 / 菜单项登记               | 扩展声明集中登记；工作台按声明摆放 Ribbon 页/组/动作与菜单                                         |
+|                        | `TransformRegistry`                  | `QMap<QString,TransformDescriptor>`         | 实例归 Workbench 持有；`all()` 按 QMap 键序                                                        |
+| **运行态**（会话实例） | `DatasetRegistry`                    | `QObject` + `QMap<DatasetId,Dataset>`       | id 分配、datasetAdded/Removed 信号；由 `IDataEngineService` 独占持有                               |
+|                        | `SourceRegistry`                     | `QObject` + `QMap<int,DataSourceInfo>`      | id 分配、信号、解析器绑定关系、dataset 反查                                                        |
+|                        | `DerivedSeriesStore`                 | `QObject` + `QMap<QString,Entry>`           | 同名覆盖刷新缓存、水位推进、按 dataset 级联清理                                                    |
 
 **选型纪律**：
 
@@ -921,21 +961,21 @@ scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支�
   （扩展点 `datatypes`），执行层走 SPI 自注册（`PS_REGISTER_PARSER` /
   `ParserProviders`），两层不混。
 - **自注册纪律**：进程级能力表用函数内 static `QList` + `register/unregister/find/ids`
-  （录制格式/后端即此形态），不依赖跨 TU 静态对象初始化顺序；不手写全局裸容器。
+  （录制格式即此形态，身份 + packer 工厂一起登记），不依赖跨 TU 静态对象初始化顺序；不手写全局裸容器。
   解析器的 C ABI 表在 `ParserProviders` 里同样用函数内 static 存放，插件句柄单独存放。
 - **libs 静态对象纪律**：libs 是库——只提供机制与类型，真实对象的实例化必须严谨：
   实例归组合根与服务持有，构造期注入（`TransformRegistry` 由组合根注入
   `LuaScriptLibrary`；数据集表 `DatasetTable` 归 `ModelService`，`DataEngineService`
   借表不拥有）。
   libs 里允许的静态真实对象仅限一种形态：**进程一份、无生命周期、自注册表**
-  （`ParserProviders` 的 C ABI 表、录制格式/后端表），必须挂 `[静态纪律·合法]` 注释；
+  （`ParserProviders` 的 C ABI 表、录制格式表），必须挂 `[静态纪律·合法]` 注释；
   有运行时生命周期的状态禁止放静态存储，一律由服务持有。
   **词汇表纪律**：`Repository` 一词已消灭——会话实例容器一律 `XxxRegistry`；
   看到类名即知"运行态实例"还是"进程级能力"。
 
 > 不设 `SinkRegistry` / `data.sink.*`（流录制会话）：自造契约一律不要。录制能力由
-> `RecordingFormatRegistry` / `RecordingBackendRegistry`（`ps_recording`）承担，录制路走
-> `data.record.*` + `Recorders`，不另起 Sink 概念。
+> `RecordingFormatRegistry`（格式 + packer 工厂，`ps_recording`）承担，句柄后端为宿主固定集，
+> 录制路走 `data.record.*` + `Recorders`，不另起 Sink 概念。
 
 ## 6. GUI：外壳 + 功能视图（两层）
 

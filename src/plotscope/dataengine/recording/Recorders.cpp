@@ -2,7 +2,6 @@
 
 #include "McapCodec.h"
 #include "RawCodec.h"
-#include "RecordingBackend.h"
 #include "RecordingFormat.h"
 
 #include <QJsonDocument>
@@ -21,10 +20,9 @@ struct Recorders::Entry
 
 Recorders::Recorders()
 {
-    // 进程启动期登记内置机制选项（raw/mcap × file/udp）。
-    // 幂等：Hub 内部对重复 id 先到者为准。
+    // 进程启动期登记内置录制格式（raw/mcap，各带 packer 工厂）。
+    // 幂等：注册表对重复 id 先到者为准。
     RecordingFormatRegistry::installBuiltinFormats();
-    RecordingBackendRegistry::installBuiltinBackends();
 }
 
 Recorders::~Recorders() { stopAll(); }
@@ -164,13 +162,10 @@ QVariantList Recorders::formatOptions() const
 QVariantList Recorders::backendOptions() const
 {
     QVariantList out;
-    for (const QString &id : RecordingBackendRegistry::ids())
-    {
-        const auto *b = RecordingBackendRegistry::backend(id);
-        out.append(QVariantMap{{QStringLiteral("id"), id},
-                               {QStringLiteral("displayName"), b ? b->displayName : id},
-                               {QStringLiteral("description"), b ? b->description : QString()}});
-    }
+    for (const BackendOption &b : builtinBackends())
+        out.append(QVariantMap{{QStringLiteral("id"), b.id},
+                               {QStringLiteral("displayName"), b.displayName},
+                               {QStringLiteral("description"), b.description}});
     return out;
 }
 

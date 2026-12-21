@@ -1,13 +1,36 @@
 #pragma once
 
-#include "RecordingBackend.h"
-
 #include <QByteArray>
+#include <QList>
 #include <QString>
 
 #include <memory>
 
 namespace nextpilot::plotscope::rec {
+
+// 宿主固定后端集：file / udp 是内置句柄，不是可扩展注册点。
+// createByteSink 按这些 id 直接构造输出端；UI 选项也来自这里。
+namespace BackendId {
+inline const QString File = QStringLiteral("file");
+inline const QString Udp = QStringLiteral("udp");
+} // namespace BackendId
+
+struct BackendOption
+{
+    QString id;
+    QString displayName;
+    QString description;
+};
+
+// 宿主固定后端选项（file / udp），顺序即 UI 展示顺序。
+inline const QList<BackendOption> &builtinBackends()
+{
+    static const QList<BackendOption> list{
+        {BackendId::File, QStringLiteral("本地文件"), QStringLiteral("写入本地文件；顺序保证、无丢失、可回放")},
+        {BackendId::Udp, QStringLiteral("UDP 组播"), QStringLiteral("经 UDP 组播投递；支持多路复用，可能丢包")},
+    };
+    return list;
+}
 
 // 录制输出端（后端）：把**已经成帧的字节**送到目的地。
 //

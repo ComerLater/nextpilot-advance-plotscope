@@ -24,8 +24,9 @@
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
 #include "workbench/services/lifecycle/common/lifecycle.h"
+#include "recording/Packer.h"
 #include "recording/Recorders.h"
-#include "recording/RecordingBackend.h"
+#include "recording/Recorder.h"
 #include "recording/RecordingFormat.h"
 
 #include <QApplication>
@@ -833,9 +834,11 @@ TEST_CASE("dataset: sink 录制命令落地（raw/mcap × file/udp 正交组合�
     CHECK(RecordingFormatRegistry::ids().size() >= 2);
     CHECK(RecordingFormatRegistry::format(QStringLiteral("raw")) != nullptr);
     CHECK(RecordingFormatRegistry::format(QStringLiteral("mcap")) != nullptr);
-    CHECK(RecordingBackendRegistry::ids().size() >= 2);
-    CHECK(RecordingBackendRegistry::backend(QStringLiteral("file")) != nullptr);
-    CHECK(RecordingBackendRegistry::backend(QStringLiteral("udp")) != nullptr);
+    // 后端是宿主固定集（file/udp），经 backendOptions 暴露给 UI。
+    const QVariantList backendOpts = recorders.backendOptions();
+    REQUIRE(backendOpts.size() >= 2);
+    CHECK(backendOpts.at(0).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("file"));
+    CHECK(backendOpts.at(1).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("udp"));
 
     const QString dir = QDir::tempPath();
     const QString rawPath = dir + QStringLiteral("/ps_sink_test.raw");
@@ -1693,4 +1696,60 @@ TEST_CASE("dataset: data.load.pick 贡献到命令面板（GUI 导入入口可�
     }
 
     CHECK_FALSE(hasPickInPalette()); // dispose 后撤销
+}
+
+TEST_CASE("dataset: 录制格式身份+工厂配对注册（对偶 parser info+vtable）")
+{
+    using namespace nextpilot::plotscope::rec;
+
+    // 工厂产出的假成帧器：记录写入字节数，验证 create 确实经工厂建出实例。
+    struct FakePacker final : IPacker
+    {
+        bool open(std::shared_ptr<IByteSink>, const QByteArray &, QString *) override { return true; }
+        bool writeMessage(const QString &, const QByteArray &data, quint64, QString *) override
+        {
+            m_bytes += data.size();
+            return true;
+        }
+        bool writeBytes(const QByteArray &data, QString *) override
+        {
+            m_bytes += data.size();
+            return true;
+        }
+        bool close(QString *) override { return true; }
+        bool isOpen() const override { return true; }
+        qint64 bytesWritten() const override { return m_bytes; }
+        qint64 m_bytes = 0;
+    };
+
+    const QString fakeId = QStringLiteral("test.pair.format");
+
+    // 无工厂的条目必须被拒收（堵死"注册了却造不出"的空壳）。
+    RecordingFormat noFactory;
+    noFactory.id = QStringLiteral("test.no.factory");
+    CHECK_FALSE(RecordingFormatRegistry::registerFormat(noFactory));
+    CHECK(RecordingFormatRegistry::format(noFactory.id) == nullptr);
+
+    // 带工厂的格式注册成功。
+    RecordingFormat fake;
+    fake.id = fakeId;
+    fake.extension = QStringLiteral(".pair");
+    fake.create = []() -> std::shared_ptr<IPacker> { return std::make_shared<FakePacker>(); };
+    REQUIRE(RecordingFormatRegistry::registerFormat(fake));
+    CHECK(RecordingFormatRegistry::format(fakeId) != nullptr);
+
+    // Recorder::create 按 id 查表取工厂建出实例并写入，不再有 if/else 内置分派。
+    QString err;
+    auto rec = Recorder::create(fakeId, BackendId::File, QDir::tempPath() + QStringLiteral("/ps_pair.raw"),
+                                QByteArray("{}"), &err);
+    REQUIRE_MESSAGE(rec.ok(), err.toStdString());
+    CHECK(rec.value()->writeMessage(QStringLiteral("/x"), QByteArray("payload"), 0, &err));
+    CHECK(rec.value()->close(&err));
+
+    // 未注册 id 报 eformat。
+    auto bad = Recorder::create(QStringLiteral("test.missing"), BackendId::File, QStringLiteral("/tmp/x"), {}, &err);
+    CHECK_FALSE(bad.ok());
+    CHECK(bad.error().code == QStringLiteral("eformat"));
+
+    RecordingFormatRegistry::unregisterFormat(fakeId);
 }
