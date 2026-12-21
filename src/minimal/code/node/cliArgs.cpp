@@ -69,6 +69,13 @@ void fillFromNative(const NativeParsedArgs &native, CliArgs &args)
 // 这些不进基准 argv 表，避免污染 OPTIONS 键集合比对。
 void parseLocalExtensions(const QStringList &arguments, CliArgs &args)
 {
+    // 本地带参 flag 未登记进基准 OPTIONS 表，QCommandLineParser 不认识它们：
+    // 解析时 flag 本身被忽略，紧跟其值（不以 '-' 开头）却落入 positional（native._），
+    // 再经 fillFromNative 塞进 args.folders。若不剔除，--shot /tmp/x.png 会让
+    // workspace root 指向截图路径，触发"工作区文件夹不存在，回退当前目录"误报。
+    // 这里记录每个被本地 flag 消费掉的值，末尾统一从 folders 中剔除（不动基准 argv 表）。
+    QStringList consumed;
+
     // 索引循环：--shot / --driver-* 的参数是紧跟其后的位置值，需要 i 读出并跳过。
     for (int i = 1; i < arguments.size(); ++i)
     {
@@ -86,6 +93,7 @@ void parseLocalExtensions(const QStringList &arguments, CliArgs &args)
                 return;
             }
             args.shot = arguments.at(++i);
+            consumed.append(args.shot);
         }
         else if (arg == QStringLiteral("--shot-command"))
         {
@@ -95,6 +103,7 @@ void parseLocalExtensions(const QStringList &arguments, CliArgs &args)
                 return;
             }
             args.shotCommand = arguments.at(++i);
+            consumed.append(args.shotCommand);
         }
         else if (arg == QStringLiteral("--driver-script"))
         {
@@ -104,6 +113,7 @@ void parseLocalExtensions(const QStringList &arguments, CliArgs &args)
                 return;
             }
             args.driverScript = arguments.at(++i);
+            consumed.append(args.driverScript);
         }
         else if (arg == QStringLiteral("--driver-out-dir"))
         {
@@ -113,10 +123,15 @@ void parseLocalExtensions(const QStringList &arguments, CliArgs &args)
                 return;
             }
             args.driverOutDir = arguments.at(++i);
+            consumed.append(args.driverOutDir);
         }
         else if (arg == QStringLiteral("--mcp"))
             args.mcp = true;
     }
+
+    // 只剔除被本地 flag 实际消费的值；真实位置参数文件夹不受影响。
+    for (const QString &value : consumed)
+        args.folders.removeAll(value);
 }
 
 } // namespace

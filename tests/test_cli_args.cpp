@@ -64,5 +64,47 @@ TEST_CASE("cli.args: shouldSpawnCliProcess 八字段判据逐字对位")
     }
 }
 
+// 回归：本地带参 flag 未登记进基准 OPTIONS 表，其值被 QCommandLineParser 误收进
+// positional → folders → workspace root。修复后这些值必须从 folders 剔除，
+// 且真实位置参数文件夹不受影响。
+TEST_CASE("cli.args: --shot 值不污染 folders")
+{
+    const CliArgs args =
+        parseCliArgs({QStringLiteral("plotscope"), QStringLiteral("--shot"), QStringLiteral("/tmp/out.png")});
+    CHECK(args.shot == QStringLiteral("/tmp/out.png"));
+    CHECK(args.folders.isEmpty());
+}
+
+TEST_CASE("cli.args: 四个本地带参 flag 组合均不污染 folders")
+{
+    const CliArgs args = parseCliArgs(
+        {QStringLiteral("plotscope"), QStringLiteral("--shot"), QStringLiteral("/tmp/out.png"),
+         QStringLiteral("--shot-command"), QStringLiteral("data.load"), QStringLiteral("--driver-script"),
+         QStringLiteral("/tmp/scene.json"), QStringLiteral("--driver-out-dir"), QStringLiteral("/tmp/driver-out")});
+    CHECK(args.shot == QStringLiteral("/tmp/out.png"));
+    CHECK(args.shotCommand == QStringLiteral("data.load"));
+    CHECK(args.driverScript == QStringLiteral("/tmp/scene.json"));
+    CHECK(args.driverOutDir == QStringLiteral("/tmp/driver-out"));
+    CHECK(args.folders.isEmpty());
+}
+
+TEST_CASE("cli.args: 真实位置参数文件夹保留，本地 flag 值单独剔除")
+{
+    const CliArgs args = parseCliArgs({QStringLiteral("plotscope"), QStringLiteral("/work/repo"),
+                                       QStringLiteral("--shot"), QStringLiteral("/tmp/out.png")});
+    CHECK(args.shot == QStringLiteral("/tmp/out.png"));
+    REQUIRE(args.folders.size() == 1);
+    CHECK(args.folders.first() == QStringLiteral("/work/repo"));
+}
+
+TEST_CASE("cli.args: 无本地 flag 时位置参数照常进 folders")
+{
+    const CliArgs args =
+        parseCliArgs({QStringLiteral("plotscope"), QStringLiteral("/work/repo"), QStringLiteral("/work/other")});
+    REQUIRE(args.folders.size() == 2);
+    CHECK(args.folders[0] == QStringLiteral("/work/repo"));
+    CHECK(args.folders[1] == QStringLiteral("/work/other"));
+}
+
 } // namespace
 } // namespace nextpilot::plotscope::code::cli
