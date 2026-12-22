@@ -17,7 +17,7 @@ using nextpilot::plotscope::contrib::Result;
 //
 //   - 提供者（绘图画布、协议编辑器、数据集…）**声明 schema**：有哪些对象、
 //     每个对象有哪些属性行、值是什么、哪些可编辑、编辑值是什么类型。
-//   - 属性表**只是视图**：照 schema 显示，编辑时发 Intent(prop.set)，
+//   - 属性表**只是视图**：照 schema 显示，编辑经回传（键 + 新值）交给提供者落值，
 //     不认识任何业务类型、不含任何 QWidget 概念。
 //
 // 提供者各自私有 schema 会导致同一对象多处属性面板口径不一；本文件统一契约，
@@ -73,21 +73,5 @@ struct PropertySchema
     QJsonObject toJson() const;
     static PropertySchema fromJson(const QJsonObject &obj);
 };
-
-// 意图参数约定（两边共用，避免各写一套键名）：
-//   op = "prop.schema"   params: { "source": <提供者id>, ... }  -> payload: schema.toJson()
-//   op = "prop.set"      params: { "source": <提供者id>, "object": <id>,
-//                                  "key": <row.key>, "value": <新值字符串> }
-//                       -> payload: true / 失败带 error
-// "source" 区分不同提供者（"plot.canvas" / "protocol.editor"），
-// 于是同一个 prop.set 意图能精确路由到正确的属性持有者，互不串台。
-namespace PropIntent {
-inline const QString SchemaOp = QStringLiteral("prop.schema");
-inline const QString SetOp = QStringLiteral("prop.set");
-inline const QString SourceKey = QStringLiteral("source");
-inline const QString ObjectKey = QStringLiteral("object");
-inline const QString KeyKey = QStringLiteral("key");
-inline const QString ValueKey = QStringLiteral("value");
-} // namespace PropIntent
 
 } // namespace nextpilot::plotscope::uischema
