@@ -241,9 +241,11 @@ void printCliHelp(QTextStream &out)
 
 void printCliVersion(QTextStream &out)
 {
-    // 对位基准 buildVersionMessage：三行（version / commit / arch），commit 不可得写 unknown。
+    // 对位基准 buildVersionMessage：三行（version / commit / arch）。
+    // commit 由 cmake/Version.cmake 单一来源注入，不可得时为 unknown。
     const QString arch = QSysInfo::currentCpuArchitecture();
-    out << environment::argv::buildVersionMessage(QCoreApplication::applicationVersion(), std::nullopt, arch);
+    const QString commit = QStringLiteral(PS_GIT_COMMIT);
+    out << environment::argv::buildVersionMessage(QCoreApplication::applicationVersion(), commit, arch) << '\n';
 }
 
 } // namespace nextpilot::plotscope::code::cli

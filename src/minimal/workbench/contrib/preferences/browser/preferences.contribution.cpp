@@ -425,7 +425,9 @@ PreferencesActionsContribution::PreferencesActionsContribution(const instantiati
     auto *editorResolver = accessor.get(Extensions::EditorResolverService);
     if (!declarations || !editorResolver)
     {
-        qWarning() << "[PreferencesActionsContribution] 壳服务缺失，设置入口不可用";
+        // headless 装配不建 views/editorResolver，跳过设置入口属预期，
+        // 用 debug 级（可由 QT_LOGGING_RULES 静默）而非 warning（GUI 装配完整时不命中）。
+        qDebug() << "[PreferencesActionsContribution] 壳服务缺失，设置入口不可用";
         return;
     }
 

@@ -17,7 +17,7 @@ namespace nextpilot::plotscope::uischema {
 // 全局只有**一个**当前选中对象（Selection），它是纯数据
 // （QVariantMap 载荷，不含 QWidget），因此 core/headless 可见、脚本可读、
 // 跨前端共享。视图点击时 setSelection，属性面板订阅 selectionChanged 后
-// 按 kind 找对应 provider 拿 PropertySchema——星形结构，视图之间不互相认识。
+// 按 kind 找对应 provider 取属性描述——星形结构，视图之间不互相认识。
 //
 // 统一 topic；plot.selection.changed 保留为兼容别名。
 

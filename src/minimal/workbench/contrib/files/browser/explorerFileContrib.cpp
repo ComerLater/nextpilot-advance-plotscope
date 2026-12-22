@@ -240,7 +240,9 @@ ExplorerViewletViewsContribution::ExplorerViewletViewsContribution(
     m_editorResolver = accessor.get(Extensions::EditorResolverService);
     if (!m_declarations || !m_providers || !m_editorResolver)
     {
-        qWarning() << "files: 视图注册表未就绪，File Explorer 不注册";
+        // headless 装配不建视图服务，跳过 File Explorer 属预期，
+        // 用 debug 级（可由 QT_LOGGING_RULES 静默）而非 warning（GUI 装配完整时不命中）。
+        qDebug() << "files: 视图注册表未就绪，File Explorer 不注册";
         return;
     }
 

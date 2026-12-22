@@ -887,6 +887,17 @@ provider 都在 `FileExplorerContribution::initialize()` 自包含，入口不 i
 产品目标复用同一份 `gui_main.cpp`，只在链接面多链 `ps_contrib_scripting`。入口不 include
 scripting 头、不写工厂，minimal 源码里不出现 scripting/Lua 分支。
 
+**headless 脚本（`--script`）的能力边界**：scripting 门面 `app`（别名 `ps`）只暴露
+`call` / `view` / `log` / `version` 与子表 `data` / `plot`；其中 `app.load`（`data.load`）、
+`app.render`（`plot.render`）是**占位拒接**，脚本经 `luaL_error` 得到明确报错——依赖方向是
+「scripting 只保留 `commands.executeCommand` 通道，不直连 Dataset、不直连 toolbox 的加载/绘图」。
+`--script` 入口（`ScriptCliContribution`）只装配 headless 壳服务并实例化 Starting 阶段的贡献，
+因此脚本内 `app.call` 可达的命令面 = Starting 阶段注册的 `data.dataset.add/list/clear`、
+`script.*` 等纯数据命令；`data.load` / `data.series` / `data.dataset.count` 等注册在更晚阶段
+（BlockRestore/Ready）或依赖 GUI 服务，headless 下返回 `eunsupported`。这是有意的装配分层，
+不是缺陷：文件摄取与绘图应在 GUI 或带 toolbox 完整装配的环境进行。示例脚本
+`docs/examples/batch_flight_summary.lua` 按此能力面编写，只走 `app.call` 命令通道。
+
 - 工作区根来自 `ProductConfiguration::workspaceFolder`；minimal 入口按 VSCode 的位置参数
   语义把 `plotscope-minimal <folder>` 写进去，缺省当前目录。
 - File Explorer 用 `QFileSystemModel` + `QTreeView`；双击文件时用 `QMimeDatabase` 构造

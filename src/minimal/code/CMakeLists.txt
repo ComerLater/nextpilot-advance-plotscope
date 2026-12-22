@@ -22,6 +22,11 @@ target_include_directories(ps_cli_core PUBLIC
 )
 target_link_libraries(ps_cli_core PUBLIC ps_contributions ps_environment Qt6::Core)
 target_compile_features(ps_cli_core PUBLIC cxx_std_17)
+# --version / --status 的 commit/date 注入（cmake/Version.cmake 单一来源，不可得为 unknown）。
+target_compile_definitions(ps_cli_core PRIVATE
+    PS_GIT_COMMIT="${PS_GIT_COMMIT}"
+    PS_GIT_DATE="${PS_GIT_DATE}"
+)
 
 # ps_headless_services —— headless command 入口的纯 Core service 装配（initHeadlessServices）。
 # 独立成库：只有带 contrib 的 CLI/产品目标链它（它们已链 commands/log/environment/workspace 等 service 库）；

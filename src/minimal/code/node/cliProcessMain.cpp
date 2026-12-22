@@ -265,7 +265,7 @@ int CliMain::printStatus(const CliArgs &args) const
 
     QTextStream out(stdout);
     out << "Version:          " << QCoreApplication::applicationName() << ' ' << QCoreApplication::applicationVersion()
-        << " (Commit unknown, Date unknown)\n";
+        << " (Commit " << QStringLiteral(PS_GIT_COMMIT) << ", Date " << QStringLiteral(PS_GIT_DATE) << ")\n";
     out << "OS Version:       " << d.osVersion << '\n';
     if (!d.cpus.isEmpty())
         out << "CPUs:             " << d.cpus << '\n';

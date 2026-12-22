@@ -395,6 +395,10 @@ if(TARGET ps_contrib_scripting)
     target_link_libraries(plotscope-cli PRIVATE ps_contrib_scripting ps_contrib_protocol ps_contrib_plot ps_contrib_dataload ps_dataengine_service ps_parsers_builtin ps_headless_services Qt6::Widgets Qt6::Gui)
     add_test(NAME plotscope-cli_contributions COMMAND plotscope-cli --contributions)
     add_test(NAME plotscope-cli_version COMMAND plotscope-cli --version)
+    # commit 由 cmake/Version.cmake 注入：原实现传 nullopt 必输出 "Unknown commit"，
+    # 回归保护——任何构建环境下 --version 都不应再出现该占位串。
+    set_tests_properties(plotscope-cli_version PROPERTIES
+        FAIL_REGULAR_EXPRESSION "Unknown commit")
     add_test(NAME plotscope-cli_help COMMAND plotscope-cli --help)
     add_test(NAME plotscope-cli_status COMMAND plotscope-cli --status)
     set_tests_properties(plotscope-cli_status PROPERTIES

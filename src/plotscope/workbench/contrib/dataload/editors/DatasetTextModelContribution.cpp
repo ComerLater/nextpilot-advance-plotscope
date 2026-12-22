@@ -19,7 +19,9 @@ DatasetTextModelContribution::DatasetTextModelContribution(
     auto *models = accessor.get(nextpilot::plotscope::dataengine::kModelServiceId);
     if (!resolver || !models)
     {
-        qWarning() << "[DatasetTextModelContribution] ITextModelService 或 IModelService 缺失，跳过注册";
+        // headless 装配只建数据服务、不建编辑器视图服务，此处跳过属预期，
+        // 用 debug 级（可由 QT_LOGGING_RULES 静默）而非 warning（GUI 装配完整时不命中）。
+        qDebug() << "[DatasetTextModelContribution] ITextModelService 或 IModelService 缺失，跳过注册";
         return;
     }
 
