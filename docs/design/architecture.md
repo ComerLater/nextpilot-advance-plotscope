@@ -316,6 +316,28 @@ struct RecordingFormat {
 两侧用同一 id 关联。新增一种格式：写侧提供 `IPacker` 实现 + 一处注册，读侧提供 parser +
 一处注册，宿主代码不变。
 
+#### 能力位契约
+
+对偶表第 3 行的「数据形态」不是注释，而是**可查询的注册项能力**。四条能力轴在
+`ps_parser_spi.h` 定义为 C ABI 常量（插件可声明），对偶 `TransformCapability` 的位标志范式：
+
+| 轴     | 常量                                           | 含义                                  |
+| ------ | ---------------------------------------------- | ------------------------------------- |
+| 源类型 | `PS_CAP_SOURCE_FILE` / `PS_CAP_SOURCE_LIVE`    | 能读文件 / 能读实时流（udp/serial）   |
+| 编码   | `PS_CAP_ENCODING_TEXT` / `PS_CAP_ENCODING_BIN` | 文本（首行嗅探）/ 二进制（魔数嗅探）  |
+| 形态   | `PS_CAP_SHAPE_DATASET` / `PS_CAP_SHAPE_RAW`    | 解析出结构化 dataset / 透传裸字节     |
+| 目标   | `PS_CAP_SINK_FILE` / `PS_CAP_SINK_LIVE`        | 能写文件 / 能写实时句柄（录制侧对偶） |
+
+- **声明**：各 parser 的 `PsParserVtable.capabilities()` 从占位 `return 0` 改为真实位组合
+  （csv = file|text|dataset；ulog/pspx = file|live|bin|dataset；apbin/blf/mdf/rosbag2 = file|bin|dataset；
+  custom-protocol = file|bin|dataset）；`RecordingFormat` 增 `capabilities` 字段，
+  raw = sinkFile|raw、mcap = sinkFile|dataset。
+- **不破坏 ABI**：常量宏 + 现有 `capabilities()` 槽位，`PsParserInfo`/`PsParserVtable` 布局不变。
+- **消费者**：宿主门面 `ParserCatalog::capabilitiesOf(id)` 读取执行面能力位（与 `canSniff`
+  同源），UI 来源画廊据此过滤；录制侧 `RecordingFormatRegistry` 查询口暴露对偶位。
+- **纪律**：能力位是**声明**，不在此批做自动路由；声明与执行的偶由同一 id + 同一份
+  vtable 保证（能选就能造、会声明就会执行）。
+
 **句柄两侧都不注册**：`IByteSource` 与 `IByteSink` 都是宿主内置句柄（file / memory / udp），
 由构造点直接创建；句柄是 OS 能力，第三方贡献需求弱，宿主直接构造即可。UI 的后端选项
 来自宿主固定集。

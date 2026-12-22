@@ -1,6 +1,7 @@
 #include "ParserCatalog.h"
 
 #include "dataengine/common/format/DataFormatRegistry.h"
+#include "dataengine/common/parser/ps_parser_spi.h"
 
 #include <QJsonObject>
 #include <QStringList>
@@ -105,4 +106,29 @@ TEST_CASE("test parser catalog")
     OK(DataFormatRegistry::instance().entry(QStringLiteral("catalogProbe")) == nullptr, "撤销后条目消失");
     // 内置项不受外置撤销影响。
     OK(!ParserCatalog::formatForSuffix(QStringLiteral(".csv")).isEmpty(), "撤销外置项不影响内置格式");
+}
+
+TEST_CASE("parser: 能力位常量与能力查询（file/live、text/bin、dataset/raw）")
+{
+    // 常量互斥且落在不同的位——防止一个位被两条轴共用导致查询串味。
+    OK(PS_CAP_SOURCE_FILE != PS_CAP_SOURCE_LIVE, "源类型两位不同");
+    OK(PS_CAP_ENCODING_TEXT != PS_CAP_ENCODING_BIN, "编码两位不同");
+    OK(PS_CAP_SHAPE_DATASET != PS_CAP_SHAPE_RAW, "形态两位不同");
+    OK((PS_CAP_SOURCE_FILE & PS_CAP_ENCODING_TEXT) == 0, "源轴与编码轴位不重叠");
+    OK((PS_CAP_ENCODING_BIN & PS_CAP_SHAPE_RAW) == 0, "编码轴与形态轴位不重叠");
+    OK(PS_CAP_SINK_FILE == PS_CAP_SOURCE_FILE && PS_CAP_SINK_LIVE == PS_CAP_SOURCE_LIVE,
+       "录制侧目标位与源位同值（按方向解释）");
+
+    // csv：文本 + 文件/流式 + dataset（真实 parser 自注册后的能力声明）。
+    const auto csvCaps = ParserCatalog::capabilitiesOf(QStringLiteral("csv"));
+    OK(csvCaps != 0, "csv 声明了非空能力位（不再是 return 0 空壳）");
+    OK(ParserCatalog::hasCapability(QStringLiteral("csv"), PS_CAP_ENCODING_TEXT), "csv 声明 text");
+    OK(ParserCatalog::hasCapability(QStringLiteral("csv"), PS_CAP_SOURCE_FILE), "csv 声明 file");
+    OK(ParserCatalog::hasCapability(QStringLiteral("csv"), PS_CAP_SHAPE_DATASET), "csv 声明 dataset");
+    OK(!ParserCatalog::hasCapability(QStringLiteral("csv"), PS_CAP_ENCODING_BIN), "csv 不声明 bin");
+
+    // 未登记 id 返回 0（不是崩溃、不是误报全开）。
+    OK(ParserCatalog::capabilitiesOf(QStringLiteral("__no_such_parser__")) == 0, "未登记 id 能力位为 0");
+    OK(!ParserCatalog::hasCapability(QStringLiteral("__no_such_parser__"), PS_CAP_SOURCE_FILE),
+       "未登记 id 不误报任何能力");
 }

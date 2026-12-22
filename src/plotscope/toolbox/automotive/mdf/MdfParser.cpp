@@ -587,7 +587,7 @@ void reset(void *ctx)
 
 const PsParserInfo *info(void *) { return &parserInfo(); }
 
-uint64_t capabilities(void *) { return 0; }
+uint64_t capabilities(void *) { return PS_CAPS_BIN_FILE_DATASET; }
 
 static const PsParserVtable kVtable = {
     PS_PARSER_ABI_VERSION,

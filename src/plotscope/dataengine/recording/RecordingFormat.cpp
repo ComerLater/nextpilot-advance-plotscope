@@ -79,6 +79,8 @@ void RecordingFormatRegistry::installBuiltinFormats()
     raw.description = QStringLiteral("原始字节流，无损零转码；适合单通道数据源");
     raw.structured = false;
     raw.supportsSeek = false;
+    // raw 保留裸字节、按字节流写，可落文件也可写实时句柄（回放即原始）。
+    raw.capabilities = PS_CAP_SINK_FILE | PS_CAP_SINK_LIVE | PS_CAP_SHAPE_RAW;
     raw.create = []() -> std::shared_ptr<IPacker> { return std::make_shared<RawRecorder>(); };
     registerFormat(raw);
 
@@ -90,6 +92,8 @@ void RecordingFormatRegistry::installBuiltinFormats()
     mcap.description = QStringLiteral("带 schema/channel 的消息容器；可按 topic 选择性回放与按时间定位");
     mcap.structured = true;
     mcap.supportsSeek = true;
+    // mcap 写结构化 dataset（带 channel/schema），落文件与实时句柄均可。
+    mcap.capabilities = PS_CAP_SINK_FILE | PS_CAP_SINK_LIVE | PS_CAP_SHAPE_DATASET;
     mcap.create = []() -> std::shared_ptr<IPacker> { return std::make_shared<McapRecorder>(); };
     registerFormat(mcap);
 }

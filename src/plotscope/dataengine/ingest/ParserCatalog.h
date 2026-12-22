@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
+
 namespace nextpilot::plotscope::context {
 
 // 解析器目录的宿主门面（模块不直连解析器注册点）。
@@ -39,6 +41,13 @@ QStringList extensionsOf(const QString &id);
 
 // 该格式的解析器是否声明了内容嗅探（执行面能力位，不属身份声明）。
 bool canSniff(const QString &id);
+
+// 该格式的解析器声明的能力位（PS_CAP_* 按位组合；未登记/未声明返回 0）。
+// 与 canSniff 同源：取自解析器注册点的执行面 vtable，UI 来源画廊据此过滤。
+uint64_t capabilitiesOf(const QString &id);
+
+// 便捷判定：该格式是否声明了某项能力。
+bool hasCapability(const QString &id, uint64_t cap);
 
 } // namespace ParserCatalog
 

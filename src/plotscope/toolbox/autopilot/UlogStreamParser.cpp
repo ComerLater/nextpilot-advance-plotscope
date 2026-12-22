@@ -980,6 +980,8 @@ const PsParserInfo *ulogInfo(void *)
     return &info;
 }
 
+uint64_t ulogCapabilities(void *) { return PS_CAPS_BIN_LIVE_DATASET; }
+
 const PsParserVtable g_ulogVtable = {
     PS_PARSER_ABI_VERSION,
     static_cast<uint32_t>(sizeof(PsParserVtable)),
@@ -990,7 +992,7 @@ const PsParserVtable g_ulogVtable = {
     ulogFinish,
     ulogReset,
     ulogInfo,
-    nullptr // capabilities
+    ulogCapabilities,
 };
 
 // 收尾：把元数据小表（params/facts/events/dropouts）吐出去。

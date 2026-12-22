@@ -1753,3 +1753,30 @@ TEST_CASE("dataset: 录制格式身份+工厂配对注册（对偶 parser info+v
 
     RecordingFormatRegistry::unregisterFormat(fakeId);
 }
+
+TEST_CASE("dataset: 录制格式能力位与解析侧对偶（sink file/live、shape dataset/raw）")
+{
+    using namespace nextpilot::plotscope::rec;
+
+    RecordingFormatRegistry::installBuiltinFormats();
+
+    const auto *raw = RecordingFormatRegistry::format(FormatId::Raw);
+    const auto *mcap = RecordingFormatRegistry::format(FormatId::Mcap);
+    REQUIRE(raw != nullptr);
+    REQUIRE(mcap != nullptr);
+
+    // raw：裸字节形态、可写文件与实时句柄。
+    CHECK((raw->capabilities & PS_CAP_SHAPE_RAW) != 0);
+    CHECK((raw->capabilities & PS_CAP_SHAPE_DATASET) == 0);
+    CHECK((raw->capabilities & PS_CAP_SINK_FILE) != 0);
+    CHECK((raw->capabilities & PS_CAP_SINK_LIVE) != 0);
+
+    // mcap：结构化 dataset 形态。
+    CHECK((mcap->capabilities & PS_CAP_SHAPE_DATASET) != 0);
+    CHECK((mcap->capabilities & PS_CAP_SHAPE_RAW) == 0);
+    CHECK((mcap->capabilities & PS_CAP_SINK_FILE) != 0);
+
+    // 读写配对锚点：格式 id 同时是解析器 id——raw/mcap 与解析侧同一套 id 语义。
+    CHECK_FALSE(FormatId::Raw.isEmpty());
+    CHECK_FALSE(FormatId::Mcap.isEmpty());
+}

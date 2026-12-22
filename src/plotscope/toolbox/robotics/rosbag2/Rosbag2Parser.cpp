@@ -593,7 +593,7 @@ void reset(void *ctx)
 }
 
 const PsParserInfo *info(void *) { return &parserInfo(); }
-uint64_t capabilities(void *) { return 0; }
+uint64_t capabilities(void *) { return PS_CAPS_BIN_FILE_DATASET; }
 
 int32_t configure(void *ctx, const char *optsJson, PsError *)
 {

@@ -2,6 +2,10 @@
 
 #include "Packer.h"
 
+// 能力位常量与 parser 共用一份（PS_CAP_*，按 format id 读写配对）；只是常量宏，
+// 不引入 parser 的执行依赖——recording 仍是 C++ 工厂范式。
+#include "../common/parser/ps_parser_spi.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -37,6 +41,10 @@ struct RecordingFormat
     QString description;
     bool structured = false;   // 是否保留通道结构（mcap=true）
     bool supportsSeek = false; // 是否支持按时间随机定位
+
+    // 录制侧能力位（与 parser 的 PS_CAP_* 对偶）：能写文件/实时句柄、产出形态。
+    // 宿主门面与 UI 据此查询/过滤；默认 0（未声明）会被视为可写文件。
+    uint64_t capabilities = PS_CAP_SINK_FILE | PS_CAP_SHAPE_RAW;
 
     // 执行体工厂（与 parser vtable 对偶）：注册必填，缺省条目拒收。
     PackerFactory create;

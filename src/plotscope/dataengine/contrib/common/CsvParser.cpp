@@ -445,7 +445,9 @@ const PsParserVtable *CsvParser::parserVtable()
         };
 
         v.info = [](void *) -> const PsParserInfo * { return &CsvParser::parserInfo(); };
-        v.capabilities = [](void *) -> uint64_t { return 0; };
+        v.capabilities = [](void *) -> uint64_t {
+            return PS_CAP_SOURCE_FILE | PS_CAP_SOURCE_LIVE | PS_CAP_ENCODING_TEXT | PS_CAP_SHAPE_DATASET;
+        };
 
         // configure：把对话框收集的解析参数灌进本实例（在 create 后、feed 前调用）。
         v.configure = [](void *ctx, const char *opts_json, PsError *err) -> int32_t {

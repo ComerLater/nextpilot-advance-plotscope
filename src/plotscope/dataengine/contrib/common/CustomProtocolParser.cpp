@@ -240,7 +240,7 @@ const PsParserVtable *CustomProtocolParser::parserVtable()
         };
 
         v.info = [](void *) -> const PsParserInfo * { return &CustomProtocolParser::parserInfo(); };
-        v.capabilities = [](void *) -> uint64_t { return 0; };
+        v.capabilities = [](void *) -> uint64_t { return PS_CAPS_BIN_FILE_DATASET; };
 
         // configure：从 options JSON 取 template（协议模板文本）。
         v.configure = [](void *ctx, const char *opts_json, PsError *err) -> int32_t {

@@ -99,6 +99,30 @@ typedef struct PsError
     char message[256];
 } PsError;
 
+/* 能力位（对偶 TransformCapability 的位标志范式）：`capabilities()` 的返回值按位组合。
+ *
+ * 四条轴，读写两侧同构：
+ *   - 源/目标：能否读文件、能否读/写实时流（udp/serial）；
+ *   - 编码：文本（首行嗅探）还是二进制（魔数嗅探）；
+ *   - 形态：解析出结构化 dataset 还是透传裸字节。
+ * 宿主门面（ParserCatalog / RecordingFormatRegistry）据此查询、UI 据此过滤。
+ * 这些是**声明**而非路由：能选就能造、会声明就会执行由同一 vtable/工厂保证。
+ * 用宏而非 enum：C ABI 头要保持 C 可用，插件（C/Rust）可直接按位或组合。 */
+#define PS_CAP_SOURCE_FILE (UINT64_C(1) << 0)
+#define PS_CAP_SOURCE_LIVE (UINT64_C(1) << 1)
+#define PS_CAP_ENCODING_TEXT (UINT64_C(1) << 2)
+#define PS_CAP_ENCODING_BIN (UINT64_C(1) << 3)
+#define PS_CAP_SHAPE_DATASET (UINT64_C(1) << 4)
+#define PS_CAP_SHAPE_RAW (UINT64_C(1) << 5)
+/* 录制侧目标位（与源位同值复用，语义按方向解释）：能写文件 / 能写实时句柄。 */
+#define PS_CAP_SINK_FILE (PS_CAP_SOURCE_FILE)
+#define PS_CAP_SINK_LIVE (PS_CAP_SOURCE_LIVE)
+
+/* 常用组合，避免各 parser 手写易错的位或。 */
+#define PS_CAPS_TEXT_FILE_DATASET (PS_CAP_SOURCE_FILE | PS_CAP_ENCODING_TEXT | PS_CAP_SHAPE_DATASET)
+#define PS_CAPS_BIN_FILE_DATASET (PS_CAP_SOURCE_FILE | PS_CAP_ENCODING_BIN | PS_CAP_SHAPE_DATASET)
+#define PS_CAPS_BIN_LIVE_DATASET (PS_CAP_SOURCE_FILE | PS_CAP_SOURCE_LIVE | PS_CAP_ENCODING_BIN | PS_CAP_SHAPE_DATASET)
+
 /* 解析器元数据：编译期常量，进程内可查。 */
 typedef struct PsParserInfo
 {
@@ -155,7 +179,8 @@ typedef struct PsParserVtable
     /* 解析器的静态元数据（比 PsParserInfo 更灵活：可运行时构造）。 */
     const PsParserInfo *(*info)(void *ctx);
 
-    /* 能力位：支持的文件后缀 / 是否可录制等。 */
+    /* 能力位：PS_CAP_* 按位组合（源 file/live、编码 text/bin、形态 dataset/raw）。
+     * 宿主门面读取它做查询/过滤；返回 0 表示未声明（老插件兼容）。 */
     uint64_t (*capabilities)(void *ctx);
 
     /* ---- configure：把宿主收集的解析参数交给解析器（v2 正式槽位）----

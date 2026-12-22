@@ -208,7 +208,7 @@ const PsParserVtable *PspxParser::parserVtable()
         };
 
         v.info = [](void *) -> const PsParserInfo * { return &PspxParser::parserInfo(); };
-        v.capabilities = [](void *) -> uint64_t { return 0; };
+        v.capabilities = [](void *) -> uint64_t { return PS_CAPS_BIN_LIVE_DATASET; };
 
         return v;
     }();
