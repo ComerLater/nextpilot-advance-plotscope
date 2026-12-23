@@ -36,7 +36,7 @@ Qwt 只负责**单个 subplot 内**的曲线绘制与坐标交互；subplot 的�
 | 时间滑块 / Speed / Step size 导航  | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                               | 播放条与播放头下发已接线                     |
 | 游标读数、逐样本检查               | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                        | 已实现                                       |
 | 多 tab + 可停靠面板                | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                   | 已实现（支持拖拽、浮动、重排）               |
-| 图例项点击显隐/改色                | 点击图例项切换曲线可见性、右键改色/移除                                                    | 图例项点击显隐已实现；右键改色待补           |
+| 图例项点击显隐/改色                | 点击图例项切换曲线可见性、右键改色/移除                                                    | 已实现                                       |
 | Transform Editor / Custom Function | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                    | 脚本引擎已具备；绘图页内的派生曲线入口待接线 |
 | 布局保存与复用                     | `.psplot` 文档存 `page.layout.dockState`（ADS `saveState`），兼容旧 `root.children[]` 网格 | 已实现                                       |
 | 多数据集时间对齐、叠加对比         | 多源 `datasetOrigin` + 时间偏移，同一 subplot 叠加                                         | 多源注入契约已具备                           |

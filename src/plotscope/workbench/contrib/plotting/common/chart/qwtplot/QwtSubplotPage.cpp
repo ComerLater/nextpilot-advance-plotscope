@@ -64,6 +64,8 @@ ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &t
             [this](double lo, double hi, QwtSubplotWidget *source) { onXRangeChanged(lo, hi, source); });
     connect(canvas, &QwtSubplotWidget::cursorMoved, this,
             [this](double x, QwtSubplotWidget *source) { onCursorMoved(x, source); });
+    connect(canvas, &QwtSubplotWidget::legendContextMenu, this,
+            [this, id](const QString &key, const QPoint &globalPos) { Q_EMIT legendContextMenu(id, key, globalPos); });
 
     if (!m_firstArea)
         m_firstArea = m_dock->addDockWidget(ads::CenterDockWidgetArea, dock);
@@ -219,6 +221,12 @@ void QwtSubplotPage::setViewState(const QByteArray &state)
 {
     for (const Entry &e : m_entries)
         e.widget->restoreViewState(state);
+}
+
+void QwtSubplotPage::setSeriesInk(const QString &subplotId, const QString &key, const QColor &ink)
+{
+    if (QwtSubplotWidget *w = subplotById(subplotId))
+        w->setSeriesInk(key, ink);
 }
 
 void QwtSubplotPage::setPlaceholderText(const QString &text) { m_placeholder->setText(text); }

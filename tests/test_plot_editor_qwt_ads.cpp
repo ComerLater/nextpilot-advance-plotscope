@@ -335,5 +335,41 @@ TEST_CASE("test plot editor qwt ads")
         CHECK(widget.currentPrimaryView() != nullptr);
     }
 
+    // 图例项右键：改色与移除曲线落到文档 JSON。
+    {
+        PlotEditorWidget legend(nullptr, refFor(path));
+        legend.setDataProvider(demoProvider());
+        legend.resize(900, 600);
+        legend.show();
+        QApplication::processEvents();
+        legend.loadDocument(twoCanvasDocument(7));
+        auto *lp = legend.currentQwtPage();
+        REQUIRE(lp != nullptr);
+        CHECK(lp->subplotCount() == 2);
+
+        // 捕获宿主弹菜单的 actions，模拟点选。
+        std::vector<base::IAction> captured;
+        legend.setContextMenuHandler(
+            [&captured](const QPoint &, std::vector<base::IAction> actions) { captured = std::move(actions); });
+        Q_EMIT lp->legendContextMenu(QStringLiteral("c1"), QStringLiteral("imu.roll"), QPoint(10, 10));
+        REQUIRE(captured.size() == 2);
+        CHECK(captured.at(0).label == QStringLiteral("切换曲线颜色"));
+        CHECK(captured.at(1).label == QStringLiteral("移除曲线"));
+        captured.at(0).run(); // 改色
+        lp = legend.currentQwtPage();
+        REQUIRE(lp != nullptr);
+        CHECK(lp->subplotById(QStringLiteral("c1")) != nullptr);
+
+        captured.clear();
+        Q_EMIT lp->legendContextMenu(QStringLiteral("c1"), QStringLiteral("imu.roll"), QPoint(10, 10));
+        REQUIRE(captured.size() == 2);
+        captured.at(1).run(); // 移除曲线（c1 唯一通道，移除后只剩 c2）
+        lp = legend.currentQwtPage();
+        REQUIRE(lp != nullptr);
+        CHECK(lp->subplotCount() == 1);
+        CHECK(lp->subplotById(QStringLiteral("c2")) != nullptr);
+        legend.hide();
+    }
+
     widget.hide();
 }

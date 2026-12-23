@@ -97,6 +97,8 @@ QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
 
     m_legend = new QwtLegend;
     m_legend->setDefaultItemMode(QwtLegendData::Checkable);
+    if (QWidget *contents = m_legend->contentsWidget())
+        contents->installEventFilter(this);
     insertLegend(m_legend, QwtPlot::BottomLegend);
     connect(m_legend, &QwtLegend::checked, this,
             [this](const QVariant &itemInfo, bool on) { onLegendChecked(itemInfo, on); });
@@ -249,6 +251,51 @@ void QwtSubplotWidget::setSeriesVisible(const QString &key, bool visible)
             return;
         }
     }
+}
+
+void QwtSubplotWidget::setSeriesInk(const QString &key, const QColor &ink)
+{
+    if (!ink.isValid())
+        return;
+    for (Series &s : m_series)
+    {
+        if (s.key == key)
+        {
+            s.ink = ink;
+            s.curve->setPen(QPen(ink, 1.5));
+            if (s.style == SeriesStyle::Scatter)
+                s.curve->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QBrush(ink), QPen(ink), QSize(5, 5)));
+            replot();
+            updateLegend();
+            return;
+        }
+    }
+}
+
+bool QwtSubplotWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    // 图例项右键：向上找到 QwtLegend 登记的 label，反查 itemInfo → QwtPlotItem → Series key。
+    if (event->type() == QEvent::MouseButtonPress && m_legend && m_legend->contentsWidget())
+    {
+        const auto *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::RightButton)
+        {
+            for (QWidget *w = qobject_cast<QWidget *>(watched); w && w != m_legend; w = w->parentWidget())
+            {
+                const QVariant info = m_legend->itemInfo(w);
+                if (!info.isValid())
+                    continue;
+                QwtPlotItem *item = infoToItem(info);
+                for (const Series &s : m_series)
+                    if (s.curve == item)
+                    {
+                        Q_EMIT legendContextMenu(s.key, me->globalPosition().toPoint());
+                        return true;
+                    }
+            }
+        }
+    }
+    return QwtPlot::eventFilter(watched, event);
 }
 
 void QwtSubplotWidget::setSubplotTitle(const QString &title) { setTitle(title); }

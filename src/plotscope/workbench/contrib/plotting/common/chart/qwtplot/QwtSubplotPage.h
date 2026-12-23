@@ -81,6 +81,13 @@ public:
     // 空页投放引导占位：无任何 subplot 时显示，提示左键拖入/右键拖两列建 XY。
     void setPlaceholderText(const QString &text);
 
+    // 单个 subplot 内某条曲线改色（图例项右键改色落地）。
+    void setSeriesInk(const QString &subplotId, const QString &key, const QColor &ink);
+
+Q_SIGNALS:
+    // 图例项右键转发，附带所属 subplot id，宿主据此弹菜单改色/移除。
+    void legendContextMenu(const QString &subplotId, const QString &key, const QPoint &globalPos);
+
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;

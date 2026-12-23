@@ -59,6 +59,8 @@ public:
     int seriesSize(const QString &key) const;
     bool seriesVisible(const QString &key) const;
     void setSeriesVisible(const QString &key, bool visible);
+    // 单条曲线改色（图例项右键改色），不改样式与可见性。
+    void setSeriesInk(const QString &key, const QColor &ink);
 
     // 标题与显示开关
     void setSubplotTitle(const QString &title);
@@ -113,8 +115,11 @@ Q_SIGNALS:
     void xRangeChanged(double lo, double hi, QwtSubplotWidget *source);
     void cursorMoved(double x, QwtSubplotWidget *source);
     void legendToggled(const QString &key, bool visible);
+    // 图例项右键：宿主弹菜单做改色/移除；机制库只报 key 与全局坐标。
+    void legendContextMenu(const QString &key, const QPoint &globalPos);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;

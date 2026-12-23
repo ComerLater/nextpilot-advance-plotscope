@@ -235,6 +235,10 @@ private:
     // 把一组 canvas 写回当前页 root 并触发整页重渲染。
     void commitQwtCanvases(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &root,
                            const QVector<QJsonObject> &canvases, int pageIndex);
+    // 图例项右键菜单（改色/移除曲线），落到文档 JSON。
+    void onLegendContextMenu(int pageIndex, const QString &subplotId, const QString &key, const QPoint &globalPos);
+    void recolorQwtCanvas(int pageIndex, const QString &subplotId);
+    void removeQwtSeries(int pageIndex, const QString &subplotId, const QString &key);
     // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。
     void refreshDockStateToDocument();
     // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，

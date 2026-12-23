@@ -344,6 +344,10 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
             qwtPage->setDisplayFlags(m_displayGrid, m_displayBox, m_displayLegend);
             applyThemeToQwtPage(qwtPage);
             installQwtDropHandlers(qwtPage);
+            connect(qwtPage, &qwtplot::QwtSubplotPage::legendContextMenu, this,
+                    [this, pageIndex](const QString &subplotId, const QString &key, const QPoint &globalPos) {
+                        onLegendContextMenu(pageIndex, subplotId, key, globalPos);
+                    });
             renderQwtPage(qwtPage, page, root, pageIndex);
             qwtPage->setPlayhead(m_playback ? m_playback->currentTime() : 0.0, hasPlaybackRange());
             m_plotTabs->addTab(qwtPage, tabTitle);
@@ -498,6 +502,9 @@ void PlotEditorWidget::renderQwtPage(qwtplot::QwtSubplotPage *page, const QJsonO
         auto *sub = page->subplotById(id);
         if (!sub)
             continue;
+        // 画布级 ink 覆盖（图例项右键改色持久化在 canvas.ink），否则用主题前景色。
+        const QString inkOverride = canvas.value(QStringLiteral("ink")).toString();
+        const QColor curveInk = inkOverride.isEmpty() ? ink : QColor(inkOverride);
         const QString viewType = canvas.value(QStringLiteral("viewType")).toString();
         const qwtplot::SeriesStyle style =
             (viewType == QLatin1String("scatter")) ? qwtplot::SeriesStyle::Scatter : qwtplot::SeriesStyle::Lines;
@@ -512,7 +519,7 @@ void PlotEditorWidget::renderQwtPage(qwtplot::QwtSubplotPage *page, const QJsonO
                 const qsizetype n = qMin(xs.n, ys.n);
                 const QVector<double> xv(xs.y, xs.y + n);
                 const QVector<double> yv(ys.y, ys.y + n);
-                sub->setSeries(QStringLiteral("%1 / %2").arg(xs.name, ys.name), xv, yv, style, ink);
+                sub->setSeries(QStringLiteral("%1 / %2").arg(xs.name, ys.name), xv, yv, style, curveInk);
             }
         }
         else
@@ -525,7 +532,7 @@ void PlotEditorWidget::renderQwtPage(qwtplot::QwtSubplotPage *page, const QJsonO
                 const QVector<double> x(s.x, s.x + s.n);
                 const QVector<double> y(s.y, s.y + s.n);
                 const QString key = s.name.isEmpty() ? QStringLiteral("曲线 %1").arg(si + 1) : s.name;
-                sub->setSeries(key, x, y, style, ink);
+                sub->setSeries(key, x, y, style, curveInk);
             }
         }
         // 每 subplot 的视口存档优先于自适应；缺省记基线供 resetView 使用。
@@ -777,6 +784,110 @@ void PlotEditorWidget::acceptXYDropToQwt(qwtplot::QwtSubplotPage *page, int data
     canvas.insert(QStringLiteral("channels"), channels);
     canvases.append(canvas);
     commitQwtCanvases(page, root, canvases, cur);
+}
+
+// 从页 root 取出 canvases 与缺省 id（与 renderQwtPage 口径一致）。
+static QVector<QJsonObject> qwtCanvasesOf(const QJsonObject &root)
+{
+    QVector<QJsonObject> out;
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        out.append(root.value(QStringLiteral("canvas")).toObject());
+    else
+        for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+            if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+                out.append(child.toObject().value(QStringLiteral("canvas")).toObject());
+    return out;
+}
+
+static QString qwtCanvasId(const QJsonObject &canvas, int index)
+{
+    const QString id = canvas.value(QStringLiteral("id")).toString();
+    return id.isEmpty() ? QStringLiteral("c%1").arg(index + 1) : id;
+}
+
+void PlotEditorWidget::onLegendContextMenu(int pageIndex, const QString &subplotId, const QString &key,
+                                           const QPoint &globalPos)
+{
+    if (!m_contextMenuHandler || m_rebuilding)
+        return;
+    std::vector<base::IAction> actions;
+    base::IAction recolor;
+    recolor.id = QStringLiteral("plot.legendRecolor");
+    recolor.label = QStringLiteral("切换曲线颜色");
+    recolor.run = [this, pageIndex, subplotId] { recolorQwtCanvas(pageIndex, subplotId); };
+    actions.push_back(std::move(recolor));
+
+    base::IAction remove;
+    remove.id = QStringLiteral("plot.legendRemove");
+    remove.label = QStringLiteral("移除曲线");
+    remove.run = [this, pageIndex, subplotId, key] { removeQwtSeries(pageIndex, subplotId, key); };
+    actions.push_back(std::move(remove));
+    m_contextMenuHandler(globalPos, std::move(actions));
+}
+
+void PlotEditorWidget::recolorQwtCanvas(int pageIndex, const QString &subplotId)
+{
+    if (pageIndex < 0 || pageIndex >= m_qwtPages.size())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex >= pages.size())
+        return;
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases = qwtCanvasesOf(root);
+    static const QStringList palette{QStringLiteral("#4fc3ff"), QStringLiteral("#ffaa00"), QStringLiteral("#55ff88"),
+                                     QStringLiteral("#ff6b81"), QStringLiteral("#c792ea"), QStringLiteral("#ffd866"),
+                                     QStringLiteral("#26d0ce"), QStringLiteral("#ff9f43")};
+    for (int ci = 0; ci < canvases.size(); ++ci)
+    {
+        if (qwtCanvasId(canvases.at(ci), ci) != subplotId)
+            continue;
+        QJsonObject canvas = canvases.at(ci);
+        const QString current = canvas.value(QStringLiteral("ink")).toString();
+        const int idx = palette.indexOf(current);
+        canvas.insert(QStringLiteral("ink"), palette.at((idx + 1) % palette.size()));
+        canvases[ci] = canvas;
+        commitQwtCanvases(m_qwtPages.at(pageIndex), root, canvases, pageIndex);
+        return;
+    }
+}
+
+void PlotEditorWidget::removeQwtSeries(int pageIndex, const QString &subplotId, const QString &key)
+{
+    if (pageIndex < 0 || pageIndex >= m_qwtPages.size())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex >= pages.size())
+        return;
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases = qwtCanvasesOf(root);
+    for (int ci = 0; ci < canvases.size(); ++ci)
+    {
+        if (qwtCanvasId(canvases.at(ci), ci) != subplotId)
+            continue;
+        QJsonObject canvas = canvases.at(ci);
+        QJsonArray channels = canvas.value(QStringLiteral("channels")).toArray();
+        // XY 曲线 key 为 "第一列 / 第二列"，移除该画布的两个通道；普通曲线移除同名通道。
+        if (key.contains(QStringLiteral(" / ")))
+            channels = QJsonArray();
+        else
+            for (int i = 0; i < channels.size(); ++i)
+                if (channels.at(i).toString() == key)
+                {
+                    channels.removeAt(i);
+                    break;
+                }
+        if (channels.isEmpty())
+            canvases.removeAt(ci);
+        else
+        {
+            canvas.insert(QStringLiteral("channels"), channels);
+            canvases[ci] = canvas;
+        }
+        commitQwtCanvases(m_qwtPages.at(pageIndex), root, canvases, pageIndex);
+        return;
+    }
 }
 
 void PlotEditorWidget::commitQwtCanvases(qwtplot::QwtSubplotPage *page, const QJsonObject &root,
