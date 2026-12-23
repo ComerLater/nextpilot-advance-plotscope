@@ -22,36 +22,43 @@ PlotJuggler 4 定义了工程师熟悉的一套时序可视化手势：左侧信
 
 Qwt 只负责**单个 subplot 内**的曲线绘制与坐标交互；subplot 的排列、拖拽、浮动、重排、持久化全部由 ADS 承担。飞控专属能力（时间语义、A/B 测量、书签、播放头、派生曲线）在宿主侧基于 Qwt + ADS 自建，不依赖 Qwt 提供。
 
+## 术语
+
+- **page（页）**：`.psplot` 的 `pages[]` 一项，对应编辑器里的一个绘图页签；运行期一个 `QwtSubplotPage`（页内一套 ADS `CDockManager`）。
+- **subplot**：页内一块绘图区，运行期一个 `QwtSubplotWidget`（ADS `CDockWidget` 内的 Qwt 画布）；文档布局树节点为 `kind:"subplot"`、内容对象键 `"subplot"`。
+- **chartType**：12 种图表类型之一（`timeseries/xy/scatter/traj3d/map/bar/histogram/fft/surface3d/horizon/compass/gauge` 及 `track/waterfall/attitude` 别名），文档字段 `chartType`，Qwt 侧 `QwtSubplotWidget::chartType()` 与 `QwtChartSpec::chartType` 同名。
+- 旧 `.psplot` 的 `canvas` / `viewType` / `extraAxes` 只作为读兼容别名，装载时迁移，不再作为现行术语。
+
 ## 核心交互清单
 
-| PlotJuggler 4 交互                    | 本编辑器落点                                                                                                          | 当前状态                                                      |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `CurveTreeView` 树 + 过滤框           | DataExplorer 数据源树（`DataSourceTreeWidget`），按源 → 表 → 列分层                                                   | 已具备树与拖拽源；过滤沿用现有实现                            |
-| 左键拖信号到已有图：叠加曲线          | `channel_mime` 投到目标 subplot，追加一条曲线（同源叠加，异源新建 subplot）                                           | 已实现                                                        |
-| 拖信号到空白区：投放引导 + 新建图     | 空页显示投放引导占位；`channel_mime` 投到页内空白 dock 区，新建 `CDockWidget` 并铺一条曲线                            | 已实现                                                        |
-| 右键拖两列信号：新建 XY 图            | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                                            | 已实现                                                        |
-| subplot 间拖曲线移动                  | `series_mime` 投到另一 subplot，源 subplot 移除、目标 subplot 追加                                                    | 已实现                                                        |
-| 全局 link X：所有图共享时间轴         | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                                                  | 已实现                                                        |
-| 滚轮缩放、按住 `X`/`Y` 单轴缩放       | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                                                    | 已实现                                                        |
-| 时间滑块 / Speed / Step size 导航     | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                                                          | 播放条与播放头下发已接线                                      |
-| 游标读数、逐样本检查                  | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                                                   | 已实现                                                        |
-| 多 tab + 可停靠面板                   | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                                              | 已实现（支持拖拽、浮动、重排）                                |
-| 悬浮工具栏（悬停浮现按钮/双击重命名） | 每 subplot 顶部 `QwtSubplotToolbar`：悬停浮现左右拆分/上下拆分/全屏/关闭，双击标题内联重命名，抓手拖动转发 ADS 标题栏 | 已实现                                                        |
-| 图例项点击显隐/改色                   | 点击图例项切换曲线可见性、右键改色/移除                                                                               | 已实现                                                        |
-| Transform Editor / Custom Function    | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                                               | 已实现（`FilterOps` 经 DI 注入，canvas.derived 声明派生曲线） |
-| 布局保存与复用                        | `.psplot` 文档存 `page.layout.dockState`（ADS `saveState`），兼容旧 `root.children[]` 网格                            | 已实现                                                        |
-| 多数据集时间对齐、叠加对比            | 多源 `datasetOrigin` + 时间偏移，同一 subplot 叠加                                                                    | 多源注入契约已具备                                            |
+| PlotJuggler 4 交互                    | 本编辑器落点                                                                                                          | 当前状态                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `CurveTreeView` 树 + 过滤框           | DataExplorer 数据源树（`DataSourceTreeWidget`），按源 → 表 → 列分层                                                   | 已具备树与拖拽源；过滤沿用现有实现                             |
+| 左键拖信号到已有图：叠加曲线          | `channel_mime` 投到目标 subplot，追加一条曲线（同源叠加，异源新建 subplot）                                           | 已实现                                                         |
+| 拖信号到空白区：投放引导 + 新建图     | 空页显示投放引导占位；`channel_mime` 投到页内空白 dock 区，新建 `CDockWidget` 并铺一条曲线                            | 已实现                                                         |
+| 右键拖两列信号：新建 XY 图            | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                                            | 已实现                                                         |
+| subplot 间拖曲线移动                  | `series_mime` 投到另一 subplot，源 subplot 移除、目标 subplot 追加                                                    | 已实现                                                         |
+| 全局 link X：所有图共享时间轴         | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                                                  | 已实现                                                         |
+| 滚轮缩放、按住 `X`/`Y` 单轴缩放       | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                                                    | 已实现                                                         |
+| 时间滑块 / Speed / Step size 导航     | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                                                          | 播放条与播放头下发已接线                                       |
+| 游标读数、逐样本检查                  | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                                                   | 已实现                                                         |
+| 多 tab + 可停靠面板                   | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                                              | 已实现（支持拖拽、浮动、重排）                                 |
+| 悬浮工具栏（悬停浮现按钮/双击重命名） | 每 subplot 顶部 `QwtSubplotToolbar`：悬停浮现左右拆分/上下拆分/全屏/关闭，双击标题内联重命名，抓手拖动转发 ADS 标题栏 | 已实现                                                         |
+| 图例项点击显隐/改色                   | 点击图例项切换曲线可见性、右键改色/移除                                                                               | 已实现                                                         |
+| Transform Editor / Custom Function    | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                                               | 已实现（`FilterOps` 经 DI 注入，subplot.derived 声明派生曲线） |
+| 布局保存与复用                        | `.psplot` 文档存 `page.layout.dockState`（ADS `saveState`），兼容旧 `root.children[]` 网格                            | 已实现                                                         |
+| 多数据集时间对齐、叠加对比            | 多源 `datasetOrigin` + 时间偏移，同一 subplot 叠加                                                                    | 多源注入契约已具备                                             |
 
 PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏好而非文档状态，使存档的绝对时间视口在不同开关配置下都能定位到同一时刻。本编辑器沿用这一区分：视图开关走工作台偏好，文档只存曲线集合、布局与视口。
 
 ## 落地状态
 
 - `common/chart/qwtplot/`：`QwtSubplotWidget`（单画布曲线/XY/散点 + 缩放/平移/游标/图例/A-B 测量/书签/X·Y 单轴锁定缩放 + 拖放接收端）与 `QwtSubplotPage`（页内 ADS 子 `CDockManager` + `CDockWidget` subplot、link X、跨画布游标同步、`saveState`/`restoreState`、空页引导占位）已实现并经 `qwt_subplot_test` 验证。
-- `QwtSubplotToolbar`：每 subplot 顶部悬浮工具栏，交互按 PlotJuggler 4 `DockToolbar` 口径实现——抓手光标拖动经合成 `(0,0)` 事件转发给 ADS 标题栏（保留浮动/重排）、鼠标悬停浮现左右拆分/上下拆分/全屏按钮、双击标题内联重命名（Enter 提交、Esc/失焦撤销）、单 subplot 全屏与关闭。与 PJ4 的差异是 UI 用纯代码构建（PJ4 用 `.ui`）；图标用与 PJ4 相同的 Material Symbols SVG 形状（`QwtSubplotIcons.h` 内嵌），经 `QSvgRenderer` 按 `applyColors` 下发的 ink 着色渲染（PJ4 按主题加载 SVG 资源文件）；按钮只发 `splitRequested/fullscreenRequested/closeRequested/titleChanged` 信号，由宿主 `PlotEditorWidget` 走 `QwtSubplotPage::splitSubplot` → 文档回写 → `commitQwtCanvases` 重建链路，不直接操作 ADS/PlotDocker。`CDockWidget` 以稳定 `id` 作 `objectName`，避免重命名或同标题破坏 `dockState`。
-- `PlotEditorWidget` 已按文档声明式后端接入 `qwtplot` + ADS：工作台 provider 默认启用 `qwt-ads`，文档也可在 `doc` / `page` / `root` 上以 `renderer: "qwt-ads"` 逐页声明。12 种 chart type 全部由 Qwt 承载：`timeseries/xy/scatter` 走 `QwtPlotCurve` + Qwt 轴/网格/图例；`traj3d/map/bar/histogram/fft/surface3d/horizon/compass/gauge`（含 `attitude/track/waterfall` 别名）走 `QwtChartItem` 自绘参照系并收起 Qwt 轴/网格/图例。旧的 `fastplot` 绘图库已退役并删除，历史 `.psplot` 存档（`root.children[]` / `extraAxes` / `dockState`）仍可正常打开。页内拖放、同源叠加、异源新建、曲线移动、link X、游标同步、显示开关、视图历史、播放头、A/B 与书签均在 Qwt 页上真实生效。
+- `QwtSubplotToolbar`：每 subplot 顶部悬浮工具栏，交互按 PlotJuggler 4 `DockToolbar` 口径实现——抓手光标拖动经合成 `(0,0)` 事件转发给 ADS 标题栏（保留浮动/重排）、鼠标悬停浮现左右拆分/上下拆分/全屏按钮、双击标题内联重命名（Enter 提交、Esc/失焦撤销）、单 subplot 全屏与关闭。与 PJ4 的差异是 UI 用纯代码构建（PJ4 用 `.ui`）；图标用与 PJ4 相同的 Material Symbols SVG 形状（`QwtSubplotIcons.h` 内嵌），经 `QSvgRenderer` 按 `applyColors` 下发的 ink 着色渲染（PJ4 按主题加载 SVG 资源文件）；按钮只发 `splitRequested/fullscreenRequested/closeRequested/titleChanged` 信号，由宿主 `PlotEditorWidget` 走 `QwtSubplotPage::splitSubplot` → 文档回写 → `commitQwtSubplots` 重建链路，不直接操作 ADS/PlotDocker。`CDockWidget` 以稳定 `id` 作 `objectName`，避免重命名或同标题破坏 `dockState`。
+- `PlotEditorWidget` 已按文档声明式后端接入 `qwtplot` + ADS：工作台 provider 默认启用 `qwt-ads`，文档也可在 `doc` / `page` / `root` 上以 `renderer: "qwt-ads"` 逐页声明。12 种 chart type 全部由 Qwt 承载：`timeseries/xy/scatter` 走 `QwtPlotCurve` + Qwt 轴/网格/图例；`traj3d/map/bar/histogram/fft/surface3d/horizon/compass/gauge`（含 `attitude/track/waterfall` 别名）走 `QwtChartItem` 自绘参照系并收起 Qwt 轴/网格/图例。旧的 `fastplot` 绘图库已退役并删除，历史 `.psplot` 存档（旧字段 `kind:"canvas"` / `canvas` / `viewType` / `layout.extraAxes`）仍可正常打开，装载时自动迁到 `subplot` / `chartType` / `layout.extraSubplots` 并在保存时写回新格式。页内拖放、同源叠加、异源新建、曲线移动、link X、游标同步、显示开关、视图历史、播放头、A/B 与书签均在 Qwt 页上真实生效。
 - 布局持久化走 `page.layout.dockState`（ADS `saveState` 的 base64），保存时刷新、打开时还原，并兼容旧 `root.children[]` 网格声明。
 - `qwt_subplot_test` 与 `ps_test_plot_editor_qwt_ads` 分别覆盖承载层契约与编辑器集成契约。
-- 派生曲线经 `uischema::FilterOps` 纯 JSON 回调契约接入：script 模块用 bundled `FilterCatalogue` 兑现并按 `registerSingleton(kFilterOpsId)` 注册，绘图贡献从 DI 取用后透传给每个 editor；canvas 以 `derived: [{ source, filter, params, name }]` 声明派生通道，渲染时走同一条取数与 replot 路径，绘图侧不反向依赖 scripting。`ps_test_filter_catalogue` 覆盖 DI 服务契约。
+- 派生曲线经 `uischema::FilterOps` 纯 JSON 回调契约接入：script 模块用 bundled `FilterCatalogue` 兑现并按 `registerSingleton(kFilterOpsId)` 注册，绘图贡献从 DI 取用后透传给每个 editor；subplot 以 `derived: [{ source, filter, params, name }]` 声明派生通道，渲染时走同一条取数与 replot 路径，绘图侧不反向依赖 scripting。`ps_test_filter_catalogue` 覆盖 DI 服务契约。
 
 ## 布局与持久化模型
 

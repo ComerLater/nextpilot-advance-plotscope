@@ -110,7 +110,7 @@ void PlotEditorContribution::dispose()
 // 绘图语义色 token：名字用 charts.* 前缀对齐 VSCode 官方色卡命名空间，
 // 只注册官方 charts.* 没有的 id（官方只有 foreground/lines/red/blue/yellow/orange/green/purple）。
 // 网格线色不走新 token——VSCode 官方 charts.lines 就是"图表水平线颜色"（半透明前景，
-// 比曲线淡一档），直接复用即可，既 1:1 对齐又不会和数据直线撞色；老 AxesView 注释写
+// 比曲线淡一档），直接复用即可，既 1:1 对齐又不会和数据直线撞色；老绘图实现注释写
 // "plot.grid" 却实际取 charts.lines，正是这种错位。
 // 注册走 platform/theme 的公开函数 registerColor（colorRegistry），与 VSCode 内置
 // workbench contrib（debug/browser/debugColors.ts、testing/browser/theme.ts 等）一致——

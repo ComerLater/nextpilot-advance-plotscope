@@ -290,9 +290,9 @@ bool QwtSubplotWidget::eventFilter(QObject *watched, QEvent *event)
     return QwtPlot::eventFilter(watched, event);
 }
 
-void QwtSubplotWidget::setChart(const QString &kind, const QwtChartSpec &spec)
+void QwtSubplotWidget::setChart(const QString &chartType, const QwtChartSpec &spec)
 {
-    if (!isSpecialChartKind(kind))
+    if (!isSpecialChartType(chartType))
     {
         if (m_chart)
         {
@@ -307,7 +307,7 @@ void QwtSubplotWidget::setChart(const QString &kind, const QwtChartSpec &spec)
     if (!m_chart)
         m_chart = new QwtChartItem;
     QwtChartSpec themed = spec;
-    themed.kind = kind;
+    themed.chartType = chartType;
     themed.ink = m_ink;
     themed.accent = spec.accent.isValid() ? spec.accent : m_ink;
     themed.labelInk = spec.labelInk.isValid()
@@ -321,7 +321,7 @@ void QwtSubplotWidget::setChart(const QString &kind, const QwtChartSpec &spec)
     replot();
 }
 
-QString QwtSubplotWidget::chartKind() const { return m_chart ? m_chart->spec().kind : QString(); }
+QString QwtSubplotWidget::chartType() const { return m_chart ? m_chart->spec().chartType : QString(); }
 
 const QwtChartSpec *QwtSubplotWidget::chartSpec() const { return m_chart ? &m_chart->spec() : nullptr; }
 

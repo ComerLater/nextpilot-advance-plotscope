@@ -18,7 +18,7 @@ QString selectionKindName(SelectionKind kind)
         case SelectionKind::Series: return QStringLiteral("series");
         case SelectionKind::Axis: return QStringLiteral("axis");
         case SelectionKind::ProtocolField: return QStringLiteral("protocolField");
-        case SelectionKind::Canvas: return QStringLiteral("canvas");
+        case SelectionKind::Subplot: return QStringLiteral("subplot");
     }
     return QStringLiteral("none");
 }
@@ -43,8 +43,8 @@ SelectionKind selectionKindFromName(const QString &name)
         return SelectionKind::Axis;
     if (name == QStringLiteral("protocolField"))
         return SelectionKind::ProtocolField;
-    if (name == QStringLiteral("canvas"))
-        return SelectionKind::Canvas;
+    if (name == QStringLiteral("subplot"))
+        return SelectionKind::Subplot;
     return SelectionKind::None;
 }
 

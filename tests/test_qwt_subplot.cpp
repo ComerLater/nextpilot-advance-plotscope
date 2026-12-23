@@ -48,9 +48,9 @@ TEST_CASE("qwt subplot widget")
     int _argc = 1;
     QApplication app(_argc, _argv);
 
-    QwtSubplotWidget canvas;
-    canvas.resize(480, 300);
-    CHECK(canvas.seriesCount() == 0);
+    QwtSubplotWidget subplot;
+    subplot.resize(480, 300);
+    CHECK(subplot.seriesCount() == 0);
 
     const QVector<double> x = linspace(32, 0.0, 10.0);
     QVector<double> y(x.size());
@@ -58,47 +58,47 @@ TEST_CASE("qwt subplot widget")
         y[i] = qSin(x.at(i));
 
     // 三种样式都真的建出曲线，长度不等/空输入被拒绝。
-    CHECK(!canvas.setSeries(QStringLiteral("bad"), QVector<double>{1, 2}, QVector<double>{1}, SeriesStyle::Lines,
-                            QColor(Qt::red)));
-    CHECK(!canvas.setSeries(QStringLiteral("empty"), {}, {}, SeriesStyle::Lines, QColor(Qt::red)));
-    CHECK(canvas.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Lines, QColor(0x4f, 0xc3, 0xff)));
-    CHECK(canvas.setSeries(QStringLiteral("s2"), x, y, SeriesStyle::Scatter, QColor(0xff, 0xaa, 0x00)));
-    CHECK(canvas.setSeries(QStringLiteral("s3"), x, y, SeriesStyle::Steps, QColor(0x55, 0xff, 0x88)));
-    CHECK(canvas.seriesCount() == 3);
-    CHECK(canvas.seriesKeys().contains(QStringLiteral("s1")));
+    CHECK(!subplot.setSeries(QStringLiteral("bad"), QVector<double>{1, 2}, QVector<double>{1}, SeriesStyle::Lines,
+                             QColor(Qt::red)));
+    CHECK(!subplot.setSeries(QStringLiteral("empty"), {}, {}, SeriesStyle::Lines, QColor(Qt::red)));
+    CHECK(subplot.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Lines, QColor(0x4f, 0xc3, 0xff)));
+    CHECK(subplot.setSeries(QStringLiteral("s2"), x, y, SeriesStyle::Scatter, QColor(0xff, 0xaa, 0x00)));
+    CHECK(subplot.setSeries(QStringLiteral("s3"), x, y, SeriesStyle::Steps, QColor(0x55, 0xff, 0x88)));
+    CHECK(subplot.seriesCount() == 3);
+    CHECK(subplot.seriesKeys().contains(QStringLiteral("s1")));
     // 同 key 覆盖不增条数
-    CHECK(canvas.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Sticks, QColor(0x4f, 0xc3, 0xff)));
-    CHECK(canvas.seriesCount() == 3);
+    CHECK(subplot.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Sticks, QColor(0x4f, 0xc3, 0xff)));
+    CHECK(subplot.seriesCount() == 3);
 
     // 显示开关双向
-    CHECK(canvas.gridVisible());
-    canvas.setGridVisible(false);
-    CHECK(!canvas.gridVisible());
-    canvas.setGridVisible(true);
-    CHECK(canvas.gridVisible());
-    canvas.setLegendVisible(true);
-    CHECK(canvas.legendVisible());
-    canvas.setLegendVisible(false);
-    CHECK(!canvas.legendVisible());
-    canvas.setBoxVisible(false);
-    CHECK(!canvas.boxVisible());
-    canvas.setBoxVisible(true);
-    CHECK(canvas.boxVisible());
+    CHECK(subplot.gridVisible());
+    subplot.setGridVisible(false);
+    CHECK(!subplot.gridVisible());
+    subplot.setGridVisible(true);
+    CHECK(subplot.gridVisible());
+    subplot.setLegendVisible(true);
+    CHECK(subplot.legendVisible());
+    subplot.setLegendVisible(false);
+    CHECK(!subplot.legendVisible());
+    subplot.setBoxVisible(false);
+    CHECK(!subplot.boxVisible());
+    subplot.setBoxVisible(true);
+    CHECK(subplot.boxVisible());
 
     // 曲线显隐与图例回写
-    canvas.setSeriesVisible(QStringLiteral("s1"), false);
-    CHECK(!canvas.seriesVisible(QStringLiteral("s1")));
-    canvas.setSeriesVisible(QStringLiteral("s1"), true);
-    CHECK(canvas.seriesVisible(QStringLiteral("s1")));
+    subplot.setSeriesVisible(QStringLiteral("s1"), false);
+    CHECK(!subplot.seriesVisible(QStringLiteral("s1")));
+    subplot.setSeriesVisible(QStringLiteral("s1"), true);
+    CHECK(subplot.seriesVisible(QStringLiteral("s1")));
 
     // 真实绘制：不是空跑。1.5px 曲线在不同 offscreen 渲染后端下抗锯齿混合比例不同，
     // 精确色距易受 CI 环境波动；改为检测「彩色像素」——背景/网格/刻度都是近灰，
     // 而三条曲线都是高饱和度色，即便只有部分覆盖，通道极差仍显著，跨平台稳定。
-    canvas.autoScale();
-    canvas.show();
-    canvas.repaint();
+    subplot.autoScale();
+    subplot.show();
+    subplot.repaint();
     QApplication::processEvents();
-    const QImage img = canvas.grab().toImage();
+    const QImage img = subplot.grab().toImage();
     CHECK(!img.isNull());
     bool hasInk = false;
     for (int py = 0; py < img.height() && !hasInk; ++py)
@@ -115,15 +115,15 @@ TEST_CASE("qwt subplot widget")
     CHECK(hasInk);
 
     // 视口状态往返
-    canvas.setXRange(2.0, 8.0);
-    canvas.setYRange(-1.5, 1.5);
-    const QByteArray state = canvas.saveViewState();
-    canvas.setXRange(0.0, 1.0);
-    CHECK(canvas.restoreViewState(state));
-    const QRectF restored = canvas.viewRect();
+    subplot.setXRange(2.0, 8.0);
+    subplot.setYRange(-1.5, 1.5);
+    const QByteArray state = subplot.saveViewState();
+    subplot.setXRange(0.0, 1.0);
+    CHECK(subplot.restoreViewState(state));
+    const QRectF restored = subplot.viewRect();
     CHECK(restored.left() == 2.0);
     CHECK(restored.right() == 8.0);
-    CHECK(!canvas.restoreViewState(QByteArray()));
+    CHECK(!subplot.restoreViewState(QByteArray()));
 
     // 十字光标逐曲线读数：线性插值与显隐、范围外不外推。
     {
@@ -145,11 +145,11 @@ TEST_CASE("qwt subplot widget")
     }
 
     // 删除与清空
-    CHECK(canvas.removeSeries(QStringLiteral("s2")));
-    CHECK(!canvas.removeSeries(QStringLiteral("s2")));
-    CHECK(canvas.seriesCount() == 2);
-    canvas.clearSeries();
-    CHECK(canvas.seriesCount() == 0);
+    CHECK(subplot.removeSeries(QStringLiteral("s2")));
+    CHECK(!subplot.removeSeries(QStringLiteral("s2")));
+    CHECK(subplot.seriesCount() == 2);
+    subplot.clearSeries();
+    CHECK(subplot.seriesCount() == 0);
 }
 
 TEST_CASE("qwt subplot page")
@@ -452,8 +452,8 @@ TEST_CASE("QwtChartItem: 九类特殊图表在 Qwt 画布上落地且自绘参�
         spec.scalarC = 1.0;
         spec.bins = 12;
         widget.setChart(QString::fromLatin1(k.kind), spec);
-        CHECK(widget.chartKind() == QString::fromLatin1(k.kind));
-        CHECK(isSpecialChartKind(QString::fromLatin1(k.kind)));
+        CHECK(widget.chartType() == QString::fromLatin1(k.kind));
+        CHECK(isSpecialChartType(QString::fromLatin1(k.kind)));
         // 特殊图表在画布内自绘参照系：Qwt 轴与网格必须收起，避免双重坐标重叠。
         CHECK(widget.gridVisible() == false);
         CHECK(widget.boxVisible() == false);
@@ -465,7 +465,7 @@ TEST_CASE("QwtChartItem: 九类特殊图表在 Qwt 画布上落地且自绘参�
 
     // 切回普通曲线：特殊图表卸载，轴与网格恢复。
     widget.setChart(QString(), QwtChartSpec{});
-    CHECK(widget.chartKind().isEmpty());
+    CHECK(widget.chartType().isEmpty());
     CHECK(widget.chartSpec() == nullptr);
     CHECK(widget.gridVisible() == true);
     CHECK(widget.boxVisible() == true);

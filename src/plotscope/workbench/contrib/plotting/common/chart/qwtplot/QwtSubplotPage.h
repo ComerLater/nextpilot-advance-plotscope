@@ -41,7 +41,7 @@ public:
     explicit QwtSubplotPage(QWidget *parent = nullptr);
     ~QwtSubplotPage() override;
 
-    // subplot 管理：id 为文档内稳定标识（对应 canvas.id）；同名 id 覆盖。
+    // subplot 管理：id 为文档内稳定标识（对应文档 subplot.id）；同名 id 覆盖。
     ads::CDockWidget *addSubplot(const QString &id, const QString &title);
     bool removeSubplot(const QString &id);
     void clearSubplots();
@@ -97,9 +97,9 @@ public:
 
     // 单个 subplot 内某条曲线改色（图例项右键改色落地）。
     void setSeriesInk(const QString &subplotId, const QString &key, const QColor &ink);
-    // 为某个 subplot 切换特殊图表（kind 为空恢复曲线坐标系）。
-    void setSubplotChart(const QString &subplotId, const QString &kind, const QwtChartSpec &spec);
-    QString subplotChartKind(const QString &subplotId) const;
+    // 为某个 subplot 切换特殊图表（chartType 为空恢复曲线坐标系）。
+    void setSubplotChart(const QString &subplotId, const QString &chartType, const QwtChartSpec &spec);
+    QString subplotChartType(const QString &subplotId) const;
     // 工具栏标题设置（宿主加载文档标题时也可显式同步）。
     void setSubplotTitle(const QString &subplotId, const QString &title);
 

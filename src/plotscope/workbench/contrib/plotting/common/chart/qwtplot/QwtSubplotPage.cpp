@@ -80,19 +80,19 @@ ads::CDockWidget *QwtSubplotPage::createEntry(const QString &id, const QString &
     dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
     dock->setFeature(ads::CDockWidget::DockWidgetFloatable, true);
 
-    auto *canvas = new QwtSubplotWidget(dock);
-    canvas->applyColors(m_background, m_ink, m_gridInk, m_cursorInk);
-    canvas->setTool(m_tool);
-    canvas->setZoomAxisLock(m_zoomAxisLock);
-    canvas->setLinkX(m_linkX);
-    canvas->setGridVisible(m_gridVisible);
-    canvas->setBoxVisible(m_boxVisible);
-    canvas->setLegendVisible(m_legendVisible);
-    canvas->setABMarkers(m_abA, m_abB, m_abVisible);
-    canvas->setBookmarks(m_bookmarks);
-    canvas->setDropAcceptor(m_dropAcceptor);
-    canvas->setDropHandler(m_subplotDropHandler);
-    dock->setWidget(canvas);
+    auto *subplot = new QwtSubplotWidget(dock);
+    subplot->applyColors(m_background, m_ink, m_gridInk, m_cursorInk);
+    subplot->setTool(m_tool);
+    subplot->setZoomAxisLock(m_zoomAxisLock);
+    subplot->setLinkX(m_linkX);
+    subplot->setGridVisible(m_gridVisible);
+    subplot->setBoxVisible(m_boxVisible);
+    subplot->setLegendVisible(m_legendVisible);
+    subplot->setABMarkers(m_abA, m_abB, m_abVisible);
+    subplot->setBookmarks(m_bookmarks);
+    subplot->setDropAcceptor(m_dropAcceptor);
+    subplot->setDropHandler(m_subplotDropHandler);
+    dock->setWidget(subplot);
 
     // 悬浮工具栏插在 dock 内容顶部（ADS 页签栏之下）：与 PlotJuggler 4 的 DockToolbar 一致。
     auto *toolbar = new QwtSubplotToolbar(dock);
@@ -101,11 +101,11 @@ ads::CDockWidget *QwtSubplotPage::createEntry(const QString &id, const QString &
     if (auto *box = qobject_cast<QBoxLayout *>(dock->layout()))
         box->insertWidget(0, toolbar);
 
-    connect(canvas, &QwtSubplotWidget::xRangeChanged, this,
+    connect(subplot, &QwtSubplotWidget::xRangeChanged, this,
             [this](double lo, double hi, QwtSubplotWidget *source) { onXRangeChanged(lo, hi, source); });
-    connect(canvas, &QwtSubplotWidget::cursorMoved, this,
+    connect(subplot, &QwtSubplotWidget::cursorMoved, this,
             [this](double x, QwtSubplotWidget *source) { onCursorMoved(x, source); });
-    connect(canvas, &QwtSubplotWidget::legendContextMenu, this,
+    connect(subplot, &QwtSubplotWidget::legendContextMenu, this,
             [this, id](const QString &key, const QPoint &globalPos) { Q_EMIT legendContextMenu(id, key, globalPos); });
     connect(toolbar, &QwtSubplotToolbar::titleChanged, this, [this, id](const QString &next) {
         if (Entry *e = findEntry(id))
@@ -122,7 +122,7 @@ ads::CDockWidget *QwtSubplotPage::createEntry(const QString &id, const QString &
             Q_EMIT subplotCloseRequested(id);
     });
 
-    m_entries.push_back({id, dock, canvas, toolbar});
+    m_entries.push_back({id, dock, subplot, toolbar});
     return dock;
 }
 
@@ -381,16 +381,16 @@ void QwtSubplotPage::setSeriesInk(const QString &subplotId, const QString &key, 
         w->setSeriesInk(key, ink);
 }
 
-void QwtSubplotPage::setSubplotChart(const QString &subplotId, const QString &kind, const QwtChartSpec &spec)
+void QwtSubplotPage::setSubplotChart(const QString &subplotId, const QString &chartType, const QwtChartSpec &spec)
 {
     if (QwtSubplotWidget *w = subplotById(subplotId))
-        w->setChart(kind, spec);
+        w->setChart(chartType, spec);
 }
 
-QString QwtSubplotPage::subplotChartKind(const QString &subplotId) const
+QString QwtSubplotPage::subplotChartType(const QString &subplotId) const
 {
     if (QwtSubplotWidget *w = subplotById(subplotId))
-        return w->chartKind();
+        return w->chartType();
     return QString();
 }
 
@@ -414,8 +414,8 @@ QwtSubplotWidget *QwtSubplotPage::subplotAt(const QPoint &pos) const
     QWidget *w = childAt(pos);
     while (w && w != this)
     {
-        if (auto *canvas = qobject_cast<QwtSubplotWidget *>(w))
-            return canvas;
+        if (auto *subplot = qobject_cast<QwtSubplotWidget *>(w))
+            return subplot;
         w = w->parentWidget();
     }
     return nullptr;

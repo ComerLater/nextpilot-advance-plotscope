@@ -33,7 +33,7 @@ enum class SelectionKind : uint8_t
     Series,        // 画布上的一条曲线
     Axis,          // 坐标轴（左/右 Y 或 X）
     ProtocolField, // 协议字段（checksum/段/变体）
-    Canvas,        // 画布本身（视图状态）
+    Subplot,       // subplot 本身（视图状态）
 };
 
 QString selectionKindName(SelectionKind kind);

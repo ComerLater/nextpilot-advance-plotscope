@@ -73,7 +73,7 @@ public:
     // 应用级按键态：按住 X / Y 时滚轮只缩放对应轴（0 = 双轴）。
     void setZoomAxisLock(char axis);
 
-    // 文档内绘图页签：一页 = 一套 Figure 或一个 Qwt/ADS 页，页签数即 pages 数（供 Ribbon 命令操作）。
+    // 文档内绘图页签：一页 = 一个 Qwt/ADS 页容器，页签数即 pages 数（供 Ribbon 命令操作）。
     int plotPageCount() const;
     QString plotPageTitle(int index) const;
     void setCurrentPlotPage(int index);
@@ -105,10 +105,10 @@ public:
     void setDataProvider(DataProvider provider) { m_dataProvider = std::move(provider); }
 
     // 派生曲线能力注入点（uischema::FilterOps 纯 JSON 回调契约，不反向依赖 scripting）。
-    // canvas 声明 derived: [{ source, filter, params, name }] 时按源通道取数后调用 applySeries 生成曲线。
+    // subplot 声明 derived: [{ source, filter, params, name }] 时按源通道取数后调用 applySeries 生成曲线。
     void setFilterOps(nextpilot::plotscope::uischema::FilterOps ops) { m_filterOps = std::move(ops); }
 
-    // ---- Ribbon「绘图」页交互命令（作用于当前页 Figure/Axes）----
+    // ---- Ribbon「绘图」页交互命令（作用于当前页 subplot）----
     // 显示组
     void setGridVisible(bool visible);
     void setBoxVisible(bool visible);
@@ -124,28 +124,28 @@ public:
     void resetView();
     void setTool(const QString &tool); // pan / zoomIn / zoomOut 三态工具（老 plot.tool 对齐）
     QString tool() const { return m_tool; }
-    // A/B 双游标测量（Ctrl+左键 / Ribbon 按钮），作用于当前 Axes
+    // A/B 双游标测量（Ctrl+左键 / Ribbon 按钮），作用于当前 subplot
     void toggleAB();
     bool abEnabled() const;
-    // 时间书签（Shift+左键 / Ribbon 按钮），作用于当前 Axes
+    // 时间书签（Shift+左键 / Ribbon 按钮），作用于当前 subplot
     void addBookmark();
     int bookmarkCount() const;
     // 页面组
     void newPage();
     void closeCurrentPage();
     // 布局组
-    void addAxes();
-    void removeAxes();
+    void addSubplot();
+    void removeSubplot();
     void setGridLayout(int rows, int cols);
-    // 布局组只维护文档里的空坐标系数（page.layout.extraAxes），整页重渲染生效。
-    void setExtraAxesForPage(int pageIndex, int extraAxes);
+    // 布局组只维护文档里的额外空 subplot 数（page.layout.extraSubplots），整页重渲染生效。
+    void setExtraSubplotsForPage(int pageIndex, int extraSubplots);
     void splitHorizontal();
     void splitVertical();
-    int axesCount() const;
+    int subplotCount() const;
     // 图表类型组
     void setChartType(const QString &kind);
     // 历史兼容入口（fastplot 退役前仪表类会返回 Instrument 部件）；
-    // 现在所有图表都在 Qwt 画布上绘制，恒返回 nullptr。
+    // 现在所有图表都在 Qwt subplot 上绘制，恒返回 nullptr。
     QWidget *currentPrimaryView() const;
     // 当前页第一条曲线的点数（demo 固定 64；注入真实通道后为通道长度）。
     int currentSampleCount() const;
@@ -207,12 +207,12 @@ private:
     bool writeTo(const QString &path);
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
-    // 用 Qwt/ADS 渲染一页：逐 canvas 建 CDockWidget + QwtSubplotWidget，注入曲线与拖放，恢复 dockState。
+    // 用 Qwt/ADS 渲染一页：逐 subplot 建 CDockWidget + QwtSubplotWidget，注入曲线与拖放，恢复 dockState。
     void renderQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &pageJson,
                        const QJsonObject &root, int pageIndex);
     // 给 Qwt 页注入拖放接收端：空白新建、已有 subplot 同源叠加/异源新建、series_mime 移动。
     void installQwtDropHandlers(nextpilot::plotscope::qwtplot::QwtSubplotPage *page);
-    // 统一处理 Qwt 页的拖放 MIME：解码、series_mime 源画布移除、再落地。
+    // 统一处理 Qwt 页的拖放 MIME：解码、series_mime 源 subplot 移除、再落地。
     void handleQwtDrop(const QMimeData *mime, nextpilot::plotscope::qwtplot::QwtSubplotPage *page,
                        const QString &targetSubplotId);
     // 按 subplot id 落地一条通道（id 为空表示投到空白新建）。
@@ -221,9 +221,9 @@ private:
     // 右键拖两列新建 XY subplot（第一列作 X，第二列作 Y）。
     void acceptXYDropToQwt(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, int datasetId, const QString &table1,
                            const QString &column1, const QString &table2, const QString &column2);
-    // 把一组 canvas 写回当前页 root 并触发整页重渲染。
-    void commitQwtCanvases(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &root,
-                           const QVector<QJsonObject> &canvases, int pageIndex);
+    // 把一组 subplot 写回当前页 root 并触发整页重渲染。
+    void commitQwtSubplots(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &root,
+                           const QVector<QJsonObject> &subplots, int pageIndex);
     // 图例项右键菜单（改色/移除曲线），落到文档 JSON。
     void onLegendContextMenu(int pageIndex, const QString &subplotId, const QString &key, const QPoint &globalPos);
     // Qwt subplot 悬浮工具栏动作落到文档：内联重命名、单 subplot 关闭、单 subplot 拆分。
@@ -232,12 +232,12 @@ private:
     void onQwtSubplotSplit(int pageIndex, const QString &sourceId, const QString &newId);
     // 右键菜单「左右/上下拆分」在 Qwt/ADS 页上对当前 subplot 真拆分（与 PJ4 悬浮工具栏同源）。
     void splitQwtSubplot(Qt::Orientation orientation, const QString &preferredId = QString());
-    void recolorQwtCanvas(int pageIndex, const QString &subplotId);
+    void recolorQwtSubplot(int pageIndex, const QString &subplotId);
     void removeQwtSeries(int pageIndex, const QString &subplotId, const QString &key);
     // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。
     void refreshDockStateToDocument();
-    // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，
-    // 否则回落 demo 采样。一个 canvas 声明多条通道时逐条返回（一条通道 = 一条曲线）。
+    // 解析 subplot 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，
+    // 否则回落 demo 采样。一个 subplot 声明多条通道时逐条返回（一条通道 = 一条曲线）。
     // 返回的指针指向 m_realData / m_sampleX / m_sampleY（本次渲染期有效）。
     struct SampleRef
     {
@@ -246,15 +246,13 @@ private:
         qsizetype n = 0;
         QString name; // 曲线名：真实通道取 "table.column"，demo 取 "曲线 1"
     };
-    QVector<SampleRef> resolveSamples(const QJsonObject &canvas);
+    QVector<SampleRef> resolveSamples(const QJsonObject &subplot);
     // 把当前主题的实色推给一个 Qwt/ADS 页（机制库只收实色，不反查主题服务）。
     void applyThemeToQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page);
     // 把引擎当前时间写成各页的播放头（无有效范围时全部熄灭）。
     void applyPlayheadToPages();
     // 判断拖放 MIME 是否为本编辑器可接收的通道/曲线线协议。
     static bool canAcceptDrop(const QMimeData *mime);
-    // 由 drop 坐标定位当前页内落点的 canvas 顺序索引（与 renderDocument 同序；无命中返回 -1）。
-    int canvasIndexAt(const QPoint &widgetPos) const;
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QMetaObject::Connection m_themeConnection;

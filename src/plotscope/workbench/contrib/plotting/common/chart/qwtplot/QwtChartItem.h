@@ -21,7 +21,7 @@ namespace nextpilot::plotscope::qwtplot {
 // 一个特殊图表的完整绘制输入。所有数组都是值拷贝，调用方可安全释放入参。
 struct QwtChartSpec
 {
-    QString kind; // bar / histogram / fft / traj3d / map / surface3d / horizon / compass / gauge
+    QString chartType; // bar / histogram / fft / traj3d / map / surface3d / horizon / compass / gauge
     QString title;
     QStringList labels;            // bar 类别标签、3D/map 的通道名
     QVector<double> x;             // 主序列 X（时间）或轨迹第一通道
@@ -37,12 +37,12 @@ struct QwtChartSpec
     QColor labelInk = QColor(0x8a, 0x94, 0xa0);
 };
 
-// 判定某 viewType 是否需要特殊图表项（而非 QwtPlotCurve 曲线）。
+// 判定某 chartType 是否需要特殊图表项（而非 QwtPlotCurve 曲线）。
 // 返回 false 表示 timeseries / xy / scatter 等坐标系曲线类。
-bool isSpecialChartKind(const QString &kind);
+bool isSpecialChartType(const QString &chartType);
 
 // 仪表/3D 类不需要笛卡尔坐标轴与网格，由图表项在画布内自绘参照系。
-bool isChromeFreeChartKind(const QString &kind);
+bool isChromeFreeChartType(const QString &chartType);
 
 class QwtChartItem final : public QwtPlotItem
 {

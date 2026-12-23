@@ -63,7 +63,7 @@ QJsonObject emptyQwtDocument()
     return doc;
 }
 
-QJsonObject twoCanvasDocument(int datasetId)
+QJsonObject twoSubplotDocument(int datasetId)
 {
     QJsonObject doc = emptyQwtDocument();
     QJsonObject root =
@@ -71,17 +71,17 @@ QJsonObject twoCanvasDocument(int datasetId)
     QJsonArray children;
     for (int i = 0; i < 2; ++i)
     {
-        QJsonObject canvas;
-        canvas.insert(QStringLiteral("id"), QStringLiteral("c%1").arg(i + 1));
-        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
-        canvas.insert(QStringLiteral("title"), QStringLiteral("c%1").arg(i + 1));
-        canvas.insert(QStringLiteral("datasetOrigin"), QString::number(datasetId));
+        QJsonObject subplot;
+        subplot.insert(QStringLiteral("id"), QStringLiteral("c%1").arg(i + 1));
+        subplot.insert(QStringLiteral("chartType"), QStringLiteral("timeseries"));
+        subplot.insert(QStringLiteral("title"), QStringLiteral("c%1").arg(i + 1));
+        subplot.insert(QStringLiteral("datasetOrigin"), QString::number(datasetId));
         QJsonArray channels;
         channels.append(QStringLiteral("imu.%1").arg(i == 0 ? QStringLiteral("roll") : QStringLiteral("yaw")));
-        canvas.insert(QStringLiteral("channels"), channels);
+        subplot.insert(QStringLiteral("channels"), channels);
         QJsonObject node;
-        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        node.insert(QStringLiteral("canvas"), canvas);
+        node.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+        node.insert(QStringLiteral("subplot"), subplot);
         children.append(node);
     }
     root.insert(QStringLiteral("children"), children);
@@ -250,7 +250,7 @@ TEST_CASE("test plot editor qwt ads")
         mover.resize(900, 600);
         mover.show();
         QApplication::processEvents();
-        mover.loadDocument(twoCanvasDocument(7));
+        mover.loadDocument(twoSubplotDocument(7));
         auto mp = [&mover]() { return mover.currentQwtPage(); };
         REQUIRE(mp() != nullptr);
         REQUIRE(mp()->subplotCount() == 2);
@@ -325,12 +325,12 @@ TEST_CASE("test plot editor qwt ads")
     // 仪表在 Qwt 画布上挂 QwtChartItem 自绘。
     {
         QJsonObject doc = emptyQwtDocument();
-        QJsonObject canvas;
-        canvas.insert(QStringLiteral("id"), QStringLiteral("g1"));
-        canvas.insert(QStringLiteral("viewType"), QStringLiteral("gauge"));
+        QJsonObject subplot;
+        subplot.insert(QStringLiteral("id"), QStringLiteral("g1"));
+        subplot.insert(QStringLiteral("chartType"), QStringLiteral("gauge"));
         QJsonObject node;
-        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        node.insert(QStringLiteral("canvas"), canvas);
+        node.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+        node.insert(QStringLiteral("subplot"), subplot);
         QJsonArray children;
         children.append(node);
         QJsonObject root =
@@ -345,11 +345,11 @@ TEST_CASE("test plot editor qwt ads")
         auto *gp = widget.currentQwtPage();
         REQUIRE(gp != nullptr);
         REQUIRE(gp->subplotById(QStringLiteral("g1")) != nullptr);
-        CHECK(gp->subplotChartKind(QStringLiteral("g1")) == QStringLiteral("gauge"));
+        CHECK(gp->subplotChartType(QStringLiteral("g1")) == QStringLiteral("gauge"));
         CHECK(gp->subplotById(QStringLiteral("g1"))->chartSpec() != nullptr);
     }
 
-    // 12 种图表类型逐一在当前页切换，全部由 Qwt 页承载且渲染出对应 chartKind 或曲线。
+    // 12 种图表类型逐一在当前页切换，全部由 Qwt 页承载且渲染出对应 chartType 或曲线。
     {
         widget.setCurrentPlotPage(0);
         const QString kAllTypes[] = {
@@ -367,9 +367,9 @@ TEST_CASE("test plot editor qwt ads")
             QwtSubplotWidget *sub = page->subplots().first();
             if (kind == QStringLiteral("timeseries") || kind == QStringLiteral("xy") ||
                 kind == QStringLiteral("scatter"))
-                CHECK(sub->chartKind().isEmpty());
+                CHECK(sub->chartType().isEmpty());
             else
-                CHECK(sub->chartKind() == kind);
+                CHECK(sub->chartType() == kind);
             page->grab(); // 强制真实绘制，抓绘制期悬空/除零
         }
         widget.setChartType(QStringLiteral("timeseries"));
@@ -382,7 +382,7 @@ TEST_CASE("test plot editor qwt ads")
         legend.resize(900, 600);
         legend.show();
         QApplication::processEvents();
-        legend.loadDocument(twoCanvasDocument(7));
+        legend.loadDocument(twoSubplotDocument(7));
         auto *lp = legend.currentQwtPage();
         REQUIRE(lp != nullptr);
         CHECK(lp->subplotCount() == 2);
@@ -411,7 +411,7 @@ TEST_CASE("test plot editor qwt ads")
         legend.hide();
     }
 
-    // 派生曲线入口：注入 FilterOps 后，canvas.derived 声明经 applySeries 生成新曲线。
+    // 派生曲线入口：注入 FilterOps 后，subplot.derived 声明经 applySeries 生成新曲线。
     {
         PlotEditorWidget derived(nullptr, refFor(QStringLiteral("untitled:derived.psplot")));
         derived.setDataProvider([](const QString &, const QString &, const QString &column) {
@@ -444,22 +444,22 @@ TEST_CASE("test plot editor qwt ads")
         derived.setFilterOps(std::move(ops));
 
         QJsonObject doc = emptyQwtDocument();
-        QJsonObject canvas;
-        canvas.insert(QStringLiteral("id"), QStringLiteral("d1"));
-        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
-        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
+        QJsonObject subplot;
+        subplot.insert(QStringLiteral("id"), QStringLiteral("d1"));
+        subplot.insert(QStringLiteral("chartType"), QStringLiteral("timeseries"));
+        subplot.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
         QJsonArray derivedEntries;
         QJsonObject entry;
         entry.insert(QStringLiteral("source"), QStringLiteral("imu.roll"));
         entry.insert(QStringLiteral("filter"), QStringLiteral("scale2"));
         entry.insert(QStringLiteral("name"), QStringLiteral("roll_scaled"));
         derivedEntries.append(entry);
-        canvas.insert(QStringLiteral("derived"), derivedEntries);
+        subplot.insert(QStringLiteral("derived"), derivedEntries);
         QJsonArray channels;
-        canvas.insert(QStringLiteral("channels"), channels);
+        subplot.insert(QStringLiteral("channels"), channels);
         QJsonObject node;
-        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        node.insert(QStringLiteral("canvas"), canvas);
+        node.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+        node.insert(QStringLiteral("subplot"), subplot);
         QJsonArray nodes;
         nodes.append(node);
         QJsonObject root =
@@ -505,7 +505,7 @@ TEST_CASE("test plot editor qwt subplot toolbar document binding")
     widget.resize(900, 600);
     widget.show();
     QApplication::processEvents();
-    widget.loadDocument(twoCanvasDocument(7));
+    widget.loadDocument(twoSubplotDocument(7));
     auto page = [&widget]() { return widget.currentQwtPage(); };
     auto toolbarOf = [&page](const QString &id) {
         auto *d = page() ? page()->dockManager()->dockWidgetsMap().value(id) : nullptr;
@@ -528,7 +528,7 @@ TEST_CASE("test plot editor qwt subplot toolbar document binding")
     QApplication::sendEvent(rename, &ret);
     CHECK(tb->title() == QStringLiteral("姿态角重命名"));
 
-    // 拆分 c1 → 新增 c3，文档 canvases 从 2 变 3，布局状态保留。
+    // 拆分 c1 → 新增 c3，文档 subplot 从 2 变 3，布局状态保留。
     auto *splitH = tb->findChild<QPushButton *>(QStringLiteral("qwtSubplotSplitH"));
     REQUIRE(splitH != nullptr);
     splitH->click();
@@ -558,9 +558,9 @@ TEST_CASE("test plot editor qwt subplot toolbar document binding")
     for (const QJsonValue &child :
          savedPage.value(QStringLiteral("root")).toObject().value(QStringLiteral("children")).toArray())
     {
-        const QJsonObject canvas = child.toObject().value(QStringLiteral("canvas")).toObject();
-        if (canvas.value(QStringLiteral("id")).toString() == QStringLiteral("c1"))
-            renamedSaved = canvas.value(QStringLiteral("title")).toString() == QStringLiteral("姿态角重命名");
+        const QJsonObject subplot = child.toObject().value(QStringLiteral("subplot")).toObject();
+        if (subplot.value(QStringLiteral("id")).toString() == QStringLiteral("c1"))
+            renamedSaved = subplot.value(QStringLiteral("title")).toString() == QStringLiteral("姿态角重命名");
     }
     CHECK(renamedSaved);
     widget.hide();
@@ -582,7 +582,7 @@ TEST_CASE("test plot editor qwt context split aligns with PJ4")
     widget.resize(1000, 640);
     widget.show();
     QApplication::processEvents();
-    widget.loadDocument(twoCanvasDocument(7));
+    widget.loadDocument(twoSubplotDocument(7));
     auto *page = widget.currentQwtPage();
     REQUIRE(page != nullptr);
     REQUIRE(page->subplotCount() == 2);
@@ -615,7 +615,7 @@ TEST_CASE("test plot editor qwt context split aligns with PJ4")
     QApplication::processEvents();
     auto *after = widget.currentQwtPage();
     REQUIRE(after != nullptr);
-    // 真拆出一个新 subplot（旧 extraAxes 语义只补空坐标系、subplot 数不变）。
+    // 真拆出一个新 subplot（旧网格补位语义只加空位、subplot 数不变）。
     CHECK(after->subplotCount() == before + 1);
     CHECK(after->subplotCount() >= 3);
 

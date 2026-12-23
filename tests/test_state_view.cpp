@@ -65,13 +65,13 @@ TEST_CASE("test state view")
 
     // ---- 4) QwtSubplotWidget::setStateBands ----
     {
-        QwtSubplotWidget canvas;
-        canvas.resize(640, 480);
+        QwtSubplotWidget subplot;
+        subplot.resize(640, 480);
         const QColor bg(0x10, 0x16, 0x1c);
-        canvas.applyColors(bg, QColor(0x4f, 0xc3, 0xff), QColor(0x30, 0x39, 0x46), QColor(0xff, 0x00, 0x80));
-        canvas.setXRange(0.0, 10.0);
-        canvas.setYRange(-1.0, 1.0);
-        CHECK(canvas.stateRowCount() == 0);
+        subplot.applyColors(bg, QColor(0x4f, 0xc3, 0xff), QColor(0x30, 0x39, 0x46), QColor(0xff, 0x00, 0x80));
+        subplot.setXRange(0.0, 10.0);
+        subplot.setYRange(-1.0, 1.0);
+        CHECK(subplot.stateRowCount() == 0);
 
         // 三态通道：flight_mode 0/1/2 各占一段时间。
         StateRowMark row;
@@ -86,17 +86,17 @@ TEST_CASE("test state view")
         row.segments << seg(0.0, 2.5, "0") << seg(2.5, 6.0, "1") << seg(6.0, 10.0, "2");
         QVector<StateRowMark> rows;
         rows << row;
-        canvas.setStateBands(rows);
-        CHECK(canvas.stateRowCount() == 1);
+        subplot.setStateBands(rows);
+        CHECK(subplot.stateRowCount() == 1);
 
-        canvas.show();
+        subplot.show();
         QApplication::processEvents();
 
         // 渲染不崩且确实画了东西：段是 0.82 alpha 的调色板色叠在画布背景上，
         // 匹配"合成后的期望色"（0.82*pal + 0.18*bg）而非原色。
-        const QImage img = canvas.grab().toImage();
+        const QImage img = subplot.grab().toImage();
         CHECK(!img.isNull());
-        // 画布实际底色以图像中出现最多的颜色为准（Qwt 画布背景由 canvas palette 决定，
+        // 画布实际底色以图像中出现最多的颜色为准（Qwt 画布背景由 subplot palette 决定，
         // 不假定与 applyColors 的入参一致），再按 0.82 叠加公式验证色带。
         QHash<QRgb, int> histogram;
         for (int y = 0; y < img.height(); y += 4)
@@ -110,14 +110,14 @@ TEST_CASE("test state view")
                 dominant = it.key();
                 dominantCount = it.value();
             }
-        const QColor canvasBg = QColor::fromRgb(dominant);
+        const QColor plotBg = QColor::fromRgb(dominant);
         bool foundPalette = false;
         for (const QColor &pal :
              {stateColor(QStringLiteral("0")), stateColor(QStringLiteral("1")), stateColor(QStringLiteral("2"))})
         {
-            const int er = qRound(0.82 * pal.red() + 0.18 * canvasBg.red());
-            const int eg = qRound(0.82 * pal.green() + 0.18 * canvasBg.green());
-            const int eb = qRound(0.82 * pal.blue() + 0.18 * canvasBg.blue());
+            const int er = qRound(0.82 * pal.red() + 0.18 * plotBg.red());
+            const int eg = qRound(0.82 * pal.green() + 0.18 * plotBg.green());
+            const int eb = qRound(0.82 * pal.blue() + 0.18 * plotBg.blue());
             for (int y = 0; y < img.height() && !foundPalette; ++y)
                 for (int x = 0; x < img.width(); ++x)
                 {
@@ -136,13 +136,13 @@ TEST_CASE("test state view")
         row2.channel = QStringLiteral("vehicle.status.armed");
         row2.segments << seg(0.0, 5.0, "true") << seg(5.0, 10.0, "false");
         rows << row2;
-        canvas.setStateBands(rows);
-        CHECK(canvas.stateRowCount() == 2);
-        CHECK(!canvas.grab().isNull()); // 两行渲染不崩
-        canvas.clearStateBands();
-        CHECK(canvas.stateRowCount() == 0);
-        CHECK(!canvas.grab().isNull()); // 清空后渲染不崩
-        canvas.hide();
+        subplot.setStateBands(rows);
+        CHECK(subplot.stateRowCount() == 2);
+        CHECK(!subplot.grab().isNull()); // 两行渲染不崩
+        subplot.clearStateBands();
+        CHECK(subplot.stateRowCount() == 0);
+        CHECK(!subplot.grab().isNull()); // 清空后渲染不崩
+        subplot.hide();
     }
 
     fprintf(stderr, "[OK] state view golden: FNV-1a vectors + PJ4 palette/index + Qwt state bands\n");

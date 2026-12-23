@@ -140,8 +140,8 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
             return QStringLiteral("没有可撤销的视图操作");
         if (id == QLatin1String("plot.document.undo") && !w->canUndoDocument())
             return QStringLiteral("没有可撤销的文档操作");
-        if (id == QLatin1String("plot.layout.remove") && w->axesCount() <= 1)
-            return QStringLiteral("当前页只有一个绘图区");
+        if (id == QLatin1String("plot.layout.remove") && w->subplotCount() <= 1)
+            return QStringLiteral("当前页只有一个子图");
         if (id == QLatin1String("plot.page.close") && w->plotPageCount() <= 1)
             return QStringLiteral("当前页是唯一一页，不能删除");
         if (id == QLatin1String("plot.bookmark.add") && w->currentSampleCount() <= 0)
@@ -232,13 +232,13 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         // 无活动绘图时不自动新建文档（撤销一个不存在的文档没有语义）。
         {"plot.document.undo", "撤销", "ribbon.group.home.data", "undo", 3, false, false, nullptr,
          [](PlotEditorWidget *w) { w->undoDocument(); }, false, false},
-        // 布局组：多格入口只留「划分网格…」（对整张 figure 划分 m×n）。
+        // 布局组：多格入口只留「划分网格…」（对整页划分 m×n）。
         // label 带对象名：命令面板里「添加/删除/网格」与显示组的「网格」同名会从标题上无法区分，
         // 分别补上「子图」「网格线」限定，点击行为与命令 id 不变。
         {"plot.layout.add", "添加子图", "ribbon.group.plot.layout", "axes_add", 0, false, false, nullptr,
-         [](PlotEditorWidget *w) { w->addAxes(); }},
+         [](PlotEditorWidget *w) { w->addSubplot(); }},
         {"plot.layout.remove", "删除子图", "ribbon.group.plot.layout", "axes_remove", 1, false, false, nullptr,
-         [](PlotEditorWidget *w) { w->removeAxes(); }},
+         [](PlotEditorWidget *w) { w->removeSubplot(); }},
         {"plot.layout.pickGrid", "划分网格…", "ribbon.group.plot.layout", "grid_pick", 2, false, false, nullptr,
          [](PlotEditorWidget *w) { w->pickGridLayout(); }},
         // 显示组：三个开关都是切换态，命令只翻"真实状态"，按钮勾选态由壳按状态回写。
@@ -495,16 +495,16 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                 for (const QString &channel : channels)
                     channelArray.append(channel);
 
-                QJsonObject canvas;
-                canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
-                canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
-                canvas.insert(QStringLiteral("title"), title.isEmpty() ? QStringLiteral("数据曲线") : title);
-                canvas.insert(QStringLiteral("datasetOrigin"), origin);
-                canvas.insert(QStringLiteral("channels"), channelArray);
+                QJsonObject subplot;
+                subplot.insert(QStringLiteral("id"), QStringLiteral("c1"));
+                subplot.insert(QStringLiteral("chartType"), QStringLiteral("timeseries"));
+                subplot.insert(QStringLiteral("title"), title.isEmpty() ? QStringLiteral("数据曲线") : title);
+                subplot.insert(QStringLiteral("datasetOrigin"), origin);
+                subplot.insert(QStringLiteral("channels"), channelArray);
 
                 QJsonObject root;
-                root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-                root.insert(QStringLiteral("canvas"), canvas);
+                root.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+                root.insert(QStringLiteral("subplot"), subplot);
 
                 QJsonObject page;
                 page.insert(QStringLiteral("id"), QStringLiteral("p1"));

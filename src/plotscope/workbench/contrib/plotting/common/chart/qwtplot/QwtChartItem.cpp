@@ -28,7 +28,7 @@ double normalizeHeading(double deg)
 
 } // namespace
 
-bool isSpecialChartKind(const QString &kind)
+bool isSpecialChartType(const QString &chartType)
 {
     static const QStringList kSpecial = {
         QStringLiteral("traj3d"),    QStringLiteral("map"),       QStringLiteral("track"),
@@ -36,14 +36,14 @@ bool isSpecialChartKind(const QString &kind)
         QStringLiteral("surface3d"), QStringLiteral("waterfall"), QStringLiteral("horizon"),
         QStringLiteral("attitude"),  QStringLiteral("compass"),   QStringLiteral("gauge"),
     };
-    return kSpecial.contains(kind);
+    return kSpecial.contains(chartType);
 }
 
-bool isChromeFreeChartKind(const QString &kind)
+bool isChromeFreeChartType(const QString &chartType)
 {
     // 特殊图表在画布内自绘参照系、刻度与标签，与 Qwt 坐标轴/网格会重叠，
     // 因此统一隐藏 Qwt 轴与网格（Qwt 只提供画布、绘制项、交互与截图机制）。
-    return isSpecialChartKind(kind);
+    return isSpecialChartType(chartType);
 }
 
 QwtChartItem::QwtChartItem()
@@ -80,24 +80,24 @@ void QwtChartItem::draw(QPainter *painter, const QwtScaleMap &xMap, const QwtSca
 {
     if (!painter || !rect.isValid())
         return;
-    const QString &kind = m_spec.kind;
-    if (kind == QLatin1String("bar"))
+    const QString &chartType = m_spec.chartType;
+    if (chartType == QLatin1String("bar"))
         drawBar(painter, rect);
-    else if (kind == QLatin1String("histogram"))
+    else if (chartType == QLatin1String("histogram"))
         drawHistogram(painter, rect);
-    else if (kind == QLatin1String("fft"))
+    else if (chartType == QLatin1String("fft"))
         drawFft(painter, rect);
-    else if (kind == QLatin1String("map") || kind == QLatin1String("track"))
+    else if (chartType == QLatin1String("map") || chartType == QLatin1String("track"))
         drawTrack(painter, rect);
-    else if (kind == QLatin1String("traj3d"))
+    else if (chartType == QLatin1String("traj3d"))
         drawTrajectory3D(painter, rect);
-    else if (kind == QLatin1String("surface3d") || kind == QLatin1String("waterfall"))
+    else if (chartType == QLatin1String("surface3d") || chartType == QLatin1String("waterfall"))
         drawWaterfall(painter, rect);
-    else if (kind == QLatin1String("horizon") || kind == QLatin1String("attitude"))
+    else if (chartType == QLatin1String("horizon") || chartType == QLatin1String("attitude"))
         drawHorizon(painter, rect);
-    else if (kind == QLatin1String("compass"))
+    else if (chartType == QLatin1String("compass"))
         drawCompass(painter, rect);
-    else if (kind == QLatin1String("gauge"))
+    else if (chartType == QLatin1String("gauge"))
         drawGauge(painter, rect);
     Q_UNUSED(xMap)
     Q_UNUSED(yMap)

@@ -132,14 +132,14 @@ TEST_CASE("test plot editor")
         delete view;
     }
 
-    // 数据注入（契约内）：canvas 声明 datasetOrigin+channels，provider 按 origin/table.column
+    // 数据注入（契约内）：subplot 声明 datasetOrigin+channels，provider 按 origin/table.column
     // 返回真实通道；不注入时回落 demo。证明数据绑定能力就位且不需老的 DatasetId/AppContext 门面。
     {
         const QString path = dir.filePath(QStringLiteral("bound.psplot"));
         const QByteArray json = R"({
             "version":1,"name":"绑定数据",
             "pages":[{"id":"p1","title":"真实通道",
-              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+              "root":{"kind":"subplot","subplot":{"id":"c1","chartType":"timeseries","title":"ch",
                 "datasetOrigin":"file:///log.ulg","channels":["sensor.t","sensor.x"]}}}]
         })";
         {
@@ -167,21 +167,21 @@ TEST_CASE("test plot editor")
         CHECK(widget.currentSampleCount() == 5); // 真实通道 5 点而非 demo 64 点
     }
 
-    // 多通道：canvas 声明两条通道 = 两条曲线，不再只画第一条；
+    // 多通道：subplot 声明两条通道 = 两条曲线，不再只画第一条；
     // 且未落盘文档可由 loadDocument 注入（新建 untitled 绘图走这条路，无磁盘内容可读）。
     {
-        QJsonObject canvas;
-        canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
-        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
-        canvas.insert(QStringLiteral("title"), QStringLiteral("两通道"));
-        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
+        QJsonObject subplot;
+        subplot.insert(QStringLiteral("id"), QStringLiteral("c1"));
+        subplot.insert(QStringLiteral("chartType"), QStringLiteral("timeseries"));
+        subplot.insert(QStringLiteral("title"), QStringLiteral("两通道"));
+        subplot.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
         QJsonArray channels;
         channels.append(QStringLiteral("imu.roll"));
         channels.append(QStringLiteral("imu.pitch"));
-        canvas.insert(QStringLiteral("channels"), channels);
+        subplot.insert(QStringLiteral("channels"), channels);
         QJsonObject root;
-        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        root.insert(QStringLiteral("canvas"), canvas);
+        root.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+        root.insert(QStringLiteral("subplot"), subplot);
         QJsonObject page;
         page.insert(QStringLiteral("id"), QStringLiteral("p1"));
         page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
@@ -209,15 +209,54 @@ TEST_CASE("test plot editor")
         CHECK(widget.currentSampleCount() == 3); // 真实通道 3 点，不是 demo 64 点
     }
 
+    // 旧 .psplot 存档兼容：kind:"canvas"/"canvas"/viewType/extraAxes 仍可打开，
+    // 保存时统一迁到 subplot/chartType/extraSubplots。
+    {
+        const QString path = dir.filePath(QStringLiteral("legacy-canvas.psplot"));
+        const QByteArray json = R"({
+            "version":1,"name":"旧存档",
+            "pages":[{"id":"p1","title":"旧页",
+              "layout":{"extraAxes":1},
+              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"gauge","title":"旧仪表"}}}]
+        })";
+        {
+            QFile f(path);
+            CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(json);
+        }
+        PlotEditorWidget widget(nullptr, refFor(path));
+        auto *page = widget.currentQwtPage();
+        REQUIRE(page != nullptr);
+        CHECK(page->subplotCount() == 2); // c1 + 旧 extraAxes 补出的空 subplot
+        CHECK(widget.subplotCount() == 2);
+        CHECK(page->subplotChartType(QStringLiteral("c1")) == QStringLiteral("gauge"));
+        CHECK(page->subplotChartType(QStringLiteral("extra_1")).isEmpty());
+        CHECK(widget.save());
+        QFile out(path);
+        REQUIRE(out.open(QIODevice::ReadOnly));
+        const QJsonObject saved = QJsonDocument::fromJson(out.readAll()).object();
+        const QJsonObject pageJson = saved.value(QStringLiteral("pages")).toArray().at(0).toObject();
+        const QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+        CHECK(root.value(QStringLiteral("kind")).toString() == QStringLiteral("subplot"));
+        CHECK(root.contains(QStringLiteral("subplot")));
+        CHECK(!root.contains(QStringLiteral("canvas")));
+        const QJsonObject subplot = root.value(QStringLiteral("subplot")).toObject();
+        CHECK(subplot.value(QStringLiteral("chartType")).toString() == QStringLiteral("gauge"));
+        CHECK(!subplot.contains(QStringLiteral("viewType")));
+        const QJsonObject layout = pageJson.value(QStringLiteral("layout")).toObject();
+        CHECK(layout.value(QStringLiteral("extraSubplots")).toInt() == 1);
+        CHECK(!layout.contains(QStringLiteral("extraAxes")));
+    }
+
     // 文档内多 plot 页签：一个 .psplot 的多页 = 多个图页签，标题取各页 title。
     {
         const QString multi = dir.filePath(QStringLiteral("multi.psplot"));
         const QByteArray json = R"({
             "version": 1, "name": "多页绘图",
             "pages": [
-                {"id":"p1","title":"姿态角","root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"Roll"}}},
-                {"id":"p2","title":"角速度","root":{"kind":"canvas","canvas":{"id":"c2","viewType":"timeseries","title":"Gyro"}}},
-                {"id":"p3","title":"控制输出","root":{"kind":"canvas","canvas":{"id":"c3","viewType":"timeseries","title":"PWM"}}}
+                {"id":"p1","title":"姿态角","root":{"kind":"subplot","subplot":{"id":"c1","chartType":"timeseries","title":"Roll"}}},
+                {"id":"p2","title":"角速度","root":{"kind":"subplot","subplot":{"id":"c2","chartType":"timeseries","title":"Gyro"}}},
+                {"id":"p3","title":"控制输出","root":{"kind":"subplot","subplot":{"id":"c3","chartType":"timeseries","title":"PWM"}}}
             ]
         })";
         {
@@ -302,13 +341,13 @@ TEST_CASE("test plot editor")
         CHECK(!widget.canUndoView()); // 历史只有一步，回退后即空
         widget.zoomOut();
         widget.resetView();
-        // 可执行态的前置状态（删除绘图区）：命令层按 axesCount 判定 enabled。
-        const int axesBefore = widget.axesCount();
+        // 可执行态的前置状态（删除子图）：命令层按 subplotCount 判定 enabled。
+        const int subplotsBefore = widget.subplotCount();
         widget.splitHorizontal();
-        CHECK(widget.axesCount() >= axesBefore);
+        CHECK(widget.subplotCount() >= subplotsBefore);
         widget.splitVertical();
-        CHECK(widget.axesCount() >= axesBefore);
-        CHECK(widget.axesCount() > 1);
+        CHECK(widget.subplotCount() >= subplotsBefore);
+        CHECK(widget.subplotCount() > 1);
 
         // 12 种图表类型真实渲染：逐型切换，fastplot 退役后全部由 Qwt 画布承载，
         // 特殊图表走 QwtChartItem 自绘并收起坐标轴，坐标系类保持 Qwt 轴/网格。
@@ -339,7 +378,7 @@ TEST_CASE("test plot editor")
                  kind == QStringLiteral("surface3d") || kind == QStringLiteral("horizon") ||
                  kind == QStringLiteral("compass") || kind == QStringLiteral("gauge"));
             const QString subId = page->activeSubplotId();
-            CHECK(page->subplotChartKind(subId) == (special ? kind : QString()));
+            CHECK(page->subplotChartType(subId) == (special ? kind : QString()));
             CHECK(page->grab().isNull() == false);
         }
         // 撤销栈仍覆盖图型切换（当前页仍存在）。
@@ -384,21 +423,21 @@ TEST_CASE("test plot editor")
         CHECK(widget.dirty());
         CHECK(widget.canUndoDocument());
 
-        // 同源通道落到已有画布（中心命中 Axes 0）：叠加，不新增画布。
-        const int axesBefore = widget.axesCount();
+        // 同源通道落到已有 subplot（中心命中第 0 个 subplot）：叠加，不新增 subplot。
+        const int subplotsBefore = widget.subplotCount();
         QMimeData m2;
         m2.setData(QString::fromLatin1(dataengine::channel_mime::type()),
                    dataengine::channel_mime::encode(7, QStringLiteral("imu"), QStringLiteral("pitch")).toUtf8());
-        // 落到左列 Axes 中心（Figure 坐标约 (190,260)，在 axes[0] 的 0..387 内）
+        // 落到左侧 subplot 中心（页坐标约 (190,260)，在第一个 subplot 的 0..387 内）
         QDragEnterEvent enter2(QPoint(200, 300), Qt::CopyAction, &m2, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&widget, &enter2);
         QDropEvent drop2(QPoint(200, 300), Qt::CopyAction, &m2, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&widget, &drop2);
         CHECK(drop2.isAccepted());
         CHECK(requested.contains(QStringLiteral("imu.pitch")));
-        CHECK(widget.axesCount() == axesBefore);
+        CHECK(widget.subplotCount() == subplotsBefore);
 
-        // 异源通道（dataset 8）落到已绑 dataset 7 的画布：新建 subplot，而非串源。
+        // 异源通道（dataset 8）落到已绑 dataset 7 的 subplot：新建 subplot，而非串源。
         QMimeData m3;
         m3.setData(QString::fromLatin1(dataengine::channel_mime::type()),
                    dataengine::channel_mime::encode(8, QStringLiteral("gps"), QStringLiteral("lat")).toUtf8());
@@ -408,7 +447,7 @@ TEST_CASE("test plot editor")
         QApplication::sendEvent(&widget, &drop3);
         CHECK(drop3.isAccepted());
         CHECK(requested.contains(QStringLiteral("gps.lat")));
-        CHECK(widget.axesCount() == axesBefore + 1);
+        CHECK(widget.subplotCount() == subplotsBefore + 1);
 
         // series_mime 亦可识别（曲线从另一画布移动过来）。
         QMimeData m4;
@@ -675,14 +714,14 @@ TEST_CASE("test plot editor")
         for (const QString &kind : {QStringLiteral("xy"), QStringLiteral("scatter")})
             execPlot(QStringLiteral("plot.type.") + kind);
 
-        // 布局组增删：改的是文档（page.layout.extraAxes）而不是只改 Figure，
+        // 布局组增删：改的是文档（page.layout.extraSubplots），
         // 加一格必须多一个坐标系并标脏，减一格必须回到原数。
-        const int axesBefore = plotWidget->axesCount();
+        const int subplotsBefore = plotWidget->subplotCount();
         execPlot(QStringLiteral("plot.layout.add"));
-        CHECK(plotWidget->axesCount() == axesBefore + 1);
+        CHECK(plotWidget->subplotCount() == subplotsBefore + 1);
         CHECK(plotWidget->dirty());
         execPlot(QStringLiteral("plot.layout.remove"));
-        CHECK(plotWidget->axesCount() == axesBefore);
+        CHECK(plotWidget->subplotCount() == subplotsBefore);
 
         // 播放组：会话级时间游标 API + Ribbon 命令端到端。
         CHECK(plotWidget->playbackEngine() != nullptr);
@@ -762,7 +801,7 @@ TEST_CASE("test plot editor")
         const QByteArray json = R"({
             "version":1,"name":"ITextModel 通道",
             "pages":[{"id":"p1","title":"真实通道",
-              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+              "root":{"kind":"subplot","subplot":{"id":"c1","chartType":"timeseries","title":"ch",
                 "datasetOrigin":"flight","channels":["imu.x"]}}}]
         })";
         {
@@ -810,15 +849,15 @@ TEST_CASE("test plot editor")
         QJsonObject doc;
         doc.insert(QStringLiteral("version"), 1);
         doc.insert(QStringLiteral("name"), QStringLiteral("flight"));
-        QJsonObject canvas;
-        canvas.insert(QStringLiteral("id"), QStringLiteral("c1"));
-        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
-        canvas.insert(QStringLiteral("title"), QStringLiteral("flight"));
-        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("flight"));
-        canvas.insert(QStringLiteral("channels"), QJsonArray{QStringLiteral("imu.x"), QStringLiteral("imu.y")});
+        QJsonObject subplot;
+        subplot.insert(QStringLiteral("id"), QStringLiteral("c1"));
+        subplot.insert(QStringLiteral("chartType"), QStringLiteral("timeseries"));
+        subplot.insert(QStringLiteral("title"), QStringLiteral("flight"));
+        subplot.insert(QStringLiteral("datasetOrigin"), QStringLiteral("flight"));
+        subplot.insert(QStringLiteral("channels"), QJsonArray{QStringLiteral("imu.x"), QStringLiteral("imu.y")});
         QJsonObject root;
-        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        root.insert(QStringLiteral("canvas"), canvas);
+        root.insert(QStringLiteral("kind"), QStringLiteral("subplot"));
+        root.insert(QStringLiteral("subplot"), subplot);
         QJsonObject page;
         page.insert(QStringLiteral("id"), QStringLiteral("p1"));
         page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
@@ -857,7 +896,7 @@ TEST_CASE("test plot editor")
         const QByteArray json = R"({
             "version":1,"name":"晚到 ulg",
             "pages":[{"id":"p1","title":"真实通道",
-              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+              "root":{"kind":"subplot","subplot":{"id":"c1","chartType":"timeseries","title":"ch",
                 "datasetOrigin":"file:/tmp/flight.ulg","channels":["imu.x"]}}}]
         })";
         {
@@ -907,7 +946,7 @@ TEST_CASE("test plot editor")
         const QByteArray json = R"({
             "version":1,"name":"解析失败",
             "pages":[{"id":"p1","title":"错误通道",
-              "root":{"kind":"canvas","canvas":{"id":"c1","viewType":"timeseries","title":"ch",
+              "root":{"kind":"subplot","subplot":{"id":"c1","chartType":"timeseries","title":"ch",
                 "datasetOrigin":"ghost","channels":["imu.x"]}}}]
         })";
         {

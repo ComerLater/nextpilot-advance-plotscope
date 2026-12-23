@@ -67,9 +67,9 @@ public:
 
     // 特殊图表（bar/histogram/fft/traj3d/map/surface3d/horizon/compass/gauge）：
     // 挂载单条 QwtChartItem 自绘参照系与标签，并自动收起 Qwt 轴/网格/图例避免重叠；
-    // kind 为空则卸载、恢复曲线坐标系。
-    void setChart(const QString &kind, const QwtChartSpec &spec);
-    QString chartKind() const;
+    // chartType 为空则卸载、恢复曲线坐标系。
+    void setChart(const QString &chartType, const QwtChartSpec &spec);
+    QString chartType() const;
     const QwtChartSpec *chartSpec() const;
 
     // 标题与显示开关
