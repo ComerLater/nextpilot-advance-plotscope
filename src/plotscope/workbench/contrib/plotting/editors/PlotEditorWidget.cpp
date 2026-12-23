@@ -55,6 +55,25 @@
 namespace nextpilot::plotscope::plot {
 namespace {
 
+// 从页 root 取出 canvases 与缺省 id（renderQwtPage / 文档回写共用口径）。
+QVector<QJsonObject> qwtCanvasesOf(const QJsonObject &root)
+{
+    QVector<QJsonObject> out;
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        out.append(root.value(QStringLiteral("canvas")).toObject());
+    else
+        for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+            if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+                out.append(child.toObject().value(QStringLiteral("canvas")).toObject());
+    return out;
+}
+
+QString qwtCanvasId(const QJsonObject &canvas, int index)
+{
+    const QString id = canvas.value(QStringLiteral("id")).toString();
+    return id.isEmpty() ? QStringLiteral("c%1").arg(index + 1) : id;
+}
+
 QJsonObject defaultDocument()
 {
     QJsonObject canvas;
@@ -347,6 +366,32 @@ void PlotEditorWidget::renderDocument(const QJsonObject &doc)
             connect(qwtPage, &qwtplot::QwtSubplotPage::legendContextMenu, this,
                     [this, pageIndex](const QString &subplotId, const QString &key, const QPoint &globalPos) {
                         onLegendContextMenu(pageIndex, subplotId, key, globalPos);
+                    });
+            qwtPage->setSubplotCreator([this, pageIndex](const QString &) -> QString {
+                const QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+                if (pageIndex < 0 || pageIndex >= pages.size())
+                    return QString();
+                const QJsonObject pageRoot = pages.at(pageIndex).toObject().value(QStringLiteral("root")).toObject();
+                const QVector<QJsonObject> canvases = qwtCanvasesOf(pageRoot);
+                QStringList used;
+                for (int ci = 0; ci < canvases.size(); ++ci)
+                    used.append(qwtCanvasId(canvases.at(ci), ci));
+                for (int n = 1;; ++n)
+                {
+                    const QString candidate = QStringLiteral("c%1").arg(n);
+                    if (!used.contains(candidate))
+                        return candidate;
+                }
+            });
+            connect(qwtPage, &qwtplot::QwtSubplotPage::subplotTitleChanged, this,
+                    [this, pageIndex](const QString &subplotId, const QString &title) {
+                        onQwtSubplotTitleChanged(pageIndex, subplotId, title);
+                    });
+            connect(qwtPage, &qwtplot::QwtSubplotPage::subplotCloseRequested, this,
+                    [this, pageIndex](const QString &subplotId) { onQwtSubplotCloseRequested(pageIndex, subplotId); });
+            connect(qwtPage, &qwtplot::QwtSubplotPage::subplotSplit, this,
+                    [this, pageIndex](const QString &sourceId, const QString &newId) {
+                        onQwtSubplotSplit(pageIndex, sourceId, newId);
                     });
             renderQwtPage(qwtPage, page, root, pageIndex);
             qwtPage->setPlayhead(m_playback ? m_playback->currentTime() : 0.0, hasPlaybackRange());
@@ -786,25 +831,6 @@ void PlotEditorWidget::acceptXYDropToQwt(qwtplot::QwtSubplotPage *page, int data
     commitQwtCanvases(page, root, canvases, cur);
 }
 
-// 从页 root 取出 canvases 与缺省 id（与 renderQwtPage 口径一致）。
-static QVector<QJsonObject> qwtCanvasesOf(const QJsonObject &root)
-{
-    QVector<QJsonObject> out;
-    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
-        out.append(root.value(QStringLiteral("canvas")).toObject());
-    else
-        for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
-            if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
-                out.append(child.toObject().value(QStringLiteral("canvas")).toObject());
-    return out;
-}
-
-static QString qwtCanvasId(const QJsonObject &canvas, int index)
-{
-    const QString id = canvas.value(QStringLiteral("id")).toString();
-    return id.isEmpty() ? QStringLiteral("c%1").arg(index + 1) : id;
-}
-
 void PlotEditorWidget::onLegendContextMenu(int pageIndex, const QString &subplotId, const QString &key,
                                            const QPoint &globalPos)
 {
@@ -823,6 +849,103 @@ void PlotEditorWidget::onLegendContextMenu(int pageIndex, const QString &subplot
     remove.run = [this, pageIndex, subplotId, key] { removeQwtSeries(pageIndex, subplotId, key); };
     actions.push_back(std::move(remove));
     m_contextMenuHandler(globalPos, std::move(actions));
+}
+
+void PlotEditorWidget::onQwtSubplotTitleChanged(int pageIndex, const QString &subplotId, const QString &title)
+{
+    if (m_rebuilding || pageIndex < 0 || pageIndex >= m_qwtPages.size())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex >= pages.size())
+        return;
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases = qwtCanvasesOf(root);
+    bool changed = false;
+    for (int ci = 0; ci < canvases.size(); ++ci)
+    {
+        if (qwtCanvasId(canvases.at(ci), ci) != subplotId)
+            continue;
+        QJsonObject canvas = canvases.at(ci);
+        canvas.insert(QStringLiteral("title"), title);
+        canvases[ci] = canvas;
+        changed = true;
+        break;
+    }
+    if (!changed)
+        return;
+    // 标题已在工具栏即时生效，直接回写文档，不重建页面（避免打断全屏与焦点）。
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        root.insert(QStringLiteral("canvas"), canvases.first());
+    else
+    {
+        QJsonArray children;
+        for (const QJsonObject &canvas : canvases)
+        {
+            QJsonObject node;
+            node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+            node.insert(QStringLiteral("canvas"), canvas);
+            children.append(node);
+        }
+        root.insert(QStringLiteral("children"), children);
+    }
+    pageJson.insert(QStringLiteral("root"), root);
+    pages.replace(pageIndex, pageJson);
+    m_document.insert(QStringLiteral("pages"), pages);
+    refreshDockStateToDocument();
+    markDirty(true);
+}
+
+void PlotEditorWidget::onQwtSubplotCloseRequested(int pageIndex, const QString &subplotId)
+{
+    if (m_rebuilding || pageIndex < 0 || pageIndex >= m_qwtPages.size())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex >= pages.size())
+        return;
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases = qwtCanvasesOf(root);
+    bool found = false;
+    for (int ci = 0; ci < canvases.size(); ++ci)
+        if (qwtCanvasId(canvases.at(ci), ci) == subplotId)
+        {
+            canvases.removeAt(ci);
+            found = true;
+            break;
+        }
+    if (!found)
+        return;
+    refreshDockStateToDocument(); // 记录关闭后的 ADS 布局，再按新画布集重建
+    commitQwtCanvases(m_qwtPages.at(pageIndex), root, canvases, pageIndex);
+}
+
+void PlotEditorWidget::onQwtSubplotSplit(int pageIndex, const QString &sourceId, const QString &newId)
+{
+    if (m_rebuilding || pageIndex < 0 || pageIndex >= m_qwtPages.size())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (pageIndex >= pages.size())
+        return;
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases = qwtCanvasesOf(root);
+    int insertAt = canvases.size();
+    QString title;
+    for (int ci = 0; ci < canvases.size(); ++ci)
+        if (qwtCanvasId(canvases.at(ci), ci) == sourceId)
+        {
+            insertAt = ci + 1;
+            title = canvases.at(ci).value(QStringLiteral("title")).toString();
+            break;
+        }
+    QJsonObject canvas;
+    canvas.insert(QStringLiteral("id"), newId);
+    canvas.insert(QStringLiteral("title"), title.isEmpty() ? QStringLiteral("子图") : title);
+    canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+    canvases.insert(insertAt, canvas);
+    refreshDockStateToDocument(); // ADS 已完成拆分，先存布局再重建页面
+    commitQwtCanvases(m_qwtPages.at(pageIndex), root, canvases, pageIndex);
 }
 
 void PlotEditorWidget::recolorQwtCanvas(int pageIndex, const QString &subplotId)

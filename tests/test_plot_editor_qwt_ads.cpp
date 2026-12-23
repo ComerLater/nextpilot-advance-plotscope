@@ -3,7 +3,11 @@
 #include "QwtSubplotPage.h"
 #include "QwtSubplotWidget.h"
 #include "ChannelMime.h"
+#include "QwtSubplotToolbar.h"
 #include "workbench/common/editor/editorInput.h"
+
+#include "DockManager.h"
+#include "DockWidget.h"
 
 #include <QApplication>
 #include <QDragEnterEvent>
@@ -12,8 +16,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
+#include <QMouseEvent>
+#include <QPushButton>
 #include <QTemporaryDir>
 
 #include "doctest_compat.h"
@@ -23,6 +31,7 @@ namespace {
 using namespace nextpilot::plotscope;
 using namespace nextpilot::plotscope::workbench;
 using namespace nextpilot::plotscope::plot;
+using namespace nextpilot::plotscope::qwtplot;
 
 IResourceEditorInput refFor(const QString &path)
 {
@@ -447,5 +456,81 @@ TEST_CASE("test plot editor qwt ads")
         derived.hide();
     }
 
+    widget.hide();
+}
+
+TEST_CASE("test plot editor qwt subplot toolbar document binding")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("toolbar.psplot"));
+
+    PlotEditorWidget widget(nullptr, refFor(path));
+    widget.setDataProvider(demoProvider());
+    widget.resize(900, 600);
+    widget.show();
+    QApplication::processEvents();
+    widget.loadDocument(twoCanvasDocument(7));
+    auto page = [&widget]() { return widget.currentQwtPage(); };
+    auto toolbarOf = [&page](const QString &id) {
+        auto *d = page() ? page()->dockManager()->dockWidgetsMap().value(id) : nullptr;
+        return d ? d->findChild<QwtSubplotToolbar *>() : nullptr;
+    };
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 2);
+
+    auto *tb = toolbarOf(QStringLiteral("c1"));
+    REQUIRE(tb != nullptr);
+    auto *label = tb->findChild<QLabel *>(QStringLiteral("qwtSubplotTitleLabel"));
+    auto *rename = tb->findChild<QLineEdit *>(QStringLiteral("qwtSubplotRenameEdit"));
+    REQUIRE(label != nullptr);
+    REQUIRE(rename != nullptr);
+    QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(5, 5), QPointF(5, 5), QPointF(5, 5), Qt::LeftButton,
+                    Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(label, &dbl);
+    rename->setText(QStringLiteral("姿态角重命名"));
+    QKeyEvent ret(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(rename, &ret);
+    CHECK(tb->title() == QStringLiteral("姿态角重命名"));
+
+    // 拆分 c1 → 新增 c3，文档 canvases 从 2 变 3，布局状态保留。
+    auto *splitH = tb->findChild<QPushButton *>(QStringLiteral("qwtSubplotSplitH"));
+    REQUIRE(splitH != nullptr);
+    splitH->click();
+    QApplication::processEvents();
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 3);
+    CHECK(page()->subplotById(QStringLiteral("c3")) != nullptr);
+
+    // 关闭拆出的 c3 → 回到 2；落盘后标题修改与 dockState 均持久化。
+    auto *splitToolbar = toolbarOf(QStringLiteral("c3"));
+    REQUIRE(splitToolbar != nullptr);
+    auto *close = splitToolbar->findChild<QPushButton *>(QStringLiteral("qwtSubplotClose"));
+    REQUIRE(close != nullptr);
+    close->click();
+    QApplication::processEvents();
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 2);
+    REQUIRE(widget.save());
+    QFile saved(path);
+    REQUIRE(saved.open(QIODevice::ReadOnly));
+    const QJsonObject written = QJsonDocument::fromJson(saved.readAll()).object();
+    saved.close();
+    const QJsonObject savedPage = written.value(QStringLiteral("pages")).toArray().first().toObject();
+    CHECK(
+        !savedPage.value(QStringLiteral("layout")).toObject().value(QStringLiteral("dockState")).toString().isEmpty());
+    bool renamedSaved = false;
+    for (const QJsonValue &child :
+         savedPage.value(QStringLiteral("root")).toObject().value(QStringLiteral("children")).toArray())
+    {
+        const QJsonObject canvas = child.toObject().value(QStringLiteral("canvas")).toObject();
+        if (canvas.value(QStringLiteral("id")).toString() == QStringLiteral("c1"))
+            renamedSaved = canvas.value(QStringLiteral("title")).toString() == QStringLiteral("姿态角重命名");
+    }
+    CHECK(renamedSaved);
     widget.hide();
 }

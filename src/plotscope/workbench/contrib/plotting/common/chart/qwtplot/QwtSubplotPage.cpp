@@ -1,10 +1,14 @@
 #include "QwtSubplotPage.h"
+#include "QwtSubplotToolbar.h"
 #include "QwtSubplotWidget.h"
 
+#include "DockAreaTitleBar.h"
 #include "DockAreaWidget.h"
+#include "DockComponentsFactory.h"
 #include "DockManager.h"
 #include "DockWidget.h"
 
+#include <QBoxLayout>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -15,6 +19,30 @@
 
 namespace nextpilot::plotscope::qwtplot {
 
+namespace {
+
+// 与 PlotJuggler 4 一致：标题由每 subplot 的悬浮工具栏独占，ADS 内建标题栏一律隐藏，
+// 避免「页签栏 + 标题栏 + 工具栏」三层重复以及 ADS 默认 CSS 带来的浅色主题低对比度。
+class HiddenSubplotTitleBar : public ads::CDockAreaTitleBar
+{
+public:
+    using ads::CDockAreaTitleBar::CDockAreaTitleBar;
+    void setVisible(bool) override { QWidget::setVisible(false); }
+};
+
+class SubplotComponentsFactory : public ads::CDockComponentsFactory
+{
+public:
+    ads::CDockAreaTitleBar *createDockAreaTitleBar(ads::CDockAreaWidget *area) const override
+    {
+        auto *bar = new HiddenSubplotTitleBar(area);
+        bar->setVisible(false);
+        return bar;
+    }
+};
+
+} // namespace
+
 QwtSubplotPage::QwtSubplotPage(QWidget *parent) : QWidget(parent)
 {
     setAcceptDrops(true);
@@ -23,6 +51,7 @@ QwtSubplotPage::QwtSubplotPage(QWidget *parent) : QWidget(parent)
     root->setSpacing(0);
 
     m_dock = new ads::CDockManager(this);
+    m_dock->setComponentsFactory(new SubplotComponentsFactory()); // NOLINT(bugprone-unhandled-exception-at-new)
     root->addWidget(m_dock, 1);
 
     m_placeholder = new QLabel(this);
@@ -36,12 +65,13 @@ QwtSubplotPage::QwtSubplotPage(QWidget *parent) : QWidget(parent)
 
 QwtSubplotPage::~QwtSubplotPage() = default;
 
-ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &title)
+QwtSubplotPage::Entry *QwtSubplotPage::createEntry(const QString &id, const QString &title)
 {
-    if (Entry *existing = findEntry(id))
-        return existing->dock;
-
-    auto *dock = new ads::CDockWidget(m_dock, title.isEmpty() ? QStringLiteral("子图") : title);
+    const QString label = title.isEmpty() ? QStringLiteral("子图") : title;
+    auto *dock = new ads::CDockWidget(m_dock, label);
+    // ADS 默认用标题作 objectName 并据此持久化 dockState；改为稳定 id，
+    // 这样内联重命名或同标题 subplot 都不会破坏布局还原。
+    dock->setObjectName(id);
     dock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
     dock->setFeature(ads::CDockWidget::DockWidgetMovable, true);
     dock->setFeature(ads::CDockWidget::DockWidgetFloatable, true);
@@ -60,21 +90,116 @@ ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &t
     canvas->setDropHandler(m_subplotDropHandler);
     dock->setWidget(canvas);
 
+    // 悬浮工具栏插在 dock 内容顶部（ADS 页签栏之下）：与 PlotJuggler 4 的 DockToolbar 一致。
+    auto *toolbar = new QwtSubplotToolbar(dock);
+    toolbar->setTitle(label);
+    toolbar->applyColors(m_background, m_ink);
+    if (auto *box = qobject_cast<QBoxLayout *>(dock->layout()))
+        box->insertWidget(0, toolbar);
+
     connect(canvas, &QwtSubplotWidget::xRangeChanged, this,
             [this](double lo, double hi, QwtSubplotWidget *source) { onXRangeChanged(lo, hi, source); });
     connect(canvas, &QwtSubplotWidget::cursorMoved, this,
             [this](double x, QwtSubplotWidget *source) { onCursorMoved(x, source); });
     connect(canvas, &QwtSubplotWidget::legendContextMenu, this,
             [this, id](const QString &key, const QPoint &globalPos) { Q_EMIT legendContextMenu(id, key, globalPos); });
+    connect(toolbar, &QwtSubplotToolbar::titleChanged, this, [this, id](const QString &next) {
+        if (Entry *e = findEntry(id))
+        {
+            e->dock->setWindowTitle(next.isEmpty() ? QStringLiteral("子图") : next);
+            Q_EMIT subplotTitleChanged(id, next);
+        }
+    });
+    connect(toolbar, &QwtSubplotToolbar::splitRequested, this,
+            [this, id](Qt::Orientation orientation) { splitSubplot(id, orientation); });
+    connect(toolbar, &QwtSubplotToolbar::fullscreenRequested, this, [this, id] { toggleFullscreen(id); });
+    connect(toolbar, &QwtSubplotToolbar::closeRequested, this, [this, id] {
+        if (removeSubplot(id))
+            Q_EMIT subplotCloseRequested(id);
+    });
 
+    m_entries.push_back({id, dock, canvas, toolbar});
+    return &m_entries.back();
+}
+
+ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &title)
+{
+    if (Entry *existing = findEntry(id))
+        return existing->dock;
+
+    Entry *entry = createEntry(id, title);
     if (!m_firstArea)
-        m_firstArea = m_dock->addDockWidget(ads::CenterDockWidgetArea, dock);
+        m_firstArea = m_dock->addDockWidget(ads::CenterDockWidgetArea, entry->dock);
     else
-        m_dock->addDockWidget(ads::RightDockWidgetArea, dock, m_firstArea);
-
-    m_entries.push_back({id, dock, canvas});
+        m_dock->addDockWidget(ads::RightDockWidgetArea, entry->dock, m_firstArea);
     updatePlaceholder();
-    return dock;
+    return entry->dock;
+}
+
+QString QwtSubplotPage::splitSubplot(const QString &id, Qt::Orientation orientation)
+{
+    const Entry *source = findEntry(id);
+    if (!source || !source->dock->dockAreaWidget())
+        return QString();
+
+    // 全屏状态下拆分先退出全屏，避免插到折叠的布局树里破坏全屏快照（PJ4 同理）。
+    exitFullscreen();
+    source = findEntry(id);
+    if (!source || !source->dock->dockAreaWidget())
+        return QString();
+
+    const QString title = source->toolbar->title();
+    QString newId = m_subplotCreator ? m_subplotCreator(title) : QString();
+    if (newId.isEmpty() || findEntry(newId))
+        newId = QStringLiteral("split_%1").arg(++m_generatedIdSeq);
+
+    Entry *created = createEntry(newId, title);
+    const ads::DockWidgetArea area =
+        (orientation == Qt::Horizontal) ? ads::RightDockWidgetArea : ads::BottomDockWidgetArea;
+    ads::CDockAreaWidget *newArea = m_dock->addDockWidget(area, created->dock, source->dock->dockAreaWidget());
+    newArea->setAllowedAreas(ads::OuterDockAreas);
+    if (!m_firstArea)
+        m_firstArea = newArea;
+    updatePlaceholder();
+    Q_EMIT subplotSplit(id, newId);
+    return newId;
+}
+
+void QwtSubplotPage::toggleFullscreen(const QString &id)
+{
+    if (!m_fullscreenDock.isNull())
+    {
+        exitFullscreen();
+        return;
+    }
+    const Entry *target = findEntry(id);
+    if (!target)
+        return;
+    m_hiddenByFullscreen.clear();
+    for (ads::CDockWidget *other : m_dock->openedDockWidgets())
+    {
+        if (other == target->dock)
+            continue;
+        other->toggleView(false);
+        m_hiddenByFullscreen.append(other);
+    }
+    m_fullscreenDock = target->dock;
+    if (target->toolbar)
+        target->toolbar->setFullscreen(true);
+}
+
+void QwtSubplotPage::exitFullscreen()
+{
+    const QPointer<ads::CDockWidget> maximized = m_fullscreenDock;
+    const QVector<QPointer<ads::CDockWidget>> hidden = m_hiddenByFullscreen;
+    m_fullscreenDock = nullptr;
+    m_hiddenByFullscreen.clear();
+    for (const QPointer<ads::CDockWidget> &dock : hidden)
+        if (dock)
+            dock->toggleView(true);
+    for (const Entry &e : m_entries)
+        if (e.toolbar && e.dock == maximized)
+            e.toolbar->setFullscreen(false);
 }
 
 bool QwtSubplotPage::removeSubplot(const QString &id)
@@ -83,6 +208,7 @@ bool QwtSubplotPage::removeSubplot(const QString &id)
     {
         if (it->id == id)
         {
+            exitFullscreen();
             ads::CDockWidget *dock = it->dock;
             m_entries.erase(it);
             m_dock->removeDockWidget(dock); // 先从 manager 注销，再删除；直接 delete 会残留 dockWidgetsMap
@@ -98,6 +224,7 @@ bool QwtSubplotPage::removeSubplot(const QString &id)
 
 void QwtSubplotPage::clearSubplots()
 {
+    exitFullscreen();
     for (Entry &e : m_entries)
     {
         m_dock->removeDockWidget(e.dock);
@@ -186,29 +313,14 @@ void QwtSubplotPage::applyColors(const QColor &background, const QColor &ink, co
     m_ink = ink;
     m_gridInk = grid;
     m_cursorInk = cursor;
-    // 内嵌 CDockManager 自带 ADS 默认 CSS（palette 渐变页签），与工作台 token 底色
-    // 不同源；在浅色主题下会出现深灰底 + 深色字的低对比度标题栏。按画布底色推导
-    // 页签前景并覆盖，保证 subplot 标题在深浅主题下都可读。
-    static const QString kTabMarker = QStringLiteral("/* ps-qwt-subplot-tabs */");
-    QString base = m_dock->styleSheet();
-    const int marker = base.indexOf(kTabMarker);
-    if (marker >= 0)
-        base.truncate(marker);
-    const bool lightBackground = background.lightness() > 128;
-    const QString tabText = lightBackground ? QStringLiteral("#3a3a3a") : QStringLiteral("#d4d4d4");
-    const QString tabMuted = lightBackground ? QStringLiteral("#6e6e6e") : QStringLiteral("#9aa0a6");
-    const QString tabBorder = lightBackground ? QStringLiteral("#e2e2e2") : QStringLiteral("#30363d");
-    m_dock->setStyleSheet(
-        base + kTabMarker +
-        QStringLiteral("ads--CDockWidgetTab { background: transparent; border: none; "
-                       "border-right: 1px solid %3; padding: 0 6px; min-height: 24px; }"
-                       "ads--CDockWidgetTab QLabel { color: %2; background: transparent; }"
-                       "ads--CDockWidgetTab[activeTab=\"true\"] { background: transparent; "
-                       "border-bottom: 2px solid %1; }"
-                       "ads--CDockWidgetTab[activeTab=\"true\"] QLabel { color: %4; font-weight: 600; }")
-            .arg(ink.name(), tabMuted, tabBorder, tabText));
+    // ADS 内建标题栏已由 SubplotComponentsFactory 隐藏，标题统一由每 subplot 的
+    // 悬浮工具栏承载，故只需把画布底色与前景色下发给工具栏和绘图控件。
     for (const Entry &e : m_entries)
+    {
         e.widget->applyColors(background, ink, grid, cursor);
+        if (e.toolbar)
+            e.toolbar->applyColors(background, ink);
+    }
 }
 
 void QwtSubplotPage::setTool(const QString &tool)
@@ -248,6 +360,17 @@ void QwtSubplotPage::setSeriesInk(const QString &subplotId, const QString &key, 
 {
     if (QwtSubplotWidget *w = subplotById(subplotId))
         w->setSeriesInk(key, ink);
+}
+
+void QwtSubplotPage::setSubplotTitle(const QString &subplotId, const QString &title)
+{
+    if (const Entry *e = findEntry(subplotId))
+    {
+        const QString next = title.isEmpty() ? QStringLiteral("子图") : title;
+        e->dock->setWindowTitle(next);
+        if (e->toolbar)
+            e->toolbar->setTitle(next);
+    }
 }
 
 void QwtSubplotPage::setPlaceholderText(const QString &text) { m_placeholder->setText(text); }

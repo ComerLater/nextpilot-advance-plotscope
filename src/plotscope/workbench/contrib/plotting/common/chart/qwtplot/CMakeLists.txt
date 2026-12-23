@@ -5,6 +5,7 @@
 add_library(qwtplot STATIC
     QwtSubplotWidget.cpp QwtSubplotWidget.h
     QwtSubplotPage.cpp QwtSubplotPage.h
+    QwtSubplotToolbar.cpp QwtSubplotToolbar.h
 )
 target_include_directories(qwtplot PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(qwtplot PUBLIC qwt::core qwt::plot ads::ads Qt6::Widgets Qt6::Gui Qt6::Core)

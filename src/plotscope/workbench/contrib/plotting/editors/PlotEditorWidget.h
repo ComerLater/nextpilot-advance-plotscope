@@ -242,6 +242,10 @@ private:
                            const QVector<QJsonObject> &canvases, int pageIndex);
     // 图例项右键菜单（改色/移除曲线），落到文档 JSON。
     void onLegendContextMenu(int pageIndex, const QString &subplotId, const QString &key, const QPoint &globalPos);
+    // Qwt subplot 悬浮工具栏动作落到文档：内联重命名、单 subplot 关闭、单 subplot 拆分。
+    void onQwtSubplotTitleChanged(int pageIndex, const QString &subplotId, const QString &title);
+    void onQwtSubplotCloseRequested(int pageIndex, const QString &subplotId);
+    void onQwtSubplotSplit(int pageIndex, const QString &sourceId, const QString &newId);
     void recolorQwtCanvas(int pageIndex, const QString &subplotId);
     void removeQwtSeries(int pageIndex, const QString &subplotId, const QString &key);
     // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。

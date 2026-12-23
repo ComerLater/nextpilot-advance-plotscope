@@ -8,6 +8,7 @@
 
 #include <QByteArray>
 #include <QColor>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 #include <QWidget>
@@ -28,6 +29,7 @@ class CDockAreaWidget;
 
 namespace nextpilot::plotscope::qwtplot {
 
+class QwtSubplotToolbar;
 class QwtSubplotWidget;
 
 class QwtSubplotPage : public QWidget
@@ -41,6 +43,13 @@ public:
     ads::CDockWidget *addSubplot(const QString &id, const QString &title);
     bool removeSubplot(const QString &id);
     void clearSubplots();
+    // PJ4 悬浮工具栏动作：单 subplot 左右/上下拆分、单 subplot 全屏切换。
+    QString splitSubplot(const QString &id, Qt::Orientation orientation);
+    void toggleFullscreen(const QString &id);
+    bool isFullscreen() const { return !m_fullscreenDock.isNull(); }
+    // 宿主提供新 subplot id 分配（None 时页内自动生成稳定 id）。
+    using SubplotCreator = std::function<QString(const QString &title)>;
+    void setSubplotCreator(SubplotCreator creator) { m_subplotCreator = std::move(creator); }
     int subplotCount() const;
     QVector<QwtSubplotWidget *> subplots() const;
     QwtSubplotWidget *subplotById(const QString &id) const;
@@ -83,10 +92,16 @@ public:
 
     // 单个 subplot 内某条曲线改色（图例项右键改色落地）。
     void setSeriesInk(const QString &subplotId, const QString &key, const QColor &ink);
+    // 工具栏标题设置（宿主加载文档标题时也可显式同步）。
+    void setSubplotTitle(const QString &subplotId, const QString &title);
 
 Q_SIGNALS:
     // 图例项右键转发，附带所属 subplot id，宿主据此弹菜单改色/移除。
     void legendContextMenu(const QString &subplotId, const QString &key, const QPoint &globalPos);
+    // 悬浮工具栏动作转发，宿主据此把标题/拆分/关闭落到文档。
+    void subplotTitleChanged(const QString &subplotId, const QString &title);
+    void subplotSplit(const QString &sourceId, const QString &newId);
+    void subplotCloseRequested(const QString &subplotId);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -99,13 +114,16 @@ private:
         QString id;
         ads::CDockWidget *dock = nullptr;
         QwtSubplotWidget *widget = nullptr;
+        QwtSubplotToolbar *toolbar = nullptr;
     };
+    Entry *createEntry(const QString &id, const QString &title);
     Entry *findEntry(const QString &id);
     const Entry *findEntry(const QString &id) const;
     QwtSubplotWidget *subplotAt(const QPoint &pos) const;
     void onXRangeChanged(double lo, double hi, QwtSubplotWidget *source);
     void onCursorMoved(double x, QwtSubplotWidget *source);
     void updatePlaceholder();
+    void exitFullscreen();
 
     ads::CDockManager *m_dock = nullptr;
     ads::CDockAreaWidget *m_firstArea = nullptr;
@@ -130,6 +148,10 @@ private:
     DropAcceptor m_dropAcceptor;
     DropHandler m_dropHandler;
     SubplotDropHandler m_subplotDropHandler;
+    SubplotCreator m_subplotCreator;
+    QPointer<ads::CDockWidget> m_fullscreenDock;
+    QVector<QPointer<ads::CDockWidget>> m_hiddenByFullscreen;
+    int m_generatedIdSeq = 0;
 };
 
 } // namespace nextpilot::plotscope::qwtplot

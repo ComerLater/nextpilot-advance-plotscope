@@ -1,6 +1,7 @@
 // Qwt subplot 承载层契约测试：单画布绘图/交互 + ADS 页容器拖拽/持久化。
 // 与 fastplot 测试同理：Widgets 侧单独成可执行文件，offscreen 下跑。
 #include <QwtSubplotPage.h>
+#include <QwtSubplotToolbar.h>
 #include <QwtSubplotWidget.h>
 
 #include "DockManager.h"
@@ -10,9 +11,15 @@
 #include <QColor>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QEnterEvent>
 #include <QImage>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPoint>
+#include <QPushButton>
 #include <QVector>
 
 #include <cstdio>
@@ -258,4 +265,121 @@ TEST_CASE("qwt subplot page")
     page.clearSubplots();
     CHECK(page.subplotCount() == 0);
     CHECK(page.dockManager()->dockWidgetsMap().isEmpty());
+}
+
+TEST_CASE("QwtSubplotToolbar: PJ4 hover 按钮、双击重命名、拆分/全屏/关闭与主题色")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+    QwtSubplotPage page;
+    page.resize(900, 600);
+    page.show();
+    QApplication::processEvents();
+
+    int titled = 0;
+    int split = 0;
+    int closed = 0;
+    QString lastTitle;
+    QObject::connect(&page, &QwtSubplotPage::subplotTitleChanged, [&](const QString &id, const QString &title) {
+        CHECK(id == QStringLiteral("c1"));
+        lastTitle = title;
+        ++titled;
+    });
+    QObject::connect(&page, &QwtSubplotPage::subplotSplit, [&](const QString &src, const QString &next) {
+        CHECK(src == QStringLiteral("c1"));
+        CHECK(next == QStringLiteral("s1"));
+        ++split;
+    });
+    QObject::connect(&page, &QwtSubplotPage::subplotCloseRequested, [&](const QString &id) {
+        CHECK(id == QStringLiteral("c1"));
+        ++closed;
+    });
+    page.setSubplotCreator([](const QString &) { return QStringLiteral("s1"); });
+
+    auto *dock = page.addSubplot(QStringLiteral("c1"), QStringLiteral("姿态角"));
+    REQUIRE(dock != nullptr);
+    CHECK(dock->objectName() == QStringLiteral("c1")); // 稳定 id 作 ADS 持久化键
+    auto *toolbar = dock->findChild<QwtSubplotToolbar *>();
+    REQUIRE(toolbar != nullptr);
+    CHECK(toolbar->title() == QStringLiteral("姿态角"));
+
+    auto *label = toolbar->findChild<QLabel *>(QStringLiteral("qwtSubplotTitleLabel"));
+    auto *rename = toolbar->findChild<QLineEdit *>(QStringLiteral("qwtSubplotRenameEdit"));
+    auto *splitH = toolbar->findChild<QPushButton *>(QStringLiteral("qwtSubplotSplitH"));
+    auto *splitV = toolbar->findChild<QPushButton *>(QStringLiteral("qwtSubplotSplitV"));
+    auto *full = toolbar->findChild<QPushButton *>(QStringLiteral("qwtSubplotFullscreen"));
+    auto *close = toolbar->findChild<QPushButton *>(QStringLiteral("qwtSubplotClose"));
+    REQUIRE(label != nullptr);
+    REQUIRE(rename != nullptr);
+    REQUIRE(splitH != nullptr);
+    REQUIRE(splitV != nullptr);
+    REQUIRE(full != nullptr);
+    REQUIRE(close != nullptr);
+
+    // 初始只露关闭；鼠标进入悬浮栏后浮现拆分/全屏按钮，离开后收回。
+    QEvent initLeave(QEvent::Leave);
+    QApplication::sendEvent(toolbar, &initLeave);
+    CHECK(!splitH->isVisible());
+    CHECK(!splitV->isVisible());
+    CHECK(!full->isVisible());
+    CHECK(close->isVisible());
+    QEnterEvent enter(QPointF(10, 10), QPointF(10, 10), QPointF(10, 10));
+    QApplication::sendEvent(toolbar, &enter);
+    CHECK(splitH->isVisible());
+    CHECK(splitV->isVisible());
+    CHECK(full->isVisible());
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(toolbar, &leave);
+    CHECK(!splitH->isVisible());
+    CHECK(!full->isVisible());
+
+    // 双击标题进入内联重命名：Enter 提交，Esc 撤销。
+    QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(5, 5), QPointF(5, 5), QPointF(5, 5), Qt::LeftButton,
+                    Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(label, &dbl);
+    CHECK(rename->isVisible());
+    rename->setText(QStringLiteral("滚转通道"));
+    QKeyEvent ret(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(rename, &ret);
+    CHECK(!rename->isVisible());
+    CHECK(label->text() == QStringLiteral("滚转通道"));
+    CHECK(dock->windowTitle() == QStringLiteral("滚转通道"));
+    CHECK(lastTitle == QStringLiteral("滚转通道"));
+    CHECK(titled == 1);
+
+    QApplication::sendEvent(label, &dbl);
+    rename->setText(QStringLiteral("不应提交"));
+    QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(rename, &esc);
+    CHECK(label->text() == QStringLiteral("滚转通道"));
+    CHECK(titled == 1);
+
+    // 主题色下发到工具栏 QSS。
+    toolbar->applyColors(QColor(0xff, 0xff, 0xff), QColor(0x22, 0x22, 0x22));
+    CHECK(toolbar->styleSheet().contains(QStringLiteral("#ffffff")));
+    CHECK(toolbar->styleSheet().contains(QStringLiteral("#222222")));
+
+    // 左/右拆分：ADS 真拆出第二个 subplot，id 由宿主回调分配。
+    splitH->click();
+    CHECK(split == 1);
+    CHECK(page.subplotCount() == 2);
+    CHECK(page.subplotById(QStringLiteral("s1")) != nullptr);
+
+    // 全屏：隐藏其它 subplot，工具栏只剩折叠按钮；再次点击恢复。
+    full->click();
+    CHECK(page.isFullscreen());
+    CHECK(!close->isVisible());
+    full->click();
+    CHECK(!page.isFullscreen());
+    CHECK(close->isVisible());
+
+    // 关闭按钮触发页内移除并向宿主发信号。
+    close->click();
+    CHECK(closed == 1);
+    CHECK(page.subplotById(QStringLiteral("c1")) == nullptr);
+    CHECK(page.subplotCount() == 1);
+    page.clearSubplots();
+    CHECK(page.subplotCount() == 0);
 }
