@@ -216,7 +216,9 @@ struct FilterOpsServiceRegistrar
                 };
                 out.applySeries = [cat](const QString &id, const QJsonObject &params, const QVector<double> &t,
                                         const QVector<double> &v) { return cat->applySeries(id, params, t, v); };
-                return new uischema::FilterOps(std::move(out));
+                // 与 workbench.common.main.cpp 的 registerSingleton 工厂一致：所有权交 DI 容器，
+                // 分配失败按 Qt/进程级 OOM 处理，不做逐点 try/catch。
+                return new uischema::FilterOps(std::move(out)); // NOLINT(bugprone-unhandled-exception-at-new)
             }));
     }
 };
