@@ -78,6 +78,8 @@ public:
     // VSCode 约约注入：ITextModelService 把 dataset 通道虚拟文档解析成 ITextModel，
     // provider 由此构造 DataProvider；绘图页不认识 dataset 门面。
     void setTextModelService(nextpilot::plotscope::editor::ITextModelService *service) { m_textModelService = service; }
+    // 派生曲线能力注入（VSCode DI 取 uischema::kFilterOpsId 后透传给每个 editor）。
+    void setFilterOps(nextpilot::plotscope::uischema::FilterOps ops) { m_filterOps = std::move(ops); }
     // 右键菜单注入（全 UI 统一机制）：经 IContextMenuService 弹 ContextView 菜单。
     void setContextMenuHandler(std::function<void(const QPoint &, std::vector<base::IAction>)> handler)
     {
@@ -107,6 +109,7 @@ private:
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(double)> m_cursorTimeCallback;
     PlotEditorWidget::DataProvider m_dataProvider;
+    nextpilot::plotscope::uischema::FilterOps m_filterOps;
     QHash<QString, QJsonObject> m_initialDocuments;
     nextpilot::plotscope::editor::ITextModelService *m_textModelService = nullptr;
     std::function<void(const QPoint &, std::vector<base::IAction>)> m_contextMenuHandler;

@@ -2,6 +2,7 @@
 
 #include "base/common/result.h"
 #include "base/common/errors.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -43,5 +44,13 @@ struct FilterOps
         return static_cast<bool>(list) && static_cast<bool>(describe) && static_cast<bool>(applySeries);
     }
 };
+
+// 派生能力按 VSCode registerSingleton 注入：script 模块兑现、绘图/宿主只经 DI 取用。
+constexpr nextpilot::plotscope::instantiation::ServiceIdentifier<FilterOps> kFilterOpsId{"uischema.filterOps"};
+
+inline FilterOps *filterOpsFrom(const nextpilot::plotscope::instantiation::ServicesAccessor &accessor)
+{
+    return accessor.get(kFilterOpsId);
+}
 
 } // namespace nextpilot::plotscope::uischema

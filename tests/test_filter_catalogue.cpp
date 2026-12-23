@@ -1,6 +1,10 @@
 // 内置过滤器库 golden 验收。
 // 12 个 bundled 过滤器从内嵌 Luau 源加载，逐个断言行为（抑制/显式时间/时间重基/PJ3 pad-with-current）。
 #include "FilterCatalogue.h"
+#include "FilterOps.h"
+#include "platform/instantiation/common/extensions.h"
+#include "platform/instantiation/common/instantiationService.h"
+#include "platform/instantiation/common/instantiation.h"
 
 #include <QCoreApplication>
 #include <QJsonObject>
@@ -14,8 +18,7 @@
 using namespace nextpilot::plotscope::foundation;
 using namespace nextpilot::plotscope::script;
 
-namespace
-{
+namespace {
 
 // 驱动一段样本，返回每个样本的结果（suppress 也保留占位）。
 QVector<FilterSampleResult> drive(FilterInstance &f, const QVector<double> &ts, const QVector<double> &vs)
@@ -52,9 +55,9 @@ TEST_CASE("test filter catalogue")
     auto cat = makeBundledFilterCatalogue();
     // --- 1. 12 个内置类全部注册 ---
     CHECK(cat->entries().size() == 12);
-    const char *ids[] = {"none", "absolute", "scale", "derivative", "integral", "moving_average",
-                         "moving_rms", "moving_variance", "outlier_removal", "samples_counter",
-                         "binary_filter", "time_since_previous"};
+    const char *ids[] = {
+        "none",       "absolute",        "scale",           "derivative",      "integral",      "moving_average",
+        "moving_rms", "moving_variance", "outlier_removal", "samples_counter", "binary_filter", "time_since_previous"};
     for (const char *id : ids)
         CHECK(cat->find(QString::fromUtf8(id)) != nullptr);
     // descriptor 字段可读。
@@ -83,11 +86,9 @@ TEST_CASE("test filter catalogue")
 
     // --- 4. scale：仿射 + 时间偏移（显式时间） ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("scale"),
-                                    P({{QStringLiteral("value_scale"), 2.0},
-                                       {QStringLiteral("value_offset"), -1.0},
-                                       {QStringLiteral("time_offset_sec"), 0.25}}))
-                     );
+        auto f = take(cat->makeProcessor(QStringLiteral("scale"), P({{QStringLiteral("value_scale"), 2.0},
+                                                                     {QStringLiteral("value_offset"), -1.0},
+                                                                     {QStringLiteral("time_offset_sec"), 0.25}})));
         auto r = f->calculate(1.0, 10.0);
         CHECK(!r.suppress);
         CHECK(r.hasExplicitTime);
@@ -118,10 +119,9 @@ TEST_CASE("test filter catalogue")
         f3->calculate(1.0, 5.0);
         CHECK(std::abs(f3->calculate(1.0, 9.0).value) < 1e-12);
         // custom_dt 覆盖实测间隔。
-        auto f4 = take(cat->makeProcessor(QStringLiteral("derivative"),
-                                     P({{QStringLiteral("use_custom_dt"), true},
-                                        {QStringLiteral("custom_dt"), 2.0}}))
-                      );
+        auto f4 =
+            take(cat->makeProcessor(QStringLiteral("derivative"),
+                                    P({{QStringLiteral("use_custom_dt"), true}, {QStringLiteral("custom_dt"), 2.0}})));
         f4->calculate(0.0, 0.0);
         CHECK(std::abs(f4->calculate(1.0, 8.0).value - 4.0) < 1e-12);
         // reset 后首样本重新抑制。
@@ -142,10 +142,9 @@ TEST_CASE("test filter catalogue")
         CHECK(std::abs(f2->calculate(1.0, 2.0).value - 1.0) < 1e-12);
         CHECK(std::abs(f2->calculate(2.0, 4.0).value - 4.0) < 1e-12);
         // custom_dt 忽略时间戳。
-        auto f3 = take(cat->makeProcessor(QStringLiteral("integral"),
-                                     P({{QStringLiteral("use_custom_dt"), true},
-                                        {QStringLiteral("custom_dt"), 2.0}}))
-                      );
+        auto f3 =
+            take(cat->makeProcessor(QStringLiteral("integral"),
+                                    P({{QStringLiteral("use_custom_dt"), true}, {QStringLiteral("custom_dt"), 2.0}})));
         f3->calculate(0.0, 1.0);
         CHECK(std::abs(f3->calculate(5.0, 1.0).value - 2.0) < 1e-12);
         CHECK(std::abs(f3->calculate(7.0, 1.0).value - 4.0) < 1e-12);
@@ -153,18 +152,15 @@ TEST_CASE("test filter catalogue")
 
     // --- 7. moving_average：PJ3 pad-with-current ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("moving_average"),
-                                    P({{QStringLiteral("window"), 3}}))
-                     );
+        auto f = take(cat->makeProcessor(QStringLiteral("moving_average"), P({{QStringLiteral("window"), 3}})));
         CHECK(std::abs(f->calculate(0.0, 10.0).value - 10.0) < 1e-12);
         CHECK(std::abs(f->calculate(1.0, 20.0).value - 50.0 / 3.0) < 1e-12);
         CHECK(std::abs(f->calculate(2.0, 30.0).value - 20.0) < 1e-12);
         CHECK(std::abs(f->calculate(3.0, 0.0).value - 50.0 / 3.0) < 1e-12);
         // 补偿时间：居中到缓冲跨度中点。
-        auto f2 = take(cat->makeProcessor(QStringLiteral("moving_average"),
-                                     P({{QStringLiteral("window"), 10},
-                                        {QStringLiteral("compensate_time_offset"), true}}))
-                      );
+        auto f2 = take(
+            cat->makeProcessor(QStringLiteral("moving_average"),
+                               P({{QStringLiteral("window"), 10}, {QStringLiteral("compensate_time_offset"), true}})));
         f2->calculate(0.0, 1.0);
         auto mid = f2->calculate(1.0, 2.0);
         CHECK(mid.hasExplicitTime);
@@ -173,9 +169,7 @@ TEST_CASE("test filter catalogue")
 
     // --- 8. moving_rms：pad-with-current + 手算 window=2 ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("moving_rms"),
-                                    P({{QStringLiteral("window"), 2}}))
-                     );
+        auto f = take(cat->makeProcessor(QStringLiteral("moving_rms"), P({{QStringLiteral("window"), 2}})));
         CHECK(std::abs(f->calculate(0.0, 3.0).value - 3.0) < 1e-12);
         CHECK(std::abs(f->calculate(1.0, 4.0).value - std::sqrt(25.0 / 2.0)) < 1e-12);
         CHECK(std::abs(f->calculate(2.0, 5.0).value - std::sqrt((16.0 + 25.0) / 2.0)) < 1e-12);
@@ -183,17 +177,13 @@ TEST_CASE("test filter catalogue")
 
     // --- 9. moving_variance：方差 / stdev ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("moving_variance"),
-                                    P({{QStringLiteral("window"), 10}}))
-                     );
+        auto f = take(cat->makeProcessor(QStringLiteral("moving_variance"), P({{QStringLiteral("window"), 10}})));
         FilterSampleResult last;
         for (int y = 1; y <= 10; ++y)
             last = f->calculate(y, static_cast<double>(y));
         CHECK(std::abs(last.value - 8.25) < 1e-9);
         auto f3 = take(cat->makeProcessor(QStringLiteral("moving_variance"),
-                                     P({{QStringLiteral("window"), 10},
-                                        {QStringLiteral("std_dev"), true}}))
-                      );
+                                          P({{QStringLiteral("window"), 10}, {QStringLiteral("std_dev"), true}})));
         FilterSampleResult stdLast;
         for (int y = 1; y <= 10; ++y)
             stdLast = f3->calculate(y, static_cast<double>(y));
@@ -202,23 +192,20 @@ TEST_CASE("test filter catalogue")
 
     // --- 10. outlier_removal：丢尖峰 + 一样本延迟（显式时间） ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("outlier_removal"),
-                                    P({{QStringLiteral("outlier_factor"), 5.0}}))
-                     );
+        auto f =
+            take(cat->makeProcessor(QStringLiteral("outlier_removal"), P({{QStringLiteral("outlier_factor"), 5.0}})));
         const QVector<double> ys = {0, 1, 2, 100, 4, 5, 6};
         auto out = drive(*f, {0, 1, 2, 3, 4, 5, 6}, ys);
         CHECK(!out[0].suppress && std::abs(out[0].value - 0.0) < 1e-12);
         CHECK(!out[3].suppress && std::abs(out[3].value - 2.0) < 1e-12); // i=3 发上一拍 2
-        CHECK(out[4].suppress);                                         // i=4 尖峰被抑制
+        CHECK(out[4].suppress);                                          // i=4 尖峰被抑制
         CHECK(!out[5].suppress && std::abs(out[5].value - 4.0) < 1e-12);
         CHECK(!out[6].suppress && std::abs(out[6].value - 5.0) < 1e-12);
     }
 
     // --- 11. samples_counter：滑窗计数 ---
     {
-        auto f = take(cat->makeProcessor(QStringLiteral("samples_counter"),
-                                    P({{QStringLiteral("samples_ms"), 3.0}}))
-                     );
+        auto f = take(cat->makeProcessor(QStringLiteral("samples_counter"), P({{QStringLiteral("samples_ms"), 3.0}})));
         // t 以秒计；窗口 3ms。样本间隔 1ms 上升至 4 后平台。
         CHECK(f->calculate(0.000, 0).value == 1);
         CHECK(f->calculate(0.001, 0).value == 2);
@@ -230,28 +217,22 @@ TEST_CASE("test filter catalogue")
 
     // --- 12. binary_filter：6 种比较 ---
     {
-        auto greater = take(cat->makeProcessor(QStringLiteral("binary_filter"),
-                                          P({{QStringLiteral("binary_op"), 3},
-                                             {QStringLiteral("binary_a"), 5.0}}))
-                           );
+        auto greater = take(cat->makeProcessor(
+            QStringLiteral("binary_filter"), P({{QStringLiteral("binary_op"), 3}, {QStringLiteral("binary_a"), 5.0}})));
         CHECK(greater->calculate(0, 6.0).value == 1);
         CHECK(greater->calculate(1, 5.0).value == 0);
         CHECK(greater->calculate(2, 4.0).value == 0);
-        auto range = take(cat->makeProcessor(QStringLiteral("binary_filter"),
-                                        P({{QStringLiteral("binary_op"), 5},
-                                           {QStringLiteral("binary_a"), 2.0},
-                                           {QStringLiteral("binary_b"), 8.0}}))
-                         );
+        auto range = take(cat->makeProcessor(QStringLiteral("binary_filter"), P({{QStringLiteral("binary_op"), 5},
+                                                                                 {QStringLiteral("binary_a"), 2.0},
+                                                                                 {QStringLiteral("binary_b"), 8.0}})));
         CHECK(range->calculate(0, 2.0).value == 1);
         CHECK(range->calculate(1, 5.0).value == 1);
         CHECK(range->calculate(2, 8.0).value == 1);
         CHECK(range->calculate(3, 8.1).value == 0);
         // 反区间恒 0（不自动交换）。
-        auto inv = take(cat->makeProcessor(QStringLiteral("binary_filter"),
-                                      P({{QStringLiteral("binary_op"), 5},
-                                         {QStringLiteral("binary_a"), 8.0},
-                                         {QStringLiteral("binary_b"), 2.0}}))
-                       );
+        auto inv = take(cat->makeProcessor(QStringLiteral("binary_filter"), P({{QStringLiteral("binary_op"), 5},
+                                                                               {QStringLiteral("binary_a"), 8.0},
+                                                                               {QStringLiteral("binary_b"), 2.0}})));
         CHECK(inv->calculate(0, 5.0).value == 0);
     }
 
@@ -287,5 +268,34 @@ TEST_CASE("test filter catalogue")
         auto r = cat->makeProcessorFromSource(bundledBuiltinFiltersSource(), QStringLiteral("absolute"), QJsonObject());
         CHECK(static_cast<bool>(r));
     }
+}
 
+// 派生曲线 FilterOps 经 VSCode registerSingleton 兑现：绘图侧按 DI 契约取用，
+// 不反向依赖 scripting。验证 list/describe/applySeries 可用且能真实计算派生序列。
+TEST_CASE("filter ops di service")
+{
+    using namespace nextpilot::plotscope;
+    auto collection = std::make_shared<instantiation::ServiceCollection>();
+    for (const auto &d : instantiation::getSingletonServiceDescriptors())
+        d.insert(*collection);
+    instantiation::InstantiationService services(collection);
+    auto *ops = uischema::filterOpsFrom(services.accessor());
+    REQUIRE(ops != nullptr);
+    CHECK(ops->valid());
+    const QJsonArray listed = ops->list();
+    CHECK(listed.size() >= 12);
+    const auto desc = ops->describe(listed.first().toObject().value(QStringLiteral("id")).toString());
+    CHECK(static_cast<bool>(desc));
+
+    const QVector<double> t{0.0, 1.0, 2.0};
+    const QVector<double> v{1.0, 2.0, 3.0};
+    const auto applied = ops->applySeries(QStringLiteral("scale"), P({{QStringLiteral("value_scale"), 2.0}}), t, v);
+    CHECK(static_cast<bool>(applied));
+    if (applied)
+    {
+        const QJsonArray out = applied.value().value(QStringLiteral("value")).toArray();
+        REQUIRE(out.size() == 3);
+        CHECK(std::abs(out.at(0).toDouble() - 2.0) < 1e-9);
+        CHECK(std::abs(out.at(2).toDouble() - 6.0) < 1e-9);
+    }
 }

@@ -2221,6 +2221,50 @@ QVector<PlotEditorWidget::SampleRef> PlotEditorWidget::resolveSamples(const QJso
         if (!resolved.isEmpty())
             return resolved;
     }
+    // 派生曲线：canvas.derived 声明 [{ source, filter, params, name }]，
+    // 源通道经 DataProvider 取数后交给注入的 FilterOps.applySeries 计算。
+    const QJsonArray derived = canvas.value(QStringLiteral("derived")).toArray();
+    if (m_dataProvider && m_filterOps.valid() && !derived.isEmpty())
+    {
+        QVector<SampleRef> resolved;
+        for (const QJsonValue &entryValue : derived)
+        {
+            const QJsonObject entry = entryValue.toObject();
+            const QString source = entry.value(QStringLiteral("source")).toString();
+            const QString filter = entry.value(QStringLiteral("filter")).toString();
+            if (source.isEmpty() || filter.isEmpty())
+                continue;
+            const int dot = source.indexOf(QLatin1Char('.'));
+            const QString table = dot > 0 ? source.left(dot) : source;
+            const QString column = dot > 0 ? source.mid(dot + 1) : QString();
+            ChannelData src = m_dataProvider(origin, table, column);
+            if (!src.valid())
+                continue;
+            auto result =
+                m_filterOps.applySeries(filter, entry.value(QStringLiteral("params")).toObject(), src.time, src.value);
+            if (!result)
+                continue;
+            const QJsonArray times = result.value().value(QStringLiteral("time")).toArray();
+            const QJsonArray values = result.value().value(QStringLiteral("value")).toArray();
+            if (times.isEmpty() || times.size() != values.size())
+                continue;
+            ChannelData out;
+            out.time.reserve(times.size());
+            out.value.reserve(values.size());
+            for (int i = 0; i < times.size(); ++i)
+            {
+                out.time.append(times.at(i).toDouble());
+                out.value.append(values.at(i).toDouble());
+            }
+            const QString name = entry.value(QStringLiteral("name")).toString();
+            m_realData.push_back(std::move(out));
+            const ChannelData &held = m_realData.back();
+            resolved.push_back({held.time.constData(), held.value.constData(), held.time.size(),
+                                name.isEmpty() ? source + QStringLiteral("[") + filter + QLatin1Char(']') : name});
+        }
+        if (!resolved.isEmpty())
+            return resolved;
+    }
     return {{m_sampleX.constData(), m_sampleY.constData(), m_sampleX.size(), QStringLiteral("曲线 1")}};
 }
 

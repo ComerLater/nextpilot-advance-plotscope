@@ -3,6 +3,10 @@
 #include "engines/LuaEngine.h"
 #include "engines/MarkerEngine.h"
 #include "catalog/LuaScriptLibrary.h"
+#include "catalog/FilterCatalogue.h"
+#include "FilterOps.h"
+#include "base/common/ErrorCodes.h"
+#include "platform/instantiation/common/extensions.h"
 
 #include "Transform.h"
 #include "platform/commands/common/commands.h"
@@ -186,5 +190,36 @@ struct ScriptRuleContributionRegistrar
     }
 };
 [[maybe_unused]] const ScriptRuleContributionRegistrar g_scriptRuleContributionRegistered;
+
+// 派生曲线 FilterOps 服务注册（VSCode registerSingleton SyncDescriptor）：
+// 由 bundled FilterCatalogue 兑现纯 JSON 回调，绘图侧只经 DI 取用，不反向依赖 scripting。
+struct FilterOpsServiceRegistrar
+{
+    FilterOpsServiceRegistrar() noexcept
+    {
+        using namespace nextpilot::plotscope;
+        auto catalogue = script::makeBundledFilterCatalogue();
+        instantiation::registerSingleton(
+            uischema::kFilterOpsId, instantiation::SyncDescriptor<uischema::FilterOps>([cat = std::move(catalogue)]() {
+                uischema::FilterOps out;
+                out.list = [cat] {
+                    QJsonArray arr;
+                    for (const auto &entry : cat->entries())
+                        arr.append(script::FilterCatalogue::descriptorToJson(entry.cls));
+                    return arr;
+                };
+                out.describe = [cat](const QString &id) -> contrib::Result<QJsonObject> {
+                    const auto *entry = cat->find(id);
+                    if (!entry)
+                        return contrib::fail(foundation::err::Args, QStringLiteral("未知过滤器 ") + id);
+                    return script::FilterCatalogue::descriptorToJson(entry->cls);
+                };
+                out.applySeries = [cat](const QString &id, const QJsonObject &params, const QVector<double> &t,
+                                        const QVector<double> &v) { return cat->applySeries(id, params, t, v); };
+                return new uischema::FilterOps(std::move(out));
+            }));
+    }
+};
+[[maybe_unused]] const FilterOpsServiceRegistrar g_filterOpsServiceRegistered;
 
 } // namespace

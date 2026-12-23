@@ -63,6 +63,9 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
     });
     // ITextModelService 由 dataset 侧按 VSCode registerSingleton 注入；绘图只经工作台契约取用。
     m_provider->setTextModelService(accessor.get(editor::kTextModelService));
+    // 派生曲线 FilterOps 由 script 模块按 registerSingleton 兑现；绘图只经 DI 取用，不反向依赖 scripting。
+    if (auto *ops = uischema::filterOpsFrom(accessor))
+        m_provider->setFilterOps(*ops);
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 
     // 绘图语义色：工作台 contrib 直接 registerColor（对位 VSCode debug/testing/chat

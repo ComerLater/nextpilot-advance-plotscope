@@ -24,22 +24,22 @@ Qwt 只负责**单个 subplot 内**的曲线绘制与坐标交互；subplot 的�
 
 ## 核心交互清单
 
-| PlotJuggler 4 交互                 | 本编辑器落点                                                                               | 当前状态                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| `CurveTreeView` 树 + 过滤框        | DataExplorer 数据源树（`DataSourceTreeWidget`），按源 → 表 → 列分层                        | 已具备树与拖拽源；过滤沿用现有实现           |
-| 左键拖信号到已有图：叠加曲线       | `channel_mime` 投到目标 subplot，追加一条曲线（同源叠加，异源新建 subplot）                | 已实现                                       |
-| 拖信号到空白区：投放引导 + 新建图  | 空页显示投放引导占位；`channel_mime` 投到页内空白 dock 区，新建 `CDockWidget` 并铺一条曲线 | 已实现                                       |
-| 右键拖两列信号：新建 XY 图         | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                 | 已实现                                       |
-| subplot 间拖曲线移动               | `series_mime` 投到另一 subplot，源 subplot 移除、目标 subplot 追加                         | 已实现                                       |
-| 全局 link X：所有图共享时间轴      | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                       | 已实现                                       |
-| 滚轮缩放、按住 `X`/`Y` 单轴缩放    | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                         | 已实现                                       |
-| 时间滑块 / Speed / Step size 导航  | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                               | 播放条与播放头下发已接线                     |
-| 游标读数、逐样本检查               | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                        | 已实现                                       |
-| 多 tab + 可停靠面板                | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                   | 已实现（支持拖拽、浮动、重排）               |
-| 图例项点击显隐/改色                | 点击图例项切换曲线可见性、右键改色/移除                                                    | 已实现                                       |
-| Transform Editor / Custom Function | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                    | 脚本引擎已具备；绘图页内的派生曲线入口待接线 |
-| 布局保存与复用                     | `.psplot` 文档存 `page.layout.dockState`（ADS `saveState`），兼容旧 `root.children[]` 网格 | 已实现                                       |
-| 多数据集时间对齐、叠加对比         | 多源 `datasetOrigin` + 时间偏移，同一 subplot 叠加                                         | 多源注入契约已具备                           |
+| PlotJuggler 4 交互                 | 本编辑器落点                                                                               | 当前状态                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `CurveTreeView` 树 + 过滤框        | DataExplorer 数据源树（`DataSourceTreeWidget`），按源 → 表 → 列分层                        | 已具备树与拖拽源；过滤沿用现有实现                            |
+| 左键拖信号到已有图：叠加曲线       | `channel_mime` 投到目标 subplot，追加一条曲线（同源叠加，异源新建 subplot）                | 已实现                                                        |
+| 拖信号到空白区：投放引导 + 新建图  | 空页显示投放引导占位；`channel_mime` 投到页内空白 dock 区，新建 `CDockWidget` 并铺一条曲线 | 已实现                                                        |
+| 右键拖两列信号：新建 XY 图         | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                 | 已实现                                                        |
+| subplot 间拖曲线移动               | `series_mime` 投到另一 subplot，源 subplot 移除、目标 subplot 追加                         | 已实现                                                        |
+| 全局 link X：所有图共享时间轴      | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                       | 已实现                                                        |
+| 滚轮缩放、按住 `X`/`Y` 单轴缩放    | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                         | 已实现                                                        |
+| 时间滑块 / Speed / Step size 导航  | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                               | 播放条与播放头下发已接线                                      |
+| 游标读数、逐样本检查               | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                        | 已实现                                                        |
+| 多 tab + 可停靠面板                | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                   | 已实现（支持拖拽、浮动、重排）                                |
+| 图例项点击显隐/改色                | 点击图例项切换曲线可见性、右键改色/移除                                                    | 已实现                                                        |
+| Transform Editor / Custom Function | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                    | 已实现（`FilterOps` 经 DI 注入，canvas.derived 声明派生曲线） |
+| 布局保存与复用                     | `.psplot` 文档存 `page.layout.dockState`（ADS `saveState`），兼容旧 `root.children[]` 网格 | 已实现                                                        |
+| 多数据集时间对齐、叠加对比         | 多源 `datasetOrigin` + 时间偏移，同一 subplot 叠加                                         | 多源注入契约已具备                                            |
 
 PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏好而非文档状态，使存档的绝对时间视口在不同开关配置下都能定位到同一时刻。本编辑器沿用这一区分：视图开关走工作台偏好，文档只存曲线集合、布局与视口。
 
@@ -49,6 +49,7 @@ PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏�
 - `PlotEditorWidget` 已按文档声明式后端接入 `qwtplot` + ADS：工作台 provider 默认启用 `qwt-ads`，文档也可在 `doc` / `page` / `root` 上以 `renderer: "qwt-ads"` 逐页声明；仪表类画布自动回落既有 `fastplot::Instrument` 路径，历史存档零回退。页内拖放、同源叠加、异源新建、曲线移动、link X、游标同步、显示开关、视图历史、播放头、A/B 与书签均在 Qwt 页上真实生效。
 - 布局持久化走 `page.layout.dockState`（ADS `saveState` 的 base64），保存时刷新、打开时还原，并兼容旧 `root.children[]` 网格声明。
 - `qwt_subplot_test` 与 `ps_test_plot_editor_qwt_ads` 分别覆盖承载层契约与编辑器集成契约。
+- 派生曲线经 `uischema::FilterOps` 纯 JSON 回调契约接入：script 模块用 bundled `FilterCatalogue` 兑现并按 `registerSingleton(kFilterOpsId)` 注册，绘图贡献从 DI 取用后透传给每个 editor；canvas 以 `derived: [{ source, filter, params, name }]` 声明派生通道，渲染时走同一条取数与 replot 路径，绘图侧不反向依赖 scripting。`ps_test_filter_catalogue` 覆盖 DI 服务契约。
 
 ## 布局与持久化模型
 

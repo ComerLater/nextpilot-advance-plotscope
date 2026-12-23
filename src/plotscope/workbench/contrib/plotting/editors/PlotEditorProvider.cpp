@@ -203,6 +203,8 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
         editor->setDataProvider(m_dataProvider);
     else if (auto provider = makeTextModelDataProvider(m_textModelService, &m_modelReferences, editor))
         editor->setDataProvider(std::move(provider));
+    if (m_filterOps.valid())
+        editor->setFilterOps(m_filterOps);
     // 未落盘文档（untitled:）没有磁盘内容可读：这里把先前登记的初始文档交给视图，
     // 取用一次即删，避免同一资源名下次被旧内容污染。
     if (m_initialDocuments.contains(ref.resource))

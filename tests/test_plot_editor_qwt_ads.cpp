@@ -371,5 +371,81 @@ TEST_CASE("test plot editor qwt ads")
         legend.hide();
     }
 
+    // 派生曲线入口：注入 FilterOps 后，canvas.derived 声明经 applySeries 生成新曲线。
+    {
+        PlotEditorWidget derived(nullptr, refFor(QStringLiteral("untitled:derived.psplot")));
+        derived.setDataProvider([](const QString &, const QString &, const QString &column) {
+            PlotEditorWidget::ChannelData data;
+            data.time = {0.0, 1.0, 2.0};
+            data.value =
+                (column == QStringLiteral("roll")) ? QVector<double>{1.0, 3.0, 5.0} : QVector<double>{0.0, 0.0, 0.0};
+            return data;
+        });
+        bool applied = false;
+        uischema::FilterOps ops;
+        ops.list = [] { return QJsonArray(); };
+        ops.describe = [](const QString &) -> contrib::Result<QJsonObject> { return QJsonObject(); };
+        ops.applySeries = [&applied](const QString &id, const QJsonObject &, const QVector<double> &t,
+                                     const QVector<double> &v) -> contrib::Result<QJsonObject> {
+            if (id != QStringLiteral("scale2") || t.size() != v.size())
+                return contrib::fail(QStringLiteral("enoent"), QStringLiteral("unsupported filter"));
+            applied = true;
+            QJsonArray times, values;
+            for (int i = 0; i < t.size(); ++i)
+            {
+                times.append(t.at(i));
+                values.append(v.at(i) * 2.0);
+            }
+            QJsonObject out;
+            out.insert(QStringLiteral("time"), times);
+            out.insert(QStringLiteral("value"), values);
+            return out;
+        };
+        derived.setFilterOps(std::move(ops));
+
+        QJsonObject doc = emptyQwtDocument();
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("d1"));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+        canvas.insert(QStringLiteral("datasetOrigin"), QStringLiteral("7"));
+        QJsonArray derivedEntries;
+        QJsonObject entry;
+        entry.insert(QStringLiteral("source"), QStringLiteral("imu.roll"));
+        entry.insert(QStringLiteral("filter"), QStringLiteral("scale2"));
+        entry.insert(QStringLiteral("name"), QStringLiteral("roll_scaled"));
+        derivedEntries.append(entry);
+        canvas.insert(QStringLiteral("derived"), derivedEntries);
+        QJsonArray channels;
+        canvas.insert(QStringLiteral("channels"), channels);
+        QJsonObject node;
+        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        node.insert(QStringLiteral("canvas"), canvas);
+        QJsonArray nodes;
+        nodes.append(node);
+        QJsonObject root =
+            doc.value(QStringLiteral("pages")).toArray().first().toObject().value(QStringLiteral("root")).toObject();
+        root.insert(QStringLiteral("children"), nodes);
+        QJsonObject pageJson = doc.value(QStringLiteral("pages")).toArray().first().toObject();
+        pageJson.insert(QStringLiteral("root"), root);
+        QJsonArray pages;
+        pages.append(pageJson);
+        doc.insert(QStringLiteral("pages"), pages);
+
+        derived.resize(900, 600);
+        derived.show();
+        QApplication::processEvents();
+        derived.loadDocument(doc);
+        auto *dp = derived.currentQwtPage();
+        REQUIRE(dp != nullptr);
+        auto *dsub = dp->subplotById(QStringLiteral("d1"));
+        REQUIRE(dsub != nullptr);
+        CHECK(applied);
+        CHECK(dsub->seriesKeys().contains(QStringLiteral("roll_scaled")));
+        const QRectF range = dsub->viewRect();
+        CHECK(range.top() <= 2.0);     // 源值 1.0 翻倍
+        CHECK(range.bottom() >= 10.0); // 源值 5.0 翻倍
+        derived.hide();
+    }
+
     widget.hide();
 }

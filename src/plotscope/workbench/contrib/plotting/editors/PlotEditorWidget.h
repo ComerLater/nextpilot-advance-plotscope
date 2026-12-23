@@ -3,6 +3,7 @@
 #include "workbench/common/editor/editorInput.h"
 #include "base/common/actions.h" // base::IAction（右键菜单项，对位基准 IAction[]）
 #include "fastplot/PlotData.h"
+#include "FilterOps.h" // uischema::FilterOps（派生曲线注入契约，不反向依赖 scripting）
 
 #include <QByteArray>
 #include <QJsonObject>
@@ -113,6 +114,10 @@ public:
     };
     using DataProvider = std::function<ChannelData(const QString &origin, const QString &table, const QString &column)>;
     void setDataProvider(DataProvider provider) { m_dataProvider = std::move(provider); }
+
+    // 派生曲线能力注入点（uischema::FilterOps 纯 JSON 回调契约，不反向依赖 scripting）。
+    // canvas 声明 derived: [{ source, filter, params, name }] 时按源通道取数后调用 applySeries 生成曲线。
+    void setFilterOps(nextpilot::plotscope::uischema::FilterOps ops) { m_filterOps = std::move(ops); }
 
     // ---- Ribbon「绘图」页交互命令（作用于当前页 Figure/Axes）----
     // 显示组
@@ -335,6 +340,7 @@ private:
     // 注入的真实通道数据：deque 尾部追加不搬动已有元素，QVector::constData() 指针稳定。
     std::deque<ChannelData> m_realData;
     DataProvider m_dataProvider;
+    nextpilot::plotscope::uischema::FilterOps m_filterOps;
     // 交互三件套按 Axes 持有（QObject 父子由 Axes 托管，析构随 Figure 一起走）。
     // 用裸指针仅作状态记录，不负责释放。
     struct InteractionSet
