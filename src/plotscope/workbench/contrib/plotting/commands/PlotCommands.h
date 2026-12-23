@@ -24,6 +24,11 @@ class PlotEditorProvider;
 
 namespace nextpilot::plotscope::plot {
 
+// 绘图贡献的稳定身份（owner = contribution id）与编辑器 viewType：命令层/编辑器注册共用一份，
+// 不在各 TU 里重复字面量。
+inline constexpr const char *kPlotOwner = "core.plot";
+inline constexpr const char *kPlotViewType = "workbench.editor.plot";
+
 // 注册绘图 Ribbon 页/组 + 全部绘图命令与菜单项，返回 token（贡献 dispose 时逐个
 // dispose 精确撤销，随后按 owner 整批撤命令展示元数据与菜单展示元数据）。
 // provider：handler 经它取当前激活绘图页（值捕获；贡献撤销 token 先于释放 provider）。

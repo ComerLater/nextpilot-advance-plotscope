@@ -23,6 +23,9 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMimeData>
 #include <QSet>
@@ -89,7 +92,8 @@ TEST_CASE("test plot editor")
     CHECK(registry.editorOwner(QString::fromLatin1(kViewType)) == QString::fromLatin1(kOwner));
 
     CHECK(provider.canOpen(refFor(QStringLiteral("/tmp/a.psplot"))));
-    CHECK(!provider.canOpen(refFor(QStringLiteral("/tmp/a.json"))));
+    // canOpen 不是选型依据（选型看 selector）：不做后缀过滤。
+    CHECK(provider.canOpen(refFor(QStringLiteral("/tmp/a.json"))));
     CHECK(registry.resolveEditor(refFor(QStringLiteral("/tmp/a.psplot"))) == QString::fromLatin1(kViewType));
     CHECK(registry.resolveEditor(refFor(QStringLiteral("/tmp/a.txt"))).isEmpty());
 
@@ -130,6 +134,45 @@ TEST_CASE("test plot editor")
         CHECK(saved->resource().resource == savedPath);
         CHECK(!hasCapability(saved->capabilities(), EditorInputCapabilities::Untitled));
         delete view;
+    }
+
+    // 同一资源跨编辑器组打开：createInput 一次、createView 两次，两视图共享同一文档模型。
+    // 一边改（加页/切图型）另一边立刻同步，脏态是模型级（两视图一致），保存一次落盘。
+    {
+        const QString path = dir.filePath(QStringLiteral("shared.psplot"));
+        IResourceEditorInput shared = refFor(path);
+        auto input = provider.createInput(shared);
+        CHECK(input != nullptr);
+        auto *viewA = qobject_cast<PlotEditorWidget *>(provider.createView(input, shared, nullptr));
+        auto *viewB = qobject_cast<PlotEditorWidget *>(provider.createView(input, shared, nullptr));
+        REQUIRE(viewA != nullptr);
+        REQUIRE(viewB != nullptr);
+        CHECK(viewA != viewB);
+        CHECK(viewA->documentModel() == viewB->documentModel());
+        CHECK(viewA->plotPageCount() == 1);
+        viewA->newPage(); // 页数 1 → 2，模型内容变更广播到 viewB
+        CHECK(viewB->plotPageCount() == 2);
+        CHECK(input->isDirty());
+        CHECK(viewA->dirty());
+        CHECK(viewB->dirty());
+        // viewB 改当前页图表类型，写回同一份模型；viewA 保存即包含两处改动。
+        viewB->setCurrentPlotPage(1);
+        viewB->setChartType(QStringLiteral("gauge"));
+        CHECK(input->save());
+        CHECK(!input->isDirty());
+        CHECK(!viewA->dirty() && !viewB->dirty());
+        QFile saved(path);
+        REQUIRE(saved.open(QIODevice::ReadOnly));
+        const QJsonDocument parsed = QJsonDocument::fromJson(saved.readAll());
+        REQUIRE(parsed.isObject());
+        const QJsonArray pages = parsed.object().value(QStringLiteral("pages")).toArray();
+        REQUIRE(pages.size() == 2);
+        const QJsonObject root = pages.at(1).toObject().value(QStringLiteral("root")).toObject();
+        CHECK(root.value(QStringLiteral("kind")).toString() == QStringLiteral("subplot"));
+        CHECK(root.value(QStringLiteral("subplot")).toObject().value(QStringLiteral("chartType")).toString() ==
+              QStringLiteral("gauge"));
+        delete viewA;
+        delete viewB;
     }
 
     // 数据注入（契约内）：subplot 声明 datasetOrigin+channels，provider 按 origin/table.column

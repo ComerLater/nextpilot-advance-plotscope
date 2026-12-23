@@ -308,7 +308,6 @@ note = 'Scintilla 实现面只许在 editor/browser/widget/scintilla 承载层�
 path = 'src/plotscope/workbench/contrib/~/**'
 except = [
     'src/plotscope/workbench/contrib/examples/**',  # 教学示例：故意走 IExtensionDescription 那条老路
-    'src/plotscope/workbench/contrib/report/**',    # 报表页仍按 Extension 描述面登记，未转 Workbench Contribution
     'src/plotscope/dataengine/recording/**',   # 录制 sink 属数据平面，不是贡献包
 ]
 require = ['registerWorkbenchContribution2']

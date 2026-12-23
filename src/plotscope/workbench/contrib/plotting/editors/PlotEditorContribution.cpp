@@ -20,8 +20,6 @@
 namespace nextpilot::plotscope::plot {
 
 namespace {
-constexpr const char *kOwner = "core.plot";
-constexpr const char *kViewType = "workbench.editor.plot";
 constexpr const char *kFilenamePattern = "*.psplot";
 } // namespace
 
@@ -34,9 +32,9 @@ PlotEditorContribution::PlotEditorContribution(const nextpilot::plotscope::insta
         return;
 
     workbench::IWebviewEditor editor;
-    editor.viewType = QString::fromLatin1(kViewType);
+    editor.viewType = QString::fromLatin1(kPlotViewType);
     editor.displayName = QStringLiteral("Plot");
-    editor.owner = QString::fromLatin1(kOwner);
+    editor.owner = QString::fromLatin1(kPlotOwner);
     workbench::ContributedEditorSelector selector;
     selector.filenamePattern = QString::fromLatin1(kFilenamePattern);
     editor.selector.append(selector);
@@ -92,7 +90,7 @@ void PlotEditorContribution::dispose()
             if (d)
                 d->dispose();
         m_ribbonDisposables.clear();
-        const QString owner = QString::fromLatin1(kOwner);
+        const QString owner = QString::fromLatin1(kPlotOwner);
         commands::commandsRegistry().removeCommandPresentations(owner);
         workbench::menuRegistry().removeMenuMetadata(owner);
     }
@@ -154,7 +152,7 @@ void PlotEditorContribution::registerStatusbar()
     workbench::IStatusbarEntry entry;
     entry.text = QStringLiteral("游标: --");
     entry.tooltip = QStringLiteral("当前游标时间");
-    entry.extensionId = QStringLiteral("plot");
+    entry.extensionId = QString::fromLatin1(kPlotOwner);
     m_cursorStatus =
         m_statusbar->addEntry(entry, QStringLiteral("plot.axes.cursor"), workbench::StatusbarAlignment::RIGHT, 20);
     // 游标读数变化时刷新状态栏文本（provider 把各 editor 的回调汇到这里）。
@@ -164,7 +162,7 @@ void PlotEditorContribution::registerStatusbar()
         workbench::IStatusbarEntry updated;
         updated.text = QStringLiteral("游标: %1 s").arg(t, 0, 'f', 3);
         updated.tooltip = QStringLiteral("当前游标时间");
-        updated.extensionId = QStringLiteral("plot");
+        updated.extensionId = QString::fromLatin1(kPlotOwner);
         m_cursorStatus->update(updated);
     });
 }

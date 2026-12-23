@@ -2,6 +2,7 @@
 
 #include "workbench/common/editor/editorInput.h"
 #include "PlotEditorWidget.h" // DataProvider 嵌套类型
+#include "PlotDocument.h"
 #include "base/common/lifecycle.h"
 #include "editor/common/services/resolverService.h"
 
@@ -25,16 +26,17 @@ namespace nextpilot::plotscope::plot {
 class PlotEditorWidget;
 
 // 绘图文档输入：对位基准 CustomEditorInput（vs/workbench/contrib/customEditor/browser/customEditorInput.ts）
-// 与它承载的 ICustomEditorModel，只取本仓需要的四语义：资源身份 / 脏态 / 保存 / 另存为。
-// 文档 JSON 由 PlotEditorWidget 内存持有，输入只管"这份文档现在对应哪个资源"，
-// 因此保存语义委托给已绑定的视图；视图未绑（输入刚建、视图未到）时视为不可保存。
+// 与它承载的 ICustomEditorModel，取四语义：资源身份 / 脏态 / 保存 / 另存为。
+// 文档模型（JSON + 脏态）由共享的 PlotDocument 承载，同资源多视图共享同一模型；
+// 输入只负责"这份文档现在对应哪个资源"，保存/另存直接作用于模型。
 class PlotDocumentInput final : public nextpilot::plotscope::workbench::EditorInput
 {
 public:
     PlotDocumentInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
-                      std::function<void(bool)> dirtyCallback);
+                      std::function<void(bool)> dirtyCallback, std::shared_ptr<PlotDocument> document);
+    ~PlotDocumentInput() override;
 
-    void bindEditor(PlotEditorWidget *editor) { m_editor = editor; }
+    std::shared_ptr<PlotDocument> document() const { return m_document; }
 
     nextpilot::plotscope::workbench::IResourceEditorInput resource() const override { return m_ref; }
     bool isDirty() const override;
@@ -46,7 +48,8 @@ public:
 
 private:
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
-    QPointer<PlotEditorWidget> m_editor;
+    std::shared_ptr<PlotDocument> m_document;
+    int m_dirtyListenerId = 0;
     std::function<void(bool)> m_dirtyCallback;
 };
 
@@ -103,8 +106,16 @@ public:
     };
 
 private:
+    // 建一个绑定到 document 的视图（registry / 初始文档 / 回调 / 数据注入都在这里装配）。
+    PlotEditorWidget *createPlotEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                                       QWidget *parent, const std::shared_ptr<PlotDocument> &document);
+    PlotEditorWidget *viewForResource(const QString &resource) const;
+
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
-    QHash<QString, QPointer<PlotEditorWidget>> m_editors;
+    // 同资源可有多个视图（跨编辑器组），每个视图共享同一个 PlotDocument。
+    QHash<QString, QVector<QPointer<PlotEditorWidget>>> m_views;
+    // 输入路径的模型弱缓存：同一资源多个 input 存活时共享模型，全部释放后重开重新读盘。
+    QHash<QString, std::weak_ptr<PlotDocument>> m_documents;
     QPointer<PlotEditorWidget> m_activeEditor;
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(double)> m_cursorTimeCallback;

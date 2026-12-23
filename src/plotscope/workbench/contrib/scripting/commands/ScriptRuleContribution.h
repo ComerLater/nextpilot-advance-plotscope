@@ -15,6 +15,7 @@
 //                         仅 Lua 路径（luaSource / scriptId+snapshot）；Expression/
 //                         Builtin 的 Rust 求值待接，返回明确错误。
 
+#include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
 
 #include <QList>
@@ -23,7 +24,8 @@
 namespace nextpilot::plotscope::contrib::scripting {
 
 // 注册 plot.markers.set 与 script.transform.eval 两个命令（token 撤销）。
-class ScriptRuleContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class ScriptRuleContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                     public nextpilot::plotscope::base::IDisposable
 {
 public:
     using ServicesAccessor = nextpilot::plotscope::instantiation::ServicesAccessor;
@@ -33,7 +35,7 @@ public:
     ScriptRuleContribution(const ScriptRuleContribution &) = delete;
     ScriptRuleContribution &operator=(const ScriptRuleContribution &) = delete;
 
-    void dispose();
+    void dispose() override;
 
 private:
     void unregister();

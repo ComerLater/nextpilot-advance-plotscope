@@ -908,7 +908,7 @@ if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_da
 add_executable(ps_test_dataset_tables test_dataset_tables.cpp)
 target_include_directories(ps_test_dataset_tables PRIVATE ${CMAKE_SOURCE_DIR}/src/product/core)
 target_link_libraries(ps_test_dataset_tables PRIVATE ps_test_main
-    ps_contrib_dataload ps_dataengine_service ps_contrib_plot ps_contrib_scripting ps_contrib_protocol ps_contrib_report
+    ps_contrib_dataload ps_dataengine_service ps_contrib_plot ps_contrib_scripting ps_contrib_protocol
     ps_builtin_formats ps_toolbox_autopilot ps_toolbox_automotive ps_parser_mdf ps_parser_rosbag2 ps_parser_blf ps_parser_apbin ps_toolbox_robotics ps_toolbox_gnss
     # 测试已改造为"不依赖 App/AppContext"，但链接面残留 ps_app/ps_host/ps_recording
     # 不链三个已删除的旧架构库；

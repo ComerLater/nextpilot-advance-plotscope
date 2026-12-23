@@ -5,10 +5,11 @@
 #include "base/common/uri.h"
 #include "editor/common/services/resolverService.h"
 
+#include <QApplication>
 #include <QPointer>
 #include <QStringList>
-#include <vector>
 #include <QTimer>
+#include <vector>
 
 namespace nextpilot::plotscope::plot {
 
@@ -111,12 +112,23 @@ PlotEditorWidget::DataProvider makeTextModelDataProvider(editor::ITextModelServi
 PlotEditorProvider::PlotEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme) {}
 
 PlotDocumentInput::PlotDocumentInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
-                                     std::function<void(bool)> dirtyCallback)
-    : m_ref(ref), m_dirtyCallback(std::move(dirtyCallback))
+                                     std::function<void(bool)> dirtyCallback, std::shared_ptr<PlotDocument> document)
+    : m_ref(ref), m_document(std::move(document)), m_dirtyCallback(std::move(dirtyCallback))
 {
+    if (m_document)
+        m_dirtyListenerId = m_document->addDirtyListener([this](bool dirty) {
+            if (m_dirtyCallback)
+                m_dirtyCallback(dirty);
+        });
 }
 
-bool PlotDocumentInput::isDirty() const { return m_editor && m_editor->dirty(); }
+PlotDocumentInput::~PlotDocumentInput()
+{
+    if (m_document)
+        m_document->removeListener(m_dirtyListenerId);
+}
+
+bool PlotDocumentInput::isDirty() const { return m_document && m_document->dirty(); }
 
 nextpilot::plotscope::workbench::EditorInputCapabilities PlotDocumentInput::capabilities() const
 {
@@ -129,66 +141,84 @@ nextpilot::plotscope::workbench::EditorInputCapabilities PlotDocumentInput::capa
 
 bool PlotDocumentInput::save()
 {
-    // 保存语义归视图（文档 JSON 在视图里）：写回当前资源。untitled 资源没有落盘位置，
-    // 视图侧会拒绝（PlotEditorWidget::writeTo 守卫），保存命令因此改为走另存为。
-    if (!m_editor)
+    // 保存语义归模型：先驱动各视图的保存前钩子（回写 ADS dockState），再写回当前资源。
+    // untitled 资源没有落盘位置（PlotDocument::saveTo 守卫），保存命令因此改为走另存为。
+    if (!m_document || m_ref.resource.isEmpty())
         return false;
-    const bool saved = m_editor->save();
-    if (saved && m_dirtyCallback)
-        m_dirtyCallback(false);
-    return saved;
+    m_document->prepareSave();
+    if (!m_document->saveTo(m_ref.resource))
+        return false;
+    m_document->setDirty(false);
+    return true;
 }
 
 nextpilot::plotscope::workbench::EditorInputPtr
 PlotDocumentInput::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
     // 对位基准 ICustomEditorModel.saveCustomDocumentAs + EditorInput.saveAs：写到新目标后
-    // 返回新资源身份的输入，由 EditorService 替换旧页签。
-    if (!m_editor || ref.resource.isEmpty())
+    // 返回新资源身份的输入，由 EditorService 替换旧页签；新旧输入共享同一份文档模型。
+    if (!m_document || ref.resource.isEmpty())
         return nullptr;
-    if (!m_editor->saveAs(ref))
+    m_document->prepareSave();
+    if (!m_document->saveTo(ref.resource))
         return nullptr;
-    auto result = std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback);
-    result->bindEditor(m_editor);
-    if (m_dirtyCallback)
-        m_dirtyCallback(false);
-    return result;
+    m_document->setDirty(false);
+    return std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback, m_document);
 }
 
 bool PlotEditorProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
 {
-    return ref.resource.endsWith(QStringLiteral(".psplot"), Qt::CaseInsensitive);
+    // 依 editorInput.h 契约：canOpen 不是选型依据（选型看 selector），这里不做后缀过滤；
+    // 容量/权限判断在 createEditor 内给出可见失败页。
+    Q_UNUSED(ref);
+    return true;
 }
 
 std::shared_ptr<nextpilot::plotscope::workbench::EditorInput>
 PlotEditorProvider::createInput(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    // 对位基准 CustomEditorProvider.createEditorInput：每个资源一份输入（模型句柄），
-    // 由 EditorService 按资源身份去重后交给 createView；视图到达时再由 createView 绑定。
-    auto input = std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback);
-    if (auto *editor = m_editors.value(ref.resource).data())
-        input->bindEditor(editor);
-    return input;
+    // 对位基准 CustomEditorProvider.createEditorInput：每个资源一份输入（模型句柄）。
+    // 同一资源仍有存活输入时复用其模型；全部释放后（weak_ptr 过期）重开重新读盘。
+    std::shared_ptr<PlotDocument> document = m_documents.value(ref.resource).lock();
+    if (!document)
+    {
+        document = std::make_shared<PlotDocument>();
+        document->loadFrom(ref.resource);
+        m_documents.insert(ref.resource, document);
+    }
+    return std::make_shared<PlotDocumentInput>(ref, m_dirtyCallback, document);
 }
 
 QWidget *PlotEditorProvider::createView(const std::shared_ptr<nextpilot::plotscope::workbench::EditorInput> &input,
                                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                         QWidget *parent)
 {
-    QWidget *view = createEditor(ref, parent);
-    auto *plotView = qobject_cast<PlotEditorWidget *>(view);
     auto *document = dynamic_cast<PlotDocumentInput *>(input.get());
-    if (plotView && document)
-        document->bindEditor(plotView);
-    return view;
+    if (!document || !document->document())
+        return nullptr; // 非本 provider 的输入：拒绝，不落到 static_cast 的 UB
+    return createPlotEditor(ref, parent, document->document());
 }
 
 QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                           QWidget *parent)
 {
-    auto *editor = new PlotEditorWidget(m_theme, ref, parent);
-    // 工作台默认走 Qwt 7 + ADS 的 subplot 容器路径；文档显式声明 legacy 或含仪表画布时自动回落。
-    editor->setDefaultRenderer(QStringLiteral("qwt-ads"));
+    // 直接 createEditor（无共享输入）：独立模型，从 resource 读盘；与 createInput 路径隔离。
+    auto document = std::make_shared<PlotDocument>();
+    document->loadFrom(ref.resource);
+    return createPlotEditor(ref, parent, document);
+}
+
+PlotEditorWidget *PlotEditorProvider::createPlotEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
+                                                       QWidget *parent, const std::shared_ptr<PlotDocument> &document)
+{
+    auto model = document ? document : std::make_shared<PlotDocument>();
+    // 未落盘文档（untitled:）的初始内容：在视图构造前写进模型，取用一次即删。
+    if (m_initialDocuments.contains(ref.resource))
+    {
+        model->assign(m_initialDocuments.take(ref.resource));
+        model->setDirty(false);
+    }
+    auto *editor = new PlotEditorWidget(m_theme, ref, parent, model);
     editor->setContextMenuHandler(m_contextMenuHandler);
     editor->setDirtyCallback([this](bool dirty) {
         if (m_dirtyCallback)
@@ -205,47 +235,90 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
         editor->setDataProvider(std::move(provider));
     if (m_filterOps.valid())
         editor->setFilterOps(m_filterOps);
-    // 未落盘文档（untitled:）没有磁盘内容可读：这里把先前登记的初始文档交给视图，
-    // 取用一次即删，避免同一资源名下次被旧内容污染。
-    if (m_initialDocuments.contains(ref.resource))
-        editor->loadDocument(m_initialDocuments.take(ref.resource));
-    m_editors.insert(ref.resource, editor);
+    // 视图构造时数据注入/初始文档钩子还没挂上：装配完成后按同一份模型重渲染一次。
+    editor->reloadDocument();
+    m_views[ref.resource].append(editor);
     if (!m_activeEditor)
         m_activeEditor = editor; // 首个 editor 默认激活，Ribbon 命令不至于无对象
     return editor;
 }
 
+PlotEditorWidget *PlotEditorProvider::viewForResource(const QString &resource) const
+{
+    const auto it = m_views.constFind(resource);
+    if (it == m_views.constEnd())
+        return nullptr;
+    for (const QPointer<PlotEditorWidget> &view : it.value())
+        if (view && view == m_activeEditor)
+            return view.data();
+    for (const QPointer<PlotEditorWidget> &view : it.value())
+        if (view)
+            return view.data();
+    return nullptr;
+}
+
 bool PlotEditorProvider::save(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    auto *editor = m_editors.value(ref.resource).data();
-    return editor && editor->save();
+    PlotEditorWidget *view = viewForResource(ref.resource);
+    return view && view->save();
 }
 
 bool PlotEditorProvider::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    for (auto it = m_editors.begin(); it != m_editors.end(); ++it)
+    // 兼容口：工作台主路径走 EditorService.saveAs → EditorInput.saveAs。
+    // 此口只作用于焦点所在（或唯一打开的）绘图页，不遍历全部编辑器——
+    // 否则会把无关文档写到目标路径。
+    PlotEditorWidget *target = nullptr;
+    QString oldKey;
+    QWidget *focus = QApplication::focusWidget();
+    int liveViews = 0;
+    QString onlyKey;
+    for (auto it = m_views.constBegin(); it != m_views.constEnd(); ++it)
     {
-        PlotEditorWidget *editor = it.value().data();
-        if (!editor)
-            continue;
-        const QString oldKey = it.key();
-        if (!editor->saveAs(ref))
-            continue;
-        if (ref.resource != oldKey)
+        for (const QPointer<PlotEditorWidget> &view : it.value())
         {
-            m_editors.remove(oldKey);
-            m_editors.insert(ref.resource, editor);
+            if (!view)
+                continue;
+            ++liveViews;
+            onlyKey = it.key();
+            if (focus && (view.data() == focus || view->isAncestorOf(focus)))
+            {
+                target = view.data();
+                oldKey = it.key();
+                break;
+            }
         }
-        return true;
+        if (target)
+            break;
     }
-    return false;
+    if (!target && liveViews == 1)
+    {
+        target = viewForResource(onlyKey);
+        oldKey = onlyKey;
+    }
+    if (!target)
+    {
+        target = m_activeEditor.data();
+        for (auto it = m_views.constBegin(); it != m_views.constEnd() && target; ++it)
+            if (it.value().contains(target))
+                oldKey = it.key();
+    }
+    if (!target || !target->saveAs(ref))
+        return false;
+    if (oldKey != ref.resource)
+    {
+        m_views[oldKey].removeAll(QPointer<PlotEditorWidget>(target));
+        m_views[ref.resource].append(target);
+    }
+    return true;
 }
 
 bool PlotEditorProvider::isDirty() const
 {
-    for (const auto &editor : m_editors)
-        if (editor && editor->dirty())
-            return true;
+    for (const auto &views : m_views)
+        for (const QPointer<PlotEditorWidget> &editor : views)
+            if (editor && editor->dirty())
+                return true;
     return false;
 }
 

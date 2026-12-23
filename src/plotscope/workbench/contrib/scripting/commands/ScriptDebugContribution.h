@@ -7,6 +7,7 @@
 // 只依赖 ps_minimal 公开面接口，不 include 内置编辑器 ps_editor_scintilla（守包边界）。每个编辑器持一个 VM。
 
 #include "LuaEngine.h"
+#include "base/common/lifecycle.h"
 #include "workbench/common/contributions.h"
 #include "workbench/contrib/debug/common/debug.h"
 #include "editor/browser/editorBrowser.h"
@@ -23,12 +24,14 @@ class LogService;
 namespace nextpilot::plotscope::contrib::scripting {
 
 // 对位 VSCode debug 工作bench contribution：注册调试命令 + Ribbon，管理 VM per tab。
-class ScriptDebugContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution
+class ScriptDebugContribution final : public nextpilot::plotscope::workbench::IWorkbenchContribution,
+                                      public nextpilot::plotscope::base::IDisposable
 {
 public:
     using ServicesAccessor = nextpilot::plotscope::instantiation::ServicesAccessor;
     explicit ScriptDebugContribution(const ServicesAccessor &accessor);
     ~ScriptDebugContribution() override;
+    void dispose() override;
 
     ScriptDebugContribution(const ScriptDebugContribution &) = delete;
     ScriptDebugContribution &operator=(const ScriptDebugContribution &) = delete;

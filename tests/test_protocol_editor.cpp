@@ -74,7 +74,8 @@ TEST_CASE("test protocol editor")
 
     // 资源匹配：*.psproto 命中协议页，其他扩展名不命中。
     CHECK(provider.canOpen(refFor(QStringLiteral("/tmp/a.psproto"))));
-    CHECK(!provider.canOpen(refFor(QStringLiteral("/tmp/a.json"))));
+    // canOpen 不是选型依据（选型看 selector）：不做后缀过滤。
+    CHECK(provider.canOpen(refFor(QStringLiteral("/tmp/a.json"))));
     CHECK(registry.resolveEditor(refFor(QStringLiteral("/tmp/a.psproto"))) == QString::fromLatin1(kViewType));
     CHECK(registry.resolveEditor(refFor(QStringLiteral("/tmp/a.txt"))).isEmpty());
 

@@ -72,7 +72,17 @@ public:
     explicit McpContribution(const instantiation::ServicesAccessor &accessor)
     {
         (void)accessor;
-        m_tokens = registerAiToolCommands(commands::commandsRegistry());
+        auto &registry = commands::commandsRegistry();
+        // mcp.startStdio：入口在 startup() 后执行此命令进入 stdio 循环。
+        // 随贡献登记、随 dispose 撤销（IDisposable 语义），不留在全局命令表里。
+        m_tokens.append(std::shared_ptr<base::IDisposable>(registry
+                                                               .registerCommand(QStringLiteral("mcp.startStdio"),
+                                                                                [](const QVariantMap &) -> QVariant {
+                                                                                    return QVariant(runMcpStdioLoop(
+                                                                                        commands::commandsRegistry()));
+                                                                                })
+                                                               .release()));
+        m_tokens.append(registerAiToolCommands(registry));
     }
 
     void dispose() override
@@ -103,12 +113,6 @@ struct McpRegistrar
                 out << QStringLiteral("MCP server 需在工作台启动后通过 mcp.startStdio 进入 stdio 循环。") << '\n';
                 return 0;
             }});
-
-        // mcp.startStdio：入口在 startup() 后执行此命令进入 stdio 循环。
-        // handler 只认识全局 commandsRegistry，入口不 include 本头、不认识 MCP 实现。
-        commands::commandsRegistry().registerCommand(
-            QStringLiteral("mcp.startStdio"),
-            [](const QVariantMap &) -> QVariant { return QVariant(runMcpStdioLoop(commands::commandsRegistry())); });
 
         // AI 工具门面（ai.tools.list / ai.tool.call / ai.status）随 Workbench startup 就位。
         workbench::registerWorkbenchContribution2(

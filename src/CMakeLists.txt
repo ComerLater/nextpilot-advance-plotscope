@@ -292,7 +292,6 @@ else()
 # workbench/common 只剩 uischema 的呈现面：参数表单渲染与菜单图标取色，链接 ps_uischema
 # 契约与 ps_workbench_theme；契约那一半已归位 dataengine/common/uischema。
 add_plotscope_subdirectory(plotscope/workbench/common)
-add_plotscope_subdirectory(plotscope/workbench/contrib/report)
 # 工具箱按业务领域组织：common / autopilot / automotive / robotics / gnss。
 # 每个领域一个包，保留格式声明层与 SPI 解析器；旧 Pack 机制（PS_REGISTER_PACK）已删除。
 add_plotscope_subdirectory(plotscope/toolbox/autopilot)

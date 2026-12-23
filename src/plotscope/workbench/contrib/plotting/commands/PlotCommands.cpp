@@ -19,8 +19,6 @@
 namespace nextpilot::plotscope::plot {
 
 namespace {
-constexpr const char *kOwner = "core.plot";
-constexpr const char *kViewType = "workbench.editor.plot";
 constexpr const char *kRibbonPage = "ribbon.page.plot";
 // 播放/截图导出不属绘图页：播放把会话级时间游标交给数据页，截图/导出把
 // 文件产物交给文件页（页/组容器由 app.skeleton 声明，这里只挂条目）。
@@ -72,7 +70,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
     using nextpilot::plotscope::commands::CommandPresentation;
     auto &menus = workbench::menuRegistry();
     auto &commands = commands::commandsRegistry();
-    const QString owner = QString::fromLatin1(kOwner);
+    const QString owner = QString::fromLatin1(kPlotOwner);
 
     // --- 页 + 组（对齐老架构的呈现分组，纯展示元数据）---
     // 绘图页只留绘图语义的组；播放组挂数据页、截图导出组挂文件页。
@@ -120,7 +118,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
         ref.mime = QStringLiteral("application/x-psplot");
         ref.label = QStringLiteral("新绘图 %1").arg(index);
         if (PlotEditorWidget *created =
-                qobject_cast<PlotEditorWidget *>(editors->openEditor(QString::fromLatin1(kViewType), ref)))
+                qobject_cast<PlotEditorWidget *>(editors->openEditor(QString::fromLatin1(kPlotViewType), ref)))
         {
             *autoCreated = true;
             return created;
@@ -460,7 +458,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                     ref.resource = QStringLiteral("untitled:新绘图 %1.psplot").arg(index);
                     ref.mime = QStringLiteral("application/x-psplot");
                     ref.label = QStringLiteral("新绘图 %1").arg(index);
-                    (void)editors->openEditor(QString::fromLatin1(kViewType), ref);
+                    (void)editors->openEditor(QString::fromLatin1(kPlotViewType), ref);
                 }
                 return QVariant(true);
             }))
@@ -524,7 +522,7 @@ registerPlotRibbon(const nextpilot::plotscope::instantiation::ServicesAccessor &
                 ref.mime = QStringLiteral("application/x-psplot");
                 ref.label = QStringLiteral("新绘图 %1").arg(index);
                 provider->setInitialDocument(ref.resource, document);
-                (void)editors->openEditor(QString::fromLatin1(kViewType), ref);
+                (void)editors->openEditor(QString::fromLatin1(kPlotViewType), ref);
                 return QVariant(true);
             }))
         tokens.push_back(std::move(reg));

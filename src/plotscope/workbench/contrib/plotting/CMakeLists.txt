@@ -10,6 +10,7 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/common/chart/qwtplot" "${CMAKE_CUR
 add_library(ps_contrib_plot OBJECT
     cli/PlotCliContribution.cpp
     commands/PlotCommands.cpp commands/PlotCommands.h
+    editors/PlotDocument.cpp editors/PlotDocument.h
     editors/PlotEditorContribution.cpp editors/PlotEditorContribution.h
     editors/PlotEditorProvider.cpp editors/PlotEditorProvider.h
     editors/PlotEditorWidget.cpp editors/PlotEditorWidget.h

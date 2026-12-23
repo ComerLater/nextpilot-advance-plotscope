@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PlotDocument.h"
 #include "workbench/common/editor/editorInput.h"
 #include "base/common/actions.h" // base::IAction（右键菜单项，对位基准 IAction[]）
 #include "FilterOps.h"           // uischema::FilterOps（派生曲线注入契约，不反向依赖 scripting）
@@ -14,6 +15,7 @@
 
 #include <deque>
 #include <functional>
+#include <memory>
 #include <vector>
 
 class QEvent;
@@ -49,8 +51,11 @@ class PlotEditorWidget final : public QWidget
 {
     Q_OBJECT
 public:
+    // 文档模型由外部（PlotDocumentInput，经 provider）注入并共享；不传时视图自建一份
+    // 独立模型并从 resource 读盘，保证单独构造控件（如测试）仍然可用。
     PlotEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
-                     const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr);
+                     const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
+                     std::shared_ptr<PlotDocument> document = nullptr);
     ~PlotEditorWidget() override;
 
     bool save();
@@ -58,11 +63,9 @@ public:
     bool dirty() const;
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
+    // 共享文档模型（同资源多视图指向同一对象，供测试与 provider 校验）。
+    std::shared_ptr<PlotDocument> documentModel() const { return m_model; }
 
-    // 页渲染后端：fastplot 已退役，全部页面走 Qwt 7 + ADS 容器；
-    // 保留该入口用于兼容既有调用（provider 仍会传 "qwt-ads"）。
-    void setDefaultRenderer(const QString &renderer) { m_defaultRenderer = renderer; }
-    QString defaultRenderer() const { return m_defaultRenderer; }
     // 当前页是否为 Qwt/ADS 容器（供宿主与测试确认真实渲染后端）。
     nextpilot::plotscope::qwtplot::QwtSubplotPage *currentQwtPage() const;
     // 页级联动偏好（PJ4 的 link X / 跨 subplot 游标同步；属偏好而非文档状态）。
@@ -144,9 +147,6 @@ public:
     int subplotCount() const;
     // 图表类型组
     void setChartType(const QString &kind);
-    // 历史兼容入口（fastplot 退役前仪表类会返回 Instrument 部件）；
-    // 现在所有图表都在 Qwt subplot 上绘制，恒返回 nullptr。
-    QWidget *currentPrimaryView() const;
     // 当前页第一条曲线的点数（demo 固定 64；注入真实通道后为通道长度）。
     int currentSampleCount() const;
     // 数据晚到（如 ulg 打开/摄取完成）后重渲染当前文档；不改文档内容、不入撤销栈。
@@ -205,7 +205,12 @@ protected:
 private:
     void markDirty(bool dirty);
     bool writeTo(const QString &path);
-    void loadFrom(const QString &path);
+    // 绑定模型监听：内容通知 → 重渲染、脏态通知 → 转发回调、保存前钩子 → 回写 dockState。
+    void attachModel();
+    // 内容已被本视图修改：通知共享同一模型的其他视图重渲染。
+    void notifyDocumentChanged();
+    QJsonObject &doc() { return m_model->json(); }
+    const QJsonObject &doc() const { return m_model->json(); }
     void renderDocument(const QJsonObject &doc);
     // 用 Qwt/ADS 渲染一页：逐 subplot 建 CDockWidget + QwtSubplotWidget，注入曲线与拖放，恢复 dockState。
     void renderQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &pageJson,
@@ -257,7 +262,11 @@ private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QMetaObject::Connection m_themeConnection;
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
-    QJsonObject m_document; // 内存持有的绘图文档，来源/写回 .psplot，但不作为文本显示
+    // 文档模型不在控件里私藏：来源/写回 .psplot，同资源多视图共享一份。
+    std::shared_ptr<PlotDocument> m_model;
+    int m_contentListenerId = 0;
+    int m_dirtyListenerId = 0;
+    int m_beforeSaveHookId = 0;
     QTabWidget *m_plotTabs = nullptr;
     // 播放控制：会话级引擎 + 底部时间条（迁入的老 GUI 能力，纯 Widgets）。
     PlaybackEngine *m_playback = nullptr;
@@ -270,7 +279,6 @@ private:
     // m_pageWidgets 指向页签内容控件；m_qwtPages 是每页的 Qwt/ADS 容器。
     QVector<QWidget *> m_pageWidgets;
     QVector<nextpilot::plotscope::qwtplot::QwtSubplotPage *> m_qwtPages;
-    QString m_defaultRenderer;
     bool m_linkX = true;
     bool m_cursorSync = true;
     bool m_displayGrid = true;
@@ -297,7 +305,6 @@ private:
     };
     QVector<ABState> m_abStates;            // 与 m_pages 一一对应（每页一套 A/B）
     QVector<QVector<QVariant>> m_bookmarks; // 每页一组时间书签（VariantMap: t/label/selected）
-    bool m_dirty = false;
     // 重建期间为 true：拆除旧页会触发 Qt 隐藏/聚焦事件 → 事件过滤器若此时访问
     // 正在析构的页容器会踩到失效对象。重建期间一律放行事件。
     bool m_rebuilding = false;

@@ -2,6 +2,8 @@
 
 #include "ProtocolEditorWidget.h"
 
+#include <QApplication>
+
 namespace nextpilot::plotscope::protocol {
 
 ProtocolEditorProvider::ProtocolEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme)
@@ -10,7 +12,9 @@ ProtocolEditorProvider::ProtocolEditorProvider(nextpilot::plotscope::workbench::
 
 bool ProtocolEditorProvider::canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const
 {
-    return ref.resource.endsWith(QStringLiteral(".psproto"), Qt::CaseInsensitive);
+    // 依 editorInput.h 契约：canOpen 不是选型依据（选型看 selector），不做后缀过滤。
+    Q_UNUSED(ref);
+    return true;
 }
 
 QWidget *ProtocolEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
@@ -33,22 +37,37 @@ bool ProtocolEditorProvider::save(const nextpilot::plotscope::workbench::IResour
 
 bool ProtocolEditorProvider::saveAs(const nextpilot::plotscope::workbench::IResourceEditorInput &ref)
 {
-    for (auto it = m_editors.begin(); it != m_editors.end(); ++it)
+    // 兼容口：工作台主路径走 EditorService.saveAs → EditorInput.saveAs。
+    // 只作用于焦点所在（或唯一打开的）协议页，避免误写无关文档。
+    ProtocolEditorWidget *target = nullptr;
+    QString oldKey;
+    QWidget *focus = QApplication::focusWidget();
+    for (auto it = m_editors.constBegin(); it != m_editors.constEnd(); ++it)
     {
         ProtocolEditorWidget *editor = it.value().data();
         if (!editor)
             continue;
-        const QString oldKey = it.key();
-        if (!editor->saveAs(ref))
-            continue;
-        if (ref.resource != oldKey)
+        if (focus && (editor == focus || editor->isAncestorOf(focus)))
         {
-            m_editors.remove(oldKey);
-            m_editors.insert(ref.resource, editor);
+            target = editor;
+            oldKey = it.key();
+            break;
         }
-        return true;
     }
-    return false;
+    if (!target && m_editors.size() == 1)
+    {
+        const auto it = m_editors.constBegin();
+        target = it.value().data();
+        oldKey = it.key();
+    }
+    if (!target || !target->saveAs(ref))
+        return false;
+    if (oldKey != ref.resource)
+    {
+        m_editors.remove(oldKey);
+        m_editors.insert(ref.resource, target);
+    }
+    return true;
 }
 
 bool ProtocolEditorProvider::isDirty() const

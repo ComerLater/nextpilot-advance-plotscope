@@ -304,7 +304,7 @@ void DataWorkbenchContribution::registerStatusbar()
     entry.text = QStringLiteral("数据集: 0");
     entry.ariaLabel = QStringLiteral("数据集数量");
     entry.tooltip = QStringLiteral("已载入数据集数量");
-    entry.extensionId = QStringLiteral("data");
+    entry.extensionId = QString::fromLatin1(kOwner);
     m_datasetCountEntry =
         m_statusbar->addEntry(entry, QStringLiteral("data.dataset.count"), workbench::StatusbarAlignment::LEFT, 10);
 

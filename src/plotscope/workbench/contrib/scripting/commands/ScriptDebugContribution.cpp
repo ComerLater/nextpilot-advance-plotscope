@@ -49,6 +49,8 @@ ScriptDebugContribution::ScriptDebugContribution(const ServicesAccessor &accesso
 
 ScriptDebugContribution::~ScriptDebugContribution() { unregister(); }
 
+void ScriptDebugContribution::dispose() { unregister(); }
+
 editor::ICodeEditor *ScriptDebugContribution::activeEditor() const
 {
     // 对位 VSCode ToggleBreakpointAction.run：getFocusedCodeEditor() || getActiveCodeEditor()。

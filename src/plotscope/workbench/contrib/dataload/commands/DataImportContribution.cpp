@@ -264,7 +264,7 @@ void DataImportContribution::registerProgressStatusbar()
     entry.text = QString();
     entry.ariaLabel = QStringLiteral("数据加载进度");
     entry.tooltip = QStringLiteral("数据文件载入状态");
-    entry.extensionId = QStringLiteral("data");
+    entry.extensionId = QString::fromLatin1(kOwner);
     // 推模式条目：addEntry 登记后由 updateEntry(id,text) 更新文案。
     auto token =
         m_statusbar->addEntry(entry, QStringLiteral("data.load.progress"), workbench::StatusbarAlignment::LEFT, 20);
