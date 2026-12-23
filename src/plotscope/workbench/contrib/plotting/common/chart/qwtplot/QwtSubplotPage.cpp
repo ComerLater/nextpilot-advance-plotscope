@@ -27,7 +27,11 @@ class HiddenSubplotTitleBar : public ads::CDockAreaTitleBar
 {
 public:
     using ads::CDockAreaTitleBar::CDockAreaTitleBar;
-    void setVisible(bool) override { QWidget::setVisible(false); }
+    // 刻意绕过 ADS 的 setVisible 覆写（它会重新显示标题栏），直接按 QWidget 隐藏。
+    void setVisible(bool) override
+    {
+        QWidget::setVisible(false); // NOLINT(bugprone-parent-virtual-call)
+    }
 };
 
 class SubplotComponentsFactory : public ads::CDockComponentsFactory
