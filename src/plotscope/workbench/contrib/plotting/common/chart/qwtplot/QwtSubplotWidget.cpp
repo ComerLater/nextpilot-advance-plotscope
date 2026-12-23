@@ -13,7 +13,9 @@
 #include <qwt_plot_picker.h>
 #include <qwt_plot_axis_zoomer.h>
 #include <qwt_picker_machine.h>
+#include <qwt_series_data.h>
 #include <qwt_symbol.h>
+#include <qwt_text.h>
 
 #include <QDataStream>
 #include <QDragEnterEvent>
@@ -51,6 +53,32 @@ private:
     const char &m_lock;
 };
 
+// PlotJuggler 4 式十字光标读数：在 picker 自带十字橡皮筋上叠加逐曲线插值读数浮层。
+// 只依赖注入的 readout 回调，不反向认识曲线集合或业务模型。
+class CurveTrackerPicker final : public QwtPlotPicker
+{
+public:
+    using Readout = std::function<QString(double)>;
+    explicit CurveTrackerPicker(QWidget *canvas, Readout readout)
+        : QwtPlotPicker(QwtAxis::XBottom, QwtAxis::YLeft, QwtPicker::CrossRubberBand, QwtPicker::AlwaysOn, canvas),
+          m_readout(std::move(readout))
+    {
+    }
+
+protected:
+    QwtText trackerText(const QPoint &pos) const override
+    {
+        const QPointF plotPos = invTransform(pos);
+        const QString html = m_readout ? m_readout(plotPos.x()) : QString();
+        if (html.isEmpty())
+            return QwtPlotPicker::trackerText(pos);
+        return QwtText(html, QwtText::RichText);
+    }
+
+private:
+    Readout m_readout;
+};
+
 } // namespace
 
 QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
@@ -83,9 +111,8 @@ QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
     m_panner->setMouseButton(Qt::LeftButton);
     connect(m_panner, &QwtPlotPanner::moved, this, [this](const QPoint &) { emitXRange(); });
 
-    // 游标拾取：十字橡皮筋 + 移动时上报 x，用于跨 subplot 同步与读数。
-    m_picker =
-        new QwtPlotPicker(QwtAxis::XBottom, QwtAxis::YLeft, QwtPicker::CrossRubberBand, QwtPicker::AlwaysOn, canvas);
+    // 游标拾取：十字橡皮筋 + 逐曲线读数浮层；移动时上报 x 用于跨 subplot 同步。
+    m_picker = new CurveTrackerPicker(canvas, [this](double x) { return trackerText(x); });
     m_picker->setStateMachine(new QwtPickerTrackerMachine);
     connect(m_picker, &QwtPlotPicker::moved, this, [this](const QPointF &pos) { onPickerMoved(pos); });
 
@@ -482,6 +509,52 @@ void QwtSubplotWidget::onLegendChecked(const QVariant &itemInfo, bool on)
             return;
         }
     }
+}
+
+// 在游标 x 处对每条可见曲线做分段线性插值，组装富文本读数浮层。
+// x 超出采样范围时不外推（与 PlotJuggler 4 读数行为一致）。
+QString QwtSubplotWidget::trackerText(double x) const
+{
+    QString html = QStringLiteral("<table cellspacing='0' cellpadding='1'>");
+    int shown = 0;
+    for (const Series &s : m_series)
+    {
+        if (!s.visible || !s.curve || s.count <= 0)
+            continue;
+        const QwtSeriesData<QPointF> *data = s.curve->data();
+        if (!data || data->size() == 0)
+            continue;
+        const size_t n = data->size();
+        const QPointF first = data->sample(0);
+        const QPointF last = data->sample(n - 1);
+        if (x < first.x() || x > last.x())
+            continue;
+        double value = last.y();
+        if (x <= first.x())
+            value = first.y();
+        else if (n > 1)
+        {
+            size_t lo = 0;
+            size_t hi = n - 1;
+            while (hi - lo > 1)
+            {
+                const size_t mid = lo + (hi - lo) / 2;
+                if (data->sample(mid).x() <= x)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            const QPointF a = data->sample(lo);
+            const QPointF b = data->sample(hi);
+            const double dx = b.x() - a.x();
+            value = qAbs(dx) > 1e-12 ? a.y() + (b.y() - a.y()) * (x - a.x()) / dx : b.y();
+        }
+        html += QStringLiteral("<tr><td style='color:%1'>%2</td><td style='color:%1; padding-left:8px;'>%3</td></tr>")
+                    .arg(s.ink.name(), s.key.toHtmlEscaped(), QString::number(value, 'g', 6));
+        ++shown;
+    }
+    html += QStringLiteral("</table>");
+    return shown > 0 ? html : QString();
 }
 
 void QwtSubplotWidget::onPickerMoved(const QPointF &pos)

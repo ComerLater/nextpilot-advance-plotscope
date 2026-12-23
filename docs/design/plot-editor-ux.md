@@ -34,7 +34,7 @@ Qwt 只负责**单个 subplot 内**的曲线绘制与坐标交互；subplot 的�
 | 全局 link X：所有图共享时间轴      | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                       | 已实现                                       |
 | 滚轮缩放、按住 `X`/`Y` 单轴缩放    | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                         | 已实现                                       |
 | 时间滑块 / Speed / Step size 导航  | 底部 `TimelineWidget` + `PlaybackEngine`，与页级时间视口联动                               | 播放条与播放头下发已接线                     |
-| 游标读数、逐样本检查               | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                        | 跨 subplot 游标竖线同步已实现；读数浮层待补  |
+| 游标读数、逐样本检查               | `CurveTracker` 式十字光标与逐曲线读数，一页内游标 X 跨 subplot 同步                        | 已实现                                       |
 | 多 tab + 可停靠面板                | 文档内 `QTabWidget` 页签（一页一套 ADS 子 `CDockManager`）+ subplot 停靠                   | 已实现（支持拖拽、浮动、重排）               |
 | 图例项点击显隐/改色                | 点击图例项切换曲线可见性、右键改色/移除                                                    | 图例项点击显隐已实现；右键改色待补           |
 | Transform Editor / Custom Function | 复用 scripting contrib 的 `LuaEngine` 与 `FilterCatalogue` 生成派生曲线                    | 脚本引擎已具备；绘图页内的派生曲线入口待接线 |

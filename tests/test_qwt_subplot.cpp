@@ -118,6 +118,25 @@ TEST_CASE("qwt subplot widget")
     CHECK(restored.right() == 8.0);
     CHECK(!canvas.restoreViewState(QByteArray()));
 
+    // 十字光标逐曲线读数：线性插值与显隐、范围外不外推。
+    {
+        QwtSubplotWidget tracker;
+        const QVector<double> tx{0.0, 2.0, 4.0};
+        const QVector<double> ty{0.0, 4.0, 8.0};
+        CHECK(tracker.setSeries(QStringLiteral("linear"), tx, ty, SeriesStyle::Lines, QColor(Qt::cyan)));
+        CHECK(tracker.setSeries(QStringLiteral("double"), tx, QVector<double>{10.0, 14.0, 18.0}, SeriesStyle::Lines,
+                                QColor(Qt::yellow)));
+        const QString at1 = tracker.trackerText(1.0);
+        CHECK(at1.contains(QStringLiteral("linear")));
+        CHECK(at1.contains(QStringLiteral("2")));
+        CHECK(at1.contains(QStringLiteral("double")));
+        CHECK(at1.contains(QStringLiteral("12")));
+        CHECK(tracker.trackerText(-1.0).isEmpty());
+        CHECK(tracker.trackerText(5.0).isEmpty());
+        tracker.setSeriesVisible(QStringLiteral("double"), false);
+        CHECK(!tracker.trackerText(1.0).contains(QStringLiteral("double")));
+    }
+
     // 删除与清空
     CHECK(canvas.removeSeries(QStringLiteral("s2")));
     CHECK(!canvas.removeSeries(QStringLiteral("s2")));

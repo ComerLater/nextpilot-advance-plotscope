@@ -90,6 +90,8 @@ public:
 
     // 跨 subplot 游标同步：本画布游标移动发 cursorMoved，其余画布调 setSyncCursor 画竖线。
     void setSyncCursor(double x, bool visible);
+    // 游标 x 处逐曲线读数（富文本浮层，含曲线名与插值 y 值）；无可见曲线时返回空串。
+    QString trackerText(double x) const;
     void setPlayhead(double x, bool visible);
     void setABMarkers(double a, double b, bool visible);
     void setBookmarks(const QVector<double> &times);
