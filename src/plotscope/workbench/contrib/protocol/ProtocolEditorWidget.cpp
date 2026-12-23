@@ -1,5 +1,6 @@
 #include "ProtocolEditorWidget.h"
 
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/theme/common/themeService.h"
 #include "protocol/CompiledProgram.h"
 #include "protocol/ProtocolDocument.h"
@@ -8,7 +9,6 @@
 
 #include <QComboBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -17,7 +17,6 @@
 #include <QJsonParseError>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSplitter>
@@ -106,8 +105,10 @@ QJsonObject defaultDocument()
 
 ProtocolEditorWidget::ProtocolEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
                                            const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
-                                           QWidget *parent)
-    : QWidget(parent), m_theme(theme), m_ref(ref)
+                                           QWidget *parent,
+                                           nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs,
+                                           nextpilot::plotscope::dialogs::IDialogService *dialogService)
+    : QWidget(parent), m_theme(theme), m_fileDialogs(fileDialogs), m_dialogService(dialogService), m_ref(ref)
 {
     auto *root = new QVBoxLayout(this);
 
@@ -215,8 +216,17 @@ void ProtocolEditorWidget::onNew()
 
 void ProtocolEditorWidget::onOpen()
 {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("打开协议模板"), QString(),
-                                                      QStringLiteral("协议模板 (*.psproto);;JSON (*.json)"));
+    if (!m_fileDialogs)
+        return;
+    dialogs::IOpenDialogOptions options;
+    options.title = QStringLiteral("打开协议模板");
+    dialogs::FileFilter protoFilter{{QStringLiteral("*.psproto")}, QStringLiteral("协议模板")};
+    dialogs::FileFilter jsonFilter{{QStringLiteral("*.json")}, QStringLiteral("JSON")};
+    options.filters = QList<dialogs::FileFilter>{protoFilter, jsonFilter};
+    const QList<foundation::URI> picked = m_fileDialogs->showOpenDialog(options);
+    if (picked.isEmpty())
+        return;
+    const QString path = picked.first().path();
     if (path.isEmpty())
         return;
     loadFrom(path);
@@ -227,14 +237,19 @@ void ProtocolEditorWidget::onSave()
 {
     if (m_ref.resource.isEmpty())
     {
-        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("保存协议模板"), QString(),
-                                                          QStringLiteral("协议模板 (*.psproto)"));
-        if (path.isEmpty())
+        if (!m_fileDialogs)
             return;
-        m_ref.resource = path;
+        dialogs::ISaveDialogOptions options;
+        options.title = QStringLiteral("保存协议模板");
+        options.filters =
+            QList<dialogs::FileFilter>{dialogs::FileFilter{{QStringLiteral("*.psproto")}, QStringLiteral("协议模板")}};
+        const std::optional<foundation::URI> picked = m_fileDialogs->showSaveDialog(options);
+        if (!picked.has_value() || picked->path().isEmpty())
+            return;
+        m_ref.resource = picked->path();
     }
-    if (!writeTo(m_ref.resource))
-        QMessageBox::warning(this, QStringLiteral("保存失败"), QStringLiteral("无法写入：%1").arg(m_ref.resource));
+    if (!writeTo(m_ref.resource) && m_dialogService)
+        m_dialogService->warn(QStringLiteral("保存失败"), QStringLiteral("无法写入：%1").arg(m_ref.resource));
 }
 
 void ProtocolEditorWidget::onValidate()

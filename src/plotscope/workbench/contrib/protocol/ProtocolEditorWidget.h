@@ -20,6 +20,10 @@ class QTextEdit;
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 }
+namespace nextpilot::plotscope::dialogs {
+class IFileDialogService;
+class IDialogService;
+}
 
 namespace nextpilot::plotscope::protocol {
 
@@ -29,8 +33,12 @@ class ProtocolEditorWidget final : public QWidget
 {
     Q_OBJECT
 public:
+    // fileDialogs / dialogService 由 contribution 经 DI 注入（可为 nullptr，headless 安全默认）：
+    // 打开/保存模板与保存失败提示统一走 VSCode 对话框契约，不直连 QFileDialog/QMessageBox。
     ProtocolEditorWidget(nextpilot::plotscope::workbench::IThemeService *theme,
-                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr);
+                         const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent = nullptr,
+                         nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs = nullptr,
+                         nextpilot::plotscope::dialogs::IDialogService *dialogService = nullptr);
     ~ProtocolEditorWidget() override;
 
     bool save();
@@ -57,6 +65,8 @@ private:
     void loadFrom(const QString &path);
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
+    nextpilot::plotscope::dialogs::IFileDialogService *m_fileDialogs = nullptr;
+    nextpilot::plotscope::dialogs::IDialogService *m_dialogService = nullptr;
     QMetaObject::Connection m_themeConnection;
     nextpilot::plotscope::workbench::IResourceEditorInput m_ref;
     QPlainTextEdit *m_editor = nullptr;

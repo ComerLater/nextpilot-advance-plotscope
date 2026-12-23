@@ -21,14 +21,18 @@ Contribution **没有** `ExtensionDescription`、`activationEvents`、`contribut
 ## 构建与链接
 
 - target 用 `ps_contrib_<包>`；GUI 部分需要时再拆 `ps_contrib_<包>_gui`，headless 部分不链 Qt Widgets。
-- 只链 `ps_minimal` 公开面与 Qt；不链 `ps_workbench_browser` / `ps_workbench_theme` 等外壳实现。
+  现行事实：plot / protocol / scripting / dataload 的贡献本体即编辑器与视图工厂，整包需要 Qt Widgets，
+  未拆 `_gui`（`plotscope-cli` 因此补链 `Qt6::Widgets Qt6::Gui`，入口仍是 `QCoreApplication`，不建窗口）；
+  纯 headless 内核仍须独立成库，不得把 Widgets 依赖带进别的 headless 消费者。
+- 只链 `ps_minimal` 公开面与 Qt、以及本包自己的机制库（如 `ps_dataset` / `ps_context` / `ps_parsers_builtin` /
+  `ps_protocol` / `qwtplot` / `ps_uischema`）；不链 `ps_workbench_browser` / `ps_workbench_theme` 等外壳实现。
 - `plotscope-minimal` 不链任何 `ps_contrib_*`；产品目标 `plotscope` 复用同一份 `gui_main.cpp`，只在链接面加需要的 contribution。
 - 不在 `src/minimal` 写 `scripting` / Lua 或其他业务分支；注册靠链接后的静态登记生效，入口不 include contrib 头、不写工厂。
 
 ## 目录现状
 
 - `src/plotscope/workbench/contrib/scripting`：已接入的普通 Contribution，target `ps_contrib_scripting`。
-- `src/plotscope/workbench/contrib` 其余业务包（report / analysis / workspace / scripting / protocol / plotting / recording / dataload / mcp 等）：默认全量编译（`PS_WORKBENCH_ONLY=OFF`）编入，工作台模式（`ON`）跳过；按本契约维护，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）。
+- `src/plotscope/workbench/contrib` 其余业务包（scripting / protocol / plotting / dataload / mcp 等；原 report 包已删除）：默认全量编译（`PS_WORKBENCH_ONLY=OFF`）编入，工作台模式（`ON`）跳过；按本契约维护，不恢复旧装配层（`Intent` / `ExtensionRegistry` / `App` / `Pack`）。
 - 两个例外夹具两种模式都编，但都不进 `plotscope-minimal` 链接闭包：`src/plotscope/workbench/contrib/examples/hello`（示例库，演示内置 Extension `ExtensionDescription` + `registerBuiltinExtension`，不是普通 Contribution 模板）、`src/plotscope/workbench/contrib/scintillaeditor`（文本编辑器贡献，只链 `ps_minimal` + vendored scintilla/lexilla）。它们供 minimal 的扩展闭环 / 编辑器测试验收。
 
 ## 边界

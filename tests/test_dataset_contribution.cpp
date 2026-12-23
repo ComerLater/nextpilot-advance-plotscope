@@ -20,6 +20,7 @@
 #include "platform/commands/common/commands.h"
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/instantiation/common/extensions.h"
+#include "TestStorageService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/common/views.h"
 #include "workbench/services/editor/common/editorService.h"
@@ -407,6 +408,8 @@ TEST_CASE("dataset: 数据源操作命令真执行（暂停/恢复/重命名/移
     collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    testing::TestStorageService storageService;
+    collection->set(workbench::Extensions::StorageService, static_cast<storage::IStorageService *>(&storageService));
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
     fake.services = accessor;
@@ -576,6 +579,8 @@ TEST_CASE("dataset: data.recent 记录并回读最近文件（去重/置顶）")
     collection->set(workbench::Extensions::CommandService, static_cast<commands::ICommandService *>(&fake));
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    testing::TestStorageService storageService;
+    collection->set(workbench::Extensions::StorageService, static_cast<storage::IStorageService *>(&storageService));
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
     fake.services = accessor;
@@ -635,6 +640,8 @@ TEST_CASE("dataset: 派生/过滤/状态命令落地（datasetService 派生 sto
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    testing::TestStorageService storageService;
+    collection->set(workbench::Extensions::StorageService, static_cast<storage::IStorageService *>(&storageService));
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
 
@@ -1199,6 +1206,8 @@ TEST_CASE("dataset: data.transform.set/clear 与 workspace 存取（迁移核对
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    testing::TestStorageService storageService;
+    collection->set(workbench::Extensions::StorageService, static_cast<storage::IStorageService *>(&storageService));
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
 

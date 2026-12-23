@@ -6,7 +6,10 @@
 
 namespace nextpilot::plotscope::protocol {
 
-ProtocolEditorProvider::ProtocolEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme) : m_theme(theme)
+ProtocolEditorProvider::ProtocolEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme,
+                                               nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs,
+                                               nextpilot::plotscope::dialogs::IDialogService *dialogService)
+    : m_theme(theme), m_fileDialogs(fileDialogs), m_dialogService(dialogService)
 {
 }
 
@@ -20,7 +23,7 @@ bool ProtocolEditorProvider::canOpen(const nextpilot::plotscope::workbench::IRes
 QWidget *ProtocolEditorProvider::createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref,
                                               QWidget *parent)
 {
-    auto *editor = new ProtocolEditorWidget(m_theme, ref, parent);
+    auto *editor = new ProtocolEditorWidget(m_theme, ref, parent, m_fileDialogs, m_dialogService);
     editor->setDirtyCallback([this](bool dirty) {
         if (m_dirtyCallback)
             m_dirtyCallback(dirty);

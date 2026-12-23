@@ -17,9 +17,11 @@ class INotificationService;
 }
 namespace nextpilot::plotscope::dialogs {
 class IFileDialogService;
+class IDialogService;
 }
 namespace nextpilot::plotscope::workbench {
 class IContextMenuService;
+class IThemeService;
 }
 
 namespace nextpilot::plotscope::contrib::data {
@@ -33,7 +35,9 @@ QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *e
                               nextpilot::plotscope::dataengine::IModelService *models,
                               nextpilot::plotscope::notification::INotificationService *notify,
                               nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs,
-                              nextpilot::plotscope::workbench::IContextMenuService *contextMenu, QWidget *parent);
+                              nextpilot::plotscope::workbench::IContextMenuService *contextMenu, QWidget *parent,
+                              nextpilot::plotscope::dialogs::IDialogService *dialogService = nullptr,
+                              nextpilot::plotscope::workbench::IThemeService *theme = nullptr);
 
 // headless/单测便捷重载：未注入右键服务（widget 正常展示，右键交互为 no-op）。
 inline QWidget *createDataSourceTree(nextpilot::plotscope::workbench::IEditorService *editors,

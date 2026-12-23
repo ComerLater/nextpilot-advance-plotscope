@@ -7,6 +7,8 @@
 
 #include "ChannelMime.h"
 #include "DataDialogs.h"
+#include "platform/dialogs/common/dialogs.h"
+#include "platform/theme/common/themeService.h"
 #include "IDataEngineService.h"
 #include "DataSource.h"
 #include "Dataset.h"
@@ -43,7 +45,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
-#include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -106,24 +107,35 @@ QColor sourceCardColor(const QPalette &pal)
     return QColor(mix(base.red(), text.red()), mix(base.green(), text.green()), mix(base.blue(), text.blue()));
 }
 
-// 状态底色（对齐老界面 loaded绿/live青/off灰的半透明叠加）。
-QColor stateTint(const QString &stateLabel, const QPalette &pal)
+// 主题色读取：token 未注册/无服务时用调用方给的兜底色（仅 headless/单测）。
+QColor themeToken(const workbench::IThemeService *theme, const char *token, const QColor &fallback)
 {
-    Q_UNUSED(pal);
+    if (!theme)
+        return fallback;
+    const QColor c = theme->color(QString::fromLatin1(token));
+    return (c.isValid() && c != QColor(QStringLiteral("#FF00FF"))) ? c : fallback;
+}
+
+// 状态底色（对齐老界面 loaded绿/live青/off灰的半透明叠加）：词表走主题色 token。
+QColor stateTint(const QString &stateLabel, const workbench::IThemeService *theme)
+{
     if (stateLabel == QStringLiteral("运行中"))
-        return QColor(57, 197, 207); // 青
+        return themeToken(theme, "charts.blue", QColor(57, 197, 207)); // 青
     if (stateLabel == QStringLiteral("已加载") || stateLabel == QStringLiteral("已暂停"))
-        return QColor(126, 231, 135); // 绿
+        return themeToken(theme, "charts.green", QColor(126, 231, 135)); // 绿
     if (stateLabel == QStringLiteral("错误"))
-        return QColor(229, 72, 77); // 红
-    return QColor(110, 125, 136);   // 灰/离线
+        return themeToken(theme, "charts.red", QColor(229, 72, 77));      // 红
+    return themeToken(theme, "charts.foreground", QColor(110, 125, 136)); // 灰/离线
 }
 
 // 只接管 kind=="source" 的节点自绘，其余交回基类，拖拽/选中/展开不受影响。
 class SourceRowDelegate : public QStyledItemDelegate
 {
 public:
-    explicit SourceRowDelegate(QObject *parent = nullptr) : QStyledItemDelegate(parent) {}
+    explicit SourceRowDelegate(QObject *parent = nullptr, const workbench::IThemeService *theme = nullptr)
+        : QStyledItemDelegate(parent), m_theme(theme)
+    {
+    }
 
     QSize sizeHint(const QStyleOptionViewItem &opt, const QModelIndex &index) const override
     {
@@ -154,7 +166,7 @@ public:
                     opt.state & QStyle::State_Selected ? pal.color(QPalette::Highlight).lighter(120) : card);
         if (!(opt.state & QStyle::State_Selected))
         {
-            QColor tint = stateTint(index.data(Qt::UserRole).toString(), pal);
+            QColor tint = stateTint(index.data(Qt::UserRole).toString(), m_theme);
             tint.setAlpha(26);
             p->fillRect(QRect(cardLeft, r.top(), cardRight - cardLeft, r.height()), tint);
         }
@@ -164,9 +176,10 @@ public:
             hover.setAlpha(14);
             p->fillRect(QRect(cardLeft, r.top(), cardRight - cardLeft, r.height()), hover);
         }
-        // 激活源左侧竖条：语义 token 不可得时回落历史橙 #f2b134。
+        // 激活源左侧竖条：主题 charts.orange token（亮底深橙、暗底亮橙）。
         if (active)
-            p->fillRect(QRect(cardLeft, r.top(), 3, r.height()), QColor(QStringLiteral("#f2b134")));
+            p->fillRect(QRect(cardLeft, r.top(), 3, r.height()),
+                        themeToken(m_theme, "charts.orange", QColor(QStringLiteral("#f2b134"))));
         p->setPen(pal.color(QPalette::Mid));
         p->drawLine(cardLeft, r.bottom(), cardRight, r.bottom());
 
@@ -234,6 +247,9 @@ public:
         }
         p->restore();
     }
+
+private:
+    const workbench::IThemeService *m_theme = nullptr;
 };
 
 enum class SourceRowAction
@@ -383,10 +399,11 @@ public:
                          ::nextpilot::plotscope::dataengine::IDataEngineService *service,
                          ::nextpilot::plotscope::dataengine::IModelService *models,
                          notification::INotificationService *notify, dialogs::IFileDialogService *fileDialogs,
-                         workbench::IContextMenuService *contextMenu, QWidget *parent)
+                         workbench::IContextMenuService *contextMenu, dialogs::IDialogService *dialogService,
+                         workbench::IThemeService *theme, QWidget *parent)
         : QWidget(parent), m_editors(editors), m_service(service), m_models(models), m_notify(notify),
-          m_fileDialogs(fileDialogs), m_contextMenu(contextMenu), m_tree(nullptr), m_filter(nullptr),
-          m_srcCount(nullptr), m_empty(nullptr)
+          m_fileDialogs(fileDialogs), m_dialogService(dialogService), m_theme(theme), m_contextMenu(contextMenu),
+          m_tree(nullptr), m_filter(nullptr), m_srcCount(nullptr), m_empty(nullptr)
     {
         auto *lay = new QVBoxLayout(this);
         lay->setContentsMargins(0, 0, 0, 0);
@@ -444,7 +461,7 @@ public:
         m_tree = new ChannelTreeWidget(this);
         m_tree->header()->hide();
         m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-        m_tree->setItemDelegate(new SourceRowDelegate(m_tree));
+        m_tree->setItemDelegate(new SourceRowDelegate(m_tree, m_theme));
         m_tree->setDragEnabled(true);
         m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
         m_tree->setDragDropMode(QAbstractItemView::DragOnly);
@@ -557,9 +574,10 @@ private:
         if (!liveRows.isEmpty())
         {
             const QVariantMap m = liveRows.first().toMap();
-            text += QStringLiteral("<span style=\"color:#2e7d32;font-weight:600\">\u25CF</span> %1 · %2 包")
+            text += QStringLiteral("<span style=\"color:%4;font-weight:600\">\u25CF</span> %1 · %2 包")
                         .arg(m.value(QStringLiteral("name"), QStringLiteral("live")).toString().toHtmlEscaped())
-                        .arg(m.value(QStringLiteral("packets")).toLongLong());
+                        .arg(m.value(QStringLiteral("packets")).toLongLong())
+                        .arg(themeToken(m_theme, "charts.green", QColor(QStringLiteral("#2e7d32"))).name());
         }
         const QVariantList recRows = executeCommandValue(kCmdRecordList).toList();
         for (const QVariant &v : recRows)
@@ -567,10 +585,11 @@ private:
             const QVariantMap m = v.toMap();
             if (!m.value(QStringLiteral("open")).toBool())
                 continue;
-            text += QStringLiteral(" <span style=\"color:#d9363e;font-weight:600\">\u25CF</span> %1/%2 %3 KB")
+            text += QStringLiteral(" <span style=\"color:%4;font-weight:600\">\u25CF</span> %1/%2 %3 KB")
                         .arg(m.value(QStringLiteral("format")).toString().toHtmlEscaped(),
                              m.value(QStringLiteral("backend")).toString().toHtmlEscaped())
-                        .arg(double(m.value(QStringLiteral("bytes")).toLongLong()) / 1024.0, 0, 'f', 1);
+                        .arg(double(m.value(QStringLiteral("bytes")).toLongLong()) / 1024.0, 0, 'f', 1)
+                        .arg(themeToken(m_theme, "charts.red", QColor(QStringLiteral("#d9363e"))).name());
         }
         if (text.isEmpty())
         {
@@ -993,9 +1012,17 @@ private:
             renameAct.run = [this, sid, info]() {
                 QVariantMap a;
                 a.insert(QStringLiteral("id"), sid.toInt());
-                const QString name =
-                    QInputDialog::getText(this, QStringLiteral("重命名数据源"), QStringLiteral("名称:"),
-                                          QLineEdit::Normal, info ? info->name : QString());
+                if (!m_dialogService)
+                    return;
+                dialogs::IInput input;
+                input.title = QStringLiteral("重命名数据源");
+                input.message = QStringLiteral("名称:");
+                dialogs::IInputElement element;
+                element.type = dialogs::IInputElement::Type::Text;
+                element.value = info ? info->name : QString();
+                input.inputs.append(element);
+                const dialogs::IInputResult result = m_dialogService->input(input);
+                const QString name = result.confirmed && !result.values.isEmpty() ? result.values.first() : QString();
                 if (!name.isEmpty())
                 {
                     a.insert(QStringLiteral("name"), name);
@@ -1458,6 +1485,8 @@ private:
     std::unique_ptr<nextpilot::plotscope::base::IDisposable> m_modelRemovedSub;
     notification::INotificationService *m_notify = nullptr;
     dialogs::IFileDialogService *m_fileDialogs = nullptr;
+    dialogs::IDialogService *m_dialogService = nullptr;
+    workbench::IThemeService *m_theme = nullptr;
     workbench::IContextMenuService *m_contextMenu = nullptr;
     ChannelTreeWidget *m_tree = nullptr;
     QLineEdit *m_filter = nullptr;
@@ -1523,9 +1552,11 @@ QWidget *createDataSourceTree(workbench::IEditorService *editors,
                               ::nextpilot::plotscope::dataengine::IDataEngineService *service,
                               ::nextpilot::plotscope::dataengine::IModelService *models,
                               notification::INotificationService *notify, dialogs::IFileDialogService *fileDialogs,
-                              workbench::IContextMenuService *contextMenu, QWidget *parent)
+                              workbench::IContextMenuService *contextMenu, QWidget *parent,
+                              dialogs::IDialogService *dialogService, workbench::IThemeService *theme)
 {
-    return new DataSourceTreeWidget(editors, service, models, notify, fileDialogs, contextMenu, parent);
+    return new DataSourceTreeWidget(editors, service, models, notify, fileDialogs, contextMenu, dialogService, theme,
+                                    parent);
 }
 
 } // namespace nextpilot::plotscope::contrib::data

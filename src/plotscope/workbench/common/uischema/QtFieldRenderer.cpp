@@ -4,7 +4,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -22,7 +21,8 @@ namespace nextpilot::plotscope::uischema {
 static const char *kFieldKey = "fieldKey";
 
 // 建一个叶子字段的编辑控件，返回承载值的 widget（带 fieldKey）。
-static QWidget *createEditor(const FieldSpec &f, QWidget *parent)
+static QWidget *createEditor(const FieldSpec &f, QWidget *parent,
+                             const std::function<QString(const QString &)> &filePicker)
 {
     QWidget *w = nullptr;
     switch (f.type)
@@ -82,9 +82,10 @@ static QWidget *createEditor(const FieldSpec &f, QWidget *parent)
             line->setObjectName(QStringLiteral("uischemaFileValue"));
             auto *btn = new QPushButton(QStringLiteral("浏览…"), host);
             const QString filter = f.fileFilter.isEmpty() ? QStringLiteral("所有文件 (*.*)") : f.fileFilter;
-            QObject::connect(btn, &QPushButton::clicked, host, [line, filter] {
-                const QString picked =
-                    QFileDialog::getOpenFileName(nullptr, QStringLiteral("选择文件"), QString(), filter);
+            QObject::connect(btn, &QPushButton::clicked, host, [line, filter, filePicker] {
+                if (!filePicker)
+                    return; // 未注入选择器（headless/测试）：保留手输路径
+                const QString picked = filePicker(filter);
                 if (!picked.isEmpty())
                     line->setText(picked);
             });
@@ -116,9 +117,10 @@ static QWidget *createEditor(const FieldSpec &f, QWidget *parent)
 }
 
 // 把单个叶子字段加进 form：一行 label + editor（带单位则并排）。
-static void addLeaf(const FieldSpec &f, QFormLayout *form, QWidget *parent)
+static void addLeaf(const FieldSpec &f, QFormLayout *form, QWidget *parent,
+                    const std::function<QString(const QString &)> &filePicker)
 {
-    QWidget *editor = createEditor(f, parent);
+    QWidget *editor = createEditor(f, parent, filePicker);
     if (!f.unit.isEmpty())
     {
         auto *row = new QWidget(parent);
@@ -135,7 +137,8 @@ static void addLeaf(const FieldSpec &f, QFormLayout *form, QWidget *parent)
 }
 
 // 递归把字段树渲染进 form。布局字段建容器，作为一整行加入。
-static void renderInto(const QVector<FieldSpec> &fields, QFormLayout *form, QWidget *parent)
+static void renderInto(const QVector<FieldSpec> &fields, QFormLayout *form, QWidget *parent,
+                       const std::function<QString(const QString &)> &filePicker)
 {
     for (const FieldSpec &f : fields)
     {
@@ -147,7 +150,7 @@ static void renderInto(const QVector<FieldSpec> &fields, QFormLayout *form, QWid
                 {
                     auto *page = new QWidget(tabs);
                     auto *inner = new QFormLayout(page);
-                    renderInto(tab.fields, inner, page);
+                    renderInto(tab.fields, inner, page, filePicker);
                     tabs->addTab(page, tab.label.isEmpty() ? tab.key : tab.label);
                 }
                 form->addRow(tabs);
@@ -156,7 +159,7 @@ static void renderInto(const QVector<FieldSpec> &fields, QFormLayout *form, QWid
             case FieldType::Section: {
                 auto *box = new QGroupBox(f.label, parent);
                 auto *inner = new QFormLayout(box);
-                renderInto(f.fields, inner, box);
+                renderInto(f.fields, inner, box, filePicker);
                 form->addRow(box);
                 break;
             }
@@ -171,22 +174,23 @@ static void renderInto(const QVector<FieldSpec> &fields, QFormLayout *form, QWid
                     auto *cellLay = new QHBoxLayout(cell);
                     cellLay->setContentsMargins(0, 0, 0, 0);
                     cellLay->addWidget(new QLabel(child.label, cell));
-                    cellLay->addWidget(createEditor(child, cell), 1);
+                    cellLay->addWidget(createEditor(child, cell, filePicker), 1);
                     lay->addWidget(cell);
                 }
                 form->addRow(f.label.isEmpty() ? QString() : f.label, box);
                 break;
             }
-            default: addLeaf(f, form, parent); break;
+            default: addLeaf(f, form, parent, filePicker); break;
         }
     }
 }
 
-void QtFieldRenderer::render(const FormSchema &form, QFormLayout *layout, QWidget *parent)
+void QtFieldRenderer::render(const FormSchema &form, QFormLayout *layout, QWidget *parent,
+                             std::function<QString(const QString &)> filePicker)
 {
     if (!layout)
         return;
-    renderInto(form.fields, layout, parent);
+    renderInto(form.fields, layout, parent, filePicker);
     applyEnabled(form, parent);
 }
 

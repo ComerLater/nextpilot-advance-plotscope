@@ -2,7 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui)
 
 # ps_uischema：数据侧参数 metadata 契约（ParamSpec / FormSchema / SchemaEngine /
 # Selection），以及 TransformParam→ParamSpec 适配（transformParamSpecs）。
-# 不含任何渲染：QtFieldRenderer / MenuIcons 属工作台呈现面，留在业务区 ps_uischema_widgets。
+# 不含任何渲染：QtFieldRenderer 属工作台呈现面，留在业务区 ps_uischema_widgets。
 add_library(ps_uischema STATIC
     SchemaEngine.cpp
     FormSchema.cpp

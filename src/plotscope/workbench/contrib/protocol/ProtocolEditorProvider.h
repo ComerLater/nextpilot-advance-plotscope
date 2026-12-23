@@ -8,6 +8,10 @@
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 }
+namespace nextpilot::plotscope::dialogs {
+class IFileDialogService;
+class IDialogService;
+}
 
 namespace nextpilot::plotscope::protocol {
 
@@ -18,7 +22,9 @@ class ProtocolEditorWidget;
 class ProtocolEditorProvider final : public nextpilot::plotscope::workbench::CustomTextEditorProvider
 {
 public:
-    explicit ProtocolEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme);
+    ProtocolEditorProvider(nextpilot::plotscope::workbench::IThemeService *theme,
+                           nextpilot::plotscope::dialogs::IFileDialogService *fileDialogs = nullptr,
+                           nextpilot::plotscope::dialogs::IDialogService *dialogService = nullptr);
 
     bool canOpen(const nextpilot::plotscope::workbench::IResourceEditorInput &ref) const override;
     QWidget *createEditor(const nextpilot::plotscope::workbench::IResourceEditorInput &ref, QWidget *parent) override;
@@ -30,6 +36,8 @@ public:
 
 private:
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
+    nextpilot::plotscope::dialogs::IFileDialogService *m_fileDialogs = nullptr;
+    nextpilot::plotscope::dialogs::IDialogService *m_dialogService = nullptr;
     QHash<QString, QPointer<ProtocolEditorWidget>> m_editors;
     std::function<void(bool)> m_dirtyCallback;
 };

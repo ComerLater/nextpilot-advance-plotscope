@@ -4,6 +4,8 @@
 
 #include <QWidget>
 
+#include <functional>
+
 class QFormLayout;
 
 namespace nextpilot::plotscope::uischema {
@@ -14,8 +16,11 @@ namespace nextpilot::plotscope::uischema {
 class QtFieldRenderer
 {
 public:
-    // 把 form 的字段树渲染进 layout。
-    static void render(const FormSchema &form, QFormLayout *layout, QWidget *parent);
+    // 把 form 的字段树渲染进 layout。filePicker 供 File 字段的"浏览…"选路径
+    // （调用方绑定 VSCode IFileDialogService 契约）；未注入时仍可手输路径，
+    // 本渲染件不直连任何原生对话框。回调入参为字段过滤串、返回选中路径（空=取消）。
+    static void render(const FormSchema &form, QFormLayout *layout, QWidget *parent,
+                       std::function<QString(const QString &filter)> filePicker = {});
 
     static QVariant valueOf(QWidget *fieldWidget);
     static void setValue(QWidget *fieldWidget, const QVariant &value);

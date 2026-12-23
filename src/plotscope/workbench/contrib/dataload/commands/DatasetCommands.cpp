@@ -40,7 +40,6 @@
 #include <QFont>
 #include <QHeaderView>
 #include <QIcon>
-#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -87,50 +86,11 @@ using namespace explorer;
 using storage::IStorageService;
 using storage::StorageScope;
 
-// 从容器取官方契约。headless/测试容器未注册 storage 时，回退到进程内实现
-// （对位 VSCode InMemoryStorageService：是 IStorageService 的合法实现，非自造契约），
-// 保证命令在前台/headless 两种装配下行为一致。
-IStorageService &workspaceStorage(const instantiation::ServicesAccessor &accessor)
+// 从容器取官方契约。headless/测试容器未注册时返回 nullptr，调用点按"无持久化"降级
+// （近期文件/工作区现场/变换配方读为空、写为 no-op），不藏进程级静态可变状态。
+IStorageService *workspaceStorage(const instantiation::ServicesAccessor &accessor)
 {
-    static IStorageService *fallback = [] {
-        // 极简内存实现：只覆盖 dataload 用到的 get/store（QJsonValue），其余给安全默认。
-        struct InMemory final : IStorageService
-        {
-            QHash<QString, QJsonValue> values;
-            QString get(const QString &key, StorageScope, const QString &fallbackValue) const override
-            {
-                const auto it = values.constFind(key);
-                return it == values.cend() ? fallbackValue : it.value().toString();
-            }
-            bool getBoolean(const QString &key, StorageScope, bool fb) const override
-            {
-                const auto it = values.constFind(key);
-                return it == values.cend() ? fb : it.value().toBool();
-            }
-            double getNumber(const QString &key, StorageScope, double fb) const override
-            {
-                const auto it = values.constFind(key);
-                return it == values.cend() ? fb : it.value().toDouble();
-            }
-            QJsonObject getObject(const QString &key, StorageScope, const QJsonObject &fb = {}) const override
-            {
-                const auto it = values.constFind(key);
-                return it == values.cend() ? fb : it.value().toObject();
-            }
-            void store(const QString &key, const QJsonValue &value, StorageScope) override
-            {
-                values.insert(key, value);
-            }
-            void remove(const QString &key, StorageScope) override { values.remove(key); }
-            void flush() override {}
-            bool isNew(StorageScope) const override { return values.isEmpty(); }
-        };
-        static InMemory *instance = new InMemory;
-        return instance;
-    }();
-    if (auto *svc = accessor.get(workbench::Extensions::StorageService))
-        return *svc;
-    return *fallback;
+    return accessor.get(workbench::Extensions::StorageService);
 }
 
 QStringList readRecentFiles(IStorageService &storage)
@@ -684,10 +644,12 @@ QVariant executeReloadSource(const instantiation::ServicesAccessor &accessor, co
 QVariant executeRecentFiles(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const QString path = args.value(QStringLiteral("path")).toString();
-    auto &storage = workspaceStorage(accessor);
+    IStorageService *storage = workspaceStorage(accessor);
+    if (!storage)
+        return QStringList();
     if (!path.isEmpty())
-        pushRecentFile(storage, path);
-    return readRecentFiles(storage);
+        pushRecentFile(*storage, path);
+    return readRecentFiles(*storage);
 }
 
 // data.removeAll：清空全部数据源（clear 发 sourceRemoved）。
@@ -1449,8 +1411,11 @@ QVariant executeTransformSet(const instantiation::ServicesAccessor &accessor, co
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("transform 缺少 descriptorId")}};
 
-    auto &storage = workspaceStorage(accessor);
-    auto list = loadTransforms(storage);
+    IStorageService *storage = workspaceStorage(accessor);
+    if (!storage)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("存储服务未初始化")}};
+    auto list = loadTransforms(*storage);
     ChannelTransformSpec spec{origin, table, column, req};
     bool replaced = false;
     for (int i = 0; i < list.size(); ++i)
@@ -1465,7 +1430,7 @@ QVariant executeTransformSet(const instantiation::ServicesAccessor &accessor, co
     }
     if (!replaced)
         list.append(spec.toJson());
-    saveTransforms(storage, list);
+    saveTransforms(*storage, list);
     return QVariantMap{{QStringLiteral("ok"), true},
                        {QStringLiteral("origin"), origin},
                        {QStringLiteral("table"), table},
@@ -1486,8 +1451,11 @@ QVariant executeTransformClear(const instantiation::ServicesAccessor &accessor, 
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("需要 table/column")}};
     const QString origin = resolveOrigin(args, service, models);
-    auto &storage = workspaceStorage(accessor);
-    auto list = loadTransforms(storage);
+    IStorageService *storage = workspaceStorage(accessor);
+    if (!storage)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("存储服务未初始化")}};
+    auto list = loadTransforms(*storage);
     bool removed = false;
     for (int i = list.size() - 1; i >= 0; --i)
     {
@@ -1498,7 +1466,7 @@ QVariant executeTransformClear(const instantiation::ServicesAccessor &accessor, 
             removed = true;
         }
     }
-    saveTransforms(storage, list);
+    saveTransforms(*storage, list);
     return QVariantMap{{QStringLiteral("ok"), true},
                        {QStringLiteral("removed"), removed},
                        {QStringLiteral("origin"), origin},
@@ -1519,8 +1487,8 @@ QJsonArray loadWorkspaceSources(IStorageService &storage)
 
 QVariant executeWorkspaceList(const instantiation::ServicesAccessor &accessor, const QVariantMap &)
 {
-    auto &storage = workspaceStorage(accessor);
-    const QJsonArray arr = loadWorkspaceSources(storage);
+    IStorageService *storage = workspaceStorage(accessor);
+    const QJsonArray arr = storage ? loadWorkspaceSources(*storage) : QJsonArray();
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
@@ -1528,18 +1496,21 @@ QVariant executeWorkspaceSave(const instantiation::ServicesAccessor &accessor, c
 {
     auto *service = ::nextpilot::plotscope::dataengine::serviceFrom(accessor);
     const QJsonArray arr = snapshotWorkspaceSources(service);
-    auto &storage = workspaceStorage(accessor);
-    storage.store(QString::fromLatin1(kWorkspaceSourcesKey), QJsonObject{{QStringLiteral("items"), arr}},
-                  StorageScope::Workspace);
-    storage.flush();
+    IStorageService *storage = workspaceStorage(accessor);
+    if (storage)
+    {
+        storage->store(QString::fromLatin1(kWorkspaceSourcesKey), QJsonObject{{QStringLiteral("items"), arr}},
+                       StorageScope::Workspace);
+        storage->flush();
+    }
     return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("sources"), arr.size()}};
 }
 
 QVariant executeWorkspaceRestore(const instantiation::ServicesAccessor &accessor, const QVariantMap &args)
 {
     const bool includeLive = args.value(QStringLiteral("includeLive"), false).toBool();
-    auto &storage = workspaceStorage(accessor);
-    const QJsonArray arr = loadWorkspaceSources(storage);
+    IStorageService *storage = workspaceStorage(accessor);
+    const QJsonArray arr = storage ? loadWorkspaceSources(*storage) : QJsonArray();
     int loadedSources = 0, skippedLive = 0, replayedDerives = 0;
     for (const QJsonValue &v : arr)
     {
@@ -1804,8 +1775,8 @@ QVariant executeSeries(const instantiation::ServicesAccessor &accessor, const QV
     const int srcId = service->orchestrator().sourceOfDataset(dsId);
     if (const auto *src = srcId >= 0 ? service->orchestrator().sourceInfo(srcId) : nullptr)
     {
-        auto &storage = workspaceStorage(accessor);
-        const QVariantList list = loadTransforms(storage);
+        IStorageService *storage = workspaceStorage(accessor);
+        const QVariantList list = storage ? loadTransforms(*storage) : QVariantList();
         for (const QVariant &entry : list)
         {
             const auto spec = ChannelTransformSpec::fromJson(QJsonObject::fromVariantMap(entry.toMap()));

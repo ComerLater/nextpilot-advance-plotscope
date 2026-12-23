@@ -865,9 +865,14 @@ void PlotEditorWidget::recolorQwtSubplot(int pageIndex, const QString &subplotId
     QJsonObject pageJson = pages.at(pageIndex).toObject();
     QJsonObject root = pageJson.value(QStringLiteral("root")).toObject();
     QVector<QJsonObject> subplots = qwtSubplotsOf(root);
-    static const QStringList palette{QStringLiteral("#4fc3ff"), QStringLiteral("#ffaa00"), QStringLiteral("#55ff88"),
-                                     QStringLiteral("#ff6b81"), QStringLiteral("#c792ea"), QStringLiteral("#ffd866"),
-                                     QStringLiteral("#26d0ce"), QStringLiteral("#ff9f43")};
+    // 循环切色顺序：一律取主题 charts.* token（深浅主题各自可读），
+    // 未装配主题服务（单测/headless）才用同族兜底色。
+    const QStringList palette{themedColor(m_theme, "charts.blue", QColor(0x4f, 0xc3, 0xff)).name(),
+                              themedColor(m_theme, "charts.orange", QColor(0xff, 0xaa, 0x00)).name(),
+                              themedColor(m_theme, "charts.green", QColor(0x55, 0xff, 0x88)).name(),
+                              themedColor(m_theme, "charts.red", QColor(0xff, 0x6b, 0x81)).name(),
+                              themedColor(m_theme, "charts.purple", QColor(0xc7, 0x92, 0xea)).name(),
+                              themedColor(m_theme, "charts.yellow", QColor(0xff, 0xd8, 0x66)).name()};
     for (int ci = 0; ci < subplots.size(); ++ci)
     {
         if (qwtSubplotId(subplots.at(ci), ci) != subplotId)

@@ -1,6 +1,7 @@
 #include "ProtocolEditorContribution.h"
 
 #include "ProtocolEditorProvider.h"
+#include "platform/dialogs/common/dialogs.h"
 #include "platform/theme/common/themeService.h"
 #include "workbench/common/contributions.h"
 #include "workbench/services/editor/browser/editorResolverService.h"
@@ -22,6 +23,8 @@ ProtocolEditorContribution::ProtocolEditorContribution(
     using namespace nextpilot::plotscope;
     m_registry = accessor.get(workbench::Extensions::EditorResolverService);
     auto *theme = accessor.get(workbench::Extensions::ThemeService);
+    auto *fileDialogs = accessor.get(workbench::Extensions::FileDialogService);
+    auto *dialogService = accessor.get(workbench::Extensions::DialogService);
     if (!m_registry)
         return;
 
@@ -34,7 +37,7 @@ ProtocolEditorContribution::ProtocolEditorContribution(
     editor.selector.append(selector);
     editor.priority = QStringLiteral("default");
 
-    m_provider = std::make_unique<ProtocolEditorProvider>(theme);
+    m_provider = std::make_unique<ProtocolEditorProvider>(theme, fileDialogs, dialogService);
     m_registration = m_registry->registerEditor(editor, m_provider.get());
 }
 

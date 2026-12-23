@@ -7,6 +7,8 @@
 
 #include "platform/instantiation/common/instantiation.h"
 #include "platform/commands/common/commands.h"
+#include "platform/dialogs/common/dialogs.h"
+#include "platform/theme/common/themeService.h"
 #include "platform/contextview/browser/contextView.h" // Extensions::ContextMenuService
 #include "workbench/common/views.h"
 #include "workbench/common/contributions.h"
@@ -49,11 +51,14 @@ DataExplorerContribution::DataExplorerContribution(const ServicesAccessor &acces
     auto *notify = notifierFrom(accessor);
     auto *fileDialogs = fileDialogsFrom(accessor);
     auto *contextMenu = accessor.get(workbench::Extensions::ContextMenuService);
+    auto *dialogService = accessor.get(workbench::Extensions::DialogService);
+    auto *theme = accessor.get(workbench::Extensions::ThemeService);
     m_viewRegistration = m_providers->registerProvider(
         QString::fromLatin1(kViewId),
-        [editors, service, models, notify, fileDialogs, contextMenu](workbench::Workbench &,
-                                                                     commands::ICommandService &, QWidget *parent) {
-            return createDataSourceTree(editors, service, models, notify, fileDialogs, contextMenu, parent);
+        [editors, service, models, notify, fileDialogs, contextMenu, dialogService,
+         theme](workbench::Workbench &, commands::ICommandService &, QWidget *parent) {
+            return createDataSourceTree(editors, service, models, notify, fileDialogs, contextMenu, parent,
+                                        dialogService, theme);
         },
         QString::fromLatin1(kOwner));
     if (!m_viewRegistration)

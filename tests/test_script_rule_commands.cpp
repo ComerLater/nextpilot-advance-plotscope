@@ -4,6 +4,7 @@
 // 模块间零实现头依赖——本测试只经公开命令 id 与参数契约断言。
 
 #include "doctest/doctest.h"
+#include "TestStorageService.h"
 
 #include "ScriptRuleContribution.h"
 
@@ -231,6 +232,9 @@ TEST_CASE("script rule: data.series 命中变换配方经命令总线应用（da
     auto collection = std::make_shared<ServiceCollection>();
     collection->set(workbench::Extensions::ViewProviderService, &providers);
     collection->set(workbench::Extensions::EditorService, static_cast<workbench::IEditorService *>(&editors));
+    testing::TestStorageService storageService;
+    collection->set(workbench::Extensions::StorageService,
+                    static_cast<nextpilot::plotscope::storage::IStorageService *>(&storageService));
     InstantiationService instantiation(collection);
     const auto accessor = instantiation.accessor();
 
