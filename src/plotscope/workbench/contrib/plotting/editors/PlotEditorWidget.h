@@ -45,10 +45,14 @@ class PlaybackEngine;
 class TimelineWidget;
 class ViewState;
 }
+namespace nextpilot::plotscope::qwtplot {
+class QwtSubplotPage;
+class QwtSubplotWidget;
+}
 
 namespace nextpilot::plotscope::plot {
 
-// 绘图页控件：内容区是 fastplot 绘图页签（一页一套 Figure），文档数据内存持有。
+// 绘图页控件：内容区是绘图页签（既有 fastplot Figure 或 Qwt/ADS 页容器），文档数据内存持有。
 // .psplot 只作为 customEditor 资源被读取/写回，不把原始 JSON 摊成文本编辑区。
 // 纯视图 + 直接解析文档 JSON 调 fastplot，不经过意图注册、数据集门面或命令表。
 class PlotEditorWidget final : public QWidget
@@ -65,7 +69,21 @@ public:
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
-    // 文档内绘图页签：一页 = 一套 Figure，页签数即 pages 数（供 Ribbon 命令操作）。
+    // 页渲染后端：默认沿用既有 fastplot 路径；"qwt-ads" 让时序曲线页走 Qwt 7 + ADS 容器
+    // （文档 page.renderer / root.renderer / doc.renderer 亦可逐页声明，仪表类自动回落既有路径）。
+    void setDefaultRenderer(const QString &renderer) { m_defaultRenderer = renderer; }
+    QString defaultRenderer() const { return m_defaultRenderer; }
+    // 当前页是否为 Qwt/ADS 容器（供宿主与测试确认真实渲染后端）。
+    nextpilot::plotscope::qwtplot::QwtSubplotPage *currentQwtPage() const;
+    // 页级联动偏好（PJ4 的 link X / 跨 subplot 游标同步；属偏好而非文档状态）。
+    void setLinkX(bool enabled);
+    bool linkX() const { return m_linkX; }
+    void setCursorSync(bool enabled);
+    bool cursorSync() const { return m_cursorSync; }
+    // 应用级按键态：按住 X / Y 时滚轮只缩放对应轴（0 = 双轴）。
+    void setZoomAxisLock(char axis);
+
+    // 文档内绘图页签：一页 = 一套 Figure 或一个 Qwt/ADS 页，页签数即 pages 数（供 Ribbon 命令操作）。
     int plotPageCount() const;
     QString plotPageTitle(int index) const;
     void setCurrentPlotPage(int index);
@@ -198,6 +216,21 @@ private:
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
     void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
+    // 判定一页是否走 Qwt/ADS 容器：文档/页显式声明 qwt-ads，且不含仪表类画布。
+    bool useQwtAds(const QJsonObject &doc, const QJsonObject &page, const QJsonObject &root) const;
+    // 用 Qwt/ADS 渲染一页：逐 canvas 建 CDockWidget + QwtSubplotWidget，注入曲线与拖放，恢复 dockState。
+    void renderQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &pageJson,
+                       const QJsonObject &root, int pageIndex);
+    // 给 Qwt 页注入拖放接收端：空白新建、已有 subplot 同源叠加/异源新建、series_mime 移动。
+    void installQwtDropHandlers(nextpilot::plotscope::qwtplot::QwtSubplotPage *page);
+    // 统一处理 Qwt 页的拖放 MIME：解码、series_mime 源画布移除、再落地。
+    void handleQwtDrop(const QMimeData *mime, nextpilot::plotscope::qwtplot::QwtSubplotPage *page,
+                       const QString &targetSubplotId);
+    // 按 subplot id 落地一条通道（id 为空表示投到空白新建）。
+    void acceptChannelDropToQwt(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, int datasetId,
+                                const QString &table, const QString &column, const QString &targetSubplotId);
+    // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。
+    void refreshDockStateToDocument();
     // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，
     // 否则回落 demo 采样。一个 canvas 声明多条通道时逐条返回（一条通道 = 一条曲线）。
     // 返回的指针指向 m_realData / m_sampleX / m_sampleY（本次渲染期有效）。
@@ -228,6 +261,8 @@ private:
     // 对一个 Figure 里的**全部**坐标系刷主题（背景 + 语义色）。单页多子图/额外空坐标系
     // 也是 Axes，必须一起刷，否则主题切换后只有主坐标系变、其余保持 Axes 默认深色。
     void applyThemeToFigure(nextpilot::plotscope::fastplot::Figure *figure);
+    // 把当前主题的实色推给一个 Qwt/ADS 页（机制库只收实色，不反查主题服务）。
+    void applyThemeToQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page);
     // 把一个 Axes 里已有曲线刷成当前主题前景色。fastplot 只提供 fromData/fromLod 与
     // Line 样式 setter、没有"就地换色"入口，所以按原序重建同数据曲线（数据指针不拷贝）。
     void applyCurveInk(nextpilot::plotscope::fastplot::Axes *axes, const QColor &ink);
@@ -261,8 +296,20 @@ private:
     QVector<ViewState *> m_viewStates;
     // 工作区快照撤销栈：只存"变更前"的 QJsonObject（文档全部结构），上限 64 步。
     QVector<QJsonObject> m_documentUndo;
-    // 一页一个 Figure，与 JSON 的 pages[] 一一对应；页签切换即换 Figure。
+    // 一页一个视图控件，与 JSON 的 pages[] 一一对应；页签切换即换视图。
+    // m_pages 仅记既有 fastplot Figure（Qwt/ADS 页为 nullptr）；m_pageWidgets 指向页签内容控件。
+    QVector<QWidget *> m_pageWidgets;
     QVector<nextpilot::plotscope::fastplot::Figure *> m_pages;
+    QVector<nextpilot::plotscope::qwtplot::QwtSubplotPage *> m_qwtPages;
+    QString m_defaultRenderer;
+    bool m_linkX = true;
+    bool m_cursorSync = true;
+    bool m_displayGrid = true;
+    bool m_displayBox = true;
+    bool m_displayLegend = false;
+    char m_zoomAxisLock = 0;
+    double m_qwtPlayhead = 0.0;
+    bool m_qwtPlayheadActive = false;
     QVector<double> m_sampleX;
     QVector<double> m_sampleY;
     // ArrayData 是非拥有视图：曲线只持裸指针，数据必须活得和 Figure 一样久。

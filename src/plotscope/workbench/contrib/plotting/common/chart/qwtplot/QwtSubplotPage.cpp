@@ -10,6 +10,7 @@
 #include <QDropEvent>
 #include <QLabel>
 #include <QMimeData>
+#include <QPoint>
 #include <QVBoxLayout>
 
 namespace nextpilot::plotscope::qwtplot {
@@ -50,6 +51,11 @@ ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &t
     canvas->setTool(m_tool);
     canvas->setZoomAxisLock(m_zoomAxisLock);
     canvas->setLinkX(m_linkX);
+    canvas->setGridVisible(m_gridVisible);
+    canvas->setBoxVisible(m_boxVisible);
+    canvas->setLegendVisible(m_legendVisible);
+    canvas->setABMarkers(m_abA, m_abB, m_abVisible);
+    canvas->setBookmarks(m_bookmarks);
     canvas->setDropAcceptor(m_dropAcceptor);
     canvas->setDropHandler(m_subplotDropHandler);
     dock->setWidget(canvas);
@@ -118,6 +124,14 @@ QwtSubplotWidget *QwtSubplotPage::subplotById(const QString &id) const
     return nullptr;
 }
 
+QString QwtSubplotPage::subplotIdOf(const QwtSubplotWidget *widget) const
+{
+    for (const Entry &e : m_entries)
+        if (e.widget == widget)
+            return e.id;
+    return QString();
+}
+
 QByteArray QwtSubplotPage::saveDockState() const { return m_dock->saveState(); }
 
 bool QwtSubplotPage::restoreDockState(const QByteArray &state)
@@ -148,6 +162,22 @@ void QwtSubplotPage::setPlayhead(double x, bool visible)
         e.widget->setPlayhead(x, visible);
 }
 
+void QwtSubplotPage::setAB(double a, double b, bool visible)
+{
+    m_abA = a;
+    m_abB = b;
+    m_abVisible = visible;
+    for (const Entry &e : m_entries)
+        e.widget->setABMarkers(a, b, visible);
+}
+
+void QwtSubplotPage::setBookmarks(const QVector<double> &times)
+{
+    m_bookmarks = times;
+    for (const Entry &e : m_entries)
+        e.widget->setBookmarks(times);
+}
+
 void QwtSubplotPage::applyColors(const QColor &background, const QColor &ink, const QColor &grid, const QColor &cursor)
 {
     m_background = background;
@@ -172,11 +202,44 @@ void QwtSubplotPage::setZoomAxisLock(char axis)
         e.widget->setZoomAxisLock(axis);
 }
 
+void QwtSubplotPage::setDisplayFlags(bool grid, bool box, bool legend)
+{
+    m_gridVisible = grid;
+    m_boxVisible = box;
+    m_legendVisible = legend;
+    for (const Entry &e : m_entries)
+    {
+        e.widget->setGridVisible(grid);
+        e.widget->setBoxVisible(box);
+        e.widget->setLegendVisible(legend);
+    }
+}
+
+void QwtSubplotPage::setViewState(const QByteArray &state)
+{
+    for (const Entry &e : m_entries)
+        e.widget->restoreViewState(state);
+}
+
 void QwtSubplotPage::setPlaceholderText(const QString &text) { m_placeholder->setText(text); }
+
+// 落在已有 subplot 内的拖放由该 subplot 自己的 DropHandler 处理；
+// 页级 DropHandler 只负责落点在空白 dock 区的新建（PJ4：拖到空白建新图）。
+QwtSubplotWidget *QwtSubplotPage::subplotAt(const QPoint &pos) const
+{
+    QWidget *w = childAt(pos);
+    while (w && w != this)
+    {
+        if (auto *canvas = qobject_cast<QwtSubplotWidget *>(w))
+            return canvas;
+        w = w->parentWidget();
+    }
+    return nullptr;
+}
 
 void QwtSubplotPage::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (m_entries.empty() && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+    if (!subplotAt(event->position().toPoint()) && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
     {
         event->acceptProposedAction();
         return;
@@ -186,7 +249,7 @@ void QwtSubplotPage::dragEnterEvent(QDragEnterEvent *event)
 
 void QwtSubplotPage::dragMoveEvent(QDragMoveEvent *event)
 {
-    if (m_entries.empty() && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+    if (!subplotAt(event->position().toPoint()) && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
         event->acceptProposedAction();
     else
         event->ignore();
@@ -194,7 +257,7 @@ void QwtSubplotPage::dragMoveEvent(QDragMoveEvent *event)
 
 void QwtSubplotPage::dropEvent(QDropEvent *event)
 {
-    if (m_entries.empty() && m_dropHandler && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+    if (!subplotAt(event->position().toPoint()) && m_dropHandler && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
     {
         m_dropHandler(event->mimeData(), this);
         event->acceptProposedAction();

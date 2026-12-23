@@ -187,6 +187,8 @@ QWidget *PlotEditorProvider::createEditor(const nextpilot::plotscope::workbench:
                                           QWidget *parent)
 {
     auto *editor = new PlotEditorWidget(m_theme, ref, parent);
+    // 工作台默认走 Qwt 7 + ADS 的 subplot 容器路径；文档显式声明 legacy 或含仪表画布时自动回落。
+    editor->setDefaultRenderer(QStringLiteral("qwt-ads"));
     editor->setContextMenuHandler(m_contextMenuHandler);
     editor->setDirtyCallback([this](bool dirty) {
         if (m_dirtyCallback)

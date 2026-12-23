@@ -1,0 +1,287 @@
+// PlotEditor 的 Qwt/ADS 渲染路径契约：PJ4 拖放手势、link X、dockState 持久化与仪表回落。
+#include "PlotEditorWidget.h"
+#include "QwtSubplotPage.h"
+#include "QwtSubplotWidget.h"
+#include "ChannelMime.h"
+#include "workbench/common/editor/editorInput.h"
+
+#include <QApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QMimeData>
+#include <QTemporaryDir>
+
+#include "doctest_compat.h"
+
+namespace {
+
+using namespace nextpilot::plotscope;
+using namespace nextpilot::plotscope::workbench;
+using namespace nextpilot::plotscope::plot;
+
+IResourceEditorInput refFor(const QString &path)
+{
+    IResourceEditorInput ref;
+    ref.resource = path;
+    ref.label = path;
+    return ref;
+}
+
+QJsonObject emptyQwtDocument()
+{
+    QJsonObject root;
+    root.insert(QStringLiteral("renderer"), QStringLiteral("qwt-ads"));
+    root.insert(QStringLiteral("kind"), QStringLiteral("group"));
+    root.insert(QStringLiteral("children"), QJsonArray());
+
+    QJsonObject page;
+    page.insert(QStringLiteral("id"), QStringLiteral("p1"));
+    page.insert(QStringLiteral("title"), QStringLiteral("页 1"));
+    page.insert(QStringLiteral("root"), root);
+
+    QJsonArray pages;
+    pages.append(page);
+
+    QJsonObject doc;
+    doc.insert(QStringLiteral("version"), 1);
+    doc.insert(QStringLiteral("pages"), pages);
+    return doc;
+}
+
+QJsonObject twoCanvasDocument(int datasetId)
+{
+    QJsonObject doc = emptyQwtDocument();
+    QJsonObject root =
+        doc.value(QStringLiteral("pages")).toArray().first().toObject().value(QStringLiteral("root")).toObject();
+    QJsonArray children;
+    for (int i = 0; i < 2; ++i)
+    {
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("c%1").arg(i + 1));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+        canvas.insert(QStringLiteral("title"), QStringLiteral("c%1").arg(i + 1));
+        canvas.insert(QStringLiteral("datasetOrigin"), QString::number(datasetId));
+        QJsonArray channels;
+        channels.append(QStringLiteral("imu.%1").arg(i == 0 ? QStringLiteral("roll") : QStringLiteral("yaw")));
+        canvas.insert(QStringLiteral("channels"), channels);
+        QJsonObject node;
+        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        node.insert(QStringLiteral("canvas"), canvas);
+        children.append(node);
+    }
+    root.insert(QStringLiteral("children"), children);
+    QJsonObject pageJson = doc.value(QStringLiteral("pages")).toArray().first().toObject();
+    pageJson.insert(QStringLiteral("root"), root);
+    QJsonArray pages;
+    pages.append(pageJson);
+    doc.insert(QStringLiteral("pages"), pages);
+    return doc;
+}
+
+void dropMime(QWidget *widget, const QPoint &pos, QMimeData *mime)
+{
+    QDragEnterEvent enter(pos, Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(widget, &enter);
+    QDropEvent drop(pos, Qt::CopyAction, mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(widget, &drop);
+}
+
+PlotEditorWidget::DataProvider demoProvider()
+{
+    return [](const QString &, const QString &table, const QString &column) {
+        PlotEditorWidget::ChannelData data;
+        data.time = {0.0, 1.0, 2.0};
+        data.value = {0.0, 1.0, 0.0};
+        Q_UNUSED(table)
+        Q_UNUSED(column)
+        return data;
+    };
+}
+
+} // namespace
+
+TEST_CASE("test plot editor qwt ads")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("qwt.psplot"));
+
+    // 空页显示投放引导占位；拖入首条通道后占位隐藏并新建 subplot。
+    // 每次拖放落地都会重建文档视图，故句柄必须经 currentQwtPage() 重新取，不跨重建缓存。
+    PlotEditorWidget widget(nullptr, refFor(path));
+    widget.setDataProvider(demoProvider());
+    widget.resize(900, 600);
+    widget.show();
+    QApplication::processEvents();
+    widget.loadDocument(emptyQwtDocument());
+    auto page = [&widget]() { return widget.currentQwtPage(); };
+    auto sub = [&page](const QString &id) { return page() ? page()->subplotById(id) : nullptr; };
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 0);
+    if (auto *placeholder = widget.findChild<QLabel *>(QStringLiteral("qwtSubplotPlaceholder")))
+        CHECK(placeholder->isVisible());
+
+    QMimeData m1;
+    m1.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+               dataengine::channel_mime::encode(7, QStringLiteral("imu"), QStringLiteral("roll")).toUtf8());
+    dropMime(&widget, QPoint(2, 2), &m1);
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 1);
+    REQUIRE(sub(QStringLiteral("c1")) != nullptr);
+    CHECK(sub(QStringLiteral("c1"))->seriesKeys().contains(QStringLiteral("imu.roll")));
+    if (auto *placeholder = widget.findChild<QLabel *>(QStringLiteral("qwtSubplotPlaceholder")))
+        CHECK(!placeholder->isVisible());
+
+    // 同源通道落到已有 subplot：叠加而不新增。
+    QMimeData m2;
+    m2.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+               dataengine::channel_mime::encode(7, QStringLiteral("imu"), QStringLiteral("pitch")).toUtf8());
+    const QPoint onSub = sub(QStringLiteral("c1"))->mapTo(&widget, sub(QStringLiteral("c1"))->rect().center());
+    dropMime(&widget, onSub, &m2);
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 1);
+    REQUIRE(sub(QStringLiteral("c1")) != nullptr);
+    CHECK(sub(QStringLiteral("c1"))->seriesKeys().contains(QStringLiteral("imu.pitch")));
+    CHECK(sub(QStringLiteral("c1"))->seriesSize(QStringLiteral("imu.roll")) == 3);
+
+    // 异源通道落到已绑数据源的 subplot：另起 subplot，不串源。
+    QMimeData m3;
+    m3.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+               dataengine::channel_mime::encode(8, QStringLiteral("gps"), QStringLiteral("lat")).toUtf8());
+    dropMime(&widget, onSub, &m3);
+    REQUIRE(page() != nullptr);
+    CHECK(page()->subplotCount() == 2);
+    REQUIRE(sub(QStringLiteral("c2")) != nullptr);
+    CHECK(sub(QStringLiteral("c2"))->seriesKeys().contains(QStringLiteral("gps.lat")));
+
+    // link X：缩放一个 subplot 的 X 轴，同页其余 subplot 同步；关闭联动后互不影响。
+    sub(QStringLiteral("c1"))->setXRange(1.0, 5.0);
+    CHECK(qAbs(sub(QStringLiteral("c2"))->viewRect().left() - 1.0) < 1e-6);
+    CHECK(qAbs(sub(QStringLiteral("c2"))->viewRect().right() - 5.0) < 1e-6);
+    widget.setLinkX(false);
+    sub(QStringLiteral("c1"))->setXRange(2.0, 6.0);
+    CHECK(qAbs(sub(QStringLiteral("c2"))->viewRect().left() - 1.0) < 1e-6);
+    widget.setLinkX(true);
+
+    // 显示开关 / 工具 / 视图历史 / 播放头 / A/B / 书签在 Qwt 页上真实生效。
+    widget.setGridVisible(false);
+    widget.setBoxVisible(false);
+    widget.setLegendVisible(true);
+    CHECK(!widget.gridVisible());
+    CHECK(!widget.boxVisible());
+    CHECK(widget.legendVisible());
+    CHECK(!sub(QStringLiteral("c1"))->gridVisible());
+    CHECK(sub(QStringLiteral("c1"))->legendVisible());
+    widget.setTool(QStringLiteral("zoomIn"));
+    widget.setZoomAxisLock('x');
+    CHECK(widget.tool() == QStringLiteral("zoomIn"));
+    const double beforeZoom = sub(QStringLiteral("c1"))->viewRect().width();
+    widget.zoomIn();
+    CHECK(sub(QStringLiteral("c1"))->viewRect().width() < beforeZoom);
+    CHECK(widget.canUndoView());
+    CHECK(widget.undoViewState());
+    widget.resetView();
+    widget.setPlaybackRange(0.0, 10.0);
+    widget.setCurrentTime(3.0);
+    CHECK(widget.playheadActive());
+    CHECK(qAbs(widget.playheadTime() - 3.0) < 1e-6);
+    widget.toggleAB();
+    CHECK(widget.abEnabled());
+    widget.addBookmark();
+    CHECK(widget.bookmarkCount() == 1);
+
+    // ADS 布局持久化：saveDockState 进 page.layout.dockState，落盘重开还原 subplot 与曲线。
+    CHECK(widget.save());
+    QFile saved(path);
+    REQUIRE(saved.open(QIODevice::ReadOnly));
+    const QJsonObject written = QJsonDocument::fromJson(saved.readAll()).object();
+    saved.close();
+    const QJsonObject savedPage = written.value(QStringLiteral("pages")).toArray().first().toObject();
+    CHECK(
+        !savedPage.value(QStringLiteral("layout")).toObject().value(QStringLiteral("dockState")).toString().isEmpty());
+
+    {
+        PlotEditorWidget reopened(nullptr, refFor(path));
+        reopened.setDataProvider(demoProvider());
+        reopened.reloadDocument(); // 构造期 loadFrom 早于 provider 注入，需按真实通道重渲染
+        reopened.resize(900, 600);
+        reopened.show();
+        QApplication::processEvents();
+        auto *rp = reopened.currentQwtPage();
+        REQUIRE(rp != nullptr);
+        CHECK(rp->subplotCount() == 2);
+        auto *c1 = rp->subplotById(QStringLiteral("c1"));
+        auto *c2 = rp->subplotById(QStringLiteral("c2"));
+        REQUIRE(c1 != nullptr);
+        REQUIRE(c2 != nullptr);
+        CHECK(c1->seriesKeys().contains(QStringLiteral("imu.roll")));
+        CHECK(c1->seriesKeys().contains(QStringLiteral("imu.pitch")));
+        CHECK(c2->seriesKeys().contains(QStringLiteral("gps.lat")));
+        // link X / 显示开关是偏好而非文档状态：重开回到默认偏好。
+        CHECK(reopened.gridVisible());
+        CHECK(!reopened.legendVisible());
+        CHECK(reopened.linkX());
+        reopened.hide();
+    }
+
+    // series_mime 画布间移动曲线：从源画布移除并落到目标画布。
+    {
+        PlotEditorWidget mover(nullptr, refFor(QStringLiteral("untitled:move.psplot")));
+        mover.setDataProvider(demoProvider());
+        mover.resize(900, 600);
+        mover.show();
+        QApplication::processEvents();
+        mover.loadDocument(twoCanvasDocument(7));
+        auto mp = [&mover]() { return mover.currentQwtPage(); };
+        REQUIRE(mp() != nullptr);
+        REQUIRE(mp()->subplotCount() == 2);
+        QMimeData sm;
+        sm.setData(QString::fromLatin1(dataengine::series_mime::type()),
+                   dataengine::series_mime::encode(0, QStringLiteral("imu.roll"), 7, QStringLiteral("imu"),
+                                                   QStringLiteral("roll"), QStringLiteral("imu.roll"))
+                       .toUtf8());
+        const QPoint targetPos = mp()->subplotById(QStringLiteral("c2"))
+                                     ->mapTo(&mover, mp()->subplotById(QStringLiteral("c2"))->rect().center());
+        dropMime(&mover, targetPos, &sm);
+        REQUIRE(mp() != nullptr);
+        CHECK(mp()->subplotCount() == 2);
+        CHECK(!mp()->subplotById(QStringLiteral("c1"))->seriesKeys().contains(QStringLiteral("imu.roll")));
+        CHECK(mp()->subplotById(QStringLiteral("c2"))->seriesKeys().contains(QStringLiteral("imu.roll")));
+        mover.hide();
+    }
+
+    // 仪表类画布自动回落既有 fastplot Instrument 路径，不被 Qwt 曲线容器接管。
+    {
+        QJsonObject doc = emptyQwtDocument();
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("g1"));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("gauge"));
+        QJsonObject node;
+        node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        node.insert(QStringLiteral("canvas"), canvas);
+        QJsonArray children;
+        children.append(node);
+        QJsonObject root =
+            doc.value(QStringLiteral("pages")).toArray().first().toObject().value(QStringLiteral("root")).toObject();
+        root.insert(QStringLiteral("children"), children);
+        QJsonObject pageJson = doc.value(QStringLiteral("pages")).toArray().first().toObject();
+        pageJson.insert(QStringLiteral("root"), root);
+        QJsonArray pages;
+        pages.append(pageJson);
+        doc.insert(QStringLiteral("pages"), pages);
+        widget.loadDocument(doc);
+        CHECK(widget.currentQwtPage() == nullptr);
+        CHECK(widget.currentPrimaryView() != nullptr);
+    }
+
+    widget.hide();
+}

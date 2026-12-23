@@ -44,6 +44,7 @@ public:
     int subplotCount() const;
     QVector<QwtSubplotWidget *> subplots() const;
     QwtSubplotWidget *subplotById(const QString &id) const;
+    QString subplotIdOf(const QwtSubplotWidget *widget) const;
     ads::CDockManager *dockManager() const { return m_dock; }
 
     // 布局持久化：ADS saveState/restoreState。restore 只恢复位置/尺寸/浮动，
@@ -57,11 +58,15 @@ public:
     void setCursorSync(bool enabled);
     bool cursorSync() const { return m_cursorSync; }
     void setPlayhead(double x, bool visible);
+    void setAB(double a, double b, bool visible);
+    void setBookmarks(const QVector<double> &times);
 
     // 主题色统一下发到本页全部 subplot。
     void applyColors(const QColor &background, const QColor &ink, const QColor &grid, const QColor &cursor);
     void setTool(const QString &tool);
     void setZoomAxisLock(char axis);
+    void setDisplayFlags(bool grid, bool box, bool legend);
+    void setViewState(const QByteArray &state);
 
     // 拖放：由宿主注入 MIME 判定与落地逻辑，页面本身不认识 channel_mime / series_mime。
     //   - 空白页投放 → 新建 subplot（handler 收 QwtSubplotPage*）
@@ -90,6 +95,7 @@ private:
     };
     Entry *findEntry(const QString &id);
     const Entry *findEntry(const QString &id) const;
+    QwtSubplotWidget *subplotAt(const QPoint &pos) const;
     void onXRangeChanged(double lo, double hi, QwtSubplotWidget *source);
     void onCursorMoved(double x, QwtSubplotWidget *source);
     void updatePlaceholder();
@@ -103,9 +109,16 @@ private:
     QColor m_gridInk = QColor(0x30, 0x39, 0x46);
     QColor m_cursorInk = QColor(0xff, 0x00, 0x80);
     QString m_tool = QStringLiteral("pan");
+    bool m_gridVisible = true;
+    bool m_boxVisible = true;
+    bool m_legendVisible = false;
     char m_zoomAxisLock = 0;
     bool m_linkX = true;
     bool m_cursorSync = true;
+    double m_abA = 0.0;
+    double m_abB = 0.0;
+    bool m_abVisible = false;
+    QVector<double> m_bookmarks;
     bool m_syncing = false; // 抑制 link X / 游标同步回环
     DropAcceptor m_dropAcceptor;
     DropHandler m_dropHandler;

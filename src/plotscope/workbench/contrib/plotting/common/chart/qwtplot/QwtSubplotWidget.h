@@ -56,6 +56,7 @@ public:
     void clearSeries();
     int seriesCount() const;
     QStringList seriesKeys() const;
+    int seriesSize(const QString &key) const;
     bool seriesVisible(const QString &key) const;
     void setSeriesVisible(const QString &key, bool visible);
 
@@ -90,6 +91,8 @@ public:
     // 跨 subplot 游标同步：本画布游标移动发 cursorMoved，其余画布调 setSyncCursor 画竖线。
     void setSyncCursor(double x, bool visible);
     void setPlayhead(double x, bool visible);
+    void setABMarkers(double a, double b, bool visible);
+    void setBookmarks(const QVector<double> &times);
 
     // 视图状态存档：x/y 区间（相对秒轴，单位与数据一致）。
     QByteArray saveViewState() const;
@@ -121,6 +124,7 @@ private:
         QString key;
         SeriesStyle style = SeriesStyle::Lines;
         QColor ink;
+        int count = 0;
         bool visible = true;
     };
     void applySeriesStyle(Series &s);
@@ -137,6 +141,9 @@ private:
     QwtPlotMagnifier *m_magnifier = nullptr;
     QwtPlotMarker *m_syncCursor = nullptr;
     QwtPlotMarker *m_playhead = nullptr;
+    QwtPlotMarker *m_abA = nullptr;
+    QwtPlotMarker *m_abB = nullptr;
+    QVector<QwtPlotMarker *> m_bookmarkMarkers;
     QVector<Series> m_series;
     QRectF m_baseline;
     QColor m_ink = QColor(0x4f, 0xc3, 0xff);

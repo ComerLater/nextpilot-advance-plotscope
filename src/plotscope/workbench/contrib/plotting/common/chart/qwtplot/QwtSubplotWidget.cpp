@@ -104,6 +104,17 @@ QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
     m_playhead->setZ(1001.0);
     m_playhead->attach(this);
 
+    m_abA = new QwtPlotMarker;
+    m_abA->setLineStyle(QwtPlotMarker::VLine);
+    m_abA->setVisible(false);
+    m_abA->setZ(1002.0);
+    m_abA->attach(this);
+    m_abB = new QwtPlotMarker;
+    m_abB->setLineStyle(QwtPlotMarker::VLine);
+    m_abB->setVisible(false);
+    m_abB->setZ(1002.0);
+    m_abB->attach(this);
+
     setAcceptDrops(true);
     setTool(QStringLiteral("pan"));
     applyColors(QColor(0x10, 0x16, 0x1c), m_ink, m_gridInk, m_cursorInk);
@@ -124,6 +135,7 @@ bool QwtSubplotWidget::setSeries(const QString &key, const QVector<double> &x, c
         {
             s.style = style;
             s.ink = ink.isValid() ? ink : m_ink;
+            s.count = x.size();
             s.curve->setSamples(x, y);
             applySeriesStyle(s);
             replot();
@@ -135,6 +147,7 @@ bool QwtSubplotWidget::setSeries(const QString &key, const QVector<double> &x, c
     s.key = key;
     s.style = style;
     s.ink = ink.isValid() ? ink : m_ink;
+    s.count = x.size();
     s.curve = new QwtPlotCurve(key);
     s.curve->setSamples(x, y);
     applySeriesStyle(s);
@@ -178,6 +191,14 @@ QStringList QwtSubplotWidget::seriesKeys() const
     for (const Series &s : m_series)
         keys.append(s.key);
     return keys;
+}
+
+int QwtSubplotWidget::seriesSize(const QString &key) const
+{
+    for (const Series &s : m_series)
+        if (s.key == key)
+            return s.count;
+    return 0;
 }
 
 bool QwtSubplotWidget::seriesVisible(const QString &key) const
@@ -243,6 +264,10 @@ void QwtSubplotWidget::applyColors(const QColor &background, const QColor &ink, 
     m_grid->setPen(QPen(grid, 1));
     m_syncCursor->setLinePen(QPen(cursor, 1, Qt::DashLine));
     m_playhead->setLinePen(QPen(ink, 1));
+    m_abA->setLinePen(QPen(cursor, 1, Qt::DashLine));
+    m_abB->setLinePen(QPen(cursor, 1, Qt::DashLine));
+    for (QwtPlotMarker *mark : m_bookmarkMarkers)
+        mark->setLinePen(QPen(cursor, 1, Qt::DotLine));
     for (Series &s : m_series)
     {
         if (!s.ink.isValid())
@@ -260,6 +285,7 @@ void QwtSubplotWidget::setXRange(double lo, double hi)
     setAxisScale(QwtAxis::XBottom, lo, hi);
     replot();
     m_updating = false;
+    emitXRange(); // link X：程序化改 X 视口也同步到同页其余 subplot（page 用 m_syncing 抑制回环）
 }
 
 void QwtSubplotWidget::setYRange(double lo, double hi)
@@ -333,6 +359,36 @@ void QwtSubplotWidget::setPlayhead(double x, bool visible)
     replot();
 }
 
+void QwtSubplotWidget::setABMarkers(double a, double b, bool visible)
+{
+    m_abA->setXValue(a);
+    m_abB->setXValue(b);
+    m_abA->setVisible(visible);
+    m_abB->setVisible(visible);
+    replot();
+}
+
+void QwtSubplotWidget::setBookmarks(const QVector<double> &times)
+{
+    while (m_bookmarkMarkers.size() > times.size())
+    {
+        QwtPlotMarker *mark = m_bookmarkMarkers.takeLast();
+        delete mark; // 析构自动 detach
+    }
+    while (m_bookmarkMarkers.size() < times.size())
+    {
+        auto *mark = new QwtPlotMarker;
+        mark->setLineStyle(QwtPlotMarker::VLine);
+        mark->setZ(999.0);
+        mark->setLinePen(QPen(m_cursorInk, 1, Qt::DotLine));
+        mark->attach(this);
+        m_bookmarkMarkers.append(mark);
+    }
+    for (int i = 0; i < times.size(); ++i)
+        m_bookmarkMarkers.at(i)->setXValue(times.at(i));
+    replot();
+}
+
 QByteArray QwtSubplotWidget::saveViewState() const
 {
     QByteArray bytes;
@@ -345,7 +401,10 @@ QByteArray QwtSubplotWidget::saveViewState() const
 bool QwtSubplotWidget::restoreViewState(const QByteArray &state)
 {
     QDataStream in(state);
-    double lo, hi, ylo, yhi;
+    double lo = 0.0;
+    double hi = 0.0;
+    double ylo = 0.0;
+    double yhi = 0.0;
     in >> lo >> hi >> ylo >> yhi;
     if (in.status() != QDataStream::Ok || !(hi > lo) || !(yhi > ylo))
         return false;
