@@ -70,6 +70,7 @@ class Licenses(CheckerBase):
         pair = [
             ("src/3rdparty/ads/LICENSE", f"{LIC_DIR}/LGPL-2.1-ADS.txt"),
             ("src/3rdparty/saribbon/LICENSE", f"{LIC_DIR}/MIT-SARibbon.txt"),
+            ("src/3rdparty/qwt/COPYING", f"{LIC_DIR}/Qwt-License-1.0.txt"),
             ("src/3rdparty/mavlink/COPYING", f"{LIC_DIR}/MAVLink-COPYING.txt"),
         ]
         for src_rel, dst_rel in pair:

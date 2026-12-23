@@ -27,6 +27,10 @@ src/3rdparty/*/VENDOR.md text eol=lf
 # 改写换行——否则入库哈希会随检出环境漂移，vendoring 校验无故报错。
 src/3rdparty/saribbon/src/SARibbonBar/SARibbonBarVersionInfo.h -text
 
+# Qwt 7 vendored 的 PowerShell 辅助脚本上游为 LF，为与基线哈希逐字节一致，
+# 覆盖下方的 *.ps1 eol=crlf，禁止 Git 改写换行。
+src/3rdparty/qwt/src/plot/update_h.ps1 -text
+
 # Windows 原生脚本用 CRLF：PowerShell 两种都认，但 cmd.exe 对纯 LF 不稳定。
 *.bat text eol=crlf
 *.cmd text eol=crlf

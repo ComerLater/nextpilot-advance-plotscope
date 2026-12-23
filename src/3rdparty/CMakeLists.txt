@@ -17,3 +17,5 @@ add_subdirectory(mavlink)
 if(PS_ENABLE_LUA)
   add_subdirectory(lua EXCLUDE_FROM_ALL)
 endif()
+
+# Qwt 7.7.1 的 add_subdirectory 在 ../CMakeLists.txt 的第三方统一块，本文件不参与构建。

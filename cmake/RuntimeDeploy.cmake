@@ -19,6 +19,17 @@ function(ps_deploy_windows_runtime target)
                 "$<TARGET_FILE:ads>"
                 "$<TARGET_FILE_DIR:${target}>"
         COMMENT "部署 ads.dll -> $<TARGET_FILE_DIR:${target}>")
+    # Qwt 7 的 core/plot/plot3d 同样是动态库；exe/test 输出目录与 3rdparty/qwt/lib 不同，
+    # 不拷过去在 Windows 上 ctest 会报 0xc0000135（STATUS_DLL_NOT_FOUND）。
+    foreach(_qwt_lib IN ITEMS core plot plot3d)
+        if(TARGET ${_qwt_lib})
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "$<TARGET_FILE:${_qwt_lib}>"
+                        "$<TARGET_FILE_DIR:${target}>"
+                COMMENT "部署 qwt${_qwt_lib}.dll -> $<TARGET_FILE_DIR:${target}>")
+        endif()
+    endforeach()
 endfunction()
 
 # ---- Qt 运行库 ----

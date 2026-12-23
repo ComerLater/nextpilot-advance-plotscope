@@ -33,7 +33,7 @@ from runtime.env import REPO  # noqa: E402
 from runtime.git import git  # noqa: E402
 
 ROOT = REPO.root
-LIBS_ALL = ["ads", "doctest", "lexilla", "lua", "saribbon", "scintilla"]
+LIBS_ALL = ["ads", "doctest", "lexilla", "lua", "qwt", "saribbon", "scintilla"]
 MANIFEST_NAME = "vendor.sha256"
 DOC_NAME = "VENDOR.md"
 META = {DOC_NAME, MANIFEST_NAME}
@@ -71,6 +71,11 @@ LIBS = {
         "https://codeload.github.com/doctest/doctest/tar.gz/v%s",
     ),
     "lua": Lib("lua", "src/3rdparty/lua", "https://www.lua.org/ftp/lua-%s.tar.gz"),
+    "qwt": Lib(
+        "qwt",
+        "src/3rdparty/qwt",
+        "https://codeload.github.com/czyt1988/QWT/tar.gz/%s",
+    ),
     "saribbon": Lib(
         "saribbon",
         "src/3rdparty/saribbon",

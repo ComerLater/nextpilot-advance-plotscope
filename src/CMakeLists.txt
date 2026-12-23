@@ -138,6 +138,19 @@ add_subdirectory("${PS_THIRDPARTY_DIR}/scintilla" "${CMAKE_CURRENT_BINARY_DIR}/3
 add_subdirectory("${PS_THIRDPARTY_DIR}/lexilla" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/lexilla"
                  EXCLUDE_FROM_ALL)
 
+# Qwt 7.7.1（Qwt License 1.0 / LGPL + 商业友好例外）—— 2D/3D 绘图内核，
+# 替代退役的自研 fastplot。只编 qwt::core / qwt::plot / qwt::plot3d 三个库，
+# 示例/绑定/测试/OpenGL canvas 全关；仅 GUI 侧链接。
+set(QWT_CONFIG_BUILD_EXAMPLE        OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_BUILD_PLAYGROUND     OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_BUILD_STATIC_EXAMPLE OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_BUILD_TESTS          OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_BUILD_BENCH          OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_BUILD_BINDINGS       OFF CACHE BOOL "" FORCE)
+set(QWT_CONFIG_QWTOPENGL            OFF CACHE BOOL "" FORCE)
+add_subdirectory("${PS_THIRDPARTY_DIR}/qwt" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/qwt"
+                 EXCLUDE_FROM_ALL)
+
 add_subdirectory(minimal/base/common)
 
 # 实例化服务（VSCode platform/instantiation 对位）：按 id 注册/取用服务实例。
