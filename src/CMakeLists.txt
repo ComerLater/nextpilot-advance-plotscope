@@ -140,16 +140,22 @@ add_subdirectory("${PS_THIRDPARTY_DIR}/lexilla" "${CMAKE_CURRENT_BINARY_DIR}/3rd
 
 # Qwt 7.7.1（Qwt License 1.0 / LGPL + 商业友好例外）—— 2D/3D 绘图内核，
 # 替代退役的自研 fastplot。只编 qwt::core / qwt::plot / qwt::plot3d 三个库，
-# 示例/绑定/测试/OpenGL canvas 全关；仅 GUI 侧链接。
-set(QWT_CONFIG_BUILD_EXAMPLE        OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_BUILD_PLAYGROUND     OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_BUILD_STATIC_EXAMPLE OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_BUILD_TESTS          OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_BUILD_BENCH          OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_BUILD_BINDINGS       OFF CACHE BOOL "" FORCE)
-set(QWT_CONFIG_QWTOPENGL            OFF CACHE BOOL "" FORCE)
-add_subdirectory("${PS_THIRDPARTY_DIR}/qwt" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/qwt"
-                 EXCLUDE_FROM_ALL)
+# 示例/绑定/测试/OpenGL canvas 全关；仅 GUI 侧链接，与 fastplot 一样只在全量模式编
+# （workbench-only 最小壳不引入绘图库，也避免 plot3d 的 OpenGL::GLU 依赖）。
+if(NOT PS_WORKBENCH_ONLY)
+  set(QWT_CONFIG_BUILD_EXAMPLE        OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_BUILD_PLAYGROUND     OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_BUILD_STATIC_EXAMPLE OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_BUILD_TESTS          OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_BUILD_BENCH          OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_BUILD_BINDINGS       OFF CACHE BOOL "" FORCE)
+  set(QWT_CONFIG_QWTOPENGL            OFF CACHE BOOL "" FORCE)
+  # 3D 模块无条件链接 OpenGL::GLU，而 CI 环境未装 libglu1-mesa-dev；本批基座只需
+  # qwt::core / qwt::plot，待 Phase 4 迁 3D 视图时再启用并补齐 CI 的 GLU 依赖。
+  set(QWT_CONFIG_QWTPLOT_3D           OFF CACHE BOOL "" FORCE)
+  add_subdirectory("${PS_THIRDPARTY_DIR}/qwt" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty/qwt"
+                   EXCLUDE_FROM_ALL)
+endif()
 
 add_subdirectory(minimal/base/common)
 

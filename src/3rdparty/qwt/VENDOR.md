@@ -9,9 +9,9 @@
 
 ## 与本仓的差异
 
-- `src/`、`cmake/`、`CMakeLists.txt`、`COPYING`、`COPYING-qwtplot3D` 除下表两条补丁外，与 `v7.7.1` tarball 的 `QWT-7.7.1/` 顶层逐字节一致。
+- `src/`、`cmake/`、`CMakeLists.txt`、`COPYING`、`COPYING-qwtplot3D` 除下表三条补丁外，与 `v7.7.1` tarball 的 `QWT-7.7.1/` 顶层逐字节一致。
 - 裁剪掉的上游顶层项：`examples/`、`playground/`、`tests/`、`bindings/`、`docs/`、`src-amalgamate/`、`designer/`、`classincludes/`、`tools/`、`skills/`、`.github/`、`.gitmodules`、`.clang-format`、`AGENTS.md`、`CLAUDE.md`、`QWEN.md`、`CHANGES*.md`、`README*.MD`、`build.md`、`build.ps1`、`mkdocs.yml`、`requirements-docs.txt`、`xmake.lua` 等示例、绑定、文档与构建辅助产物。
-- 构建选项在本仓 `src/CMakeLists.txt` 第三方统一块里关闭示例/playground/测试/绑定与 OpenGL canvas，只编 `qwt::core`、`qwt::plot`、`qwt::plot3d` 三个库。
+- 构建选项在本仓 `src/CMakeLists.txt` 第三方统一块里关闭示例/playground/测试/绑定、OpenGL canvas 与 3D 模块，当前编 `qwt::core`、`qwt::plot`。`QWT_CONFIG_QWTPLOT_3D` 暂关：`plot3d` 无条件链接 `OpenGL::GLU`，而 CI 未装 `libglu1-mesa-dev`；待迁移 3D 视图时启用并补齐 CI 依赖。
 
 ## 本地补丁
 
@@ -19,8 +19,9 @@
 | ---- | ---- | ---- |
 | `src/core/qwt_simd_argminmax_sse42.cpp` | 把 3 处 `_mm_cmp_pd(..., _CMP_LE_OQ / _CMP_LT_OQ / _CMP_GT_OQ)` 换成等价的 SSE2 `_mm_cmple_pd` / `_mm_cmplt_pd` / `_mm_cmpgt_pd` | 本仓 |
 | `src/core/qwt_simd_bounds_sse42.cpp` | 同上，5 处 `_mm_cmp_pd` 换成等价 SSE2 比较 intrinsic | 本仓 |
+| `src/plot/qwt_simd_point_reduce_sse42.cpp` | 同上，7 处 `_mm_cmp_pd` 换成等价 SSE2 比较 intrinsic | 本仓 |
 
-原因：上游给这两个 SSE4.2 内核只加了 `-msse4.2`，但 GCC 13 把 `_mm_cmp_pd`（`__builtin_ia32_cmppd`）绑到 AVX target，报 `target specific option mismatch`；Clang/MSVC 下 SSE2 比较 intrinsic 同样可用且语义完全一致（有序 quiet 比较，NaN 返回 false）。补丁保住 SSE4.2 路径与 `_mm_blendv_pd` 加速，不引入 AVX 指令依赖。上游修复后升级时删除本表并重跑 `--gen`。
+原因：上游给这三个 SSE4.2 内核只加了 `-msse4.2`，但 GCC 13 把 `_mm_cmp_pd`（`__builtin_ia32_cmppd`）绑到 AVX target，报 `target specific option mismatch`；Clang/MSVC 下 SSE2 比较 intrinsic 同样可用且语义完全一致（有序 quiet 比较，NaN 返回 false）。补丁保住 SSE4.2 路径与 `_mm_blendv_pd` 加速，不引入 AVX 指令依赖。上游修复后升级时删除本表并重跑 `--gen`。
 
 ## 基线自检
 

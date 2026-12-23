@@ -145,17 +145,17 @@ void qwtMinMaxBucketsSseTyped(const QwtRawPointView& view, const Loader& loader,
         int i = first + 1;
         for (; end - i >= 1; i += 2) {
             const __m128d values = loader.load2(i);
-            const __m128d finite = _mm_cmp_pd(
-                _mm_andnot_pd(signMask, values), dblMax, _CMP_LE_OQ);
+            const __m128d finite = _mm_cmple_pd(
+                _mm_andnot_pd(signMask, values), dblMax);
             const __m128d mapped = _mm_add_pd(_mm_mul_pd(values, vectorCnv), vectorOff);
             const __m128d curIdx = _mm_set_pd(static_cast< double >(i + 1),
                                               static_cast< double >(i));
 
-            const __m128d cmpMin = _mm_and_pd(finite, _mm_cmp_pd(mapped, minVec, _CMP_LT_OQ));
+            const __m128d cmpMin = _mm_and_pd(finite, _mm_cmplt_pd(mapped, minVec));
             minIdxVec            = _mm_blendv_pd(minIdxVec, curIdx, cmpMin);
             minVec               = _mm_blendv_pd(minVec, mapped, cmpMin);
 
-            const __m128d cmpMax = _mm_and_pd(finite, _mm_cmp_pd(mapped, maxVec, _CMP_GT_OQ));
+            const __m128d cmpMax = _mm_and_pd(finite, _mm_cmpgt_pd(mapped, maxVec));
             maxIdxVec            = _mm_blendv_pd(maxIdxVec, curIdx, cmpMax);
             maxVec               = _mm_blendv_pd(maxVec, mapped, cmpMax);
         }
@@ -372,16 +372,16 @@ QwtLttbAreaResult qwtLttbAreaBestSseTyped(const QwtRawPointView& view,
         accessor.load2(i, x, y);
 
         const __m128d rawValid = _mm_and_pd(
-            _mm_cmp_pd(_mm_andnot_pd(signMask, x), dblMax, _CMP_LE_OQ),
-            _mm_cmp_pd(_mm_andnot_pd(signMask, y), dblMax, _CMP_LE_OQ));
+            _mm_cmple_pd(_mm_andnot_pd(signMask, x), dblMax),
+            _mm_cmple_pd(_mm_andnot_pd(signMask, y), dblMax));
         if (_mm_movemask_pd(rawValid) != 0x3)
             return qwtLttbAreaFallback();
 
         const __m128d px = _mm_add_pd(_mm_mul_pd(x, vCnvX), vOffX);
         const __m128d py = _mm_add_pd(_mm_mul_pd(y, vCnvY), vOffY);
         const __m128d mappedValid = _mm_and_pd(
-            _mm_cmp_pd(_mm_andnot_pd(signMask, px), dblMax, _CMP_LE_OQ),
-            _mm_cmp_pd(_mm_andnot_pd(signMask, py), dblMax, _CMP_LE_OQ));
+            _mm_cmple_pd(_mm_andnot_pd(signMask, px), dblMax),
+            _mm_cmple_pd(_mm_andnot_pd(signMask, py), dblMax));
         if (_mm_movemask_pd(mappedValid) != 0x3)
             return qwtLttbAreaFallback();
 
@@ -393,7 +393,7 @@ QwtLttbAreaResult qwtLttbAreaBestSseTyped(const QwtRawPointView& view,
 
         const __m128d curIdx = _mm_set_pd(static_cast< double >(i + 1),
                                           static_cast< double >(i));
-        const __m128d better = _mm_cmp_pd(area, bestArea, _CMP_GT_OQ);
+        const __m128d better = _mm_cmpgt_pd(area, bestArea);
         bestArea = _mm_blendv_pd(bestArea, area, better);
         bestIdx  = _mm_blendv_pd(bestIdx, curIdx, better);
     }
