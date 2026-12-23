@@ -69,7 +69,7 @@ QwtSubplotPage::QwtSubplotPage(QWidget *parent) : QWidget(parent)
 
 QwtSubplotPage::~QwtSubplotPage() = default;
 
-QwtSubplotPage::Entry *QwtSubplotPage::createEntry(const QString &id, const QString &title)
+ads::CDockWidget *QwtSubplotPage::createEntry(const QString &id, const QString &title)
 {
     const QString label = title.isEmpty() ? QStringLiteral("子图") : title;
     auto *dock = new ads::CDockWidget(m_dock, label);
@@ -123,7 +123,7 @@ QwtSubplotPage::Entry *QwtSubplotPage::createEntry(const QString &id, const QStr
     });
 
     m_entries.push_back({id, dock, canvas, toolbar});
-    return &m_entries.back();
+    return dock;
 }
 
 ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &title)
@@ -131,36 +131,34 @@ ads::CDockWidget *QwtSubplotPage::addSubplot(const QString &id, const QString &t
     if (Entry *existing = findEntry(id))
         return existing->dock;
 
-    Entry *entry = createEntry(id, title);
+    ads::CDockWidget *dock = createEntry(id, title);
     if (!m_firstArea)
-        m_firstArea = m_dock->addDockWidget(ads::CenterDockWidgetArea, entry->dock);
+        m_firstArea = m_dock->addDockWidget(ads::CenterDockWidgetArea, dock);
     else
-        m_dock->addDockWidget(ads::RightDockWidgetArea, entry->dock, m_firstArea);
+        m_dock->addDockWidget(ads::RightDockWidgetArea, dock, m_firstArea);
     updatePlaceholder();
-    return entry->dock;
+    return dock;
 }
 
 QString QwtSubplotPage::splitSubplot(const QString &id, Qt::Orientation orientation)
 {
+    // 全屏状态下拆分先退出全屏，避免插到折叠的布局树里破坏全屏快照（PJ4 同理）。
+    exitFullscreen();
     const Entry *source = findEntry(id);
     if (!source || !source->dock->dockAreaWidget())
         return QString();
 
-    // 全屏状态下拆分先退出全屏，避免插到折叠的布局树里破坏全屏快照（PJ4 同理）。
-    exitFullscreen();
-    source = findEntry(id);
-    if (!source || !source->dock->dockAreaWidget())
-        return QString();
-
     const QString title = source->toolbar->title();
+    ads::CDockAreaWidget *sourceArea = source->dock->dockAreaWidget();
     QString newId = m_subplotCreator ? m_subplotCreator(title) : QString();
     if (newId.isEmpty() || findEntry(newId))
         newId = QStringLiteral("split_%1").arg(++m_generatedIdSeq);
 
-    Entry *created = createEntry(newId, title);
+    // createEntry 会 push_back 使 m_entries 可能扩容，故不跨它持有 Entry* / sourceArea 之外的成员指针。
+    ads::CDockWidget *created = createEntry(newId, title);
     const ads::DockWidgetArea area =
         (orientation == Qt::Horizontal) ? ads::RightDockWidgetArea : ads::BottomDockWidgetArea;
-    ads::CDockAreaWidget *newArea = m_dock->addDockWidget(area, created->dock, source->dock->dockAreaWidget());
+    ads::CDockAreaWidget *newArea = m_dock->addDockWidget(area, created, sourceArea);
     newArea->setAllowedAreas(ads::OuterDockAreas);
     if (!m_firstArea)
         m_firstArea = newArea;

@@ -116,7 +116,7 @@ private:
         QwtSubplotWidget *widget = nullptr;
         QwtSubplotToolbar *toolbar = nullptr;
     };
-    Entry *createEntry(const QString &id, const QString &title);
+    ads::CDockWidget *createEntry(const QString &id, const QString &title);
     Entry *findEntry(const QString &id);
     const Entry *findEntry(const QString &id) const;
     QwtSubplotWidget *subplotAt(const QPoint &pos) const;
