@@ -186,6 +186,27 @@ void QwtSubplotPage::applyColors(const QColor &background, const QColor &ink, co
     m_ink = ink;
     m_gridInk = grid;
     m_cursorInk = cursor;
+    // 内嵌 CDockManager 自带 ADS 默认 CSS（palette 渐变页签），与工作台 token 底色
+    // 不同源；在浅色主题下会出现深灰底 + 深色字的低对比度标题栏。按画布底色推导
+    // 页签前景并覆盖，保证 subplot 标题在深浅主题下都可读。
+    static const QString kTabMarker = QStringLiteral("/* ps-qwt-subplot-tabs */");
+    QString base = m_dock->styleSheet();
+    const int marker = base.indexOf(kTabMarker);
+    if (marker >= 0)
+        base.truncate(marker);
+    const bool lightBackground = background.lightness() > 128;
+    const QString tabText = lightBackground ? QStringLiteral("#3a3a3a") : QStringLiteral("#d4d4d4");
+    const QString tabMuted = lightBackground ? QStringLiteral("#6e6e6e") : QStringLiteral("#9aa0a6");
+    const QString tabBorder = lightBackground ? QStringLiteral("#e2e2e2") : QStringLiteral("#30363d");
+    m_dock->setStyleSheet(
+        base + kTabMarker +
+        QStringLiteral("ads--CDockWidgetTab { background: transparent; border: none; "
+                       "border-right: 1px solid %3; padding: 0 6px; min-height: 24px; }"
+                       "ads--CDockWidgetTab QLabel { color: %2; background: transparent; }"
+                       "ads--CDockWidgetTab[activeTab=\"true\"] { background: transparent; "
+                       "border-bottom: 2px solid %1; }"
+                       "ads--CDockWidgetTab[activeTab=\"true\"] QLabel { color: %4; font-weight: 600; }")
+            .arg(ink.name(), tabMuted, tabBorder, tabText));
     for (const Entry &e : m_entries)
         e.widget->applyColors(background, ink, grid, cursor);
 }
