@@ -6,6 +6,8 @@
 // 与工作台顶层 CDockManager 分属不同窗口层级：子管理器挂在页签 content widget 内，
 // 不注册进顶层 dockWidgetsMap()，避免浮动拖拽与焦点高亮互相干扰。
 
+#include "QwtChartItem.h"
+
 #include <QByteArray>
 #include <QColor>
 #include <QPointer>
@@ -54,6 +56,9 @@ public:
     QVector<QwtSubplotWidget *> subplots() const;
     QwtSubplotWidget *subplotById(const QString &id) const;
     QString subplotIdOf(const QwtSubplotWidget *widget) const;
+    // 全局坐标命中 subplot（右键菜单等场景），未命中返回空串；activeSubplotId 给出兜底目标。
+    QString subplotIdAtGlobal(const QPoint &globalPos) const;
+    QString activeSubplotId() const;
     ads::CDockManager *dockManager() const { return m_dock; }
 
     // 布局持久化：ADS saveState/restoreState。restore 只恢复位置/尺寸/浮动，
@@ -92,6 +97,9 @@ public:
 
     // 单个 subplot 内某条曲线改色（图例项右键改色落地）。
     void setSeriesInk(const QString &subplotId, const QString &key, const QColor &ink);
+    // 为某个 subplot 切换特殊图表（kind 为空恢复曲线坐标系）。
+    void setSubplotChart(const QString &subplotId, const QString &kind, const QwtChartSpec &spec);
+    QString subplotChartKind(const QString &subplotId) const;
     // 工具栏标题设置（宿主加载文档标题时也可显式同步）。
     void setSubplotTitle(const QString &subplotId, const QString &title);
 

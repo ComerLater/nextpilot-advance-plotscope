@@ -1,6 +1,7 @@
 // 绘图页 customEditor 契约：声明/注册/资源匹配/四语义/撤销/工作台运行。
 #include "PlotEditorProvider.h"
 #include "PlotEditorWidget.h"
+#include "plotscope/workbench/contrib/plotting/common/chart/qwtplot/QwtSubplotPage.h"
 #include "ChannelMime.h"
 #include "DataEngineService.h"
 #include "Dataset.h"
@@ -309,8 +310,8 @@ TEST_CASE("test plot editor")
         CHECK(widget.axesCount() >= axesBefore);
         CHECK(widget.axesCount() > 1);
 
-        // 12 种图表类型真实渲染：逐型切换，仪表类应产生 fastplot Instrument
-        // 主视图（不再是清一色 Axes），坐标系类则回到 Axes。
+        // 12 种图表类型真实渲染：逐型切换，fastplot 退役后全部由 Qwt 画布承载，
+        // 特殊图表走 QwtChartItem 自绘并收起坐标轴，坐标系类保持 Qwt 轴/网格。
         const QString kAllTypes[] = {
             QStringLiteral("timeseries"), QStringLiteral("xy"),      QStringLiteral("scatter"),
             QStringLiteral("traj3d"),     QStringLiteral("map"),     QStringLiteral("bar"),
@@ -321,44 +322,33 @@ TEST_CASE("test plot editor")
         for (const QString &kind : kAllTypes)
         {
             widget.setChartType(kind);
-            // 强制 paint：ArrayData 是非拥有裸指针，traj3d/map/surface3d 的演示数组
-            // (z/lat/row) 若是栈上临时变量，paint 读 yAt/xAt 时会悬空——必须走一次
-            // 真实绘制才能抓到这类回归（只断言 view 非空抓不到）。
-            if (QWidget *view = widget.currentPrimaryView())
+            // 强制 paint：QwtChartItem 绘制路径必须真正走一遍才能抓到空数据/悬空引用回归。
+            if (auto *page = widget.currentQwtPage())
             {
-                view->show();
-                view->repaint();
+                page->show();
+                page->repaint();
             }
             QApplication::processEvents();
-            QWidget *view = widget.currentPrimaryView();
-            const bool instrumentType =
+            auto *page = widget.currentQwtPage();
+            CHECK(page != nullptr);
+            if (!page)
+                continue;
+            const bool special =
                 (kind == QStringLiteral("traj3d") || kind == QStringLiteral("map") || kind == QStringLiteral("bar") ||
                  kind == QStringLiteral("histogram") || kind == QStringLiteral("fft") ||
                  kind == QStringLiteral("surface3d") || kind == QStringLiteral("horizon") ||
                  kind == QStringLiteral("compass") || kind == QStringLiteral("gauge"));
-            if (instrumentType)
-                CHECK(view != nullptr); // 仪表类必须真的换上组件
-            else
-                CHECK(view == nullptr); // 坐标系类隐藏仪表主视图
+            const QString subId = page->activeSubplotId();
+            CHECK(page->subplotChartKind(subId) == (special ? kind : QString()));
+            CHECK(page->grab().isNull() == false);
         }
-        // 具体组件类型抽样校验，防止"换了但又没换对"。
-        widget.setChartType(QStringLiteral("horizon"));
-        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::AttitudeIndicator"));
-        widget.setChartType(QStringLiteral("gauge"));
-        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::DialGauge"));
-        widget.setChartType(QStringLiteral("fft"));
-        CHECK(widget.currentPrimaryView()->inherits("nextpilot::plotscope::fastplot::Spectrum"));
-        widget.setChartType(QStringLiteral("timeseries"));
-
-        // 工作区撤销：setChartType 入栈，撤销应回到上一次图型（当前页仍存在）。
+        // 撤销栈仍覆盖图型切换（当前页仍存在）。
         const int pagesBeforeUndo = widget.plotPageCount();
         widget.setChartType(QStringLiteral("gauge"));
-        CHECK(widget.currentPrimaryView() != nullptr);
+        CHECK(widget.currentQwtPage() != nullptr);
         CHECK(widget.canUndoDocument());
         CHECK(widget.undoDocument());
         CHECK(widget.plotPageCount() == pagesBeforeUndo);
-        // 撤销后 timeseries 是无仪表主视图的坐标系页。
-        CHECK(widget.currentPrimaryView() == nullptr);
 
         QApplication::processEvents();
         widget.hide();

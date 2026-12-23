@@ -613,14 +613,14 @@ SPI 解析器的职责被刻意收窄为「字节 → 结构化批」，于是�
 
 下表是工作台贡献模型之前的模块划分记录。当前数据能力已重建为 `core.data` 等贡献（清单见下方说明），其余模块的落地形态以各自贡献声明为准。
 
-| 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                       |
-| -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------ |
-| `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义   |
-| `mod.plot`     | 绘图页：Workbench Contribution，声明 `workbench.editor.plot` customEditor 并注册 provider       | 中央区绘图页签（`*.psplot`）            | 渲染在 fastplot                |
-| `mod.analysis` | 分析调度：执行、进度、结果、报告触发                                                            | `analysis.result` 面板                  | 不知道算什么指标               |
-| `mod.report`   | 报告导出：声明「报告」页与 `report.export` 入口（PDF 管线在外壳层）                             | `ribbon.page.report` 页                 | 不知道报告内容结构             |
-| `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                 |
-| `mod.protocol` | 协议页：Workbench Contribution，声明 `workbench.editor.protocol` customEditor 并注册 provider   | 中央区协议页签（`*.psproto`）           | 不做解码（解码在 ps_protocol） |
+| 模块           | 提供的机制                                                                                      | 声明的插槽                              | 明确不做                              |
+| -------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------- |
+| `mod.data`     | Source 生命周期（打开/关闭/录制/回放）+ 数据集目录（表/列/时间范围查询、订阅变化）+ 驱动 Parser | `source.list` 面板、`dataset.tree` 面板 | 不认识任何格式，不取业务语义          |
+| `mod.plot`     | 绘图页：Workbench Contribution，声明 `workbench.editor.plot` customEditor 并注册 provider       | 中央区绘图页签（`*.psplot`）            | 渲染在 Qwt 7 + ADS（fastplot 已退役） |
+| `mod.analysis` | 分析调度：执行、进度、结果、报告触发                                                            | `analysis.result` 面板                  | 不知道算什么指标                      |
+| `mod.report`   | 报告导出：声明「报告」页与 `report.export` 入口（PDF 管线在外壳层）                             | `ribbon.page.report` 页                 | 不知道报告内容结构                    |
+| `mod.script`   | 脚本引擎：Lua 门面、Job 录制回放                                                                | —                                       | 不知道业务语义                        |
+| `mod.protocol` | 协议页：Workbench Contribution，声明 `workbench.editor.protocol` customEditor 并注册 provider   | 中央区协议页签（`*.psproto`）           | 不做解码（解码在 ps_protocol）        |
 
 > 数据能力已按 VSCode 工作台贡献模型重建为六个贡献（`core.data` / `core.dataset` /
 > `core.dataTable` / `core.dataFileViewer` / `core.dataExplorer` / `core.dataLoad`），
@@ -1122,12 +1122,10 @@ src/plotscope/workbench/contrib/dataload/
 "可独立复用"的表现。领域面板则相反：它**永远属于领域知识**，放 `plotscope/toolbox/<域>/gui/`，
 既不进 `modules/`（模块是机制，不懂业务），也不进 `gui/views/`（会污染通用层成领域杂物箱）。
 
-> **绘图内核已落地为 `libs/fastplot/`**（原"将来抽 Qwt-like 库"兑现）：纯 Qt Widgets、
-> 不依赖 core，含视口/刻度/轴/包络曲线/缩放平移读数/六仪表/频谱柱状等部件。
-> `modules/plot/gui/AxesView` 退化为**宿主**：只做取数（Rust LOD）+ 把 LOD 喂给 fastplot，
-> **集成边界**：fastplot 库不认识主题/数据，
-> 颜色由宿主在 `applyPalette()` 里从 palette 注入，曲线色在 `pushToPlot` 时按当时主题取——
-> 库保持纯净，定制在宿主侧做。集成测试：`fastplot_*` 四套 + `ps_test_plot_io`。
+> **绘图内核现为 `common/chart/qwtplot/`（Qwt 7 + ADS）**：自研 `fastplot` 库已退役并删除。
+> `qwtplot` 保持机制库纯净：不依赖 core、不认识主题/数据集/MIME，颜色经 `applyColors`、图表规格经
+> `QwtChartSpec` 注入；12 种 chart type 全在 Qwt 画布上绘制（特殊图表由 `QwtChartItem` 自绘）。
+> 集成测试：`qwt_subplot_test`、`ps_test_plot_editor_qwt_ads`、`ps_test_state_view` + `ps_test_plot_io`。
 
 关键：**物理聚合不改逻辑解耦**——模块仍只发字符串 id（`openView`），
 不 include 视图头；视图经 views/editor 声明 + provider 装配（同 TU 同次完成）。
@@ -1536,8 +1534,8 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 
 | 能力                                                                                | 落点                                                                                                                              | 状态                           |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| 12 种图表渲染（折线/XY/散点/姿态/罗盘/仪表/频谱/柱状/直方图/3D 轨迹/GPS 轨迹/瀑布） | `fastplot` 内置组件 + `Figure::setPrimaryView` 按 `viewType` 分派                                                                 | ✓ 已搬                         |
-| A/B 测量、书签、平移、滚轮缩放、十字光标                                            | `fastplot::Zoomer/Panner/Picker` + `Axes::setAB/setBookmarks`                                                                     | ✓ 已搬                         |
+| 12 种图表渲染（折线/XY/散点/姿态/罗盘/仪表/频谱/柱状/直方图/3D 轨迹/GPS 轨迹/瀑布） | `qwtplot`：`QwtPlotCurve`（坐标系类）+ `QwtChartItem`（特殊图表自绘）按 `viewType` 分派                                           | ✓ 已搬（fastplot 已退役）      |
+| A/B 测量、书签、平移、滚轮缩放、十字光标                                            | `QwtPlotAxisZoomer/Panner/Picker` + `QwtOverlayItem`（稳态层缓存）+ `QwtPlotMarker`                                               | ✓ 已搬                         |
 | 左右/上下拆分、网格选择、页面增删、视图撤销                                         | widget 命令 + 迁入的 `GridPickPopup`/`ViewState`                                                                                  | ✓ 已搬                         |
 | 播放/暂停/循环/速率/步进 + 时间条                                                   | 迁入的 `PlaybackEngine`/`TimelineWidget`（纯 Widgets）                                                                            | ✓ 已搬                         |
 | 状态栏游标读数、语义色 token                                                        | 状态栏走 `IStatusbarService::addEntry`；游标/A-B 由 contrib 直接 `registerColor` 注册 `charts.*` token，网格走官方 `charts.lines` | ✓ 已搬                         |
@@ -1553,8 +1551,8 @@ minimal 壳的视觉尺寸集中在这里，避免各部件各写一套：
 不是唯一通道。名字用 `charts.*` 前缀对齐官方色卡命名空间，这两个 id 官方色卡没有，是本贡献补的。
 **网格线色不自创 token**：直接用 VSCode 官方 `charts.lines`（半透明前景，比 `charts.foreground`
 曲线淡一档），既 1:1 对齐又避免网格与数据直线撞色；网格线一律取 `charts.lines`，不另设
-`plot.grid` 这类自造 token。`PlotEditorWidget` 经 `pushSemanticColors()` 把
-游标/A-B 实色推给 fastplot overlay、把 `charts.lines` 设成各轴 `gridInk`，主题切换时重推。
+`plot.grid` 这类自造 token。`PlotEditorWidget` 经 `applyColors` 把
+游标/A-B 实色推给 `QwtOverlayItem`、把 `charts.lines` 设成各轴网格色，主题切换时重推。
 `registerColor` 不含 `registerExtension` 子串，不撞架构守卫；与扩展加载路径
 `registerExtensionTokens` 是两套机制，勿混。
 
@@ -1647,7 +1645,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `src/plotscope/toolbox/<领域>/`                                                              | 业务包 | `ps_toolbox_common` · `ps_toolbox_autopilot` · `ps_toolbox_automotive` · `ps_toolbox_robotics` · `ps_toolbox_gnss`                                                                  | 官方内置 Extension（`common` / `autopilot` / `automotive` / `robotics` / `gnss`）；保留格式声明层（FormatParser）与 SPI 解析器，默认全量编译编入，`PS_WORKBENCH_ONLY=ON` 时跳过                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `src/plugin/<id>/`                                                                           | 业务包 | 规划中                                                                                                                                                                              | 第三方 Extension；运行时扫描 / 加载，数据走 C ABI，UI 走 uischema；目录尚未建立                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `src/plotscope/workbench/contrib/common/{intent,uischema}/`                                  | 机制库 | `ps_intent` · `ps_uischema_widgets`                                                                                                                                                 | 跨包共用的机制库；`common/registry/`（通用容器 `OrderedTable`/`StaticTable`/`EntryBase`）业务表用 Qt 容器 `QMap`/`QList`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/plotscope/workbench/contrib/<包>/common/<机制库>/`                                      | 机制库 | `ps_context` · `ps_parsers_builtin` · `ps_protocol` · `fastplot` · `ps_arrow` · `ps_data_tablemodel`                                                                                | 单包引擎（摄取编排 / 内置解析器 / 协议 / 绘图 / 表格模型），物理寄居包内；这些机制库随所属包只在全量模式编（`PS_WORKBENCH_ONLY=ON` 时跳过），供 data.load 摄取与表格贡献使用                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/plotscope/workbench/contrib/<包>/common/<机制库>/`                                      | 机制库 | `ps_context` · `ps_parsers_builtin` · `ps_protocol` · `qwtplot` · `ps_arrow` · `ps_data_tablemodel`                                                                                 | 单包引擎（摄取编排 / 内置解析器 / 协议 / 绘图 / 表格模型），物理寄居包内；这些机制库随所属包只在全量模式编（`PS_WORKBENCH_ONLY=ON` 时跳过），供 data.load 摄取与表格贡献使用                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `src/plotscope/workbench/contrib/recording/`                                                 | 机制库 | `ps_recording`                                                                                                                                                                      | 录制（sink）独立模块：格式(raw/mcap) × 后端(file/udp) 正交组合，进程级能力表 + 录制会话；数据贡献经契约链接，不反向依赖业务包                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/plotscope/dataengine/common/model/kernel/`                                              |   —    | Rust crate                                                                                                                                                                          | 数据平面（`ps-abi` / `ps-cache` / `ps-dag` / `ps-ndf` / `ps-ops`），只经 `ps_kernel.h` 一个 C ABI 头进入                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/3rdparty/`                                                                              |   —    | —                                                                                                                                                                                   | vendored 第三方（lua / saribbon / ads / nanoarrow / scintilla+lexilla），不改其内部实现                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1677,7 +1675,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
           configuration · log · product
           + plotscope/workbench/contrib/*/common 下的 dataset / context / protocol / parser
             parser_core / parsers_builtin / uischema / uischema_widgets
-            fastplot / arrow / data_tablemodel / recording
+            qwtplot / arrow / data_tablemodel / recording
   ↑
 契约层    工作台契约与服务：workbench/common 契约（workbench / views /
           actions / contributions）· workbench_actions · statusbar ·
@@ -1736,7 +1734,7 @@ VSCode 参考基线固定为 `microsoft/vscode` tag `1.148.0`（commit `661626d0
 | `ps_intent`                             | 意向类型与执行契约                                                                        |
 | `ps_recording`                          | 录制（sink）独立模块：格式×后端能力表 + 录制会话；通用容器已删，改用 `QMap`/`QList`       |
 | `ps_uischema` / `ps_uischema_widgets`   | 字段契约树 + `SchemaEngine`；唯一 Qt 渲染器在 `uischema_widgets`                          |
-| `fastplot` / `ps_arrow`                 | 通用绘图能力库；Arrow 导入导出通道（纯转换，不碰 Qt GUI）                                 |
+| `qwtplot` / `ps_arrow`                  | Qwt 7 绘图承载层（fastplot 已退役）；Arrow 导入导出通道（纯转换，不碰 Qt GUI）            |
 
 #### 契约层
 

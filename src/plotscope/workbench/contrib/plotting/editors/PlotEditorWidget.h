@@ -2,8 +2,7 @@
 
 #include "workbench/common/editor/editorInput.h"
 #include "base/common/actions.h" // base::IAction（右键菜单项，对位基准 IAction[]）
-#include "fastplot/PlotData.h"
-#include "FilterOps.h" // uischema::FilterOps（派生曲线注入契约，不反向依赖 scripting）
+#include "FilterOps.h"           // uischema::FilterOps（派生曲线注入契约，不反向依赖 scripting）
 
 #include <QByteArray>
 #include <QJsonObject>
@@ -28,16 +27,6 @@ class QDropEvent;
 class QLabel;
 class QTabWidget;
 
-namespace nextpilot::plotscope::fastplot {
-class Figure;
-class Axes;
-class ArrayData;
-class Zoomer;
-class Panner;
-class Picker;
-class Instrument;
-} // namespace nextpilot::plotscope::fastplot
-
 namespace nextpilot::plotscope::workbench {
 class IThemeService;
 }
@@ -53,9 +42,9 @@ class QwtSubplotWidget;
 
 namespace nextpilot::plotscope::plot {
 
-// 绘图页控件：内容区是绘图页签（既有 fastplot Figure 或 Qwt/ADS 页容器），文档数据内存持有。
+// 绘图页控件：内容区是绘图页签（Qwt/ADS 页容器），文档数据内存持有。
 // .psplot 只作为 customEditor 资源被读取/写回，不把原始 JSON 摊成文本编辑区。
-// 纯视图 + 直接解析文档 JSON 调 fastplot，不经过意图注册、数据集门面或命令表。
+// 纯视图 + 直接解析文档 JSON 调 qwtplot，不经过意图注册、数据集门面或命令表。
 class PlotEditorWidget final : public QWidget
 {
     Q_OBJECT
@@ -70,8 +59,8 @@ public:
     void setDirtyCallback(std::function<void(bool)> callback) { m_dirtyCallback = std::move(callback); }
     const nextpilot::plotscope::workbench::IResourceEditorInput &resource() const { return m_ref; }
 
-    // 页渲染后端：默认沿用既有 fastplot 路径；"qwt-ads" 让时序曲线页走 Qwt 7 + ADS 容器
-    // （文档 page.renderer / root.renderer / doc.renderer 亦可逐页声明，仪表类自动回落既有路径）。
+    // 页渲染后端：fastplot 已退役，全部页面走 Qwt 7 + ADS 容器；
+    // 保留该入口用于兼容既有调用（provider 仍会传 "qwt-ads"）。
     void setDefaultRenderer(const QString &renderer) { m_defaultRenderer = renderer; }
     QString defaultRenderer() const { return m_defaultRenderer; }
     // 当前页是否为 Qwt/ADS 容器（供宿主与测试确认真实渲染后端）。
@@ -155,8 +144,8 @@ public:
     int axesCount() const;
     // 图表类型组
     void setChartType(const QString &kind);
-    // 当前页正在显示的视图部件：坐标系类为 nullptr，仪表类为对应 fastplot::Instrument。
-    // 供命令/测试查询真实渲染状态（不依赖 findChild 遍历）。
+    // 历史兼容入口（fastplot 退役前仪表类会返回 Instrument 部件）；
+    // 现在所有图表都在 Qwt 画布上绘制，恒返回 nullptr。
     QWidget *currentPrimaryView() const;
     // 当前页第一条曲线的点数（demo 固定 64；注入真实通道后为通道长度）。
     int currentSampleCount() const;
@@ -189,8 +178,6 @@ public:
     double playheadTime() const;
     // 视图撤销：视图范围状态的前进/回退（迁入的 ViewState 能力）。
     void recordViewState();
-    // 指定坐标系进历史：交互缩放/平移可能发生在非活动坐标系上，按实际被改的那一格记。
-    void recordViewState(fastplot::Axes *axes);
     bool undoViewState();
     bool canUndoView() const;
     // 工作区撤销：文档快照栈（页面增删/布局/图型切换的整步回退，纯契约内实现）。
@@ -220,9 +207,6 @@ private:
     bool writeTo(const QString &path);
     void loadFrom(const QString &path);
     void renderDocument(const QJsonObject &doc);
-    void renderCanvas(nextpilot::plotscope::fastplot::Axes *axes, const QJsonObject &canvas, int index);
-    // 判定一页是否走 Qwt/ADS 容器：文档/页显式声明 qwt-ads，且不含仪表类画布。
-    bool useQwtAds(const QJsonObject &doc, const QJsonObject &page, const QJsonObject &root) const;
     // 用 Qwt/ADS 渲染一页：逐 canvas 建 CDockWidget + QwtSubplotWidget，注入曲线与拖放，恢复 dockState。
     void renderQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &pageJson,
                        const QJsonObject &root, int pageIndex);
@@ -246,6 +230,8 @@ private:
     void onQwtSubplotTitleChanged(int pageIndex, const QString &subplotId, const QString &title);
     void onQwtSubplotCloseRequested(int pageIndex, const QString &subplotId);
     void onQwtSubplotSplit(int pageIndex, const QString &sourceId, const QString &newId);
+    // 右键菜单「左右/上下拆分」在 Qwt/ADS 页上对当前 subplot 真拆分（与 PJ4 悬浮工具栏同源）。
+    void splitQwtSubplot(Qt::Orientation orientation, const QString &preferredId = QString());
     void recolorQwtCanvas(int pageIndex, const QString &subplotId);
     void removeQwtSeries(int pageIndex, const QString &subplotId, const QString &key);
     // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。
@@ -261,43 +247,10 @@ private:
         QString name; // 曲线名：真实通道取 "table.column"，demo 取 "曲线 1"
     };
     QVector<SampleRef> resolveSamples(const QJsonObject &canvas);
-    // 按 viewType 把一个 canvas 渲染成坐标系曲线或仪表视图：
-    //   timeseries/xy/scatter → Axes+Line（走 renderCanvas）；
-    //   horizon/compass/gauge/bar/histogram/fft/traj3d/map/surface3d → fastplot Instrument。
-    // 返回的部件挂在 figure 上，非拥有；数据由 m_curveData / m_instrumentData 持有。
-    // gridRows/gridCols/cell：坐标系类画布在页内的格子位置（多画布布局），
-    // 1×1 时直接复用 Figure 自带的首个 Axes。
-    void renderView(nextpilot::plotscope::fastplot::Figure *figure, const QJsonObject &canvas, int index, int gridRows,
-                    int gridCols, int cell);
-    // 判定某 viewType 是否为仪表类（非坐标系）。
-    static bool isInstrumentType(const QString &viewType);
-    // 给一个 Axes 挂上库自带的交互三件套（滚轮/框选缩放、拖拽平移、十字光标读数）。
-    // 事件过滤器随 Axes 析构自动释放；不引入老架构的 Interaction/AxesView。
-    void attachInteractions(nextpilot::plotscope::fastplot::Axes *axes);
-    // 把主题里的 charts.* 语义色解析成实色推给一个 Axes（未登记 token 时不注入，
-    // overlay 用自身历史兜底色）——对位老 AxesView::pushSemanticColors。
-    void pushSemanticColors(nextpilot::plotscope::fastplot::Axes *axes);
-    // 对一个 Figure 里的**全部**坐标系刷主题（背景 + 语义色）。单页多子图/额外空坐标系
-    // 也是 Axes，必须一起刷，否则主题切换后只有主坐标系变、其余保持 Axes 默认深色。
-    void applyThemeToFigure(nextpilot::plotscope::fastplot::Figure *figure);
     // 把当前主题的实色推给一个 Qwt/ADS 页（机制库只收实色，不反查主题服务）。
     void applyThemeToQwtPage(nextpilot::plotscope::qwtplot::QwtSubplotPage *page);
-    // 把一个 Axes 里已有曲线刷成当前主题前景色。fastplot 只提供 fromData/fromLod 与
-    // Line 样式 setter、没有"就地换色"入口，所以按原序重建同数据曲线（数据指针不拷贝）。
-    void applyCurveInk(nextpilot::plotscope::fastplot::Axes *axes, const QColor &ink);
-    // 悬停读数：从曲线最近样本构造逐曲线读数行，喂给 Axes 的 CursorReadoutOverlay。
-    void refreshReadout(nextpilot::plotscope::fastplot::Axes *axes, double x);
-    // A/B 测量：按首条可见曲线在 [a,b] 上采样，填 Δy/斜率读数 + 直角三角形。
-    void applyAB(nextpilot::plotscope::fastplot::Axes *axes, double a, double b, bool hasB);
-    // 当前页 Figure / 主 Axes（页签为空时返回 nullptr，命令优雅降级）。
-    nextpilot::plotscope::fastplot::Figure *currentFigure() const;
-    nextpilot::plotscope::fastplot::Axes *currentAxes() const;
     // 把引擎当前时间写成各页的播放头（无有效范围时全部熄灭）。
     void applyPlayheadToPages();
-    // 拖放落地（文档 JSON 层，与渲染器无关）：把一条通道叠加到指定序号的 canvas，
-    // 或在当前页新建一个 canvas subplot。targetCanvasIndex<0 表示新建。
-    // 曲线集合改动经 pushDocumentUndo + markDirty，走现有 renderDocument 路径。
-    void acceptChannelDrop(int datasetId, const QString &table, const QString &column, int targetCanvasIndex);
     // 判断拖放 MIME 是否为本编辑器可接收的通道/曲线线协议。
     static bool canAcceptDrop(const QMimeData *mime);
     // 由 drop 坐标定位当前页内落点的 canvas 顺序索引（与 renderDocument 同序；无命中返回 -1）。
@@ -316,9 +269,8 @@ private:
     // 工作区快照撤销栈：只存"变更前"的 QJsonObject（文档全部结构），上限 64 步。
     QVector<QJsonObject> m_documentUndo;
     // 一页一个视图控件，与 JSON 的 pages[] 一一对应；页签切换即换视图。
-    // m_pages 仅记既有 fastplot Figure（Qwt/ADS 页为 nullptr）；m_pageWidgets 指向页签内容控件。
+    // m_pageWidgets 指向页签内容控件；m_qwtPages 是每页的 Qwt/ADS 容器。
     QVector<QWidget *> m_pageWidgets;
-    QVector<nextpilot::plotscope::fastplot::Figure *> m_pages;
     QVector<nextpilot::plotscope::qwtplot::QwtSubplotPage *> m_qwtPages;
     QString m_defaultRenderer;
     bool m_linkX = true;
@@ -331,32 +283,14 @@ private:
     bool m_qwtPlayheadActive = false;
     QVector<double> m_sampleX;
     QVector<double> m_sampleY;
-    // ArrayData 是非拥有视图：曲线只持裸指针，数据必须活得和 Figure 一样久。
-    // 用 deque：尾部 push_back 不会使已有元素的引用失效，页数不受预留容量限制。
-    std::deque<nextpilot::plotscope::fastplot::ArrayData> m_curveData;
-    // 仪表视图同理：Instrument 里的 Histogram/Spectrum/Bar/Track/Trajectory3D/Waterfall
-    // 只持 ArrayData 裸指针；用 deque 尾部追加保证引用稳定，活到下次 renderDocument。
-    std::deque<nextpilot::plotscope::fastplot::ArrayData> m_instrumentData;
-    // 仪表演示数据的真实持有者：traj3d/map/waterfall 的 z/lat/row 等是栈上临时数组，
-    // ArrayData 只存裸指针，必须复制进成员 deque 持有到下次 renderDocument，否则悬空。
-    // deque 尾部追加不搬动已有元素，constData() 指针稳定。
-    std::deque<QVector<double>> m_instrumentVectors;
     // 注入的真实通道数据：deque 尾部追加不搬动已有元素，QVector::constData() 指针稳定。
     std::deque<ChannelData> m_realData;
     DataProvider m_dataProvider;
     nextpilot::plotscope::uischema::FilterOps m_filterOps;
-    // 交互三件套按 Axes 持有（QObject 父子由 Axes 托管，析构随 Figure 一起走）。
-    // 用裸指针仅作状态记录，不负责释放。
-    struct InteractionSet
-    {
-        nextpilot::plotscope::fastplot::Zoomer *zoomer = nullptr;
-        nextpilot::plotscope::fastplot::Panner *panner = nullptr;
-        nextpilot::plotscope::fastplot::Picker *picker = nullptr;
-    };
-    QVector<InteractionSet> m_interactions;
     QLabel *m_loadErrorLabel = nullptr; // 加载失败横幅（懒创建，位于 root 顶部）
     QString m_loadError;                // 当前错误文本（空=无错误），供查询与去重
     QString m_tool = QStringLiteral("pan");
+    QString m_contextMenuSubplotId; // 最近一次右键命中的 subplot，供拆分命令定位
     struct ABState
     {
         bool enabled = false;
@@ -366,8 +300,8 @@ private:
     QVector<ABState> m_abStates;            // 与 m_pages 一一对应（每页一套 A/B）
     QVector<QVector<QVariant>> m_bookmarks; // 每页一组时间书签（VariantMap: t/label/selected）
     bool m_dirty = false;
-    // 重建期间为 true：拆除旧页会触发 Qt 隐藏子 Axes → eventFilter 若此时调用
-    // currentAxes() 会碰到正在析构的 Figure。重建期间一律放行事件。
+    // 重建期间为 true：拆除旧页会触发 Qt 隐藏/聚焦事件 → 事件过滤器若此时访问
+    // 正在析构的页容器会踩到失效对象。重建期间一律放行事件。
     bool m_rebuilding = false;
     std::function<void(bool)> m_dirtyCallback;
     std::function<void(PlotEditorWidget *)> m_focusCallback;

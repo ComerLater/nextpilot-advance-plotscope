@@ -263,6 +263,23 @@ QString QwtSubplotPage::subplotIdOf(const QwtSubplotWidget *widget) const
     return QString();
 }
 
+QString QwtSubplotPage::subplotIdAtGlobal(const QPoint &globalPos) const
+{
+    if (!rect().contains(mapFromGlobal(globalPos)))
+        return QString();
+    if (const QwtSubplotWidget *w = subplotAt(mapFromGlobal(globalPos)))
+        return subplotIdOf(w);
+    return QString();
+}
+
+QString QwtSubplotPage::activeSubplotId() const
+{
+    for (const Entry &e : m_entries)
+        if (e.widget && e.widget->hasFocus())
+            return e.id;
+    return m_entries.empty() ? QString() : m_entries.front().id;
+}
+
 QByteArray QwtSubplotPage::saveDockState() const { return m_dock->saveState(); }
 
 bool QwtSubplotPage::restoreDockState(const QByteArray &state)
@@ -362,6 +379,19 @@ void QwtSubplotPage::setSeriesInk(const QString &subplotId, const QString &key, 
 {
     if (QwtSubplotWidget *w = subplotById(subplotId))
         w->setSeriesInk(key, ink);
+}
+
+void QwtSubplotPage::setSubplotChart(const QString &subplotId, const QString &kind, const QwtChartSpec &spec)
+{
+    if (QwtSubplotWidget *w = subplotById(subplotId))
+        w->setChart(kind, spec);
+}
+
+QString QwtSubplotPage::subplotChartKind(const QString &subplotId) const
+{
+    if (QwtSubplotWidget *w = subplotById(subplotId))
+        return w->chartKind();
+    return QString();
 }
 
 void QwtSubplotPage::setSubplotTitle(const QString &subplotId, const QString &title)

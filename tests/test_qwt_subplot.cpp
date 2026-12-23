@@ -361,6 +361,34 @@ TEST_CASE("QwtSubplotToolbar: PJ4 hover 按钮、双击重命名、拆分/全屏
     CHECK(toolbar->styleSheet().contains(QStringLiteral("#ffffff")));
     CHECK(toolbar->styleSheet().contains(QStringLiteral("#222222")));
 
+    // 图标由 SVG 渲染并按 applyColors 的 ink 着色：按钮图标非空、着色像素命中 ink，
+    // 换色后旧 ink 消失。防止 SVG 资源路径/渲染失败时按钮退化成空白。
+    const auto inkPixelCount = [](const QPushButton *btn, const QColor &expect) {
+        const QImage img = btn->icon().pixmap(20, 20).toImage().convertToFormat(QImage::Format_ARGB32);
+        int count = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = QColor::fromRgba(img.pixel(x, y));
+                if (c.alpha() > 96 && qAbs(c.red() - expect.red()) < 16 && qAbs(c.green() - expect.green()) < 16 &&
+                    qAbs(c.blue() - expect.blue()) < 16)
+                    ++count;
+            }
+        return count;
+    };
+    CHECK(!splitH->icon().isNull());
+    CHECK(!splitV->icon().isNull());
+    CHECK(!full->icon().isNull());
+    CHECK(!close->icon().isNull());
+    CHECK(inkPixelCount(splitH, QColor(0x22, 0x22, 0x22)) > 0);
+    CHECK(inkPixelCount(splitV, QColor(0x22, 0x22, 0x22)) > 0);
+    CHECK(inkPixelCount(full, QColor(0x22, 0x22, 0x22)) > 0);
+    CHECK(inkPixelCount(close, QColor(0x22, 0x22, 0x22)) > 0);
+    toolbar->applyColors(QColor(0xff, 0xff, 0xff), QColor(0xcc, 0x33, 0x33));
+    CHECK(inkPixelCount(close, QColor(0xcc, 0x33, 0x33)) > 0);
+    CHECK(inkPixelCount(close, QColor(0x22, 0x22, 0x22)) == 0);
+    toolbar->applyColors(QColor(0xff, 0xff, 0xff), QColor(0x22, 0x22, 0x22));
+
     // 左/右拆分：ADS 真拆出第二个 subplot，id 由宿主回调分配。
     splitH->click();
     CHECK(split == 1);
@@ -382,4 +410,110 @@ TEST_CASE("QwtSubplotToolbar: PJ4 hover 按钮、双击重命名、拆分/全屏
     CHECK(page.subplotCount() == 1);
     page.clearSubplots();
     CHECK(page.subplotCount() == 0);
+}
+
+TEST_CASE("QwtChartItem: 九类特殊图表在 Qwt 画布上落地且自绘参照系收起坐标轴")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    struct KindExpect
+    {
+        const char *kind;
+        bool chromeFree;
+    };
+    const KindExpect kinds[] = {
+        {"bar", true},      {"histogram", true}, {"fft", true},       {"traj3d", true},
+        {"map", true},      {"surface3d", true}, {"waterfall", true}, {"horizon", true},
+        {"attitude", true}, {"compass", true},   {"gauge", true},
+    };
+
+    QwtSubplotWidget widget;
+    widget.resize(480, 320);
+    widget.applyColors(QColor(0x12, 0x16, 0x1c), QColor(0x4f, 0xc3, 0xff), QColor(0x30, 0x39, 0x46),
+                       QColor(0xff, 0x00, 0x80));
+    widget.show();
+    QApplication::processEvents();
+
+    const QVector<double> x = linspace(64, 0.0, 6.28);
+    for (const KindExpect &k : kinds)
+    {
+        QwtChartSpec spec;
+        spec.x = x;
+        spec.y = linspace(64, -1.0, 1.0);
+        spec.z = QVector<double>(x.size(), 0.5);
+        spec.rows.append(spec.y);
+        spec.rows.append(spec.y);
+        spec.labels << QStringLiteral("C1") << QStringLiteral("C2");
+        spec.scalarA = 0.3;
+        spec.scalarB = 0.1;
+        spec.scalarC = 1.0;
+        spec.bins = 12;
+        widget.setChart(QString::fromLatin1(k.kind), spec);
+        CHECK(widget.chartKind() == QString::fromLatin1(k.kind));
+        CHECK(isSpecialChartKind(QString::fromLatin1(k.kind)));
+        // 特殊图表在画布内自绘参照系：Qwt 轴与网格必须收起，避免双重坐标重叠。
+        CHECK(widget.gridVisible() == false);
+        CHECK(widget.boxVisible() == false);
+        // 真实绘制一遍：抓到除零/空序列/裁剪越界等绘制期回归。
+        const QImage shot = widget.grab().toImage();
+        CHECK(!shot.isNull());
+        CHECK(shot.width() > 0);
+    }
+
+    // 切回普通曲线：特殊图表卸载，轴与网格恢复。
+    widget.setChart(QString(), QwtChartSpec{});
+    CHECK(widget.chartKind().isEmpty());
+    CHECK(widget.chartSpec() == nullptr);
+    CHECK(widget.gridVisible() == true);
+    CHECK(widget.boxVisible() == true);
+    widget.hide();
+}
+
+TEST_CASE("QwtOverlayItem: 游标移动零重建，稳态置脏后重建一次")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    QwtSubplotWidget widget;
+    widget.resize(560, 360);
+    widget.show();
+    QApplication::processEvents();
+    const QVector<double> x = linspace(100, 0.0, 10.0);
+    const QVector<double> y = linspace(100, -1.0, 1.0);
+    CHECK(widget.setSeries(QStringLiteral("a"), x, y, SeriesStyle::Lines, QColor(0x4f, 0xc3, 0xff)));
+    widget.autoScale();
+
+    // 首帧把稳态缓存建起来，然后清零计数。
+    widget.setBookmarks({2.0, 5.0});
+    widget.setABMarkers(1.0, 4.0, true);
+    (void)widget.grab();
+    widget.resetOverlayCacheStats();
+    CHECK(widget.overlayCacheRebuilds() == 0);
+
+    // 契约不变量：游标组（同步游标）每帧实时画，不进稳态缓存 → 20 次移动零重建。
+    for (int i = 0; i < 20; ++i)
+    {
+        widget.setSyncCursor(1.0 + i * 0.1, true);
+        (void)widget.grab();
+    }
+    CHECK(widget.overlayCacheRebuilds() == 0);
+
+    // 稳态层置脏 → 下一帧合成独占重建 1 次。
+    widget.setBookmarks({3.0});
+    (void)widget.grab();
+    CHECK(widget.overlayCacheRebuilds() == 1);
+    // A/B 置脏同理。
+    widget.setABMarkers(2.0, 6.0, false);
+    (void)widget.grab();
+    CHECK(widget.overlayCacheRebuilds() == 2);
+    // 视口变化级联重建（签名变化）。
+    widget.setXRange(1.0, 8.0);
+    (void)widget.grab();
+    CHECK(widget.overlayCacheRebuilds() == 3);
+    widget.hide();
 }

@@ -133,16 +133,8 @@ QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
     m_playhead->setZ(1001.0);
     m_playhead->attach(this);
 
-    m_abA = new QwtPlotMarker;
-    m_abA->setLineStyle(QwtPlotMarker::VLine);
-    m_abA->setVisible(false);
-    m_abA->setZ(1002.0);
-    m_abA->attach(this);
-    m_abB = new QwtPlotMarker;
-    m_abB->setLineStyle(QwtPlotMarker::VLine);
-    m_abB->setVisible(false);
-    m_abB->setZ(1002.0);
-    m_abB->attach(this);
+    m_overlay = new QwtOverlayItem;
+    m_overlay->attach(this);
 
     setAcceptDrops(true);
     setTool(QStringLiteral("pan"));
@@ -298,12 +290,78 @@ bool QwtSubplotWidget::eventFilter(QObject *watched, QEvent *event)
     return QwtPlot::eventFilter(watched, event);
 }
 
+void QwtSubplotWidget::setChart(const QString &kind, const QwtChartSpec &spec)
+{
+    if (!isSpecialChartKind(kind))
+    {
+        if (m_chart)
+        {
+            delete m_chart; // QwtPlotItem 析构自动 detach
+            m_chart = nullptr;
+        }
+        clearSeries();
+        updateChrome();
+        replot();
+        return;
+    }
+    if (!m_chart)
+        m_chart = new QwtChartItem;
+    QwtChartSpec themed = spec;
+    themed.kind = kind;
+    themed.ink = m_ink;
+    themed.accent = spec.accent.isValid() ? spec.accent : m_ink;
+    themed.labelInk = spec.labelInk.isValid()
+                          ? spec.labelInk
+                          : (m_chart->spec().labelInk.isValid() ? m_chart->spec().labelInk : QColor(0x8a, 0x94, 0xa0));
+    // 曲线集合与特殊图表互斥，避免旧曲线残留进场。
+    clearSeries();
+    m_chart->setSpec(themed);
+    m_chart->attach(this);
+    updateChrome();
+    replot();
+}
+
+QString QwtSubplotWidget::chartKind() const { return m_chart ? m_chart->spec().kind : QString(); }
+
+const QwtChartSpec *QwtSubplotWidget::chartSpec() const { return m_chart ? &m_chart->spec() : nullptr; }
+
+void QwtSubplotWidget::updateChrome()
+{
+    const bool special = (m_chart != nullptr);
+    const bool axisOn = !special && m_boxVisible;
+    enableAxis(QwtAxis::YLeft, axisOn);
+    enableAxis(QwtAxis::XBottom, axisOn);
+    if (auto *c = qobject_cast<QFrame *>(canvas()))
+        c->setFrameShape(axisOn ? QFrame::Box : QFrame::NoFrame);
+    m_grid->setVisible(!special && m_gridVisible);
+    // QwtPlot::updateLayout 每次都会把非空图例重新 show 并按它占位，
+    // 因此关图例/特殊图表不能只 setVisible(false)：要清空图例项让布局收回高度；
+    // 重新打开时按需从当前 Legend 项重建，避免"开关只翻状态、画布留空白带"。
+    const bool wantLegend = !special && m_legendVisible;
+    if (!wantLegend)
+    {
+        if (!m_legend->isEmpty())
+        {
+            for (const QwtPlotItem *item : itemList())
+                m_legend->updateLegend(itemToInfo(const_cast<QwtPlotItem *>(item)), {});
+        }
+        m_legend->setVisible(false);
+    }
+    else
+    {
+        m_legend->setVisible(true);
+        if (m_legend->isEmpty())
+            QwtPlot::updateLegend();
+    }
+    replot();
+}
+
 void QwtSubplotWidget::setSubplotTitle(const QString &title) { setTitle(title); }
 
 void QwtSubplotWidget::setGridVisible(bool visible)
 {
-    m_grid->setVisible(visible);
-    replot();
+    m_gridVisible = visible;
+    updateChrome();
 }
 
 bool QwtSubplotWidget::gridVisible() const { return m_grid->isVisible(); }
@@ -311,19 +369,15 @@ bool QwtSubplotWidget::gridVisible() const { return m_grid->isVisible(); }
 void QwtSubplotWidget::setLegendVisible(bool visible)
 {
     m_legendVisible = visible;
-    m_legend->setVisible(visible);
-    replot();
+    updateChrome();
 }
 
 bool QwtSubplotWidget::legendVisible() const { return m_legendVisible; }
 
 void QwtSubplotWidget::setBoxVisible(bool visible)
 {
-    enableAxis(QwtAxis::YLeft, visible);
-    enableAxis(QwtAxis::XBottom, visible);
-    if (auto *c = qobject_cast<QFrame *>(canvas()))
-        c->setFrameShape(visible ? QFrame::Box : QFrame::NoFrame);
-    replot();
+    m_boxVisible = visible;
+    updateChrome();
 }
 
 bool QwtSubplotWidget::boxVisible() const { return isAxisVisible(QwtAxis::XBottom); }
@@ -338,15 +392,17 @@ void QwtSubplotWidget::applyColors(const QColor &background, const QColor &ink, 
     m_grid->setPen(QPen(grid, 1));
     m_syncCursor->setLinePen(QPen(cursor, 1, Qt::DashLine));
     m_playhead->setLinePen(QPen(ink, 1));
-    m_abA->setLinePen(QPen(cursor, 1, Qt::DashLine));
-    m_abB->setLinePen(QPen(cursor, 1, Qt::DashLine));
-    for (QwtPlotMarker *mark : m_bookmarkMarkers)
-        mark->setLinePen(QPen(cursor, 1, Qt::DotLine));
+    m_overlay->setColors(ink, cursor, grid);
     for (Series &s : m_series)
     {
         if (!s.ink.isValid())
             s.ink = ink;
         s.curve->setPen(QPen(s.ink, 1.5));
+    }
+    if (m_chart)
+    {
+        const QColor labelInk = background.lightness() > 128 ? QColor(0x55, 0x55, 0x55) : QColor(0x9a, 0xa0, 0xaa);
+        m_chart->applyColors(grid, ink, labelInk);
     }
     replot();
 }
@@ -435,32 +491,26 @@ void QwtSubplotWidget::setPlayhead(double x, bool visible)
 
 void QwtSubplotWidget::setABMarkers(double a, double b, bool visible)
 {
-    m_abA->setXValue(a);
-    m_abB->setXValue(b);
-    m_abA->setVisible(visible);
-    m_abB->setVisible(visible);
-    replot();
+    // 稳态叠加层：只置脏、不直接画；下一帧合成时统一重建缓存。
+    m_overlay->setABMarkers(a, b, visible);
 }
 
-void QwtSubplotWidget::setBookmarks(const QVector<double> &times)
+void QwtSubplotWidget::setBookmarks(const QVector<double> &times) { m_overlay->setBookmarks(times); }
+
+void QwtSubplotWidget::setStateBands(const QVector<StateRowMark> &rows)
 {
-    while (m_bookmarkMarkers.size() > times.size())
-    {
-        QwtPlotMarker *mark = m_bookmarkMarkers.takeLast();
-        delete mark; // 析构自动 detach
-    }
-    while (m_bookmarkMarkers.size() < times.size())
-    {
-        auto *mark = new QwtPlotMarker;
-        mark->setLineStyle(QwtPlotMarker::VLine);
-        mark->setZ(999.0);
-        mark->setLinePen(QPen(m_cursorInk, 1, Qt::DotLine));
-        mark->attach(this);
-        m_bookmarkMarkers.append(mark);
-    }
-    for (int i = 0; i < times.size(); ++i)
-        m_bookmarkMarkers.at(i)->setXValue(times.at(i));
-    replot();
+    if (m_overlay)
+        m_overlay->setStateRows(rows);
+}
+
+int QwtSubplotWidget::stateRowCount() const { return m_overlay ? m_overlay->stateRowCount() : 0; }
+
+quint64 QwtSubplotWidget::overlayCacheRebuilds() const { return m_overlay ? m_overlay->overlayCacheRebuilds() : 0; }
+
+void QwtSubplotWidget::resetOverlayCacheStats()
+{
+    if (m_overlay)
+        m_overlay->resetCacheStats();
 }
 
 QByteArray QwtSubplotWidget::saveViewState() const

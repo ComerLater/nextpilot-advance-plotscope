@@ -154,7 +154,7 @@
 ## 复现
 
 本基准为一次性选型测试，基准代码未随仓库保留。核心做法可从本文口径表复现：
-Qt 6.2 + offscreen 软件栅格、1280×720 视口、10 条曲线 × 10 万/100 万点、预热 2 帧后统计 5–15 帧中位数；自绘走 `ps_lod_minmax_many` 每像素列 min/max 桶后 `drawPolyline`。现行实现的绘图性能验收以 `tests/` 下 fastplot 与 `ps_test_plot_io` 契约测试为准。
+Qt 6.2 + offscreen 软件栅格、1280×720 视口、10 条曲线 × 10 万/100 万点、预热 2 帧后统计 5–15 帧中位数；自绘走 `ps_lod_minmax_many` 每像素列 min/max 桶后 `drawPolyline`。现行实现的绘图性能验收以 `tests/` 下 qwtplot/`ps_test_plot_io` 契约测试为准（fastplot 已退役，其基准数据仅作历史参照）。
 
 ---
 

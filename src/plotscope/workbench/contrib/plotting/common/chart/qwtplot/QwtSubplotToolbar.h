@@ -66,7 +66,7 @@ private:
     void updateRenameEditWidth();
     void updateButtonVisibility();
     void refreshIcons();
-    static QIcon makeIcon(IconKind kind, const QColor &ink);
+    QIcon makeIcon(IconKind kind, const QColor &ink) const;
 
     ads::CDockWidget *m_dock = nullptr;
     QLabel *m_label = nullptr;

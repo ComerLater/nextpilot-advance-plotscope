@@ -708,7 +708,7 @@ add_executable(ps_test_file_explorer test_file_explorer.cpp)
     add_executable(ps_test_plot_editor test_plot_editor.cpp)
     target_include_directories(ps_test_plot_editor PRIVATE ${CMAKE_SOURCE_DIR}/src/plotscope/workbench/contrib/plotting)
     target_link_libraries(ps_test_plot_editor PRIVATE ps_test_main
-        ps_contrib_plot ps_contrib_dataload ps_dataengine_service fastplot ps_workbench_browser ps_workbench_contrib ps_editor_scintilla ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
+        ps_contrib_plot ps_contrib_dataload ps_dataengine_service ps_workbench_browser ps_workbench_contrib ps_editor_scintilla ps_workbench_theme ps_base_browser ps_actions ps_contributions ps_views
         ps_minimal Qt6::Widgets Qt6::Gui Qt6::Core)
     set_target_properties(ps_test_plot_editor PROPERTIES AUTOMOC ON)
     ps_doctest_discover_tests(ps_test_plot_editor TEST_PREFIX "plot_editor." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -932,7 +932,7 @@ endif()
 if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（ps_test_state_view）
 add_executable(ps_test_state_view test_state_view.cpp)
 target_link_libraries(ps_test_state_view PRIVATE ps_test_main
-    fastplot Qt6::Widgets Qt6::Gui Qt6::Core)
+    qwtplot Qt6::Widgets Qt6::Gui Qt6::Core)
 set_target_properties(ps_test_state_view PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(ps_test_state_view TEST_PREFIX "ps_state_view." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
@@ -986,44 +986,6 @@ target_link_libraries(qwt_subplot_test PRIVATE qwtplot Qt6::Widgets Qt6::Gui Qt6
 set_target_properties(qwt_subplot_test PROPERTIES AUTOMOC ON)
 ps_doctest_discover_tests(qwt_subplot_test TEST_PREFIX "qwt_subplot." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
-
-# === fastplot 绘图库契约测试 ===
-# 与 ps_test_gui 同理：Widgets 侧测试单独成可执行文件，offscreen 下跑。
-
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（fastplot_test）
-add_executable(fastplot_test test_fastplot.cpp)
-target_link_libraries(fastplot_test PRIVATE fastplot Qt6::Widgets Qt6::Gui Qt6::Core ps_test_main)
-set_target_properties(fastplot_test PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(fastplot_test TEST_PREFIX "fastplot." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
-# === fastplot 术语对齐（Figure/Axes/Line/Bar + artist 模型）===
-
-endif()
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（fastplot_api_test）
-add_executable(fastplot_api_test test_fastplot_api.cpp)
-target_link_libraries(fastplot_api_test PRIVATE fastplot Qt6::Widgets Qt6::Gui Qt6::Core ps_test_main)
-set_target_properties(fastplot_api_test PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(fastplot_api_test TEST_PREFIX "fastplot_api." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
-# === fastplot × ng 集成测试（真实 ULog → 内核 LOD → 绘制）===
-# 这是"库能被 ng 直接调用"的可执行证明：链接 core + 扩展解析器，不碰老 src。
-
-endif()
-
-# === fastplot 仪表族：六个部件各画各的，互不认识 ===
-
-if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建（fastplot_instruments_test）
-add_executable(fastplot_instruments_test test_fastplot_instruments.cpp)
-target_link_libraries(fastplot_instruments_test PRIVATE fastplot Qt6::Widgets Qt6::Gui Qt6::Core ps_test_main)
-set_target_properties(fastplot_instruments_test PROPERTIES AUTOMOC ON)
-ps_doctest_discover_tests(fastplot_instruments_test TEST_PREFIX "fastplot_instruments." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
-# === plot.instrument 意图 + 仪表视图（P5 接进 ng）===
-
-endif()
-
-# === 画布导出 / 视图状态 / 图例（P6：库能力接进 ng 视图层）===
-
 
 # 报告模板贡献独立验收（M2.3 2.3.1）：只链 ps_actions ps_contributions ps_views + Qt Core，headless。
 
@@ -1087,10 +1049,6 @@ set(_ps_gui_tests
     ps_state_view
     ps_transform_field
     ps_workbench_browser ps_workbench_contrib ps_editor_scintilla
-    fastplot
-    fastplot_api
-    fastplot_dataset
-    fastplot_instruments
     ps_instrument
     ps_plot_io)
 # 工作台模式下这些业务测试不注册，不能直接对全表设属性（找不到的 test 会让 configure 失败）。

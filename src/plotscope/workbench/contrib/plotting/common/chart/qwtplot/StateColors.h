@@ -7,13 +7,14 @@
 
 #include <QColor>
 #include <QString>
+#include <QVector>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
-namespace nextpilot::plotscope::fastplot {
+namespace nextpilot::plotscope::qwtplot {
 
 inline constexpr std::array<std::array<std::uint8_t, 3>, 10> kStatePalette = {{
     {{0x00, 0x72, 0xB2}}, // blue
@@ -55,4 +56,25 @@ inline QColor stateColor(const QString &value)
     return {rgb[0], rgb[1], rgb[2]};
 }
 
-} // namespace nextpilot::plotscope::fastplot
+// 状态视图色带：每条通道一行，每段是一个连续不变的状态
+// （label 为着色键；color 无效时按 label 哈希取 stateColor）。
+struct StateBandMark
+{
+    double tStart = 0.0;
+    double tEnd = 0.0;
+    QString label; // 状态标签（bool→"true"/"false"、枚举→十进制串、string 原文）
+    QColor color;  // 无效则用 stateColor(label)
+    bool operator==(const StateBandMark &o) const
+    {
+        return tStart == o.tStart && tEnd == o.tEnd && label == o.label && color == o.color;
+    }
+};
+
+struct StateRowMark
+{
+    QString channel; // 行名（"table.column"）
+    QVector<StateBandMark> segments;
+    bool operator==(const StateRowMark &o) const { return channel == o.channel && segments == o.segments; }
+};
+
+} // namespace nextpilot::plotscope::qwtplot

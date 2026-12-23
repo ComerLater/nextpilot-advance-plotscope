@@ -3,6 +3,7 @@
 #include "DockAreaWidget.h"
 #include "DockAreaTitleBar.h"
 #include "DockWidget.h"
+#include "QwtSubplotIcons.h"
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
@@ -14,6 +15,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QSizePolicy>
+#include <QSvgRenderer>
 
 #include <algorithm>
 
@@ -141,56 +143,36 @@ void QwtSubplotToolbar::refreshIcons()
     m_closeBtn->setIcon(makeIcon(IconKind::Close, m_ink));
 }
 
-QIcon QwtSubplotToolbar::makeIcon(IconKind kind, const QColor &ink)
+QIcon QwtSubplotToolbar::makeIcon(IconKind kind, const QColor &ink) const
 {
-    QPixmap pix(24, 24);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    QPen pen(ink, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    p.setPen(pen);
-
-    const QRect box(4, 5, 16, 14);
+    const char *svgData = nullptr;
     switch (kind)
     {
-        case IconKind::Close:
-            p.drawLine(7, 7, 17, 17);
-            p.drawLine(17, 7, 7, 17);
-            break;
-        case IconKind::Expand:
-            p.drawLine(9, 4, 4, 4);
-            p.drawLine(4, 4, 4, 9);
-            p.drawLine(15, 4, 20, 4);
-            p.drawLine(20, 4, 20, 9);
-            p.drawLine(9, 20, 4, 20);
-            p.drawLine(4, 20, 4, 15);
-            p.drawLine(15, 20, 20, 20);
-            p.drawLine(20, 20, 20, 15);
-            break;
-        case IconKind::Collapse:
-            p.drawLine(4, 9, 9, 9);
-            p.drawLine(9, 9, 9, 4);
-            p.drawLine(20, 9, 15, 9);
-            p.drawLine(15, 9, 15, 4);
-            p.drawLine(4, 15, 9, 15);
-            p.drawLine(9, 15, 9, 20);
-            p.drawLine(20, 15, 15, 15);
-            p.drawLine(15, 15, 15, 20);
-            break;
-        case IconKind::SplitHorizontal:
-            p.drawRect(box);
-            p.drawLine(12, box.top(), 12, box.bottom());
-            p.drawLine(15, 12, 19, 12);
-            p.drawLine(17, 10, 17, 14);
-            break;
-        case IconKind::SplitVertical:
-            p.drawRect(box);
-            p.drawLine(box.left(), 12, box.right(), 12);
-            p.drawLine(12, 15, 12, 19);
-            p.drawLine(10, 17, 14, 17);
-            break;
+        case IconKind::Expand: svgData = icons::kExpand; break;
+        case IconKind::Collapse: svgData = icons::kCollapse; break;
+        case IconKind::Close: svgData = icons::kClose; break;
+        case IconKind::SplitHorizontal: svgData = icons::kSplitHorizontal; break;
+        case IconKind::SplitVertical: svgData = icons::kSplitVertical; break;
     }
-    p.end();
+    const QByteArray svg(svgData);
+    QSvgRenderer renderer(svg);
+    if (!renderer.isValid())
+        return {};
+
+    // 按按钮 iconSize × 当前 DPR 栅格化，避免 20px 图标从固定尺寸缩放糊边。
+    const qreal dpr = qMax<qreal>(1.0, devicePixelRatioF());
+    const QSize logical = m_closeBtn ? m_closeBtn->iconSize() : QSize(20, 20);
+    const QSize physical(qMax(1, qRound(logical.width() * dpr)), qMax(1, qRound(logical.height() * dpr)));
+    QPixmap pix(physical);
+    pix.fill(Qt::transparent);
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    renderer.render(&painter, QRectF(0, 0, physical.width(), physical.height()));
+    // 图标自带的 fill 只是占位色：统一按 applyColors 下发的 ink 重着色（保留 alpha）。
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(QRectF(0, 0, physical.width(), physical.height()), ink);
+    painter.end();
+    pix.setDevicePixelRatio(dpr);
     return QIcon(pix);
 }
 

@@ -6,6 +6,9 @@
 
 #include <qwt_plot.h>
 
+#include "QwtChartItem.h"
+#include "QwtOverlayItem.h"
+
 #include <QByteArray>
 #include <QColor>
 #include <QPointF>
@@ -62,6 +65,13 @@ public:
     // 单条曲线改色（图例项右键改色），不改样式与可见性。
     void setSeriesInk(const QString &key, const QColor &ink);
 
+    // 特殊图表（bar/histogram/fft/traj3d/map/surface3d/horizon/compass/gauge）：
+    // 挂载单条 QwtChartItem 自绘参照系与标签，并自动收起 Qwt 轴/网格/图例避免重叠；
+    // kind 为空则卸载、恢复曲线坐标系。
+    void setChart(const QString &kind, const QwtChartSpec &spec);
+    QString chartKind() const;
+    const QwtChartSpec *chartSpec() const;
+
     // 标题与显示开关
     void setSubplotTitle(const QString &title);
     void setGridVisible(bool visible);
@@ -97,6 +107,13 @@ public:
     void setPlayhead(double x, bool visible);
     void setABMarkers(double a, double b, bool visible);
     void setBookmarks(const QVector<double> &times);
+    // 状态视图色带（稳态叠加层 LayerStateBand）：每行一条通道，画在绘图区顶部。
+    void setStateBands(const QVector<StateRowMark> &rows);
+    void clearStateBands() { setStateBands({}); }
+    int stateRowCount() const;
+    // overlay 分层缓存诊断：稳态叠加层重建次数（游标移动不应增加）。
+    quint64 overlayCacheRebuilds() const;
+    void resetOverlayCacheStats();
 
     // 视图状态存档：x/y 区间（相对秒轴，单位与数据一致）。
     QByteArray saveViewState() const;
@@ -135,6 +152,7 @@ private:
         bool visible = true;
     };
     void applySeriesStyle(Series &s);
+    void updateChrome(); // 依据 m_chart / 显示开关统一决定轴、网格、图例的可见性
     void onLegendChecked(const QVariant &itemInfo, bool on);
     void onPickerMoved(const QPointF &pos);
     void onZoomed(const QRectF &rect);
@@ -148,10 +166,11 @@ private:
     QwtPlotMagnifier *m_magnifier = nullptr;
     QwtPlotMarker *m_syncCursor = nullptr;
     QwtPlotMarker *m_playhead = nullptr;
-    QwtPlotMarker *m_abA = nullptr;
-    QwtPlotMarker *m_abB = nullptr;
-    QVector<QwtPlotMarker *> m_bookmarkMarkers;
+    QwtOverlayItem *m_overlay = nullptr;
     QVector<Series> m_series;
+    QwtChartItem *m_chart = nullptr;
+    bool m_gridVisible = true;
+    bool m_boxVisible = true;
     QRectF m_baseline;
     QColor m_ink = QColor(0x4f, 0xc3, 0xff);
     QColor m_gridInk = QColor(0x30, 0x39, 0x46);

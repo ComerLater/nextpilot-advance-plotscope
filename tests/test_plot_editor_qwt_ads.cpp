@@ -10,6 +10,7 @@
 #include "DockWidget.h"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -320,7 +321,8 @@ TEST_CASE("test plot editor qwt ads")
         xy.hide();
     }
 
-    // 仪表类画布自动回落既有 fastplot Instrument 路径，不被 Qwt 曲线容器接管。
+    // 仪表类不再回落 fastplot Instrument：12 种图表类型统一由 Qwt/ADS 承载，
+    // 仪表在 Qwt 画布上挂 QwtChartItem 自绘。
     {
         QJsonObject doc = emptyQwtDocument();
         QJsonObject canvas;
@@ -340,8 +342,37 @@ TEST_CASE("test plot editor qwt ads")
         pages.append(pageJson);
         doc.insert(QStringLiteral("pages"), pages);
         widget.loadDocument(doc);
-        CHECK(widget.currentQwtPage() == nullptr);
-        CHECK(widget.currentPrimaryView() != nullptr);
+        auto *gp = widget.currentQwtPage();
+        REQUIRE(gp != nullptr);
+        REQUIRE(gp->subplotById(QStringLiteral("g1")) != nullptr);
+        CHECK(gp->subplotChartKind(QStringLiteral("g1")) == QStringLiteral("gauge"));
+        CHECK(gp->subplotById(QStringLiteral("g1"))->chartSpec() != nullptr);
+    }
+
+    // 12 种图表类型逐一在当前页切换，全部由 Qwt 页承载且渲染出对应 chartKind 或曲线。
+    {
+        widget.setCurrentPlotPage(0);
+        const QString kAllTypes[] = {
+            QStringLiteral("timeseries"), QStringLiteral("xy"),      QStringLiteral("scatter"),
+            QStringLiteral("traj3d"),     QStringLiteral("map"),     QStringLiteral("bar"),
+            QStringLiteral("histogram"),  QStringLiteral("fft"),     QStringLiteral("surface3d"),
+            QStringLiteral("horizon"),    QStringLiteral("compass"), QStringLiteral("gauge"),
+        };
+        for (const QString &kind : kAllTypes)
+        {
+            widget.setChartType(kind);
+            auto *page = widget.currentQwtPage();
+            REQUIRE(page != nullptr);
+            REQUIRE(page->subplotCount() >= 1);
+            QwtSubplotWidget *sub = page->subplots().first();
+            if (kind == QStringLiteral("timeseries") || kind == QStringLiteral("xy") ||
+                kind == QStringLiteral("scatter"))
+                CHECK(sub->chartKind().isEmpty());
+            else
+                CHECK(sub->chartKind() == kind);
+            page->grab(); // 强制真实绘制，抓绘制期悬空/除零
+        }
+        widget.setChartType(QStringLiteral("timeseries"));
     }
 
     // 图例项右键：改色与移除曲线落到文档 JSON。
@@ -532,5 +563,82 @@ TEST_CASE("test plot editor qwt subplot toolbar document binding")
             renamedSaved = canvas.value(QStringLiteral("title")).toString() == QStringLiteral("姿态角重命名");
     }
     CHECK(renamedSaved);
+    widget.hide();
+}
+
+TEST_CASE("test plot editor qwt context split aligns with PJ4")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("split.psplot"));
+
+    PlotEditorWidget widget(nullptr, refFor(path));
+    widget.setDataProvider(demoProvider());
+    widget.resize(1000, 640);
+    widget.show();
+    QApplication::processEvents();
+    widget.loadDocument(twoCanvasDocument(7));
+    auto *page = widget.currentQwtPage();
+    REQUIRE(page != nullptr);
+    REQUIRE(page->subplotCount() == 2);
+
+    std::vector<base::IAction> captured;
+    widget.setContextMenuHandler(
+        [&captured](const QPoint &, std::vector<base::IAction> actions) { captured = std::move(actions); });
+
+    // 右键落在第一个 subplot 内部：拆分命令必须作用于这个 subplot 并真拆出新的 ADS dock。
+    QwtSubplotWidget *first = page->subplots().first();
+    REQUIRE(first != nullptr);
+    const QPoint local = first->rect().center();
+    const QPoint glob = first->mapToGlobal(local);
+    QContextMenuEvent ev(QContextMenuEvent::Mouse, widget.mapFromGlobal(glob), glob);
+    QApplication::sendEvent(&widget, &ev);
+    REQUIRE(!captured.empty());
+
+    const int before = page->subplotCount();
+    bool ran = false;
+    for (const base::IAction &a : captured)
+    {
+        if (a.id == QStringLiteral("plot.splitHorizontal") && a.run)
+        {
+            a.run();
+            ran = true;
+            break;
+        }
+    }
+    REQUIRE(ran);
+    QApplication::processEvents();
+    auto *after = widget.currentQwtPage();
+    REQUIRE(after != nullptr);
+    // 真拆出一个新 subplot（旧 extraAxes 语义只补空坐标系、subplot 数不变）。
+    CHECK(after->subplotCount() == before + 1);
+    CHECK(after->subplotCount() >= 3);
+
+    // 上下拆分同理。
+    const int countBeforeSecond = after->subplotCount();
+    captured.clear();
+    QwtSubplotWidget *target = after->subplots().first();
+    REQUIRE(target != nullptr);
+    const QPoint glob2 = target->mapToGlobal(target->rect().center());
+    QContextMenuEvent ev2(QContextMenuEvent::Mouse, widget.mapFromGlobal(glob2), glob2);
+    QApplication::sendEvent(&widget, &ev2);
+    REQUIRE(!captured.empty());
+    for (const base::IAction &a : captured)
+    {
+        if (a.id == QStringLiteral("plot.splitVertical") && a.run)
+        {
+            a.run();
+            break;
+        }
+    }
+    QApplication::processEvents();
+    auto *after2 = widget.currentQwtPage();
+    REQUIRE(after2 != nullptr);
+    CHECK(after2->subplotCount() == countBeforeSecond + 1);
     widget.hide();
 }

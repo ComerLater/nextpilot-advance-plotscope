@@ -1,34 +1,36 @@
 # 画布 Overlay 脏标记分层契约
 
-> 随码设计文档，描述 `src/plotscope/workbench/contrib/plotting/common/chart/fastplot` 画布的绘制分层、脏标记传播规则与性能不变量。
-> **定位声明：这是我们的 QPainter 自研分层方案，不是 PJ4 GPU retained layer 的等价物**——
-> PJ4 的分层服务它自己的渲染后端；我们只对标其"游标移动不重算稳态内容"的体验，不移植其机制。
+> 随码设计文档，描述 `src/plotscope/workbench/contrib/plotting/common/chart/qwtplot` 画布（Qwt 7）的绘制分层、脏标记传播规则与性能不变量。
+> **定位声明：这是我们对标 PJ4「游标移动不重算稳态内容」体验的稳态叠加层缓存方案，不是 PJ4 GPU retained layer 的等价物**——
+> PJ4 的分层服务其自研渲染后端；Qwt 侧把稳态叠加层（StateBand / Bookmark / A-B 测量）绘制进透明 `QPixmap` 缓存，游标组不进缓存。
 
 ## 分层与绘制顺序
 
 `Axes::paintEvent` 每帧按以下顺序合成（下→上）：
 
-| 层         | 内容                                     | 缓存策略                                                                   | 脏标记                                           |
-| ---------- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------ |
-| 静态层     | 网格、轴、标题、边框                     | `m_staticCache`（QPixmap）                                                 | `m_staticDirty`（视口/主题/尺寸变化时置位）      |
-| 曲线层     | 包络/折线/散点                           | 无整层缓存；**聚合结果**按（数据 revision, 视口, 列数）键缓存于 `LodCache` | 视口或数据变化触发聚合重算                       |
-| 稳态叠加层 | StateBand / Marker / Bookmark / A/B 测量 | `m_overlayCache`（透明 QPixmap）                                           | `m_overlayDirty` + `m_overlayDirtyLayers` 位掩码 |
-| 游标组     | Crosshair / CursorReadout / 橡皮筋       | 不缓存，每帧实时画                                                         | 每帧                                             |
+| 层         | 内容                                                   | 缓存策略                                                                           | 脏标记                                                                               |
+| ---------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 静态层     | 网格、轴、标题、边框                                   | Qwt 原生绘制（`QwtPlotGrid` / 轴 / `QwtPlotLayout`）                               | Qwt `replot()`；特殊图表由 `QwtChartItem` 自绘并收起坐标轴                           |
+| 曲线层     | `QwtPlotCurve` 曲线 / XY / 散点                        | Qwt 曲线采样缓存（宿主按 LOD/采样喂点）                                            | `setSeries` 更新采样即重绘                                                           |
+| 稳态叠加层 | StateBand / Marker / Bookmark / A-B 测量               | `QwtOverlayItem`：透明 `QPixmap`（`m_cache`）+ 视口签名（x/y 比例尺 + 尺寸 + DPR） | `m_dirty` + `m_dirtyLayers` 位掩码（`LayerStateBand/Marker/Bookmark/ABMeasure/All`） |
+| 游标组     | Crosshair / CursorReadout / 播放头 / 同步游标 / 橡皮筋 | 不进叠加层缓存，每帧实时画（`QwtPlotMarker` 等）                                   | 每帧                                                                                 |
 
-缓存的是稳态层的**绘制结果**，跳过的是它的重算，而不是跳过把它显示出来——
-所以稳态组和游标组每帧都要"贴/画"一遍（`paintEvent` 用 staticCache 覆盖全画布）。
+`QwtOverlayItem` 每帧做两件事：脏或签名不符时重建透明缓存，然后把缓存整体贴到画布上。
+缓存的是稳态层的**绘制结果**，跳过的是它的重算，而不是跳过把它显示出来。
 
 ## 脏标记传播规则
 
 1. **置位即延迟重绘**：稳态层内容变更（书签增删/拖动、marker 生成、A/B 开关、
-   状态带数据变化）调用 `invalidateOverlay(layer)`：置 `m_overlayDirty` 与对应层位掩码，
-   然后 `update()`。不直接画。
-2. **合成时重建**：下一帧 `paintOverlay` 发现 `m_overlayDirty` → 重建透明缓存
-   （按位掩码只重画脏层，其余层从旧缓存语义上已包含）→ 清标记 → `++m_overlayCacheRebuilds`。
-3. **游标组永远不进缓存**：crosshair/读数框每帧变化，画它们的成本低于缓存失效成本。
-4. **视口变化级联**：`setXRange/setYRange` → `relayout()` → `invalidateStatic()` +
-   `m_overlayDirty`（叠加层带里的时间刻度位置依赖视口）。
-5. **尺寸/DPR 变化**：缓存按 `size() * devicePixelRatioF()` 校验，尺寸不符即重建。
+   状态带数据变化）调用 `QwtOverlayItem::invalidate(layer)`：置 `m_dirty = true` 与对应
+   `m_dirtyLayers` 位掩码，然后 `plot()->replot()` 触发下一帧。不直接画。
+2. **合成时重建**：下一帧 `QwtOverlayItem::draw()` 发现 `m_dirty` → 重建透明缓存
+   （`paintSteady` 重画稳态层）→ 清脏标记 → `++m_rebuilds`（诊断计数
+   `overlayCacheRebuilds()`）。
+3. **游标组永远不进缓存**：播放头（`QwtPlotMarker`）、同步游标、十字光标/读数框
+   每帧变化，直接画在画布上；游标移动不应增加 `overlayCacheRebuilds()`。
+4. **视口变化级联**：`setXRange/setYRange` 改变 Qwt `QwtScaleMap`，视口签名
+   （x/y 的 `s1/s2/p1/p2`）不符 → 下一帧自动重建稳态缓存。
+5. **尺寸/DPR 变化**：缓存按 `QRectF` 对齐尺寸 × `devicePixelRatioF()` 校验，尺寸不符即重建。
 
 ## revision 短路（契约层配套）
 
@@ -39,12 +41,13 @@
 
 ## 性能不变量（测试锚点）
 
-| 不变量                | 测试                           | 断言                                                |
-| --------------------- | ------------------------------ | --------------------------------------------------- |
-| 游标移动稳态层零重建  | `test_fastplot.cpp` 脏调度测试 | 20 次游标移动 `overlayCacheRebuilds` delta == 0     |
-| 稳态/视口变化正确重建 | 同上                           | 置脏后下一帧 delta == 1                             |
-| 游标移动 LOD 计数不变 | 同上（LodCache 视口键）        | 视口不变时聚合不重算                                |
-| NaN gap 断线          | `test_fastplot.cpp`            | 四种缺测模式像素级断线 + 无假 gap（含稀疏静默缺测） |
+| 不变量               | 测试                                                  | 断言                                                                         |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 游标移动稳态层零重建 | `tests/test_qwt_subplot.cpp`（`QwtOverlayItem` 用例） | 首帧建缓存后 20 次 `setSyncCursor` + `grab()`，`overlayCacheRebuilds()` == 0 |
+| 稳态置脏正确重建     | 同上                                                  | `setBookmarks` 后 +1、`setABMarkers` 后 +1（置脏延迟到下一帧）               |
+| 视口变化触发重建     | 同上                                                  | `setXRange` 后下一帧 rebuild 计数 +1                                         |
+| 稳态层像素正确落地   | `tests/test_state_view.cpp`（Qwt 状态带用例）         | 状态带以 0.82 alpha 调色板合成色出现在抓图里；清空后行数归零且可重绘         |
+| 特殊图表不叠坐标轴   | `tests/test_qwt_subplot.cpp`（`QwtChartItem` 用例）   | 11 种特殊 kind 的 `gridVisible/boxVisible` 为 false，切回普通曲线即恢复      |
 
 ## 缺测判定语义
 
@@ -60,23 +63,3 @@
 与像素列聚合本身就是近似语义（桶内部分样本缺失时 min/max 仍由其余样本给出），
 只有跨越多个采样间隔的持续性缺测才被认为值得断开。该阈值是启发式，系数 3
 为经验值，未提供配置口——如未来需要按流配置断线灵敏度，在数据绑定层扩展。
-
-## 实测数据
-
-见 [plot-backends-benchmark.md](plot-backends-benchmark.md) 的"追平优化实测"一节
-（20 曲线拖拽 fps、游标移动帧耗、稳态层重建计数，优化前后同口径对比）。
-
-## 曲线层像素缓存与剩余优化空间
-
-曲线层有整层 QPixmap 缓存，签名 = 视口 + 尺寸/DPR + 曲线集合 stamp + 每条曲线
-数据/样式版本。游标移动命中缓存，跳过 `paintCurves`（~199 ms → ~0.2 ms）；
-LOD gap 阈值按数据版本预计算并缓存。pan 期间视口键控缓存必然失效，
-帧成本回到逐帧重画 20 条包络（Qt raster 逐线），这是当前的性能上限。
-实测见 [plot-backends-benchmark.md](plot-backends-benchmark.md) 的 D 节。
-
-两条路径的缓存性差异（实现时遵循）：
-
-- **内核 LOD 路径**（`c.m_lod`）：桶随数据 revision 分桶、x 序列不随视口变化，
-  阈值（`Line::gapThreshold()`）按数据版本预计算并缓存。
-- **像素列路径**（`m_cache.points()`）：LodCache 输出随视口每帧重算，阈值仍在
-  `drawEnvelope` 中现算（传 -1 触发）——但曲线层缓存命中时整条路径被跳过。

@@ -47,8 +47,8 @@ PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏�
 ## 落地状态
 
 - `common/chart/qwtplot/`：`QwtSubplotWidget`（单画布曲线/XY/散点 + 缩放/平移/游标/图例/A-B 测量/书签/X·Y 单轴锁定缩放 + 拖放接收端）与 `QwtSubplotPage`（页内 ADS 子 `CDockManager` + `CDockWidget` subplot、link X、跨画布游标同步、`saveState`/`restoreState`、空页引导占位）已实现并经 `qwt_subplot_test` 验证。
-- `QwtSubplotToolbar`：每 subplot 顶部悬浮工具栏，交互按 PlotJuggler 4 `DockToolbar` 口径实现——抓手光标拖动经合成 `(0,0)` 事件转发给 ADS 标题栏（保留浮动/重排）、鼠标悬停浮现左右拆分/上下拆分/全屏按钮、双击标题内联重命名（Enter 提交、Esc/失焦撤销）、单 subplot 全屏与关闭。拆分/全屏/关闭直接作用于 ADS 布局；`CDockWidget` 以稳定 `id` 作 `objectName`，避免重命名或同标题破坏 `dockState`。工具栏只收 `applyColors` 下发的实色，不反查主题服务。
-- `PlotEditorWidget` 已按文档声明式后端接入 `qwtplot` + ADS：工作台 provider 默认启用 `qwt-ads`，文档也可在 `doc` / `page` / `root` 上以 `renderer: "qwt-ads"` 逐页声明；仪表类画布自动回落既有 `fastplot::Instrument` 路径，历史存档零回退。页内拖放、同源叠加、异源新建、曲线移动、link X、游标同步、显示开关、视图历史、播放头、A/B 与书签均在 Qwt 页上真实生效。
+- `QwtSubplotToolbar`：每 subplot 顶部悬浮工具栏，交互按 PlotJuggler 4 `DockToolbar` 口径实现——抓手光标拖动经合成 `(0,0)` 事件转发给 ADS 标题栏（保留浮动/重排）、鼠标悬停浮现左右拆分/上下拆分/全屏按钮、双击标题内联重命名（Enter 提交、Esc/失焦撤销）、单 subplot 全屏与关闭。与 PJ4 的差异是 UI 用纯代码构建（PJ4 用 `.ui`）；图标用与 PJ4 相同的 Material Symbols SVG 形状（`QwtSubplotIcons.h` 内嵌），经 `QSvgRenderer` 按 `applyColors` 下发的 ink 着色渲染（PJ4 按主题加载 SVG 资源文件）；按钮只发 `splitRequested/fullscreenRequested/closeRequested/titleChanged` 信号，由宿主 `PlotEditorWidget` 走 `QwtSubplotPage::splitSubplot` → 文档回写 → `commitQwtCanvases` 重建链路，不直接操作 ADS/PlotDocker。`CDockWidget` 以稳定 `id` 作 `objectName`，避免重命名或同标题破坏 `dockState`。
+- `PlotEditorWidget` 已按文档声明式后端接入 `qwtplot` + ADS：工作台 provider 默认启用 `qwt-ads`，文档也可在 `doc` / `page` / `root` 上以 `renderer: "qwt-ads"` 逐页声明。12 种 chart type 全部由 Qwt 承载：`timeseries/xy/scatter` 走 `QwtPlotCurve` + Qwt 轴/网格/图例；`traj3d/map/bar/histogram/fft/surface3d/horizon/compass/gauge`（含 `attitude/track/waterfall` 别名）走 `QwtChartItem` 自绘参照系并收起 Qwt 轴/网格/图例。旧的 `fastplot` 绘图库已退役并删除，历史 `.psplot` 存档（`root.children[]` / `extraAxes` / `dockState`）仍可正常打开。页内拖放、同源叠加、异源新建、曲线移动、link X、游标同步、显示开关、视图历史、播放头、A/B 与书签均在 Qwt 页上真实生效。
 - 布局持久化走 `page.layout.dockState`（ADS `saveState` 的 base64），保存时刷新、打开时还原，并兼容旧 `root.children[]` 网格声明。
 - `qwt_subplot_test` 与 `ps_test_plot_editor_qwt_ads` 分别覆盖承载层契约与编辑器集成契约。
 - 派生曲线经 `uischema::FilterOps` 纯 JSON 回调契约接入：script 模块用 bundled `FilterCatalogue` 兑现并按 `registerSingleton(kFilterOpsId)` 注册，绘图贡献从 DI 取用后透传给每个 editor；canvas 以 `derived: [{ source, filter, params, name }]` 声明派生通道，渲染时走同一条取数与 replot 路径，绘图侧不反向依赖 scripting。`ps_test_filter_catalogue` 覆盖 DI 服务契约。
@@ -62,7 +62,7 @@ PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏�
 - 布局持久化用 ADS `saveState()` / `restoreState()` 序列化为字节数组，存进 `page.layout.dockState`；同时保留每条 subplot 的曲线集合、样式与视口。
 - 旧文档只有 `root.children[]` 网格声明，打开时按网格建 `CDockWidget` 并补齐 `dockState`，不丢历史存档。
 - 页级时间视口独立于 subplot 的 Y 轴范围：缩放时间只改页级 X 视口，各 subplot 的 Y 自适应或保持手动范围。
-- 渲染后端选择：`qwt-ads` 为工作台默认，仪表类画布与显式声明旧后端的文档回落既有路径；link X、游标同步、网格/边框/图例开关随会话偏好，不写入 `.psplot`。
+- 渲染后端只有 `qwt-ads`：12 种图表类型全由 Qwt 承载，旧 `fastplot` 库已删除；link X、游标同步、网格/边框/图例开关随会话偏好，不写入 `.psplot`。
 
 ## 拖放协议
 
@@ -83,5 +83,5 @@ PlotJuggler 4 把"link X、图例、网格、时间偏移开关"作为全局偏�
 - 鼠标悬停 subplot 顶部工具栏浮现左右拆分/上下拆分/全屏按钮：拆分在 ADS 中真新增一个 subplot 并落到文档；全屏隐藏其余 subplot、再点恢复；双击标题内联重命名（Enter 提交、Esc/失焦撤销），重命名与关闭均同步回文档并保持 `dockState`。
 - 缩放任一 subplot 的 X 轴，若 link X 开启则同页其余 subplot 时间范围同步变化；滚轮与 `X`/`Y` 轴锁定缩放生效。
 - 游标在一个 subplot 上移动时，同页其余 subplot 同步显示时间指示与对应曲线读数。
-- 工作台默认打开的时序绘图页走 Qwt/ADS 页容器；仪表类视图与历史存档仍可正常渲染。
-- 现有 `test_plot_editor`、`ps_test_plot_editor_qwt_ads` 与绘图后端测试全绿，headless/offscreen 模式下不崩溃。
+- 工作台默认打开的时序绘图页走 Qwt/ADS 页容器；12 种图表类型（含仪表/频谱/3D/瀑布）均在 Qwt 画布上渲染，历史存档可正常打开。
+- 现有 `test_plot_editor`、`ps_test_plot_editor_qwt_ads`、`qwt_subplot_test`、`ps_test_state_view` 全绿，headless/offscreen 模式下不崩溃。
