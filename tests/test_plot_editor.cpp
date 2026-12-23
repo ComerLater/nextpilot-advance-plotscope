@@ -1,6 +1,7 @@
 // 绘图页 customEditor 契约：声明/注册/资源匹配/四语义/撤销/工作台运行。
 #include "PlotEditorProvider.h"
 #include "PlotEditorWidget.h"
+#include "ChannelMime.h"
 #include "DataEngineService.h"
 #include "Dataset.h"
 #include "DatasetTable.h"
@@ -18,8 +19,11 @@
 #include "workbench/services/editor/common/editorService.h"
 
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QLabel>
+#include <QMimeData>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QThread>
@@ -357,6 +361,82 @@ TEST_CASE("test plot editor")
         CHECK(widget.currentPrimaryView() == nullptr);
 
         QApplication::processEvents();
+        widget.hide();
+    }
+
+    // 拖放接收端（PJ4 第一手势）：channel_mime / series_mime 落到文档 JSON 层。
+    // 落空白新建 subplot、落已有图叠加、异源新建，均经现有 renderDocument 与 DataProvider。
+    {
+        PlotEditorWidget widget(nullptr, refFor(QStringLiteral("untitled:拖放.psplot")));
+        widget.resize(800, 600);
+        widget.show();
+        QApplication::processEvents();
+        QStringList requested;
+        widget.setDataProvider([&requested](const QString &, const QString &table, const QString &column) {
+            requested.append(QStringLiteral("%1.%2").arg(table, column));
+            PlotEditorWidget::ChannelData data;
+            data.time = {0, 1, 2};
+            data.value = {0, 1, 0};
+            return data;
+        });
+
+        // 落空白（角点，未命中任何 Axes）：新建第一条曲线 subplot。
+        QMimeData m1;
+        m1.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                   dataengine::channel_mime::encode(7, QStringLiteral("imu"), QStringLiteral("roll")).toUtf8());
+        QDragEnterEvent enter(QPoint(2, 2), Qt::CopyAction, &m1, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &enter);
+        CHECK(enter.isAccepted());
+        QDropEvent drop(QPoint(2, 2), Qt::CopyAction, &m1, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &drop);
+        CHECK(drop.isAccepted());
+        CHECK(requested.contains(QStringLiteral("imu.roll")));
+        CHECK(widget.dirty());
+        CHECK(widget.canUndoDocument());
+
+        // 同源通道落到已有画布（中心命中 Axes 0）：叠加，不新增画布。
+        const int axesBefore = widget.axesCount();
+        QMimeData m2;
+        m2.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                   dataengine::channel_mime::encode(7, QStringLiteral("imu"), QStringLiteral("pitch")).toUtf8());
+        // 落到左列 Axes 中心（Figure 坐标约 (190,260)，在 axes[0] 的 0..387 内）
+        QDragEnterEvent enter2(QPoint(200, 300), Qt::CopyAction, &m2, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &enter2);
+        QDropEvent drop2(QPoint(200, 300), Qt::CopyAction, &m2, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &drop2);
+        CHECK(drop2.isAccepted());
+        CHECK(requested.contains(QStringLiteral("imu.pitch")));
+        CHECK(widget.axesCount() == axesBefore);
+
+        // 异源通道（dataset 8）落到已绑 dataset 7 的画布：新建 subplot，而非串源。
+        QMimeData m3;
+        m3.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                   dataengine::channel_mime::encode(8, QStringLiteral("gps"), QStringLiteral("lat")).toUtf8());
+        QDragEnterEvent enter3(QPoint(200, 300), Qt::CopyAction, &m3, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &enter3);
+        QDropEvent drop3(QPoint(200, 300), Qt::CopyAction, &m3, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &drop3);
+        CHECK(drop3.isAccepted());
+        CHECK(requested.contains(QStringLiteral("gps.lat")));
+        CHECK(widget.axesCount() == axesBefore + 1);
+
+        // series_mime 亦可识别（曲线从另一画布移动过来）。
+        QMimeData m4;
+        m4.setData(QString::fromLatin1(dataengine::series_mime::type()),
+                   dataengine::series_mime::encode(0, QStringLiteral("k"), 7, QStringLiteral("imu"),
+                                                   QStringLiteral("yaw"), QStringLiteral("imu.yaw"))
+                       .toUtf8());
+        QDragEnterEvent enter4(QPoint(2, 2), Qt::CopyAction, &m4, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &enter4);
+        CHECK(enter4.isAccepted());
+
+        // 非本仓 MIME 不接收。
+        QMimeData unrelated;
+        unrelated.setText(QStringLiteral("hello"));
+        QDragEnterEvent enterBad(QPoint(2, 2), Qt::CopyAction, &unrelated, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&widget, &enterBad);
+        CHECK(!enterBad.isAccepted());
+
         widget.hide();
     }
 

@@ -4,6 +4,7 @@
 #include "TimelineWidget.h"
 #include "ViewState.h"
 #include "GridPickPopup.h"
+#include "ChannelMime.h"
 #include "fastplot/Axes.h"
 #include "fastplot/Axis.h"
 #include "fastplot/Figure.h"
@@ -27,6 +28,9 @@
 #include "platform/theme/common/themeService.h"
 
 #include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFile>
 #include <QFocusEvent>
@@ -36,6 +40,7 @@
 #include <QJsonParseError>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QTabBar>
@@ -88,6 +93,8 @@ PlotEditorWidget::PlotEditorWidget(nextpilot::plotscope::workbench::IThemeServic
     // （editorTextFocus）永远为假，Ctrl+S 之类的编辑器命令在绘图页上按不动
     // （对位基准：webview/custom editor 同样进 editorTextFocus）。
     setFocusPolicy(Qt::StrongFocus);
+    // 接收 DataExplorer 拖出的 channel_mime / 画布间 series_mime（PJ4 左键拖信号入图）。
+    setAcceptDrops(true);
     auto *root = new QVBoxLayout(this);
 
     // 加载错误横幅：懒创建，默认隐藏；reject 路径填入诊断文本（见 setLoadError）。
@@ -751,6 +758,157 @@ void PlotEditorWidget::applyAB(fastplot::Axes *axes, double a, double b, bool ha
 }
 
 // ---- 显示组 ----
+// ---- 拖放接收端（PJ4 第一手势）：文档 JSON 层落地，与渲染器无关 ----
+
+bool PlotEditorWidget::canAcceptDrop(const QMimeData *mime)
+{
+    return dataengine::channel_mime::decode(mime).valid || dataengine::series_mime::decode(mime).valid;
+}
+
+void PlotEditorWidget::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (canAcceptDrop(event->mimeData()))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void PlotEditorWidget::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (canAcceptDrop(event->mimeData()))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+int PlotEditorWidget::canvasIndexAt(const QPoint &widgetPos) const
+{
+    fastplot::Figure *figure = currentFigure();
+    if (!figure)
+        return -1;
+    const QPoint figPos = figure->mapFrom(this, widgetPos);
+    for (int i = 0; i < figure->axesCount(); ++i)
+    {
+        if (fastplot::Axes *axes = figure->axesAt(i))
+            if (axes->geometry().contains(figPos))
+                return i;
+    }
+    return -1;
+}
+
+void PlotEditorWidget::dropEvent(QDropEvent *event)
+{
+    const QMimeData *mime = event->mimeData();
+    int datasetId = -1;
+    QString table, column;
+    if (const auto ch = dataengine::channel_mime::decode(mime); ch.valid)
+    {
+        datasetId = ch.datasetId;
+        table = ch.table;
+        column = ch.column;
+    }
+    else if (const auto s = dataengine::series_mime::decode(mime); s.valid)
+    {
+        datasetId = s.datasetId;
+        table = s.table;
+        column = s.column;
+    }
+    if (datasetId < 0 || table.isEmpty() || column.isEmpty())
+    {
+        event->ignore();
+        return;
+    }
+    acceptChannelDrop(datasetId, table, column, canvasIndexAt(event->pos()));
+    event->acceptProposedAction();
+}
+
+void PlotEditorWidget::acceptChannelDrop(int datasetId, const QString &table, const QString &column,
+                                         int targetCanvasIndex)
+{
+    const int cur = currentPlotPage();
+    if (cur < 0 || datasetId < 0 || table.isEmpty() || column.isEmpty())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (cur >= pages.size())
+        return;
+    QJsonObject page = pages.at(cur).toObject();
+    QJsonObject root = page.value(QStringLiteral("root")).toObject();
+    const QString qualified = table + QLatin1Char('.') + column;
+    const QString origin = QString::number(datasetId);
+
+    // 收集当前页的 canvas 节点（与 renderDocument 同序），判断落到已有图还是空白。
+    QVector<QJsonObject> canvases;
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        canvases.append(root.value(QStringLiteral("canvas")).toObject());
+    else
+        for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+            if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+                canvases.append(child.toObject().value(QStringLiteral("canvas")).toObject());
+
+    const bool overlay = targetCanvasIndex >= 0 && targetCanvasIndex < canvases.size();
+    if (overlay)
+    {
+        // 落到已有 subplot：叠加一条曲线；仅当来源一致或画布未绑定来源时可叠加，
+        // 避免把另一个 dataset 的通道塞进已绑 datasetOrigin 的画布。
+        QJsonObject canvas = canvases.at(targetCanvasIndex);
+        const QString bound = canvas.value(QStringLiteral("datasetOrigin")).toString();
+        if (!bound.isEmpty() && bound != origin)
+        {
+            acceptChannelDrop(datasetId, table, column, -1); // 异源则新建 subplot
+            return;
+        }
+        QJsonArray channels = canvas.value(QStringLiteral("channels")).toArray();
+        if (!channels.contains(qualified))
+            channels.append(qualified);
+        canvas.insert(QStringLiteral("channels"), channels);
+        if (bound.isEmpty())
+            canvas.insert(QStringLiteral("datasetOrigin"), origin);
+        canvases[targetCanvasIndex] = canvas;
+    }
+    else
+    {
+        // 落到空白：新建一个 canvas subplot（PJ4 的"拖到空白新建绘图"）。
+        QJsonObject canvas;
+        canvas.insert(QStringLiteral("id"), QStringLiteral("c%1").arg(canvases.size() + 1));
+        canvas.insert(QStringLiteral("viewType"), QStringLiteral("timeseries"));
+        canvas.insert(QStringLiteral("title"), qualified);
+        canvas.insert(QStringLiteral("datasetOrigin"), origin);
+        QJsonArray channels;
+        channels.append(qualified);
+        canvas.insert(QStringLiteral("channels"), channels);
+        canvases.append(canvas);
+    }
+
+    // 写回 root：单画布仍保持单 canvas 形态；多画布转 children[] 数组。
+    if (canvases.size() == 1)
+    {
+        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        root.insert(QStringLiteral("canvas"), canvases.first());
+    }
+    else
+    {
+        QJsonArray children;
+        for (const QJsonObject &canvas : canvases)
+        {
+            QJsonObject node;
+            node.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+            node.insert(QStringLiteral("canvas"), canvas);
+            children.append(node);
+        }
+        root = QJsonObject();
+        root.insert(QStringLiteral("kind"), QStringLiteral("group"));
+        root.insert(QStringLiteral("children"), children);
+    }
+    page.insert(QStringLiteral("root"), root);
+    pages.replace(cur, page);
+    m_document.insert(QStringLiteral("pages"), pages);
+
+    pushDocumentUndo();
+    renderDocument(m_document);
+    setCurrentPlotPage(cur);
+    markDirty(true);
+}
+
 void PlotEditorWidget::setGridVisible(bool visible)
 {
     if (fastplot::Axes *axes = currentAxes())

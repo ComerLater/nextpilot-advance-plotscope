@@ -7,6 +7,7 @@
 - [VSCode 命名对位](vscode-alignment.md)：命名、服务契约与参考边界。
 - [Plot 恢复模型](plot-restore-model.md)：存档语义、恢复链和晚到绑定。
 - [画布 Overlay 契约](plot-overlay-contract.md)：绘制分层、脏标记与性能不变量。
+- [PlotEditor 用户体验设计](plot-editor-ux.md)：参考 PlotJuggler 的交互手势与界面呈现，架构/分层/契约仍对齐 VSCode。
 - [绘图后端对比](plot-backends-benchmark.md)：自绘、QCustomPlot、Qwt 等方案的性能与功能结论。
 - [data-workbench Ribbon/ADS 学习](data-workbench-ribbon-ads-study.md)：SARibbon 作者对 Ribbon 风格/图标/分区与 ADS 中央区/停靠/嵌套的实践范式，及与本项目的对照。
 - [Editor 本体路线](editor-qt-parity.md)：Scintilla 承载决策、对位口径与分期路线。

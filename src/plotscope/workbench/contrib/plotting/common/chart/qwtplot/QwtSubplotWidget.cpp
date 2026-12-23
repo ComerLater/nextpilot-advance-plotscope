@@ -1,0 +1,445 @@
+#include "QwtSubplotWidget.h"
+
+#include <qwt_axis.h>
+#include <qwt_interval.h>
+#include <qwt_legend.h>
+#include <qwt_legend_data.h>
+#include <qwt_plot_magnifier.h>
+#include <qwt_plot_canvas.h>
+#include <qwt_plot_curve.h>
+#include <qwt_plot_grid.h>
+#include <qwt_plot_marker.h>
+#include <qwt_plot_panner.h>
+#include <qwt_plot_picker.h>
+#include <qwt_plot_axis_zoomer.h>
+#include <qwt_picker_machine.h>
+#include <qwt_symbol.h>
+
+#include <QDataStream>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QEvent>
+#include <QFrame>
+#include <QMouseEvent>
+#include <QMimeData>
+#include <QPen>
+
+namespace nextpilot::plotscope::qwtplot {
+namespace {
+
+// 滚轮缩放支持按住 X / Y 键锁定单轴（PJ4 交互）：按当前锁定态临时关掉另一个轴。
+class AxisLockMagnifier final : public QwtPlotMagnifier
+{
+public:
+    explicit AxisLockMagnifier(QWidget *canvas, const char &lock) : QwtPlotMagnifier(canvas), m_lock(lock) {}
+
+    void rescale(double factor) override
+    {
+        const bool xEnabled = isAxisEnabled(QwtAxis::XBottom);
+        const bool yEnabled = isAxisEnabled(QwtAxis::YLeft);
+        if (m_lock == 'x')
+            setAxisEnabled(QwtAxis::YLeft, false);
+        else if (m_lock == 'y')
+            setAxisEnabled(QwtAxis::XBottom, false);
+        QwtPlotMagnifier::rescale(factor);
+        setAxisEnabled(QwtAxis::XBottom, xEnabled);
+        setAxisEnabled(QwtAxis::YLeft, yEnabled);
+    }
+
+private:
+    const char &m_lock;
+};
+
+} // namespace
+
+QwtSubplotWidget::QwtSubplotWidget(QWidget *parent) : QwtPlot(parent)
+{
+    setAutoReplot(false);
+    auto *canvas = new QwtPlotCanvas(this);
+    canvas->setFocusPolicy(Qt::StrongFocus);
+    setCanvas(canvas);
+    enableAxis(QwtAxis::YLeft, true);
+    enableAxis(QwtAxis::XBottom, true);
+
+    m_grid = new QwtPlotGrid;
+    m_grid->attach(this);
+    m_grid->enableX(true);
+    m_grid->enableY(true);
+
+    m_legend = new QwtLegend;
+    m_legend->setDefaultItemMode(QwtLegendData::Checkable);
+    insertLegend(m_legend, QwtPlot::BottomLegend);
+    connect(m_legend, &QwtLegend::checked, this,
+            [this](const QVariant &itemInfo, bool on) { onLegendChecked(itemInfo, on); });
+
+    // 框选放大（左键拖框）与平移（左键拖动）按工具态互斥启用。
+    m_zoomer = new QwtPlotAxisZoomer(QwtAxis::XBottom, QwtAxis::YLeft, canvas);
+    m_zoomer->setRubberBand(QwtPicker::RectRubberBand);
+    m_zoomer->setTrackerMode(QwtPicker::ActiveOnly);
+    connect(m_zoomer, &QwtPlotAxisZoomer::zoomed, this, [this](const QRectF &rect) { onZoomed(rect); });
+
+    m_panner = new QwtPlotPanner(canvas);
+    m_panner->setMouseButton(Qt::LeftButton);
+    connect(m_panner, &QwtPlotPanner::moved, this, [this](const QPoint &) { emitXRange(); });
+
+    // 游标拾取：十字橡皮筋 + 移动时上报 x，用于跨 subplot 同步与读数。
+    m_picker =
+        new QwtPlotPicker(QwtAxis::XBottom, QwtAxis::YLeft, QwtPicker::CrossRubberBand, QwtPicker::AlwaysOn, canvas);
+    m_picker->setStateMachine(new QwtPickerTrackerMachine);
+    connect(m_picker, &QwtPlotPicker::moved, this, [this](const QPointF &pos) { onPickerMoved(pos); });
+
+    m_magnifier = new AxisLockMagnifier(canvas, m_zoomAxisLock);
+    m_magnifier->setWheelFactor(0.8);
+
+    m_syncCursor = new QwtPlotMarker;
+    m_syncCursor->setLineStyle(QwtPlotMarker::VLine);
+    m_syncCursor->setVisible(false);
+    m_syncCursor->setZ(1000.0);
+    m_syncCursor->attach(this);
+
+    m_playhead = new QwtPlotMarker;
+    m_playhead->setLineStyle(QwtPlotMarker::VLine);
+    m_playhead->setVisible(false);
+    m_playhead->setZ(1001.0);
+    m_playhead->attach(this);
+
+    setAcceptDrops(true);
+    setTool(QStringLiteral("pan"));
+    applyColors(QColor(0x10, 0x16, 0x1c), m_ink, m_gridInk, m_cursorInk);
+}
+
+QwtSubplotWidget::~QwtSubplotWidget() = default;
+
+bool QwtSubplotWidget::setSeries(const QString &key, const QVector<double> &x, const QVector<double> &y,
+                                 SeriesStyle style, const QColor &ink)
+{
+    if (key.isEmpty() || x.isEmpty() || x.size() != y.size())
+        return false;
+
+    // 同 key 覆盖：先在既有曲线上原地换数据/样式，避免重建图例项。
+    for (Series &s : m_series)
+    {
+        if (s.key == key)
+        {
+            s.style = style;
+            s.ink = ink.isValid() ? ink : m_ink;
+            s.curve->setSamples(x, y);
+            applySeriesStyle(s);
+            replot();
+            return true;
+        }
+    }
+
+    Series s;
+    s.key = key;
+    s.style = style;
+    s.ink = ink.isValid() ? ink : m_ink;
+    s.curve = new QwtPlotCurve(key);
+    s.curve->setSamples(x, y);
+    applySeriesStyle(s);
+    s.curve->attach(this);
+    m_series.push_back(s);
+    replot();
+    updateLegend();
+    return true;
+}
+
+bool QwtSubplotWidget::removeSeries(const QString &key)
+{
+    for (int i = 0; i < m_series.size(); ++i)
+    {
+        if (m_series.at(i).key == key)
+        {
+            delete m_series.at(i).curve; // detach 由 QwtPlotItem 析构完成
+            m_series.removeAt(i);
+            replot();
+            updateLegend();
+            return true;
+        }
+    }
+    return false;
+}
+
+void QwtSubplotWidget::clearSeries()
+{
+    for (Series &s : m_series)
+        delete s.curve;
+    m_series.clear();
+    replot();
+    updateLegend();
+}
+
+int QwtSubplotWidget::seriesCount() const { return m_series.size(); }
+
+QStringList QwtSubplotWidget::seriesKeys() const
+{
+    QStringList keys;
+    for (const Series &s : m_series)
+        keys.append(s.key);
+    return keys;
+}
+
+bool QwtSubplotWidget::seriesVisible(const QString &key) const
+{
+    for (const Series &s : m_series)
+        if (s.key == key)
+            return s.visible;
+    return false;
+}
+
+void QwtSubplotWidget::setSeriesVisible(const QString &key, bool visible)
+{
+    for (Series &s : m_series)
+    {
+        if (s.key == key)
+        {
+            s.visible = visible;
+            s.curve->setVisible(visible);
+            replot();
+            updateLegend();
+            return;
+        }
+    }
+}
+
+void QwtSubplotWidget::setSubplotTitle(const QString &title) { setTitle(title); }
+
+void QwtSubplotWidget::setGridVisible(bool visible)
+{
+    m_grid->setVisible(visible);
+    replot();
+}
+
+bool QwtSubplotWidget::gridVisible() const { return m_grid->isVisible(); }
+
+void QwtSubplotWidget::setLegendVisible(bool visible)
+{
+    m_legendVisible = visible;
+    m_legend->setVisible(visible);
+    replot();
+}
+
+bool QwtSubplotWidget::legendVisible() const { return m_legendVisible; }
+
+void QwtSubplotWidget::setBoxVisible(bool visible)
+{
+    enableAxis(QwtAxis::YLeft, visible);
+    enableAxis(QwtAxis::XBottom, visible);
+    if (auto *c = qobject_cast<QFrame *>(canvas()))
+        c->setFrameShape(visible ? QFrame::Box : QFrame::NoFrame);
+    replot();
+}
+
+bool QwtSubplotWidget::boxVisible() const { return isAxisVisible(QwtAxis::XBottom); }
+
+void QwtSubplotWidget::applyColors(const QColor &background, const QColor &ink, const QColor &grid,
+                                   const QColor &cursor)
+{
+    m_ink = ink;
+    m_gridInk = grid;
+    m_cursorInk = cursor;
+    setCanvasBackground(background);
+    m_grid->setPen(QPen(grid, 1));
+    m_syncCursor->setLinePen(QPen(cursor, 1, Qt::DashLine));
+    m_playhead->setLinePen(QPen(ink, 1));
+    for (Series &s : m_series)
+    {
+        if (!s.ink.isValid())
+            s.ink = ink;
+        s.curve->setPen(QPen(s.ink, 1.5));
+    }
+    replot();
+}
+
+void QwtSubplotWidget::setXRange(double lo, double hi)
+{
+    if (!(hi > lo))
+        return;
+    m_updating = true;
+    setAxisScale(QwtAxis::XBottom, lo, hi);
+    replot();
+    m_updating = false;
+}
+
+void QwtSubplotWidget::setYRange(double lo, double hi)
+{
+    if (!(hi > lo))
+        return;
+    m_updating = true;
+    setAxisAutoScale(QwtAxis::YLeft, false);
+    setAxisScale(QwtAxis::YLeft, lo, hi);
+    replot();
+    m_updating = false;
+}
+
+QRectF QwtSubplotWidget::viewRect() const
+{
+    const QwtInterval x = axisInterval(QwtAxis::XBottom);
+    const QwtInterval y = axisInterval(QwtAxis::YLeft);
+    return QRectF(x.minValue(), y.minValue(), x.maxValue() - x.minValue(), y.maxValue() - y.minValue());
+}
+
+void QwtSubplotWidget::autoScale()
+{
+    m_updating = true;
+    setAxisAutoScale(QwtAxis::XBottom);
+    setAxisAutoScale(QwtAxis::YLeft);
+    replot();
+    m_updating = false;
+    recordViewBaseline();
+    emitXRange();
+}
+
+void QwtSubplotWidget::zoomIn() { m_magnifier->rescale(0.8); }
+
+void QwtSubplotWidget::zoomOut() { m_magnifier->rescale(1.25); }
+
+void QwtSubplotWidget::zoomToBaseline()
+{
+    m_zoomer->zoom(0);
+    emitXRange();
+}
+
+void QwtSubplotWidget::recordViewBaseline()
+{
+    m_baseline = viewRect();
+    if (m_baseline.isValid())
+        m_zoomer->setZoomBase(m_baseline);
+}
+
+void QwtSubplotWidget::setTool(const QString &tool)
+{
+    m_tool = tool;
+    const bool pan = (tool == QStringLiteral("pan"));
+    const bool zoomInMode = (tool == QStringLiteral("zoomIn"));
+    m_panner->setEnabled(pan);
+    m_zoomer->setEnabled(zoomInMode);
+    if (auto *c = canvas())
+        c->setCursor(pan ? Qt::OpenHandCursor : (zoomInMode ? Qt::CrossCursor : Qt::ArrowCursor));
+}
+
+void QwtSubplotWidget::setSyncCursor(double x, bool visible)
+{
+    m_syncCursor->setXValue(x);
+    m_syncCursor->setVisible(visible);
+    replot();
+}
+
+void QwtSubplotWidget::setPlayhead(double x, bool visible)
+{
+    m_playhead->setXValue(x);
+    m_playhead->setVisible(visible);
+    replot();
+}
+
+QByteArray QwtSubplotWidget::saveViewState() const
+{
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    const QRectF r = viewRect();
+    out << r.left() << r.right() << r.top() << r.bottom();
+    return bytes;
+}
+
+bool QwtSubplotWidget::restoreViewState(const QByteArray &state)
+{
+    QDataStream in(state);
+    double lo, hi, ylo, yhi;
+    in >> lo >> hi >> ylo >> yhi;
+    if (in.status() != QDataStream::Ok || !(hi > lo) || !(yhi > ylo))
+        return false;
+    setXRange(lo, hi);
+    setYRange(ylo, yhi);
+    return true;
+}
+
+void QwtSubplotWidget::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+    {
+        event->acceptProposedAction();
+        return;
+    }
+    event->ignore();
+}
+
+void QwtSubplotWidget::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void QwtSubplotWidget::dropEvent(QDropEvent *event)
+{
+    if (m_dropHandler && m_dropAcceptor && m_dropAcceptor(event->mimeData()))
+    {
+        m_dropHandler(event->mimeData(), this);
+        event->acceptProposedAction();
+        return;
+    }
+    event->ignore();
+}
+
+void QwtSubplotWidget::applySeriesStyle(Series &s)
+{
+    s.curve->setPen(QPen(s.ink, 1.5));
+    switch (s.style)
+    {
+        case SeriesStyle::Lines:
+            s.curve->setStyle(QwtPlotCurve::Lines);
+            s.curve->setSymbol(nullptr);
+            break;
+        case SeriesStyle::Scatter:
+            s.curve->setStyle(QwtPlotCurve::Dots);
+            s.curve->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QBrush(s.ink), QPen(s.ink), QSize(5, 5)));
+            break;
+        case SeriesStyle::Steps:
+            s.curve->setStyle(QwtPlotCurve::Steps);
+            s.curve->setSymbol(nullptr);
+            break;
+        case SeriesStyle::Sticks:
+            s.curve->setStyle(QwtPlotCurve::Sticks);
+            s.curve->setSymbol(nullptr);
+            break;
+    }
+}
+
+void QwtSubplotWidget::onLegendChecked(const QVariant &itemInfo, bool on)
+{
+    QwtPlotItem *item = infoToItem(itemInfo);
+    if (!item)
+        return;
+    for (Series &s : m_series)
+    {
+        if (s.curve == item)
+        {
+            s.visible = on;
+            s.curve->setVisible(on);
+            replot();
+            Q_EMIT legendToggled(s.key, on);
+            return;
+        }
+    }
+}
+
+void QwtSubplotWidget::onPickerMoved(const QPointF &pos)
+{
+    if (m_updating)
+        return;
+    Q_EMIT cursorMoved(pos.x(), this);
+}
+
+void QwtSubplotWidget::onZoomed(const QRectF &) { emitXRange(); }
+
+void QwtSubplotWidget::emitXRange()
+{
+    if (m_updating || !m_linkX)
+        return;
+    const QwtInterval x = axisInterval(QwtAxis::XBottom);
+    Q_EMIT xRangeChanged(x.minValue(), x.maxValue(), this);
+}
+
+} // namespace nextpilot::plotscope::qwtplot

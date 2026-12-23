@@ -20,6 +20,10 @@ class QEvent;
 class QPoint;
 class QFocusEvent;
 class QContextMenuEvent;
+class QMimeData;
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
 class QLabel;
 class QTabWidget;
 
@@ -184,6 +188,9 @@ protected:
     void focusInEvent(QFocusEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void markDirty(bool dirty);
@@ -233,6 +240,14 @@ private:
     nextpilot::plotscope::fastplot::Axes *currentAxes() const;
     // 把引擎当前时间写成各页的播放头（无有效范围时全部熄灭）。
     void applyPlayheadToPages();
+    // 拖放落地（文档 JSON 层，与渲染器无关）：把一条通道叠加到指定序号的 canvas，
+    // 或在当前页新建一个 canvas subplot。targetCanvasIndex<0 表示新建。
+    // 曲线集合改动经 pushDocumentUndo + markDirty，走现有 renderDocument 路径。
+    void acceptChannelDrop(int datasetId, const QString &table, const QString &column, int targetCanvasIndex);
+    // 判断拖放 MIME 是否为本编辑器可接收的通道/曲线线协议。
+    static bool canAcceptDrop(const QMimeData *mime);
+    // 由 drop 坐标定位当前页内落点的 canvas 顺序索引（与 renderDocument 同序；无命中返回 -1）。
+    int canvasIndexAt(const QPoint &widgetPos) const;
 
     nextpilot::plotscope::workbench::IThemeService *m_theme = nullptr;
     QMetaObject::Connection m_themeConnection;

@@ -10,9 +10,8 @@
 // 画布拿到后发 plot.channel 意图取数，与双击走完全相同的路径。
 //
 // 视图之间仍互不 include：数据树只 encode，画布只 decode，
-// 两者唯一共享的是这张无依赖的小头文件（下沉 libs/dataset，纯数据协议，无 Widgets）。
-
-#include "Dataset.h"
+// 两者唯一共享的是这张无依赖的小头文件（纯线协议：只用 int 标识，不碰 Dataset 门面与 Rust ABI）。
+// datasetId 与 dataengine::DatasetId（int）同型，kInvalidDataset 与之同为 -1。
 
 #include <QMimeData>
 #include <QString>
@@ -23,8 +22,7 @@ namespace channel_mime {
 // 自定义 MIME 类型（Qt 约定：application/x-<vendor>-<type>）。
 inline const char *type() { return "application/x-ngplotscope-channel"; }
 
-inline QString encode(nextpilot::plotscope::dataengine::DatasetId datasetId, const QString &table,
-                      const QString &column)
+inline QString encode(int datasetId, const QString &table, const QString &column)
 {
     // 格式： "datasetId|table|column"，表名/列名取自 schema，不含 '|'（parser 已清洗）。
     return QString::number(datasetId) + QLatin1Char('|') + table + QLatin1Char('|') + column;
@@ -33,7 +31,7 @@ inline QString encode(nextpilot::plotscope::dataengine::DatasetId datasetId, con
 struct Decoded
 {
     bool valid = false;
-    nextpilot::plotscope::dataengine::DatasetId datasetId = nextpilot::plotscope::dataengine::kInvalidDataset;
+    int datasetId = -1;
     QString table;
     QString column;
 };
@@ -81,7 +79,7 @@ struct Decoded
 {
     bool valid = false;
     int srcCanvasId = -1;
-    int datasetId = nextpilot::plotscope::dataengine::kInvalidDataset;
+    int datasetId = -1;
     QString table;
     QString column;
     QString key;

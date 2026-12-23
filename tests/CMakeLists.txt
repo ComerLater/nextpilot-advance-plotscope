@@ -968,6 +968,15 @@ endif()
 # === 新架构契约测试（Source 多数据源 + Parser SPI）===
 # 独立可执行文件：只依赖 core + 扩展里的解析器，不需要 GUI。
 
+# === qwtplot：Qwt 7 subplot 承载层 + ADS 页容器契约测试 ===
+
+if(NOT PS_WORKBENCH_ONLY) # 业务测试：工作台模式下不建
+add_executable(qwt_subplot_test test_qwt_subplot.cpp)
+target_link_libraries(qwt_subplot_test PRIVATE qwtplot Qt6::Widgets Qt6::Gui Qt6::Core ps_test_main)
+set_target_properties(qwt_subplot_test PROPERTIES AUTOMOC ON)
+ps_doctest_discover_tests(qwt_subplot_test TEST_PREFIX "qwt_subplot." ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # === fastplot 绘图库契约测试 ===
 # 与 ps_test_gui 同理：Widgets 侧测试单独成可执行文件，offscreen 下跑。
 

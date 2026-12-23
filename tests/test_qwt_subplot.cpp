@@ -1,0 +1,240 @@
+// Qwt subplot 承载层契约测试：单画布绘图/交互 + ADS 页容器拖拽/持久化。
+// 与 fastplot 测试同理：Widgets 侧单独成可执行文件，offscreen 下跑。
+#include <QwtSubplotPage.h>
+#include <QwtSubplotWidget.h>
+
+#include "DockManager.h"
+#include "DockWidget.h"
+
+#include <QApplication>
+#include <QColor>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QImage>
+#include <QMimeData>
+#include <QPoint>
+#include <QVector>
+
+#include <cstdio>
+#include <cstdlib>
+
+#include "doctest_compat.h"
+
+namespace {
+
+using namespace nextpilot::plotscope::qwtplot;
+
+QVector<double> linspace(int n, double lo, double hi)
+{
+    QVector<double> out(n);
+    for (int i = 0; i < n; ++i)
+        out[i] = lo + (hi - lo) * i / (n - 1);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("qwt subplot widget")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    QwtSubplotWidget canvas;
+    canvas.resize(480, 300);
+    CHECK(canvas.seriesCount() == 0);
+
+    const QVector<double> x = linspace(32, 0.0, 10.0);
+    QVector<double> y(x.size());
+    for (int i = 0; i < x.size(); ++i)
+        y[i] = qSin(x.at(i));
+
+    // 三种样式都真的建出曲线，长度不等/空输入被拒绝。
+    CHECK(!canvas.setSeries(QStringLiteral("bad"), QVector<double>{1, 2}, QVector<double>{1}, SeriesStyle::Lines,
+                            QColor(Qt::red)));
+    CHECK(!canvas.setSeries(QStringLiteral("empty"), {}, {}, SeriesStyle::Lines, QColor(Qt::red)));
+    CHECK(canvas.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Lines, QColor(0x4f, 0xc3, 0xff)));
+    CHECK(canvas.setSeries(QStringLiteral("s2"), x, y, SeriesStyle::Scatter, QColor(0xff, 0xaa, 0x00)));
+    CHECK(canvas.setSeries(QStringLiteral("s3"), x, y, SeriesStyle::Steps, QColor(0x55, 0xff, 0x88)));
+    CHECK(canvas.seriesCount() == 3);
+    CHECK(canvas.seriesKeys().contains(QStringLiteral("s1")));
+    // 同 key 覆盖不增条数
+    CHECK(canvas.setSeries(QStringLiteral("s1"), x, y, SeriesStyle::Sticks, QColor(Qt::green)));
+    CHECK(canvas.seriesCount() == 3);
+
+    // 显示开关双向
+    CHECK(canvas.gridVisible());
+    canvas.setGridVisible(false);
+    CHECK(!canvas.gridVisible());
+    canvas.setGridVisible(true);
+    CHECK(canvas.gridVisible());
+    canvas.setLegendVisible(true);
+    CHECK(canvas.legendVisible());
+    canvas.setLegendVisible(false);
+    CHECK(!canvas.legendVisible());
+    canvas.setBoxVisible(false);
+    CHECK(!canvas.boxVisible());
+    canvas.setBoxVisible(true);
+    CHECK(canvas.boxVisible());
+
+    // 曲线显隐与图例回写
+    canvas.setSeriesVisible(QStringLiteral("s1"), false);
+    CHECK(!canvas.seriesVisible(QStringLiteral("s1")));
+    canvas.setSeriesVisible(QStringLiteral("s1"), true);
+    CHECK(canvas.seriesVisible(QStringLiteral("s1")));
+
+    // 真实绘制：不是空跑（曲线色应出现在像素里；抗锯齿用色距容差）
+    canvas.autoScale();
+    canvas.show();
+    canvas.repaint();
+    QApplication::processEvents();
+    const QImage img = canvas.grab().toImage();
+    const QColor target(0x4f, 0xc3, 0xff);
+    bool hasInk = false;
+    for (int py = 0; py < img.height() && !hasInk; ++py)
+        for (int px = 0; px < img.width(); ++px)
+        {
+            const QColor c = img.pixelColor(px, py);
+            if (qAbs(c.red() - target.red()) < 48 && qAbs(c.green() - target.green()) < 48 &&
+                qAbs(c.blue() - target.blue()) < 48)
+            {
+                hasInk = true;
+                break;
+            }
+        }
+    CHECK(hasInk);
+
+    // 视口状态往返
+    canvas.setXRange(2.0, 8.0);
+    canvas.setYRange(-1.5, 1.5);
+    const QByteArray state = canvas.saveViewState();
+    canvas.setXRange(0.0, 1.0);
+    CHECK(canvas.restoreViewState(state));
+    const QRectF restored = canvas.viewRect();
+    CHECK(restored.left() == 2.0);
+    CHECK(restored.right() == 8.0);
+    CHECK(!canvas.restoreViewState(QByteArray()));
+
+    // 删除与清空
+    CHECK(canvas.removeSeries(QStringLiteral("s2")));
+    CHECK(!canvas.removeSeries(QStringLiteral("s2")));
+    CHECK(canvas.seriesCount() == 2);
+    canvas.clearSeries();
+    CHECK(canvas.seriesCount() == 0);
+}
+
+TEST_CASE("qwt subplot page")
+{
+    static char _arg0[] = "test";
+    static char *_argv[] = {_arg0};
+    int _argc = 1;
+    QApplication app(_argc, _argv);
+
+    QwtSubplotPage page;
+    page.resize(900, 600);
+    CHECK(page.subplotCount() == 0);
+    CHECK(!page.restoreDockState(QByteArray()));
+
+    // ADS 子管理器与工作台顶层管理器分属不同窗口层级
+    CHECK(page.dockManager() != nullptr);
+    CHECK(page.dockManager()->dockWidgetsMap().isEmpty());
+
+    auto *d1 = page.addSubplot(QStringLiteral("c1"), QStringLiteral("Roll"));
+    auto *d2 = page.addSubplot(QStringLiteral("c2"), QStringLiteral("Pitch"));
+    CHECK(d1 != nullptr);
+    CHECK(d2 != nullptr);
+    CHECK(page.subplotCount() == 2);
+    CHECK(page.dockManager()->dockWidgetsMap().size() == 2);
+    // 同名 id 覆盖不增数
+    page.addSubplot(QStringLiteral("c1"), QStringLiteral("Roll"));
+    CHECK(page.subplotCount() == 2);
+
+    QwtSubplotWidget *w1 = page.subplotById(QStringLiteral("c1"));
+    QwtSubplotWidget *w2 = page.subplotById(QStringLiteral("c2"));
+    CHECK(w1 != nullptr);
+    CHECK(w2 != nullptr);
+    const QVector<double> x = linspace(16, 0.0, 5.0);
+    CHECK(w1->setSeries(QStringLiteral("roll"), x, x, SeriesStyle::Lines, QColor(Qt::red)));
+    CHECK(w2->setSeries(QStringLiteral("pitch"), x, x, SeriesStyle::Lines, QColor(Qt::blue)));
+
+    // link X：w1 的范围变化回写到 w2（信号路径直接触发，不依赖真实鼠标事件）
+    page.setLinkX(true);
+    w1->setXRange(1.0, 3.0);
+    Q_EMIT w1->xRangeChanged(1.0, 3.0, w1);
+    CHECK(w2->viewRect().left() == 1.0);
+    CHECK(w2->viewRect().right() == 3.0);
+    // link X 关闭后不再联动
+    page.setLinkX(false);
+    Q_EMIT w1->xRangeChanged(0.0, 9.0, w1);
+    CHECK(w2->viewRect().right() == 3.0);
+    page.setLinkX(true);
+
+    // 跨 subplot 游标同步
+    Q_EMIT w1->cursorMoved(2.5, w1);
+    CHECK(page.cursorSync());
+    page.setCursorSync(false);
+    CHECK(!page.cursorSync());
+
+    // 浮动拖拽 + ADS saveState/restoreState：保存浮动前的停靠态，浮动后再恢复应回到停靠态。
+    page.show();
+    QApplication::processEvents();
+    const QByteArray state = page.saveDockState();
+    CHECK(!state.isEmpty());
+    d1->setFloating();
+    CHECK(page.dockManager()->floatingWidgets().size() == 1);
+    CHECK(page.restoreDockState(state));
+    CHECK(page.dockManager()->dockWidgetsMap().size() == 2);
+    // 恢复后两个 subplot 都回到停靠区（d1 在浮动前保存的态不含浮动容器）。
+    CHECK(d1->dockAreaWidget() != nullptr);
+    CHECK(d2->dockAreaWidget() != nullptr);
+
+    // 拖放接收端：宿主注入 MIME 判定与落地，真实派发 QDragEnter/QDrop 事件。
+    QMimeData mime;
+    mime.setData(QStringLiteral("application/x-test"), QByteArray("c3"));
+    auto acceptor = [](const QMimeData *m) { return m && m->hasFormat(QStringLiteral("application/x-test")); };
+
+    // 路径一：空白页收到 drop → 新建 subplot
+    int pageDrops = 0;
+    {
+        QwtSubplotPage empty;
+        empty.setDropAcceptor(acceptor);
+        empty.setDropHandler([&pageDrops](const QMimeData *, QwtSubplotPage *target) {
+            ++pageDrops;
+            target->addSubplot(QStringLiteral("c3"), QStringLiteral("New"));
+        });
+        CHECK(empty.subplotCount() == 0);
+        QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&empty, &enter);
+        CHECK(enter.isAccepted());
+        QDropEvent drop(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&empty, &drop);
+        CHECK(drop.isAccepted());
+        CHECK(pageDrops == 1);
+        CHECK(empty.subplotCount() == 1);
+    }
+
+    // 路径二：已有 subplot 收到 drop → 叠加曲线
+    int seriesDrops = 0;
+    QwtSubplotPage::SubplotDropHandler subHandler = [&seriesDrops, w1](const QMimeData *, QwtSubplotWidget *target) {
+        ++seriesDrops;
+        CHECK(target == w1);
+    };
+    w1->setDropAcceptor(acceptor);
+    w1->setDropHandler(subHandler);
+    QDragEnterEvent subEnter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(w1, &subEnter);
+    CHECK(subEnter.isAccepted());
+    QDropEvent subDrop(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(w1, &subDrop);
+    CHECK(subDrop.isAccepted());
+    CHECK(seriesDrops == 1);
+
+    // 删除
+    CHECK(page.removeSubplot(QStringLiteral("c2")));
+    CHECK(page.subplotCount() == 1);
+    CHECK(!page.removeSubplot(QStringLiteral("c2")));
+    page.clearSubplots();
+    CHECK(page.subplotCount() == 0);
+    CHECK(page.dockManager()->dockWidgetsMap().isEmpty());
+}
