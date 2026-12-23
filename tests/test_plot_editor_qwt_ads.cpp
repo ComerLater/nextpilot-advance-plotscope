@@ -259,6 +259,58 @@ TEST_CASE("test plot editor qwt ads")
         mover.hide();
     }
 
+    // 右键拖两列新建 XY 图：第一列采样值作 X，第二列采样值作 Y。
+    {
+        // 线协议往返：双列编码不与单列互判，列归属不错位。
+        QMimeData colsCheck;
+        colsCheck.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                          dataengine::channel_mime::encodeColumns(7, QStringLiteral("imu"), QStringLiteral("xsrc"),
+                                                                  QStringLiteral("gps"), QStringLiteral("ysrc"))
+                              .toUtf8());
+        const auto c = dataengine::channel_mime::decodeColumns(&colsCheck);
+        CHECK(c.valid);
+        CHECK(c.datasetId == 7);
+        CHECK(c.table1 == QStringLiteral("imu"));
+        CHECK(c.column1 == QStringLiteral("xsrc"));
+        CHECK(c.table2 == QStringLiteral("gps"));
+        CHECK(c.column2 == QStringLiteral("ysrc"));
+        CHECK(!dataengine::channel_mime::decode(&colsCheck).valid);
+
+        PlotEditorWidget xy(nullptr, refFor(QStringLiteral("untitled:xy.psplot")));
+        xy.resize(900, 600);
+        xy.show();
+        QApplication::processEvents();
+        xy.setDataProvider([](const QString &, const QString &, const QString &column) {
+            PlotEditorWidget::ChannelData data;
+            data.time = {0.0, 1.0, 2.0};
+            data.value =
+                (column == QStringLiteral("xsrc")) ? QVector<double>{10.0, 20.0, 30.0} : QVector<double>{5.0, 6.0, 7.0};
+            return data;
+        });
+        xy.loadDocument(emptyQwtDocument());
+        QMimeData cols;
+        cols.setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                     dataengine::channel_mime::encodeColumns(7, QStringLiteral("imu"), QStringLiteral("xsrc"),
+                                                             QStringLiteral("imu"), QStringLiteral("ysrc"))
+                         .toUtf8());
+        QDragEnterEvent enter(QPoint(2, 2), Qt::CopyAction, &cols, Qt::RightButton, Qt::NoModifier);
+        QApplication::sendEvent(&xy, &enter);
+        CHECK(enter.isAccepted());
+        QDropEvent drop(QPoint(2, 2), Qt::CopyAction, &cols, Qt::RightButton, Qt::NoModifier);
+        QApplication::sendEvent(&xy, &drop);
+        CHECK(drop.isAccepted());
+        auto *xp = xy.currentQwtPage();
+        REQUIRE(xp != nullptr);
+        CHECK(xp->subplotCount() == 1);
+        auto *sub = xp->subplotById(QStringLiteral("c1"));
+        REQUIRE(sub != nullptr);
+        CHECK(sub->seriesKeys().contains(QStringLiteral("imu.xsrc / imu.ysrc")));
+        const QRectF rect = sub->viewRect();
+        CHECK(qAbs(rect.left() - 10.0) < 1e-6);
+        CHECK(qAbs(rect.right() - 30.0) < 1e-6);
+        xy.hide();
+    }
+
     // 仪表类画布自动回落既有 fastplot Instrument 路径，不被 Qwt 曲线容器接管。
     {
         QJsonObject doc = emptyQwtDocument();

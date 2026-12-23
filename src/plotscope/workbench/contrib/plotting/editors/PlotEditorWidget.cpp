@@ -502,15 +502,31 @@ void PlotEditorWidget::renderQwtPage(qwtplot::QwtSubplotPage *page, const QJsonO
         const qwtplot::SeriesStyle style =
             (viewType == QLatin1String("scatter")) ? qwtplot::SeriesStyle::Scatter : qwtplot::SeriesStyle::Lines;
         const QVector<SampleRef> samples = resolveSamples(canvas);
-        for (int si = 0; si < samples.size(); ++si)
+        if (viewType == QLatin1String("xy") && samples.size() >= 2)
         {
-            const SampleRef &s = samples.at(si);
-            if (!s.x || !s.y || s.n <= 0)
-                continue;
-            const QVector<double> x(s.x, s.x + s.n);
-            const QVector<double> y(s.y, s.y + s.n);
-            const QString key = s.name.isEmpty() ? QStringLiteral("曲线 %1").arg(si + 1) : s.name;
-            sub->setSeries(key, x, y, style, ink);
+            // XY 图：第一列的采样值作 X，第二列的采样值作 Y（与 PlotJuggler 4 右键拖两列一致）。
+            const SampleRef &xs = samples.at(0);
+            const SampleRef &ys = samples.at(1);
+            if (xs.y && ys.y && xs.n > 0 && ys.n > 0)
+            {
+                const qsizetype n = qMin(xs.n, ys.n);
+                const QVector<double> xv(xs.y, xs.y + n);
+                const QVector<double> yv(ys.y, ys.y + n);
+                sub->setSeries(QStringLiteral("%1 / %2").arg(xs.name, ys.name), xv, yv, style, ink);
+            }
+        }
+        else
+        {
+            for (int si = 0; si < samples.size(); ++si)
+            {
+                const SampleRef &s = samples.at(si);
+                if (!s.x || !s.y || s.n <= 0)
+                    continue;
+                const QVector<double> x(s.x, s.x + s.n);
+                const QVector<double> y(s.y, s.y + s.n);
+                const QString key = s.name.isEmpty() ? QStringLiteral("曲线 %1").arg(si + 1) : s.name;
+                sub->setSeries(key, x, y, style, ink);
+            }
         }
         // 每 subplot 的视口存档优先于自适应；缺省记基线供 resetView 使用。
         const QByteArray saved = QByteArray::fromBase64(canvas.value(QStringLiteral("viewState")).toString().toUtf8());
@@ -544,6 +560,12 @@ void PlotEditorWidget::handleQwtDrop(const QMimeData *mime, qwtplot::QwtSubplotP
 {
     if (!page)
         return;
+    // 右键拖两列：无论落点在哪都新建 XY subplot（第一列作 X，第二列作 Y）。
+    if (const auto cols = dataengine::channel_mime::decodeColumns(mime); cols.valid)
+    {
+        acceptXYDropToQwt(page, cols.datasetId, cols.table1, cols.column1, cols.table2, cols.column2);
+        return;
+    }
     int datasetId = -1;
     QString table, column, key;
     int srcCanvas = -1;
@@ -720,11 +742,52 @@ void PlotEditorWidget::acceptChannelDropToQwt(qwtplot::QwtSubplotPage *page, int
         canvases.append(canvas);
     }
 
-    const QString renderer = root.value(QStringLiteral("renderer")).toString();
+    commitQwtCanvases(page, root, canvases, cur);
+}
+
+void PlotEditorWidget::acceptXYDropToQwt(qwtplot::QwtSubplotPage *page, int datasetId, const QString &table1,
+                                         const QString &column1, const QString &table2, const QString &column2)
+{
+    const int cur = currentPlotPage();
+    if (cur < 0 || cur >= m_qwtPages.size() || m_qwtPages.at(cur) != page || datasetId < 0 || table1.isEmpty() ||
+        column1.isEmpty() || table2.isEmpty() || column2.isEmpty())
+        return;
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    if (cur >= pages.size())
+        return;
+    const QJsonObject root = pages.at(cur).toObject().value(QStringLiteral("root")).toObject();
+    QVector<QJsonObject> canvases;
+    if (root.value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+        canvases.append(root.value(QStringLiteral("canvas")).toObject());
+    else
+        for (const QJsonValue &child : root.value(QStringLiteral("children")).toArray())
+            if (child.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("canvas"))
+                canvases.append(child.toObject().value(QStringLiteral("canvas")).toObject());
+
+    const QString q1 = table1 + QLatin1Char('.') + column1;
+    const QString q2 = table2 + QLatin1Char('.') + column2;
+    QJsonObject canvas;
+    canvas.insert(QStringLiteral("id"), QStringLiteral("c%1").arg(canvases.size() + 1));
+    canvas.insert(QStringLiteral("viewType"), QStringLiteral("xy"));
+    canvas.insert(QStringLiteral("title"), QStringLiteral("%1 / %2").arg(q1, q2));
+    canvas.insert(QStringLiteral("datasetOrigin"), QString::number(datasetId));
+    QJsonArray channels;
+    channels.append(q1);
+    channels.append(q2);
+    canvas.insert(QStringLiteral("channels"), channels);
+    canvases.append(canvas);
+    commitQwtCanvases(page, root, canvases, cur);
+}
+
+void PlotEditorWidget::commitQwtCanvases(qwtplot::QwtSubplotPage *page, const QJsonObject &root,
+                                         const QVector<QJsonObject> &canvases, int pageIndex)
+{
+    QJsonObject nextRoot = root;
+    const QString renderer = nextRoot.value(QStringLiteral("renderer")).toString();
     if (canvases.size() == 1)
     {
-        root.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
-        root.insert(QStringLiteral("canvas"), canvases.first());
+        nextRoot.insert(QStringLiteral("kind"), QStringLiteral("canvas"));
+        nextRoot.insert(QStringLiteral("canvas"), canvases.first());
     }
     else
     {
@@ -736,21 +799,24 @@ void PlotEditorWidget::acceptChannelDropToQwt(qwtplot::QwtSubplotPage *page, int
             node.insert(QStringLiteral("canvas"), canvas);
             children.append(node);
         }
-        root = QJsonObject();
-        root.insert(QStringLiteral("kind"), QStringLiteral("group"));
-        root.insert(QStringLiteral("children"), children);
+        nextRoot = QJsonObject();
+        nextRoot.insert(QStringLiteral("kind"), QStringLiteral("group"));
+        nextRoot.insert(QStringLiteral("children"), children);
     }
     if (!renderer.isEmpty())
-        root.insert(QStringLiteral("renderer"), renderer);
-    pageJson.insert(QStringLiteral("root"), root);
-    pages.replace(cur, pageJson);
+        nextRoot.insert(QStringLiteral("renderer"), renderer);
+    QJsonArray pages = m_document.value(QStringLiteral("pages")).toArray();
+    QJsonObject pageJson = pages.at(pageIndex).toObject();
+    pageJson.insert(QStringLiteral("root"), nextRoot);
+    pages.replace(pageIndex, pageJson);
     m_document.insert(QStringLiteral("pages"), pages);
 
     pushDocumentUndo();
     renderDocument(m_document);
     refreshDockStateToDocument();
-    setCurrentPlotPage(cur);
+    setCurrentPlotPage(pageIndex);
     markDirty(true);
+    Q_UNUSED(page)
 }
 
 void PlotEditorWidget::refreshDockStateToDocument()
@@ -1243,7 +1309,8 @@ void PlotEditorWidget::applyAB(fastplot::Axes *axes, double a, double b, bool ha
 
 bool PlotEditorWidget::canAcceptDrop(const QMimeData *mime)
 {
-    return dataengine::channel_mime::decode(mime).valid || dataengine::series_mime::decode(mime).valid;
+    return dataengine::channel_mime::decode(mime).valid || dataengine::channel_mime::decodeColumns(mime).valid ||
+           dataengine::series_mime::decode(mime).valid;
 }
 
 void PlotEditorWidget::dragEnterEvent(QDragEnterEvent *event)

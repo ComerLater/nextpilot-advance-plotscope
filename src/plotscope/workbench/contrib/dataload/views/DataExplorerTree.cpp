@@ -250,6 +250,16 @@ public:
     explicit ChannelTreeWidget(QWidget *parent = nullptr) : QTreeWidget(parent) {}
 
     std::function<void(int, SourceRowAction)> onRowAction;
+    // 右键拖两列建 XY 图后抑制紧随其后的自定义右键菜单。
+    bool takeRightDrag()
+    {
+        const bool was = m_rightDragging;
+        m_rightDragging = false;
+        m_rightPressPos = QPoint();
+        return was;
+    }
+    QPoint m_rightPressPos;
+    bool m_rightDragging = false;
 
 protected:
     void mousePressEvent(QMouseEvent *e) override
@@ -285,6 +295,53 @@ protected:
             }
         }
         QTreeWidget::mousePressEvent(e);
+        if (e->button() == Qt::RightButton)
+        {
+            m_rightPressPos = e->pos();
+            m_rightDragging = false;
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        // PlotJuggler 4 手势：右键拖两列新建 XY 图（第一列为 X，第二列为 Y）。
+        if ((e->buttons() & Qt::RightButton) && !m_rightPressPos.isNull() &&
+            (e->pos() - m_rightPressPos).manhattanLength() >= QApplication::startDragDistance())
+        {
+            QList<QTreeWidgetItem *> selected;
+            int dsId = -1;
+            for (QTreeWidgetItem *it : selectedItems())
+            {
+                if (!it->data(0, kRoleDatasetId).isValid() || !it->data(0, kRoleTable).isValid() ||
+                    !it->data(0, kRoleColumn).isValid())
+                    continue;
+                const int id = it->data(0, kRoleDatasetId).toInt();
+                if (dsId < 0)
+                    dsId = id;
+                if (id == dsId)
+                    selected.append(it);
+            }
+            if (selected.size() == 2)
+            {
+                m_rightDragging = true;
+                auto *mime = new QMimeData;
+                mime->setData(QString::fromLatin1(dataengine::channel_mime::type()),
+                              dataengine::channel_mime::encodeColumns(dsId,
+                                                                      selected.at(0)->data(0, kRoleTable).toString(),
+                                                                      selected.at(0)->data(0, kRoleColumn).toString(),
+                                                                      selected.at(1)->data(0, kRoleTable).toString(),
+                                                                      selected.at(1)->data(0, kRoleColumn).toString())
+                                  .toUtf8());
+                mime->setText(selected.at(0)->data(0, kRoleTable).toString() + QLatin1Char('.') +
+                              selected.at(0)->data(0, kRoleColumn).toString());
+                auto *drag = new QDrag(this);
+                drag->setMimeData(mime);
+                drag->exec(Qt::CopyAction, Qt::CopyAction);
+                m_rightPressPos = QPoint();
+                return;
+            }
+        }
+        QTreeWidget::mouseMoveEvent(e);
     }
 
     void startDrag(Qt::DropActions supportedActions) override
@@ -389,6 +446,7 @@ public:
         m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
         m_tree->setItemDelegate(new SourceRowDelegate(m_tree));
         m_tree->setDragEnabled(true);
+        m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
         m_tree->setDragDropMode(QAbstractItemView::DragOnly);
         m_tree->setDefaultDropAction(Qt::CopyAction);
         m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -900,6 +958,9 @@ private:
 
     void onContextMenu(const QPoint &pos)
     {
+        // 刚完成右键拖两列建 XY 图时，不弹右键菜单。
+        if (m_tree && m_tree->takeRightDrag())
+            return;
         QTreeWidgetItem *item = m_tree->itemAt(pos);
         if (!item)
             return;

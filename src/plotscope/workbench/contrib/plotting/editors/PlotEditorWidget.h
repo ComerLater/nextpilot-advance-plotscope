@@ -229,6 +229,12 @@ private:
     // 按 subplot id 落地一条通道（id 为空表示投到空白新建）。
     void acceptChannelDropToQwt(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, int datasetId,
                                 const QString &table, const QString &column, const QString &targetSubplotId);
+    // 右键拖两列新建 XY subplot（第一列作 X，第二列作 Y）。
+    void acceptXYDropToQwt(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, int datasetId, const QString &table1,
+                           const QString &column1, const QString &table2, const QString &column2);
+    // 把一组 canvas 写回当前页 root 并触发整页重渲染。
+    void commitQwtCanvases(nextpilot::plotscope::qwtplot::QwtSubplotPage *page, const QJsonObject &root,
+                           const QVector<QJsonObject> &canvases, int pageIndex);
     // 把当前各 Qwt/ADS 页的布局状态（saveState）写回文档 page.layout.dockState。
     void refreshDockStateToDocument();
     // 解析 canvas 的采样数据：有 datasetOrigin+channels 且注入了 provider 时用真实通道，

@@ -56,6 +56,50 @@ inline Decoded decode(const QMimeData *mime)
     return out;
 }
 
+// 同源两列通道（右键拖两列建 XY 图）：复用同一 MIME 类型，单列格式不变。
+// 格式： "datasetId|table1|column1;table2|column2"（第一列为 X，第二列为 Y）。
+inline QString encodeColumns(int datasetId, const QString &table1, const QString &column1, const QString &table2,
+                             const QString &column2)
+{
+    return QString::number(datasetId) + QLatin1Char('|') + table1 + QLatin1Char('|') + column1 + QLatin1Char(';') +
+           table2 + QLatin1Char('|') + column2;
+}
+
+struct ColumnsDecoded
+{
+    bool valid = false;
+    int datasetId = -1;
+    QString table1;
+    QString column1;
+    QString table2;
+    QString column2;
+};
+
+inline ColumnsDecoded decodeColumns(const QMimeData *mime)
+{
+    ColumnsDecoded out;
+    if (!mime || !mime->hasFormat(QString::fromLatin1(type())))
+        return out;
+    // "7|imu|xsrc;imu|ysrc" 按 '|' 分为 [7, imu, "xsrc;imu", ysrc]；分号在 parts[2]。
+    const QStringList parts = QString::fromUtf8(mime->data(QString::fromLatin1(type()))).split(QLatin1Char('|'));
+    if (parts.size() != 4)
+        return out;
+    bool ok = false;
+    const int id = parts.at(0).toInt(&ok);
+    if (!ok || parts.at(1).isEmpty() || parts.at(2).isEmpty() || parts.at(3).isEmpty())
+        return out;
+    const int semi = parts.at(2).indexOf(QLatin1Char(';'));
+    if (semi <= 0 || semi == parts.at(2).size() - 1)
+        return out;
+    out.datasetId = id;
+    out.table1 = parts.at(1);
+    out.column1 = parts.at(2).left(semi);
+    out.table2 = parts.at(2).mid(semi + 1);
+    out.column2 = parts.at(3);
+    out.valid = true;
+    return out;
+}
+
 } // namespace channel_mime
 
 // 画布间**曲线移动**的线协议。

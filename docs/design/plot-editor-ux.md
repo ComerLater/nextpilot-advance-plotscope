@@ -29,7 +29,7 @@ Qwt 只负责**单个 subplot 内**的曲线绘制与坐标交互；subplot 的�
 | `CurveTreeView` 树 + 过滤框        | DataExplorer 数据源树（`DataSourceTreeWidget`），按源 → 表 → 列分层                        | 已具备树与拖拽源；过滤沿用现有实现           |
 | 左键拖信号到已有图：叠加曲线       | `channel_mime` 投到目标 subplot，追加一条曲线（同源叠加，异源新建 subplot）                | 已实现                                       |
 | 拖信号到空白区：投放引导 + 新建图  | 空页显示投放引导占位；`channel_mime` 投到页内空白 dock 区，新建 `CDockWidget` 并铺一条曲线 | 已实现                                       |
-| 右键拖两列信号：新建 XY 图         | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                 | 待实现（本仓 `channel_mime` 可一次携带多列） |
+| 右键拖两列信号：新建 XY 图         | 选两列右键拖到空白 dock 区，新建 XY 模式 subplot，以第一列为 X、第二列为 Y                 | 已实现                                       |
 | subplot 间拖曲线移动               | `series_mime` 投到另一 subplot，源 subplot 移除、目标 subplot 追加                         | 已实现                                       |
 | 全局 link X：所有图共享时间轴      | 一页内所有 subplot 的 Qwt X 轴范围由页级时间视口统一驱动，可开关联动                       | 已实现                                       |
 | 滚轮缩放、按住 `X`/`Y` 单轴缩放    | 滚轮缩放 X；按住 `X` 或 `Y` 再滚轮只缩放对应轴；框选放大、拖拽平移                         | 已实现                                       |
